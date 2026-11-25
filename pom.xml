@@ -21,7 +21,8 @@
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <sa-token.version>1.40.0</sa-token.version>
-        <mcp.version>0.14.0</mcp.version>
+        <mcp.version>2.2.0</mcp.version>
+        <spring-ai-mcp.version>2.1.0</spring-ai-mcp.version>
         <springdoc.version>3.2.1</springdoc.version>
         <therapi.version>0.15.0</therapi.version>
         <redisson.version>3.52.0</redisson.version>
@@ -287,9 +288,9 @@
             <version>${mcp.version}</version>
         </dependency>
         <dependency>
-            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <groupId>org.springframework.ai</groupId>
             <artifactId>mcp-spring-webmvc</artifactId>
-            <version>${mcp.version}</version>
+            <version>${spring-ai-mcp.version}</version>
         </dependency>
 
         <!-- Neo4j 图数据库 -->

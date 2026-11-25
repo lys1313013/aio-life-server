@@ -7,6 +7,9 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mockito.Mockito;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
+import top.aiolife.core.mybatis.NumericBooleanTypeHandler;
+import org.springframework.core.io.FileSystemResource;
+import top.aiolife.core.mybatis.NumericBooleanTypeHandler;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,13 +25,6 @@ import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.system.mapper.IWorkCalendarMapper;
 import top.aiolife.support.CurrentSchema;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.regex.MatchResult;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import org.springframework.core.io.ByteArrayResource;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.concurrent.TimeUnit;
@@ -45,13 +41,11 @@ class WorkCalendarIntegrationTest {
     void testCalendar_真实SQL及Redis缓存与推荐链路() throws Exception {
         var dataSource = new DriverManagerDataSource("jdbc:postgresql://127.0.0.1:"
                 + System.getenv("AIO_CALENDAR_TEST_PG_PORT")
-                + "/aio_calendar_test", "postgres", "calendar_test");
+                + "/aio_calendar_test?stringtype=unspecified", "postgres", "calendar_test");
         try (var connection = dataSource.getConnection()) {
             new JdbcTemplate(dataSource).execute(CurrentSchema.table("sys_work_calendar"));
-            String seed = Pattern.compile("(?s)INSERT INTO \"sys_work_calendar\".*?;")
-                    .matcher(Files.readString(Path.of("sql/migrations/V20261110_02_007__work_calendar_2026.sql")))
-                    .results().map(MatchResult::group).collect(Collectors.joining("\n"));
-            ScriptUtils.executeSqlScript(connection, new ByteArrayResource(seed.getBytes(StandardCharsets.UTF_8)));
+            ScriptUtils.executeSqlScript(connection,
+                    new FileSystemResource("sql/migrations/V20261110_02_007__work_calendar_2026.sql"));
         }
         var jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("""
@@ -73,6 +67,7 @@ class WorkCalendarIntegrationTest {
                 """);
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
+        configuration.getTypeHandlerRegistry().register(NumericBooleanTypeHandler.class);
         configuration.addMapper(IWorkCalendarMapper.class);
         var factoryBean = new MybatisSqlSessionFactoryBean();
         factoryBean.setDataSource(dataSource);

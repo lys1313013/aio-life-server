@@ -28,3 +28,13 @@ Spring Boot 4.2 的发行说明指出，可执行 JAR 查找类和资源时可�
 同一组 7 个测试类共 41 项，覆盖 JSON 和分页序列化、Redis 配置、代理、腾讯地图客户端、OpenAPI 及 MCP。基线 41 项全部通过，候选 35 项通过，6 项 MCP 端到端用例在协议初始化阶段报错。
 
 现有 `mcp-spring-webmvc:0.14.0` 的 `WebMvcStreamableServerTransportProvider.handleGet` 调用了 Spring 7 已移除的 `HttpHeaders.containsKey(Object)`，触发 `NoSuchMethodError`，MCP 客户端收到 HTTP 500。该分支用于启动验证。完整回归、生产架构性能与 MCP 迁移仍需单独验证。
+
+## 正式升级分支
+
+`codex/spring-boot-4.2-upgrade` 基于同一个 `main` 提交复用以上适配，并用 MCP Java SDK 2.2.0 与 Spring AI 2.1.0 的 Web MVC 传输模块修复 Spring 7 兼容问题。`/api/mcp` 继续使用 Streamable HTTP，工具参数校验、用户身份和二级锁仍由应用维护。[MCP Spring 传输模块迁移说明](https://docs.spring.io/spring-ai/reference/api/mcp/mcp-overview.html)
+
+HTTP 和 Redis 继续使用项目当前的 Jackson 2 数据契约。Redis 缓存使用同步写入，保证事务提交后的失效和损坏数据回源后的重建立即可见。管理端点使用 Spring Boot 4 的 `access` 配置。
+
+`mvn package` 共记录 1,516 项，1,512 项通过，4 项因依赖专用环境跳过。随后在隔离 MinIO 中补测了导出存储用例。目标 GraphQL 和 Query/Hasura 的 3 项独立网关联调未执行。Flyway 工具的 27 项验证全部通过。
+
+`Dockerfile.runtime` 生成的 `linux/amd64` 镜像在 ARM64 Docker Desktop 上完成模拟运行。就绪探针、业务文档、Info 和 Prometheus 正常。使用隔离数据库中的测试 API Key 完成 MCP `2025-03-26` 协议初始化，列出了 16 个工具并成功调用 `time_tracker_category_list`。这次验证只检查功能与启动，未在真实 amd64 主机上计时。

@@ -122,4 +122,4 @@ JSON 使用 jsonb，二进制使用 bytea，数字状态保持 smallint/integer�
 
 可忽略的唯一键冲突使用 Mapper 的 ON CONFLICT，不捕获重复键后继续同一事务。UPDATE 对同一列只能赋值一次，需要清空的可空字段显式 set null。DESC 排序按业务声明 NULLS LAST，不能依赖数据库的默认 NULL 顺序。数据库默认不自动执行 ON UPDATE，业务审计在实体/Mapper 中维护。
 
-Druid 的 connect-timeout/socket-timeout 使用毫秒，只在连接池配置；不要把 PostgreSQL 驱动的秒数放入同名 URL 参数，Druid 1.2.24 会按毫秒重新应用。
+Druid 的 connect-timeout/socket-timeout 使用毫秒，只在连接池配置；不要把 PostgreSQL 驱动的秒数放入同名 URL 参数，Druid 会按毫秒重新应用。

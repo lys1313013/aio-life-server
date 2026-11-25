@@ -238,7 +238,7 @@ public class RecordMcpE2ETest {
         McpSchema.Tool updateTool = toolsResult.tools().stream()
                 .filter(tool -> tool.name().equals("task_detail_update"))
                 .findFirst().orElseThrow();
-        Map<?, ?> idSchema = (Map<?, ?>) updateTool.inputSchema().properties().get("id");
+        Map<?, ?> idSchema = (Map<?, ?>) ((Map<?, ?>) updateTool.inputSchema().get("properties")).get("id");
         assertEquals("string", idSchema.get("type"), "明细ID必须使用字符串传输");
     }
 
@@ -249,8 +249,8 @@ public class RecordMcpE2ETest {
         for (String name : List.of("goal_progress_update", "task_detail_save", "task_detail_update")) {
             var tool = tools.stream().filter(value -> value.name().equals(name)).findFirst().orElseThrow();
             String id = name.equals("goal_progress_update") ? "goalId" : name.equals("task_detail_save") ? "taskId" : "id";
-            assertTrue(tool.inputSchema().required().contains(id));
-            Map<?, ?> schema = (Map<?, ?>) tool.inputSchema().properties().get(id);
+            assertTrue(((List<?>) tool.inputSchema().get("required")).contains(id));
+            Map<?, ?> schema = (Map<?, ?>) ((Map<?, ?>) tool.inputSchema().get("properties")).get(id);
             assertEquals("string", schema.get("type"));
             assertEquals("^[1-9][0-9]*$", schema.get("pattern"));
         }

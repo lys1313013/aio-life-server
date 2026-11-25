@@ -254,7 +254,7 @@ jobs:
             type=sha,prefix=,format=short,enable=${{ !startsWith(github.ref, 'refs/tags/v') }}
           labels: |
             org.opencontainers.image.title=aio-life-server
-            org.opencontainers.image.description=AIO Life Service Backend (Spring Boot 3 / Java 21)
+            org.opencontainers.image.description=AIO Life Service Backend (Spring Boot 4 / Java 21)
             org.opencontainers.image.vendor=lys1313013
 
       - name: Build and push Docker image

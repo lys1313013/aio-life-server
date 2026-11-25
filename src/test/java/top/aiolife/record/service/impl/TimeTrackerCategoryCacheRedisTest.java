@@ -195,16 +195,16 @@ class TimeTrackerCategoryCacheRedisTest {
 
     @Test
     void testPublicChanges_共享原始缓存更新后两用户立即重新合并且个人覆盖不污染其他用户() {
-        keys.add(key(0L));
-        redis.delete(key(0L));
+        keys.add(key(null));
+        redis.delete(key(null));
         long ownerA = owner();
         long ownerB = owner();
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "category-cache"),
                 TimeTrackerCategoryEntity.class);
         var service = spy(new TimeTrackerCategoryServiceImpl(first));
-        var parent = row(0, "公共上级");
-        var child = row(0, "公共下级"); child.setId(8L); child.setParentId(7L); child.setSortOrder(20);
-        var independent = row(0, "另一公共分类"); independent.setId(9L); independent.setSortOrder(30);
+        var parent = row(null, "公共上级");
+        var child = row(null, "公共下级"); child.setId(8L); child.setParentId(7L); child.setSortOrder(20);
+        var independent = row(null, "另一公共分类"); independent.setId(9L); independent.setSortOrder(30);
         var hiddenParent = row(ownerA, null);
         hiddenParent.setId(100L); hiddenParent.setTemplateId(7L); hiddenParent.setParentId(null);
         hiddenParent.setInheritParent(true);
@@ -212,17 +212,17 @@ class TimeTrackerCategoryCacheRedisTest {
         var privateA = row(ownerA, "A个人分类"); privateA.setId(201L); privateA.setSortOrder(40);
         var privateB = row(ownerB, "B个人分类"); privateB.setId(202L); privateB.setSortOrder(40);
         Map<Long, List<TimeTrackerCategoryEntity>> rows = new HashMap<>();
-        rows.put(0L, List.of(parent, child, independent));
+        rows.put(null, List.of(parent, child, independent));
         rows.put(ownerA, List.of(hiddenParent, privateA));
         rows.put(ownerB, List.of(privateB));
-        Map<Long, AtomicInteger> loads = Map.of(0L, new AtomicInteger(),
-                ownerA, new AtomicInteger(), ownerB, new AtomicInteger());
+        Map<Long, AtomicInteger> loads = new HashMap<>();
+        rows.keySet().forEach(owner -> loads.put(owner, new AtomicInteger()));
         var json = new JsonConfig().jacksonObjectMapper(Jackson2ObjectMapperBuilder.json());
         doAnswer(invocation -> {
             LambdaQueryWrapper<?> query = invocation.getArgument(0);
             query.getSqlSegment();
-            long requestedOwner = query.getParamNameValuePairs().values().stream()
-                    .filter(Long.class::isInstance).map(Long.class::cast).findFirst().orElseThrow();
+            Long requestedOwner = query.getParamNameValuePairs().values().stream()
+                    .filter(Long.class::isInstance).map(Long.class::cast).findFirst().orElse(null);
             loads.get(requestedOwner).incrementAndGet();
             // 模拟数据库每次读取都返回独立实体，原始快照不会受合并过程修改影响。
             return json.convertValue(rows.get(requestedOwner), new TypeReference<List<TimeTrackerCategoryEntity>>() {});
@@ -230,11 +230,11 @@ class TimeTrackerCategoryCacheRedisTest {
 
         assertEquals(List.of(9L, 201L), ids(service.listUserVisibleCategories(ownerA)));
         assertEquals(List.of(7L, 8L, 9L, 202L), ids(service.listUserVisibleCategories(ownerB)));
-        assertEquals(1, loads.get(0L).get());
+        assertEquals(1, loads.get(null).get());
 
         parent.setName("新公共上级");
         independent.setName("新公共分类"); independent.setSortOrder(5);
-        first.evictAfterCommit(0L);
+        first.evictAfterCommit(null);
         var updatedA = service.listUserVisibleCategories(ownerA);
         var updatedB = service.listUserVisibleCategories(ownerB);
         assertEquals("新公共分类", updatedA.getFirst().getName());
@@ -242,15 +242,15 @@ class TimeTrackerCategoryCacheRedisTest {
         assertEquals("新公共上级", updatedB.get(1).getName());
 
         independent.setIsEnabled(0);
-        first.evictAfterCommit(0L);
+        first.evictAfterCommit(null);
         assertEquals(List.of(201L), ids(service.listUserVisibleCategories(ownerA)));
         assertEquals(List.of(7L, 8L, 202L), ids(service.listUserVisibleCategories(ownerB)));
 
-        rows.put(0L, List.of());
-        first.evictAfterCommit(0L);
+        rows.put(null, List.of());
+        first.evictAfterCommit(null);
         assertEquals(List.of(201L), ids(service.listUserVisibleCategories(ownerA)));
         assertEquals(List.of(202L), ids(service.listUserVisibleCategories(ownerB)));
-        assertEquals(4, loads.get(0L).get());
+        assertEquals(4, loads.get(null).get());
         assertEquals(1, loads.get(ownerA).get());
         assertEquals(1, loads.get(ownerB).get());
     }
@@ -342,9 +342,9 @@ class TimeTrackerCategoryCacheRedisTest {
             assertEquals(1, loads.get());
             assertDoesNotThrow(() -> transaction(context).executeWithoutResult(status ->
                     categories.evictAfterCommit(owner)));
-            verify(failed).get(owner);
-            verify(failed).put(eq(owner), any());
-            verify(failed).evict(owner);
+            verify(failed).get(TimeTrackerCategoryCache.key(owner));
+            verify(failed).put(eq(TimeTrackerCategoryCache.key(owner)), any());
+            verify(failed).evict(TimeTrackerCategoryCache.key(owner));
         }
     }
 
@@ -378,13 +378,13 @@ class TimeTrackerCategoryCacheRedisTest {
         return owner;
     }
 
-    private String key(long owner) { return TimeTrackerCategoryCache.CACHE_NAME + ":" + owner; }
+    private String key(Long owner) { return TimeTrackerCategoryCache.CACHE_NAME + ":" + TimeTrackerCategoryCache.key(owner); }
 
     private List<Long> ids(List<TimeTrackerCategoryEntity> rows) {
         return rows.stream().map(TimeTrackerCategoryEntity::getId).toList();
     }
 
-    private static TimeTrackerCategoryEntity row(long owner, String name) {
+    private static TimeTrackerCategoryEntity row(Long owner, String name) {
         var row = new TimeTrackerCategoryEntity();
         row.setId(7L); row.setUserId(owner); row.setParentId(null);
         row.setName(name); row.setIsEnabled(1); row.setIsDeleted(0);

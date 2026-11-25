@@ -2,6 +2,7 @@ package top.aiolife.record.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -18,7 +19,11 @@ public class DuolingoClient {
         var timeout = Duration.ofSeconds(5);
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(timeout).build());
         factory.setReadTimeout(timeout);
-        client = RestClient.builder().baseUrl("https://www.duolingo.com").requestFactory(factory).build();
+        client = RestClient.builder()
+                .baseUrl("https://www.duolingo.com")
+                .requestFactory(factory)
+                .configureMessageConverters(converters -> converters.withJsonConverter(new MappingJackson2HttpMessageConverter()))
+                .build();
     }
 
     public OptionalInt getStreak(String username) {
