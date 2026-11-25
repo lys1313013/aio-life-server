@@ -38,3 +38,9 @@ HTTP 和 Redis 继续使用项目当前的 Jackson 2 数据契约。Redis 缓存
 `mvn package` 共记录 1,516 项，1,512 项通过，4 项因依赖专用环境跳过。随后在隔离 MinIO 中补测了导出存储用例。目标 GraphQL 和 Query/Hasura 的 3 项独立网关联调未执行。Flyway 工具的 27 项验证全部通过。
 
 `Dockerfile.runtime` 生成的 `linux/amd64` 镜像在 ARM64 Docker Desktop 上完成模拟运行。就绪探针、业务文档、Info 和 Prometheus 正常。使用隔离数据库中的测试 API Key 完成 MCP `2025-03-26` 协议初始化，列出了 16 个工具并成功调用 `time_tracker_category_list`。这次验证只检查功能与启动，未在真实 amd64 主机上计时。
+
+## 业务接口复核
+
+从 3.5.16 和 4.2.0 实际运行进程分别获取 OpenAPI。默认配置下的 340 条路径、421 个操作一致。新版 springdoc 暴露的 `JsonNode` 内部属性已从文档中移除。复测的 522 个 Schema 中，4 个请求 DTO 补充了已有校验对应的 `minimum: 0`，涉及运动次数和定时任务版本号。
+
+用相同测试账号、数据和 API Key 对照 9 个 HTTP 请求，验证认证、菜单、目标与待办分页、时迹分类及查询、无效日期和文档发现。HTTP 状态码与 JSON 一致，时迹样本的大整数 ID 仍为字符串。新增用例覆盖动态 JSON 文档，20 项 OpenAPI 测试全部通过。

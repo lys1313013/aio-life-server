@@ -90,6 +90,13 @@ class OpenApiIntegrationTest {
     }
 
     @Test
+    void 动态JSON响应不暴露Jackson内部属性() throws Exception {
+        JsonNode schema = document("/v3/api-docs").at("/components/schemas/JsonNode");
+        assertEquals("object", schema.path("type").asText());
+        assertFalse(schema.has("properties"), schema.toString());
+    }
+
+    @Test
     void LLM接口已移除且MCP接口保留() throws Exception {
         JsonNode document = document("/v3/api-docs");
         JsonNode paths = document.path("paths");
