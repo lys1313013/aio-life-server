@@ -38,7 +38,10 @@ springdoc:
 spring:
   application:
     name: aio-life-server
-  jackson:
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  jackson2:
     date-format: yyyy-MM-dd HH:mm:ss
     serialization:
       write-dates-as-timestamps: false

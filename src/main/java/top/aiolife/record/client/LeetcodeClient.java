@@ -76,7 +76,7 @@ public class LeetcodeClient {
                 """);
 
         // 发送请求并获取响应
-        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody, null);
+        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody);
 
         ResponseEntity<TodayRecordResponse> responseEntity = restTemplate.exchange(url, HttpMethod.POST, requestEntity, new ParameterizedTypeReference<TodayRecordResponse>() {
         });
@@ -107,7 +107,7 @@ public class LeetcodeClient {
         requestBody.put("variables", variables);
 
         // 发送请求并获取响应
-        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody, null);
+        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody);
         ResponseEntity<UserCalendarResponse> responseEntity = restTemplate.exchange(url + "noj-go/", HttpMethod.POST, requestEntity, new ParameterizedTypeReference<UserCalendarResponse>() {
         });
         return responseEntity.getBody();
@@ -204,7 +204,7 @@ public class LeetcodeClient {
 
 
         // 发送请求并获取响应
-        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody, null);
+        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody);
         ResponseEntity<QuestionDataResponse> responseEntity = restTemplate.exchange(url, HttpMethod.POST, requestEntity, new ParameterizedTypeReference<QuestionDataResponse>() {
         });
         return responseEntity.getBody();

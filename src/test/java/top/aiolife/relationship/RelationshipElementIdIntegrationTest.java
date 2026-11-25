@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.neo4j.driver.AuthTokens;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.GraphDatabase;
-import org.springframework.boot.autoconfigure.data.neo4j.Neo4jDataAutoConfiguration;
+import org.springframework.boot.data.neo4j.autoconfigure.DataNeo4jAutoConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.data.neo4j.core.Neo4jTemplate;
@@ -68,7 +68,7 @@ class RelationshipElementIdIntegrationTest {
         graphContext.getEnvironment().getPropertySources().addFirst(
                 new MapPropertySource("graphTest", Map.of("aio.life.neo4j.enabled", "true")));
         graphContext.registerBean(Driver.class, () -> driver, bean -> bean.setDestroyMethodName(""));
-        graphContext.register(Neo4jConfig.class, Neo4jDataAutoConfiguration.class);
+        graphContext.register(Neo4jConfig.class, DataNeo4jAutoConfiguration.class);
         graphContext.refresh();
     }
 

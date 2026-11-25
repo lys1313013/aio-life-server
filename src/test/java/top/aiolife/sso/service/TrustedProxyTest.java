@@ -10,13 +10,17 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.web.ServerProperties;
-import org.springframework.boot.autoconfigure.web.embedded.TomcatWebServerFactoryCustomizer;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
+import org.springframework.boot.web.server.autoconfigure.servlet.ServletWebServerFactoryCustomizer;
+import org.springframework.boot.autoconfigure.web.WebProperties;
+import org.springframework.boot.tomcat.autoconfigure.TomcatServerProperties;
+import org.springframework.boot.tomcat.autoconfigure.TomcatWebServerFactoryCustomizer;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.env.YamlPropertySourceLoader;
-import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
+import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -44,7 +48,9 @@ class TrustedProxyTest {
         sources.forEach(env.getPropertySources()::addLast);
         var config = Binder.get(env).bind("server", Bindable.of(ServerProperties.class)).get();
         var factory = new TomcatServletWebServerFactory();
-        new TomcatWebServerFactoryCustomizer(env, config).customize(factory);
+        var tomcat = Binder.get(env).bind("server.tomcat", Bindable.of(TomcatServerProperties.class)).get();
+        new ServletWebServerFactoryCustomizer(env, config, List.of(), List.of(), null).customize(factory);
+        new TomcatWebServerFactoryCustomizer(env, config, tomcat, new WebProperties()).customize(factory);
         factory.setAddress(InetAddress.getByName("127.0.0.1"));
         factory.setPort(0);
         var server = factory.getWebServer(context -> context.addServlet("client-ip", new HttpServlet() {
@@ -55,7 +61,7 @@ class TrustedProxyTest {
         }).addMapping("/"));
         try (var client = HttpClient.newHttpClient()) {
             server.start();
-            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getPort()))
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getPort() + factory.getContextPath() + "/"))
                     .timeout(Duration.ofSeconds(5))
                     .header("X-Forwarded-For", "203.0.113.9, 198.51.100.10, 192.0.2.80")
                     .header("Proxy-Client-IP", "203.0.113.10").build();
