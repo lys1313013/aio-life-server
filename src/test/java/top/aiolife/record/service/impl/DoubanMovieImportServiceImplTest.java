@@ -1,7 +1,7 @@
 package top.aiolife.record.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
-import org.springframework.test.util.ReflectionTestUtils;
+import top.aiolife.record.service.MovieCoverBackfillService;
 import top.aiolife.capture.service.DoubanSourceGuard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +36,9 @@ class DoubanMovieImportServiceImplTest {
     @Mock
     private IUserThirdPartyAccountService userThirdPartyAccountService;
 
+    @Mock
+    private MovieCoverBackfillService covers;
+
     @Test
     void newRecordMapsMarkedDateAndLeavesBlankDateNull() {
         DoubanMovieImportServiceImpl service = service();
@@ -57,6 +60,7 @@ class DoubanMovieImportServiceImplTest {
         assertEquals(5, inserted.getRating());
         assertEquals("https://movie.douban.com/subject/1292052/", inserted.getUrl());
 
+        verify(covers).enqueue(7L, List.of("1292052"));
         reset(movieMapper);
         when(movieMapper.selectList(any())).thenReturn(List.of());
         request = request(item("1295644", null, null));
@@ -81,11 +85,13 @@ class DoubanMovieImportServiceImplTest {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             DoubanMovieImportPreviewVO preview = service.preview(request);
             assertEquals(1, preview.getDuplicateCount());
+            verifyNoInteractions(covers);
             assertEquals("42", preview.getDuplicates().get(0).getExistingId());
 
             DoubanMovieImportResultVO result = service.importRecords(request);
             assertEquals(1, result.getSkippedCount());
         }
+        verify(covers).enqueue(7L, List.of("1292052"));
         verify(movieMapper, never()).updateById((MovieEntity) any());
         verify(movieMapper, never()).insert((MovieEntity) any());
     }
@@ -117,7 +123,6 @@ class DoubanMovieImportServiceImplTest {
     }
 
     private DoubanMovieImportServiceImpl service() {
-        var service = new DoubanMovieImportServiceImpl(movieMapper, userThirdPartyAccountService);
         var guard = mock(DoubanSourceGuard.class);
         lenient().when(guard.lockExisting(anyLong(), any())).thenAnswer(inv -> {
             var subject = (top.aiolife.record.util.DoubanSubjectUrl.Subject) inv.getArgument(1);
@@ -125,8 +130,7 @@ class DoubanMovieImportServiceImplTest {
                     .filter(e -> e.getUrl() != null && e.getUrl().contains("/subject/" + subject.subjectId() + "/"))
                     .findFirst().orElse(null);
         });
-        ReflectionTestUtils.setField(service, "doubanSources", guard);
-        return service;
+        return new DoubanMovieImportServiceImpl(movieMapper, userThirdPartyAccountService, guard, covers);
     }
 
     private static DoubanMovieImportReq request(DoubanMovieImportItemReq item) {

@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import top.aiolife.core.id.IdCodec;
+import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.resq.PageResp;
@@ -94,6 +95,12 @@ public class MovieController {
     public ApiResponse<DoubanMovieImportResultVO> importDouban(
             @Valid @RequestBody DoubanMovieImportReq request) {
         return ApiResponse.success(doubanMovieImportService.importRecords(request));
+    }
+
+    @Operation(summary = "批量补全缺失的豆瓣观影封面", description = "返回本次新加入后台队列的记录数")
+    @PostMapping("/covers/backfill")
+    public ApiResponse<Integer> backfillCovers(@CurrentUserId Long userId) {
+        return ApiResponse.success(doubanMovieImportService.enqueueMissingCovers(userId));
     }
 
     @Operation(summary = "查询待看及在看记录")

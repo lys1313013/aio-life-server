@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -90,6 +91,21 @@ public class CreativeWorkService {
         return work;
     }
 
+    /** 补图只写共享封面来源，保留已经解析的作品资料和个人观影字段。 */
+    @Transactional
+    public CreativeWorkEntity movieCoverSource(Subject subject, Supplier<String> fetchCover) {
+        long id = ensureSubject(subject, MediaType.MOVIE);
+        var work = works.lock(id);
+        if (work.getCoverUrl() == null) {
+            String url = fetchCover.get();
+            images.identity(url, AttachmentBizType.MOVIE);
+            work.setCoverUrl(url);
+            work.setUpdateTime(LocalDateTime.now());
+            works.updateById(work);
+        }
+        return work;
+    }
+
     public boolean detailsReady(Subject subject) {
         var work = works.findSubject(subject.mediaType().resourceType(), subject.subjectId());
         return work != null && work.getMetadataReadyTime() != null;
@@ -145,6 +161,26 @@ public class CreativeWorkService {
         }
     }
 
+    public Set<String> cachedMovieSubjects(List<Source> subjects) {
+        var matched = works.findSources(MediaType.MOVIE.resourceType(), subjects);
+        var ready = readyCoverIds(coverKeys(matched));
+        return matched.stream().filter(work -> ready.contains(work.getId()))
+                .map(CreativeWorkEntity::getExternalKey).collect(Collectors.toSet());
+    }
+
+    private Map<Long, ExternalResourceEntity> coverKeys(List<CreativeWorkEntity> matched) {
+        var keys = new HashMap<Long, ExternalResourceEntity>();
+        for (var work : matched) {
+            var key = coverKey(work);
+            if (key != null) keys.put(work.getId(), key);
+        }
+        return keys;
+    }
+
+    private Set<Long> readyCoverIds(Map<Long, ExternalResourceEntity> keys) {
+        return keys.isEmpty() ? Set.of() : Set.copyOf(sources.readyWorks(keys));
+    }
+
     public void fill(MediaType media, List<? extends RankedWorkView> records) {
         var identities = records.stream().filter(record -> record.getExternalKey() != null)
                 .map(record -> new Source(record.getPlatform(), record.getExternalKey()))
@@ -156,12 +192,8 @@ public class CreativeWorkService {
                 work -> new Source(work.getPlatform(), work.getExternalKey()), CreativeWorkEntity::getId));
         var ids = workBySource.values();
         var byWork = items.badges(ids).stream().collect(Collectors.groupingBy(RankingBadgeVO::getCreativeWorkId));
-        var keys = new HashMap<Long, ExternalResourceEntity>();
-        for (var work : matched) {
-            var key = coverKey(work);
-            if (key != null) keys.put(work.getId(), key);
-        }
-        Set<Long> ready = keys.isEmpty() ? Set.of() : Set.copyOf(sources.readyWorks(keys));
+        var keys = coverKeys(matched);
+        var ready = readyCoverIds(keys);
         for (var record : records) {
             Long id = workBySource.get(new Source(record.getPlatform(), record.getExternalKey()));
             if (id == null) continue;

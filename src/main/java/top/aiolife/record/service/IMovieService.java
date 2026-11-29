@@ -20,6 +20,8 @@ public interface IMovieService extends IService<MovieEntity> {
 
     MovieReq parseDouban(String url);
 
+    void ensureDoubanCover(String url, long owner);
+
     MovieEntity findByDoubanSubjectId(String subjectId);
 
     void updateCoverFileId(Long id, String fileId);

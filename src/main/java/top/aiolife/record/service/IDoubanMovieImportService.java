@@ -6,6 +6,8 @@ import top.aiolife.record.pojo.vo.DoubanMovieImportResultVO;
 
 public interface IDoubanMovieImportService {
 
+    int enqueueMissingCovers(long userId);
+
     DoubanMovieImportPreviewVO preview(DoubanMovieImportReq request);
 
     DoubanMovieImportResultVO importRecords(DoubanMovieImportReq request);

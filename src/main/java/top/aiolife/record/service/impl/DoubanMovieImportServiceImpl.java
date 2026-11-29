@@ -1,7 +1,7 @@
 package top.aiolife.record.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
-import org.springframework.beans.factory.annotation.Autowired;
+import top.aiolife.record.service.MovieCoverBackfillService;
 import top.aiolife.capture.service.DoubanSourceGuard;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -38,8 +38,13 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
     private final IMovieMapper movieMapper;
     private final IUserThirdPartyAccountService userThirdPartyAccountService;
 
-    @Autowired
-    private DoubanSourceGuard doubanSources;
+    private final DoubanSourceGuard doubanSources;
+    private final MovieCoverBackfillService covers;
+
+    @Override
+    public int enqueueMissingCovers(long userId) {
+        return covers.enqueue(userId, null);
+    }
 
     @Override
     public DoubanMovieImportPreviewVO preview(DoubanMovieImportReq request) {
@@ -87,6 +92,7 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
             inspection.existingBySubjectId().put(item.subjectId(), entity);
             created++;
         }
+        covers.enqueue(userId, inspection.items().stream().map(NormalizedItem::subjectId).toList());
         return new DoubanMovieImportResultVO(created, updated, skipped);
     }
 

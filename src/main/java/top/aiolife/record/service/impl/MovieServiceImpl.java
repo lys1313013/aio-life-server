@@ -232,6 +232,13 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
         return result;
     }
 
+    @Override
+    public void ensureDoubanCover(String url, long owner) {
+        var subject = DoubanSubjectUrl.parse(url);
+        var work = works.movieCoverSource(subject, () -> fetchDetails(subject.canonicalUrl()).getCoverImgUrl());
+        if (works.cachedCoverPath(work) == null) works.retryCover(work.getId(), owner);
+    }
+
     private MovieReq fetchDetails(String url) {
         MovieReq res = new MovieReq();
         res.setUrl(url);
@@ -262,7 +269,6 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
                     .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8")
                     .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
                     .header("Cache-Control", "no-cache")
-                    .header("Connection", "keep-alive")
                     .header("Referer", "https://m.douban.com/")
                     .header("Cookie", "bid=" + bid + ";")
                     .timeout(10000)
