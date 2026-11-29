@@ -1,6 +1,7 @@
 package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import top.aiolife.record.pojo.vo.ReadRecordVO;
@@ -11,6 +12,8 @@ import top.aiolife.record.service.VideoCoverDownloader;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import static org.mockito.Mockito.verifyNoInteractions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import top.aiolife.record.api.BaseIntegrationTest;
@@ -36,6 +39,37 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     @MockitoBean VideoCoverDownloader downloader;
+
+    @ParameterizedTest
+    @CsvSource({"book,read_record,24002,1007305", "movie,movie,24001,1292052"})
+    void 榜单按账号和完成状态汇总最近有值的完成日期(String media, String table, long listId, String subjectId) {
+        long owner = 77004500L;
+        String url = "https://" + media + ".douban.com/subject/" + subjectId + "/";
+        jdbc.update("""
+            INSERT INTO %s(id,title,type,url,user_id,status,finish_date,is_deleted)
+            SELECT id,'榜单日期测试',1,?,? + account_offset,status,finish_date,is_deleted
+            FROM (VALUES
+              (771001,0,'completed',DATE '2025-02-18',0),
+              (771002,0,'completed',DATE '2026-06-19',0),
+              (771003,0,'completed',NULL,0),
+              (771004,0,'completed',DATE '2026-12-01',1),
+              (771005,0,'in_progress',DATE '2026-12-02',0),
+              (771006,1,'completed',DATE '2026-12-03',0),
+              (771007,2,'completed',NULL,0)
+            ) AS fixture(id,account_offset,status,finish_date,is_deleted)
+            """.formatted(table), url, owner);
+
+        var items = catalog.top250(media, listId, owner);
+        assertEquals(250, items.size());
+        assertTrue(items.getFirst().isCompleted());
+        assertEquals(LocalDate.of(2026, 6, 19), items.getFirst().getFinishDate());
+        var undated = catalog.top250(media, listId, owner + 2).getFirst();
+        assertTrue(undated.isCompleted());
+        assertNull(undated.getFinishDate());
+        var untouched = catalog.top250(media, listId, owner + 3).getFirst();
+        assertFalse(untouched.isCompleted());
+        assertNull(untouched.getFinishDate());
+    }
 
     @Test
     void 共享封面按图片身份读取本地对象() {
@@ -174,6 +208,21 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
             var bookQuery = new ReadRecordQuery();
             bookQuery.setRankingListId(bookRecord.getRankings().getFirst().getRankingListId());
             assertTrue(books.pageList(bookQuery).getRecords().stream().anyMatch(r -> r.getId().equals(bookId.toString())));
+            assertFalse(catalog.top250("movie", 24001, TEST_USER_ID).getFirst().isCompleted());
+            film.setStatus(ProgressStatusEnum.COMPLETED);
+            movies.updateRecord(film);
+            reading.setId(bookId);
+            reading.setStatus(ProgressStatusEnum.COMPLETED);
+            books.updateRecord(reading);
+            for (String media : List.of("movie", "book")) {
+                long listId = media.equals("movie") ? 24001 : 24002;
+                var items = catalog.top250(media, listId, TEST_USER_ID);
+                assertEquals(250, items.size());
+                assertEquals(1, items.getFirst().getRank());
+                assertEquals((media.equals("movie") ? movie : book).getId().toString(), items.getFirst().getWorkId());
+                assertTrue(items.getFirst().isCompleted());
+                assertFalse(catalog.top250(media, listId, TEST_USER_ID + 1).getFirst().isCompleted());
+            }
             bookQuery.setRankingListId(movieQuery.getRankingListId());
             assertTrue(books.pageList(bookQuery).getRecords().isEmpty());
             network.verifyNoInteractions();

@@ -36,6 +36,12 @@ public class CreativeWorkController {
         works.writeCover(IdCodec.decode(id), response);
     }
 
+    @GetMapping("/{id}/ranking-cover")
+    @Operation(summary = "读取榜单作品封面，首次读取时缓存来源图片")
+    public void rankingCover(@PathVariable String id, @CurrentUserId Long userId, HttpServletResponse response) {
+        works.writeCover(IdCodec.decode(id), response, userId);
+    }
+
     @PostMapping("/{id}/cover/retry")
     @Operation(summary = "重试作品封面下载")
     public ApiResponse<Void> retry(@PathVariable String id, @CurrentUserId Long userId) {

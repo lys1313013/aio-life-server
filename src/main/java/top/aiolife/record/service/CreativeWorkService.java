@@ -27,6 +27,7 @@ import top.aiolife.record.pojo.entity.ExternalResourceEntity;
 import top.aiolife.record.pojo.vo.RankedWorkView;
 import top.aiolife.record.pojo.vo.RankingBadgeVO;
 import top.aiolife.record.pojo.vo.RankingOptionVO;
+import top.aiolife.record.pojo.vo.Top250ItemVO;
 import top.aiolife.record.util.DoubanSubjectUrl.MediaType;
 import top.aiolife.record.util.DoubanSubjectUrl.Subject;
 import top.aiolife.system.mapper.StorageObjectMapper;
@@ -46,6 +47,16 @@ public class CreativeWorkService {
     public List<RankingOptionVO> rankings(String media) {
         if (!List.of("movie", "book").contains(media)) throw new IllegalArgumentException("榜单类型无效");
         return lists.options(media);
+    }
+
+    public List<Top250ItemVO> top250(String media, long listId, long owner) {
+        var rows = items.top250(media, listId, owner);
+        for (var row : rows) {
+            if (row.getCoverHash() != null) {
+                row.setCoverPath(minio.getPublicImageUrl(row.getCoverHash(), row.getCoverContentType()));
+            }
+        }
+        return rows;
     }
 
     private Long ensureSubject(Subject subject, MediaType expected) {
@@ -146,8 +157,17 @@ public class CreativeWorkService {
     }
 
     public void writeCover(long id, HttpServletResponse response) {
+        writeCover(id, response, null);
+    }
+
+    /** 榜单按可见范围加载封面，首次读取复用已登记来源和共享下载缓存。 */
+    public void writeCover(long id, HttpServletResponse response, Long loadForUser) {
         response.setHeader("Cache-Control", "private, no-store");
-        var objectId = cachedObject(works.selectById(id));
+        var work = works.selectById(id);
+        var objectId = cachedObject(work);
+        if (objectId == null && loadForUser != null && work != null && work.getCoverUrl() != null) {
+            objectId = images.image(work.getCoverUrl(), imageType(work), loadForUser).getStorageObjectId();
+        }
         var object = objectId == null ? null : objects.selectById(objectId);
         if (object == null) {
             response.setStatus(404);
