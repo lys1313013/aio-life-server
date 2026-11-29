@@ -1,6 +1,6 @@
 package top.aiolife.export;
 
-import top.aiolife.support.CurrentSchema;
+import top.aiolife.support.AttachmentDatabaseFixture;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,9 +18,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
-class ExportDatasetRegistryTest {
+class ExportDatasetRegistryTest extends AttachmentDatabaseFixture {
     private final ObjectMapper json = new ObjectMapper();
 
     @Test
@@ -64,14 +63,12 @@ class ExportDatasetRegistryTest {
                                 .contains(column.key()),
                         item.key() + "." + column.key());
         }
-        var matcher =
-                Pattern.compile("CREATE TABLE(?: IF NOT EXISTS)? \"([^\"]+)\"")
-                        .matcher(CurrentSchema.baselineDdl());
-        while (matcher.find()) {
-            String table = matcher.group(1);
-            assertTrue(
-                    classified.contains(table),
-                    "Missing classification: " + table);
+        var tables = jdbc.queryForList("""
+                SELECT table_name FROM information_schema.tables
+                WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
+                """, String.class);
+        for (var table : tables) {
+            assertTrue(classified.contains(table), "Missing classification: " + table);
         }
     }
 
@@ -87,11 +84,10 @@ class ExportDatasetRegistryTest {
                                 Path.of("src/main/resources/export/excluded-columns.json")),
                         new TypeReference<>() {});
         for (var dataset : datasets) {
-            Set<String> actual = new HashSet<>();
-            var fields = Pattern.compile("(?m)^\\s*\"([^\"]+)\"\\s+").matcher(CurrentSchema.table(dataset.table()));
-            while (fields.find()) {
-                actual.add(fields.group(1));
-            }
+            var actual = new HashSet<>(jdbc.queryForList("""
+                    SELECT column_name FROM information_schema.columns
+                    WHERE table_schema = current_schema() AND table_name = ?
+                    """, String.class, dataset.table()));
             Set<String> classified = new HashSet<>();
             dataset.columns().forEach(column -> classified.add(column.key()));
             var omissions = excluded.getOrDefault(dataset.table(), Map.of());

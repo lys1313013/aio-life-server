@@ -1495,6 +1495,11 @@
         "type": "TEXT"
       },
       {
+        "key": "remark",
+        "label": "备注",
+        "type": "TEXT"
+      },
+      {
         "key": "user_id",
         "label": "用户 ID",
         "type": "TEXT"
@@ -1518,50 +1523,6 @@
         "key": "hidden_content",
         "label": "是否隐藏内容",
         "type": "NUMBER"
-      }
-    ]
-  },
-  {
-    "key": "thought_rela_event",
-    "title": "闪念关联",
-    "table": "thought_rela_event",
-    "ownerColumn": null,
-    "menus": [
-      "/record/think"
-    ],
-    "parents": [
-      {
-        "table": "thought",
-        "localColumn": "thought_id",
-        "targetColumn": "id",
-        "ownerColumn": "user_id"
-      }
-    ],
-    "columns": [
-      {
-        "key": "id",
-        "label": "记录ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "修改时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "thought_id",
-        "label": "闪念ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "content",
-        "label": "内容",
-        "type": "TEXT"
       }
     ]
   },
@@ -2077,6 +2038,21 @@
       {
         "key": "author",
         "label": "作者",
+        "type": "TEXT"
+      },
+      {
+        "key": "publication",
+        "label": "出版信息",
+        "type": "TEXT"
+      },
+      {
+        "key": "rating",
+        "label": "个人豆瓣评分",
+        "type": "NUMBER"
+      },
+      {
+        "key": "marked_date",
+        "label": "豆瓣标记日期",
         "type": "TEXT"
       },
       {
