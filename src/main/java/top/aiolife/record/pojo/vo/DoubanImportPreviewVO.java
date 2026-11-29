@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Data
-public class DoubanMovieImportPreviewVO {
+public class DoubanImportPreviewVO {
 
     private int total;
 
@@ -21,6 +21,11 @@ public class DoubanMovieImportPreviewVO {
     private List<DuplicateItem> duplicates = new ArrayList<>();
 
     private List<ErrorItem> errors = new ArrayList<>();
+
+    public void addError(int rowNumber, String message) {
+        errors.add(new ErrorItem(rowNumber, message));
+        errorCount = errors.size();
+    }
 
     @Data
     @NoArgsConstructor

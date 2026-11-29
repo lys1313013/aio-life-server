@@ -15,8 +15,8 @@ import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.pojo.req.DoubanMovieImportItemReq;
 import top.aiolife.record.pojo.req.DoubanMovieImportReq;
-import top.aiolife.record.pojo.vo.DoubanMovieImportPreviewVO;
-import top.aiolife.record.pojo.vo.DoubanMovieImportResultVO;
+import top.aiolife.record.pojo.vo.DoubanImportPreviewVO;
+import top.aiolife.record.pojo.vo.DoubanImportResultVO;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
 
 import java.time.LocalDate;
@@ -49,7 +49,7 @@ class DoubanMovieImportServiceImplTest {
 
         try (MockedStatic<StpUtil> auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
-            DoubanMovieImportResultVO result = service.importRecords(request);
+            DoubanImportResultVO result = service.importRecords(request);
             assertEquals(1, result.getCreatedCount());
         }
 
@@ -83,12 +83,12 @@ class DoubanMovieImportServiceImplTest {
 
         try (MockedStatic<StpUtil> auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
-            DoubanMovieImportPreviewVO preview = service.preview(request);
+            DoubanImportPreviewVO preview = service.preview(request);
             assertEquals(1, preview.getDuplicateCount());
             verifyNoInteractions(covers);
             assertEquals("42", preview.getDuplicates().get(0).getExistingId());
 
-            DoubanMovieImportResultVO result = service.importRecords(request);
+            DoubanImportResultVO result = service.importRecords(request);
             assertEquals(1, result.getSkippedCount());
         }
         verify(covers).enqueue(7L, List.of("1292052"));
@@ -112,7 +112,7 @@ class DoubanMovieImportServiceImplTest {
 
         try (MockedStatic<StpUtil> auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
-            DoubanMovieImportResultVO result = service.importRecords(request);
+            DoubanImportResultVO result = service.importRecords(request);
             assertEquals(1, result.getUpdatedCount());
         }
         assertEquals("原导演", existing.getDirector());

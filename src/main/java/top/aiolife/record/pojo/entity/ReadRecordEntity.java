@@ -25,6 +25,12 @@ public class ReadRecordEntity extends BaseEntity {
 
     private String author;
 
+    private String publication;
+    private Integer rating;
+
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate markedDate;
+
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String url;
 

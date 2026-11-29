@@ -10,11 +10,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.record.mapper.IMovieMapper;
 import top.aiolife.record.pojo.entity.MovieEntity;
-import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
+import top.aiolife.record.service.DoubanImportValidation;
 import top.aiolife.record.pojo.req.DoubanMovieImportItemReq;
 import top.aiolife.record.pojo.req.DoubanMovieImportReq;
-import top.aiolife.record.pojo.vo.DoubanMovieImportPreviewVO;
-import top.aiolife.record.pojo.vo.DoubanMovieImportResultVO;
+import top.aiolife.record.pojo.vo.DoubanImportPreviewVO;
+import top.aiolife.record.pojo.vo.DoubanImportResultVO;
 import top.aiolife.record.service.IDoubanMovieImportService;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
 import top.aiolife.record.util.DoubanSubjectUrl;
@@ -32,7 +32,6 @@ import java.util.Set;
 public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
 
     private static final String FORMAT = "aio-life-movie-import";
-    private static final int VERSION = 1;
     private static final int MAX_RECORDS = 10_000;
 
     private final IMovieMapper movieMapper;
@@ -47,17 +46,17 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
     }
 
     @Override
-    public DoubanMovieImportPreviewVO preview(DoubanMovieImportReq request) {
+    public DoubanImportPreviewVO preview(DoubanMovieImportReq request) {
         return inspect(request, StpUtil.getLoginIdAsLong()).preview();
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public DoubanMovieImportResultVO importRecords(DoubanMovieImportReq request) {
+    public DoubanImportResultVO importRecords(DoubanMovieImportReq request) {
         Long userId = StpUtil.getLoginIdAsLong();
         Inspection inspection = inspect(request, userId);
         if (!inspection.preview().getErrors().isEmpty()) {
-            DoubanMovieImportPreviewVO.ErrorItem first = inspection.preview().getErrors().get(0);
+            DoubanImportPreviewVO.ErrorItem first = inspection.preview().getErrors().get(0);
             throw new IllegalArgumentException("第 " + first.getRowNumber() + " 行：" + first.getMessage());
         }
 
@@ -93,24 +92,24 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
             created++;
         }
         covers.enqueue(userId, inspection.items().stream().map(NormalizedItem::subjectId).toList());
-        return new DoubanMovieImportResultVO(created, updated, skipped);
+        return new DoubanImportResultVO(created, updated, skipped);
     }
 
     private Inspection inspect(DoubanMovieImportReq request, Long userId) {
-        DoubanMovieImportPreviewVO preview = new DoubanMovieImportPreviewVO();
+        DoubanImportPreviewVO preview = new DoubanImportPreviewVO();
         if (request == null) {
-            addError(preview, 0, "导入内容不能为空");
+            preview.addError(0, "导入内容不能为空");
             return new Inspection(preview, List.of(), new HashMap<>());
         }
 
         List<DoubanMovieImportItemReq> records = request.getRecords() == null
                 ? List.of() : request.getRecords();
         preview.setTotal(records.size());
-        validateMetadata(request, userId, preview);
+        DoubanImportValidation.validateMetadata(request, FORMAT, userId, userThirdPartyAccountService, preview);
         if (records.isEmpty()) {
-            addError(preview, 0, "Movies 工作表中没有可导入记录");
+            preview.addError(0, "Movies 工作表中没有可导入记录");
         } else if (records.size() > MAX_RECORDS) {
-            addError(preview, 0, "单次最多导入 " + MAX_RECORDS + " 条记录");
+            preview.addError(0, "单次最多导入 " + MAX_RECORDS + " 条记录");
         }
 
         Map<String, MovieEntity> existingBySubjectId = loadExisting(userId);
@@ -122,7 +121,7 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
             try {
                 NormalizedItem item = normalize(row, rowNumber);
                 if (!fileSubjectIds.add(item.subjectId())) {
-                    addError(preview, rowNumber, "文件内存在重复的 douban_subject_id");
+                    preview.addError(rowNumber, "文件内存在重复的 douban_subject_id");
                     continue;
                 }
                 items.add(item);
@@ -131,36 +130,16 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
                     preview.setNewCount(preview.getNewCount() + 1);
                 } else {
                     preview.setDuplicateCount(preview.getDuplicateCount() + 1);
-                    preview.getDuplicates().add(new DoubanMovieImportPreviewVO.DuplicateItem(
+                    preview.getDuplicates().add(new DoubanImportPreviewVO.DuplicateItem(
                             rowNumber, item.subjectId(), item.row().getTitle(),
                             String.valueOf(existing.getId()), existing.getTitle()));
                 }
             } catch (IllegalArgumentException exception) {
-                addError(preview, rowNumber, exception.getMessage());
+                preview.addError(rowNumber, exception.getMessage());
             }
         }
         preview.setErrorCount(preview.getErrors().size());
         return new Inspection(preview, items, existingBySubjectId);
-    }
-
-    private void validateMetadata(DoubanMovieImportReq request, Long userId,
-                                  DoubanMovieImportPreviewVO preview) {
-        if (!FORMAT.equals(request.getFormat())) {
-            addError(preview, 0, "文件 format 必须为 " + FORMAT);
-        }
-        if (request.getVersion() == null || request.getVersion() != VERSION) {
-            addError(preview, 0, "仅支持 version=1 的导入文件");
-        }
-        if (!"douban".equals(request.getSource())) {
-            addError(preview, 0, "文件 source 必须为 douban");
-        }
-        UserThirdPartyAccountEntity binding = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, "douban");
-        if (binding == null || StrUtil.isBlank(binding.getPlatformUsername())) {
-            addError(preview, 0, "请先在账号绑定中绑定豆瓣账号 ID");
-        } else if (StrUtil.isBlank(request.getDoubanUserId())
-                || !binding.getPlatformUsername().trim().equals(request.getDoubanUserId().trim())) {
-            addError(preview, 0, "导出文件的豆瓣账号 ID 与当前绑定账号不一致");
-        }
     }
 
     private Map<String, MovieEntity> loadExisting(Long userId) {
@@ -248,16 +227,11 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
         return value.trim();
     }
 
-    private static void addError(DoubanMovieImportPreviewVO preview, int rowNumber, String message) {
-        preview.getErrors().add(new DoubanMovieImportPreviewVO.ErrorItem(rowNumber, message));
-        preview.setErrorCount(preview.getErrors().size());
-    }
-
     private record NormalizedItem(int rowNumber, String subjectId, String canonicalUrl,
                                   Integer type, DoubanMovieImportItemReq row) {
     }
 
-    private record Inspection(DoubanMovieImportPreviewVO preview, List<NormalizedItem> items,
+    private record Inspection(DoubanImportPreviewVO preview, List<NormalizedItem> items,
                               Map<String, MovieEntity> existingBySubjectId) {
     }
 }

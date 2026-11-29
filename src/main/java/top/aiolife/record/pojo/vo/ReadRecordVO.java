@@ -18,6 +18,12 @@ public class ReadRecordVO implements RankedWorkView {
     private Long retryCoverWorkId;
     private Integer type;
     private String author;
+
+    private String publication;
+    private Integer rating;
+
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate markedDate;
     private String url;
     @JsonIgnore
     private String platform;

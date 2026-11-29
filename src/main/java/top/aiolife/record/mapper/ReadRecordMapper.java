@@ -35,4 +35,15 @@ public interface ReadRecordMapper extends BaseMapper<ReadRecordEntity> {
     @Select("SELECT * FROM read_record WHERE user_id=#{userId} AND platform='douban' AND external_key=#{subjectId} AND is_deleted=0 FOR UPDATE")
     @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
     List<ReadRecordEntity> captureLockSubjects(@Param("userId") long userId,@Param("subjectId") String subjectId);
+
+    @Select("""
+            <script>
+            SELECT * FROM read_record
+            WHERE user_id=#{userId} AND platform='douban' AND is_deleted=0 AND external_key IN
+            <foreach collection="subjectIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY id FOR UPDATE
+            </script>
+            """)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    List<ReadRecordEntity> lockDoubanBooks(@Param("userId") long userId, @Param("subjectIds") List<String> subjectIds);
 }

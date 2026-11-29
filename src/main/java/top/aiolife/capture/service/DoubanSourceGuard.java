@@ -16,9 +16,11 @@ import top.aiolife.record.pojo.entity.ReadRecordEntity;
 import top.aiolife.record.util.DoubanSubjectUrl;
 import top.aiolife.sso.mapper.UserMapper;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-/** 所有豆瓣新增入口共享数据库来源锁；必须在事务内调用 lockExisting。 */
+/** 豆瓣新增和导入入口在各自的写入事务中共享同一个用户锁。 */
 @Service
 @RequiredArgsConstructor
 public class DoubanSourceGuard {
@@ -40,9 +42,24 @@ public class DoubanSourceGuard {
     }
 
     public BaseEntity lockExisting(long user, DoubanSubjectUrl.Subject s) {
-        // 复用现有用户行锁串行化同一用户的书影写入。
-        if (users.selectForAuthUpdate(user) == null) throw CaptureValues.missing();
+        lockUser(user);
         return find(user, s, true);
+    }
+
+    /** 在导入事务中一次锁定当前账号和本批已有书籍，覆盖与跳过均使用锁后的记录。 */
+    public Map<String, ReadRecordEntity> lockBooks(long user, List<String> subjectIds) {
+        lockUser(user);
+        var existing = new HashMap<String, ReadRecordEntity>();
+        for (var book : reads.lockDoubanBooks(user, subjectIds)) {
+            if (existing.putIfAbsent(book.getExternalKey(), book) != null) {
+                throw conflict("该豆瓣图书已有多条历史记录，请先在阅读页面处理重复记录");
+            }
+        }
+        return existing;
+    }
+
+    private void lockUser(long user) {
+        if (users.selectForAuthUpdate(user) == null) throw CaptureValues.missing();
     }
 
     public BaseEntity find(long user, DoubanSubjectUrl.Subject s, boolean lock) {

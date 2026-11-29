@@ -11,7 +11,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.UUID;
-import java.util.regex.Pattern;
+import top.aiolife.record.util.DoubanCoverPath;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -29,8 +29,6 @@ public class ExternalResourceService {
     private final DoubanCoverUrlPolicy douban;
     private final VideoCoverStorage storage;
     private final TransactionTemplate transactions;
-    private static final Pattern DOUBAN_PATH = Pattern.compile("^/view/photo/([^/]+)/(?:public/)?(p[0-9]+)\\.[A-Za-z0-9]+$");
-    private static final Pattern DOUBAN_BOOK_PATH = Pattern.compile("^/view/subject/([^/]+)/public/(s[0-9]+)\\.[A-Za-z0-9]+$");
 
     public ExternalResourceService(ExternalResourceMapper sources, VideoCoverDownloader downloader,
             DoubanCoverUrlPolicy douban, VideoCoverStorage storage, PlatformTransactionManager manager) {
@@ -74,12 +72,9 @@ public class ExternalResourceService {
             if (type!=AttachmentBizType.MOVIE && type!=AttachmentBizType.READ_RECORD) throw new IllegalArgumentException("不支持的远程图片业务");
             String url=douban.validate(raw);
             String path=URI.create(url).getRawPath();
-            var match=DOUBAN_PATH.matcher(path);
-            // 图书使用 subject/s 标识，电影海报使用 photo/p 标识；都保留 CDN 的稳定图片身份。
-            if (!match.matches() && type==AttachmentBizType.READ_RECORD) match=DOUBAN_BOOK_PATH.matcher(path);
-            if (!match.matches()) throw new IllegalArgumentException("不支持的豆瓣封面路径");
+            var cover=DoubanCoverPath.parse(path, type==AttachmentBizType.READ_RECORD);
             result.setPlatform("douban"); result.setResourceType(type==AttachmentBizType.MOVIE?"movie_poster":"book_cover");
-            result.setExternalKey(match.group(2)); result.setVariant(match.group(1)); result.setSourceUrl(url);
+            result.setExternalKey(cover.externalKey()); result.setVariant(cover.variant()); result.setSourceUrl(url);
         }
         if(result.getExternalKey().length()>255 || result.getVariant().length()>128)
             throw new IllegalArgumentException("来源标识过长");

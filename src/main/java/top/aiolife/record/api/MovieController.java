@@ -18,8 +18,8 @@ import top.aiolife.record.pojo.query.MovieQuery;
 import top.aiolife.record.pojo.req.DoubanMovieImportReq;
 import top.aiolife.record.pojo.req.MovieCreateReq;
 import top.aiolife.record.pojo.req.MovieReq;
-import top.aiolife.record.pojo.vo.DoubanMovieImportPreviewVO;
-import top.aiolife.record.pojo.vo.DoubanMovieImportResultVO;
+import top.aiolife.record.pojo.vo.DoubanImportPreviewVO;
+import top.aiolife.record.pojo.vo.DoubanImportResultVO;
 import top.aiolife.record.pojo.vo.MovieParseVO;
 import top.aiolife.record.pojo.vo.MovieVO;
 import top.aiolife.record.service.IDoubanMovieImportService;
@@ -85,14 +85,14 @@ public class MovieController {
 
     @Operation(summary = "预览豆瓣观影记录导入")
     @PostMapping("/import/douban/preview")
-    public ApiResponse<DoubanMovieImportPreviewVO> previewDoubanImport(
+    public ApiResponse<DoubanImportPreviewVO> previewDoubanImport(
             @Valid @RequestBody DoubanMovieImportReq request) {
         return ApiResponse.success(doubanMovieImportService.preview(request));
     }
 
     @Operation(summary = "导入豆瓣观影记录")
     @PostMapping("/import/douban")
-    public ApiResponse<DoubanMovieImportResultVO> importDouban(
+    public ApiResponse<DoubanImportResultVO> importDouban(
             @Valid @RequestBody DoubanMovieImportReq request) {
         return ApiResponse.success(doubanMovieImportService.importRecords(request));
     }

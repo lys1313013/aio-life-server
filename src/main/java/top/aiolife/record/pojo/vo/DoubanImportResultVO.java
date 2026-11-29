@@ -5,7 +5,7 @@ import lombok.Data;
 
 @Data
 @AllArgsConstructor
-public class DoubanMovieImportResultVO {
+public class DoubanImportResultVO {
 
     private int createdCount;
 
