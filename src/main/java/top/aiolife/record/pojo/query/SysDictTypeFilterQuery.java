@@ -12,4 +12,6 @@ public class SysDictTypeFilterQuery {
      * 字典名称
      */
     private String dictName;
+    private String sortField;
+    private boolean descending;
 }

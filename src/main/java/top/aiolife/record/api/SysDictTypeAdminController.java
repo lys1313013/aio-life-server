@@ -46,12 +46,8 @@ public class SysDictTypeAdminController {
     @GetMapping("/query")
     public ApiResponse<PageResp<SysDictTypeVO>> query(
             @QueryParams CommonQuery<SysDictTypeFilterQuery> requestQuery) {
-        CommonQuery<SysDictTypeEntity> query = requestQuery.map(
-                RecordApiConvertor.INSTANCE::fromSysDictTypeFilterQuery);
-        SysDictTypeEntity condition = query.getCondition();
         PageResp<SysDictTypeEntity> page = sysDictService.pageSysDictType(
-                condition == null ? null : condition.getDictName(),
-                query.getPage(), query.getPageSize());
+                requestQuery.getCondition(), requestQuery.getPage(), requestQuery.getPageSize());
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toSysDictTypeVOPage(page));
     }
 

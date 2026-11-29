@@ -4,6 +4,7 @@ import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.entity.SysDictDataEntity;
 import top.aiolife.record.pojo.entity.SysDictTypeEntity;
 import top.aiolife.record.pojo.query.SysDictTypeQuery;
+import top.aiolife.record.pojo.query.SysDictTypeFilterQuery;
 
 import java.util.List;
 
@@ -30,7 +31,7 @@ public interface ISysDictService {
 
     boolean deleteSysDictData(long id, long userId);
 
-    PageResp<SysDictTypeEntity> pageSysDictType(String dictName, int page, int pageSize);
+    PageResp<SysDictTypeEntity> pageSysDictType(SysDictTypeFilterQuery condition, int page, int pageSize);
 
     boolean createSysDictType(SysDictTypeEntity entity, long userId);
 

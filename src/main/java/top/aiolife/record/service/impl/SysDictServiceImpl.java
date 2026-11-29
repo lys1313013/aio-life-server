@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.LocalDateTime;
-import java.util.Collection;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -20,6 +19,7 @@ import top.aiolife.record.mapper.ISysDictTypeMapper;
 import top.aiolife.record.pojo.entity.SysDictDataEntity;
 import top.aiolife.record.pojo.entity.SysDictTypeEntity;
 import top.aiolife.record.pojo.query.SysDictTypeQuery;
+import top.aiolife.record.pojo.query.SysDictTypeFilterQuery;
 import top.aiolife.record.service.ISysDictService;
 
 /**
@@ -68,53 +68,8 @@ public class SysDictServiceImpl implements ISysDictService {
 
     @Override
     public PageResp<SysDictDataEntity> pageSysDictData(SysDictTypeQuery condition, int page, int pageSize) {
-        LambdaQueryWrapper<SysDictDataEntity> lambdaQueryWrapper = new LambdaQueryWrapper<>();
-        QueryOrder.ascNullsFirst(lambdaQueryWrapper, SysDictDataEntity::getDictTypeId,
-                SysDictDataEntity::getSortOrder, SysDictDataEntity::getId);
-
-        if (condition != null && SysUtil.isNotEmpty(condition.getDictLabel())) {
-            IlikeQuery.anyOf(lambdaQueryWrapper, condition.getDictLabel(), SysDictDataEntity::getDictLabel);
-        }
-
-        // 字典名称使用字典类型表过滤查询
-        if (condition != null && SysUtil.isNotEmpty(condition.getDictType())) {
-            LambdaQueryWrapper<SysDictTypeEntity> typeQueryWrapper = new LambdaQueryWrapper<>();
-            typeQueryWrapper.eq(SysDictTypeEntity::getDictType, condition.getDictType());
-            List<SysDictTypeEntity> sysDictTypeEntities = sysDictTypeMapper.selectList(typeQueryWrapper);
-            if (SysUtil.isEmpty(sysDictTypeEntities)) {
-                // 类型不存在时保持原接口返回空数据
-                return null;
-            }
-            Collection<Long> dictTypeIdList = sysDictTypeEntities.stream()
-                    .map(SysDictTypeEntity::getId).distinct().toList();
-            lambdaQueryWrapper.in(SysDictDataEntity::getDictTypeId, dictTypeIdList);
-        }
-
-        Page<SysDictDataEntity> pageRequest = new Page<>(page, pageSize);
-        IPage<SysDictDataEntity> iPage = sysDictDataMapper.selectPage(pageRequest, lambdaQueryWrapper);
-        if (iPage.getTotal() == 0) {
-            return PageResp.of();
-        }
-
-        List<SysDictDataEntity> records = iPage.getRecords();
-        if (records.isEmpty()) {
-            return PageResp.of(records, iPage.getTotal());
-        }
-
-        // 补充 dictName
-        Collection<Long> dictTypeIdList = records.stream()
-                .map(SysDictDataEntity::getDictTypeId).distinct().toList();
-        List<SysDictTypeEntity> sysDictTypeEntities = sysDictTypeMapper.selectByIds(dictTypeIdList);
-        records.forEach(sysDictDataEntity -> {
-            for (SysDictTypeEntity sysDictTypeEntity : sysDictTypeEntities) {
-                if (sysDictDataEntity.getDictTypeId().equals(sysDictTypeEntity.getId())) {
-                    sysDictDataEntity.setDictName(sysDictTypeEntity.getDictName());
-                    sysDictDataEntity.setDictType(sysDictTypeEntity.getDictType());
-                    break;
-                }
-            }
-        });
-        return PageResp.of(records, iPage.getTotal());
+        Page<SysDictDataEntity> result = sysDictDataMapper.pageWithType(new Page<>(page, pageSize), condition);
+        return PageResp.of(result.getRecords(), result.getTotal());
     }
 
     @Override
@@ -152,10 +107,21 @@ public class SysDictServiceImpl implements ISysDictService {
     }
 
     @Override
-    public PageResp<SysDictTypeEntity> pageSysDictType(String dictName, int page, int pageSize) {
+    public PageResp<SysDictTypeEntity> pageSysDictType(SysDictTypeFilterQuery condition, int page, int pageSize) {
         LambdaQueryWrapper<SysDictTypeEntity> lambdaQueryWrapper = new LambdaQueryWrapper<>();
-        IlikeQuery.anyOf(lambdaQueryWrapper, SysUtil.isNotEmpty(dictName),
-                dictName, SysDictTypeEntity::getDictName);
+        if (condition != null) {
+            IlikeQuery.anyOf(lambdaQueryWrapper, SysUtil.isNotEmpty(condition.getDictName()),
+                    condition.getDictName(), SysDictTypeEntity::getDictName);
+            if (condition.getSortField() != null) {
+                lambdaQueryWrapper.orderBy(true, !condition.isDescending(), switch (condition.getSortField()) {
+                    case "dictName" -> SysDictTypeEntity::getDictName;
+                    case "dictType" -> SysDictTypeEntity::getDictType;
+                    case "remark" -> SysDictTypeEntity::getRemark;
+                    case "updateTime" -> SysDictTypeEntity::getUpdateTime;
+                    default -> throw new IllegalArgumentException("不支持的字典排序字段");
+                });
+            }
+        }
         lambdaQueryWrapper.orderByAsc(SysDictTypeEntity::getId);
 
         Page<SysDictTypeEntity> pageRequest = new Page<>(page, pageSize);
