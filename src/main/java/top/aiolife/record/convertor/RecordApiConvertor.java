@@ -24,7 +24,6 @@ import top.aiolife.record.pojo.entity.TaskColumnEntity;
 import top.aiolife.record.pojo.entity.TaskDetailEntity;
 import top.aiolife.record.pojo.entity.TaskEntity;
 import top.aiolife.record.pojo.entity.ThoughtEntity;
-import top.aiolife.record.pojo.entity.ThoughtRelaEventEntity;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
@@ -80,7 +79,6 @@ import top.aiolife.record.pojo.req.TaskDetailSortReq;
 import top.aiolife.record.pojo.req.TaskDetailUpdateReq;
 import top.aiolife.record.pojo.req.TaskSortReq;
 import top.aiolife.record.pojo.req.TaskUpdateReq;
-import top.aiolife.record.pojo.req.ThoughtEventUpdateReq;
 import top.aiolife.record.pojo.req.ThoughtUpdateReq;
 import top.aiolife.record.pojo.req.TimeRecordDeleteByDateReq;
 import top.aiolife.record.pojo.req.TimeRecordExerciseReq;
@@ -120,7 +118,6 @@ import top.aiolife.record.pojo.vo.SysDictTypeVO;
 import top.aiolife.record.pojo.vo.TaskColumnVO;
 import top.aiolife.record.pojo.vo.TaskDetailVO;
 import top.aiolife.record.pojo.vo.TaskVO;
-import top.aiolife.record.pojo.vo.ThoughtEventVO;
 import top.aiolife.record.pojo.vo.ThoughtRecordVO;
 import top.aiolife.record.pojo.vo.TimeRecordListVO;
 import top.aiolife.record.pojo.vo.TimeRecordRecommendationVO;
@@ -233,13 +230,6 @@ public interface RecordApiConvertor {
         return page == null ? null : page.map(this::toHonorCategoryVO);
     }
 
-    ThoughtEventVO toThoughtEventVO(ThoughtRelaEventEntity entity);
-    List<ThoughtEventVO> toThoughtEventVOList(List<ThoughtRelaEventEntity> entities);
-
-    default PageResp<ThoughtEventVO> toThoughtEventVOPage(PageResp<ThoughtRelaEventEntity> page) {
-        return page == null ? null : page.map(this::toThoughtEventVO);
-    }
-
     ThoughtRecordVO toThoughtRecordVO(ThoughtEntity entity);
     List<ThoughtRecordVO> toThoughtRecordVOList(List<ThoughtEntity> entities);
 
@@ -304,9 +294,6 @@ public interface RecordApiConvertor {
     default PageResp<AnniversaryRecordVO> toAnniversaryRecordVOPage(PageResp<AnniversaryRecordEntity> page) {
         return page == null ? null : page.map(this::toAnniversaryRecordVO);
     }
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    ThoughtRelaEventEntity fromThoughtEventUpdateReq(ThoughtEventUpdateReq request);
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     MilestoneEntity fromMilestoneCreateReq(MilestoneCreateReq request);

@@ -48,9 +48,6 @@ public interface AccountErasureMapper {
     @Delete("DELETE FROM feedback_comment WHERE user_id = #{userId} OR feedback_id IN (SELECT id FROM feedback WHERE user_id = #{userId})")
     int purgeFeedbackReplies(@Param("userId") long userId, @Param("email") String email);
 
-    @Delete("DELETE FROM thought_rela_event WHERE create_user = #{userId} OR thought_id IN (SELECT id FROM thought WHERE user_id = #{userId})")
-    int purgeThoughtEvents(@Param("userId") long userId, @Param("email") String email);
-
     @Delete("DELETE FROM api_key_log WHERE api_key_id IN (SELECT id FROM api_key WHERE user_id = #{userId})")
     int purgeApiLogs(@Param("userId") long userId, @Param("email") String email);
 
@@ -209,7 +206,6 @@ public interface AccountErasureMapper {
 
     default void purgePersonalRecords(long userId, String email) {
         purgeFeedbackReplies(userId, email);
-        purgeThoughtEvents(userId, email);
         purgeApiLogs(userId, email);
         purgeImageTasks(userId, email);
         purgeMessages(userId, email);

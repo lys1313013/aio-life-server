@@ -74,11 +74,7 @@ curl -X POST 'http://localhost:45678/api/mcp' \
       "name": "thought_save",
       "arguments": {
         "content": "今天完成了 MCP 接入",
-        "events": [
-          {
-            "content": "新增 streamable-http MCP server"
-          }
-        ]
+        "remark": "通过 streamable-http 验证了工具调用"
       }
     }
   }'

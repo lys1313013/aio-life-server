@@ -13,7 +13,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.ApiRequestFixtures;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.record.api.*;
@@ -43,7 +42,7 @@ class PermissionMutationTest {
     @BeforeAll
     static void tables() {
         for (Class<?> type : List.of(TaskEntity.class, TaskColumnEntity.class, TaskDetailEntity.class,
-                ThoughtEntity.class, ThoughtRelaEventEntity.class, EventRecordEntity.class, AttachmentEntity.class,
+                ThoughtEntity.class, EventRecordEntity.class, AttachmentEntity.class,
                 HonorRecordEntity.class, TimeTrackerCategoryEntity.class, UserDictDataEntity.class)) {
             TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), type.getName()), type);
         }
@@ -161,25 +160,21 @@ class PermissionMutationTest {
     }
 
     @Test
-    void foreignThoughtEvent_isNeverUpsertedOrReparented() {
-        try (var login = mockStatic(StpUtil.class)) {
-            login.when(StpUtil::getLoginIdAsLong).thenReturn(11L);
-            var thoughts = mock(IThoughtMapper.class); var events = mock(IRelaEventMapper.class);
-            when(thoughts.update(any(ThoughtEntity.class), anyWrapper())).thenReturn(1);
-            when(events.update(any(ThoughtRelaEventEntity.class), anyWrapper())).thenReturn(0);
-            var thoughtService = new top.aiolife.record.service.impl.ThoughtServiceImpl(thoughts, events);
-            var controller = new ThoughtController(thoughtService, mock(ThoughtCreationService.class));
-            var input = new ThoughtEntity(); var event = new ThoughtRelaEventEntity();
-            event.setId(99L); event.setThoughtId(88L); event.setContent("外来事件"); input.setEvents(List.of(event));
-            assertThrows(IllegalArgumentException.class, () -> controller.update("11", "7", ApiRequestFixtures.request(input, ThoughtUpdateReq.class)));
-            var saved = ArgumentCaptor.forClass(ThoughtRelaEventEntity.class);
-            ArgumentCaptor<Wrapper<ThoughtRelaEventEntity>> query = ArgumentCaptor.captor();
-            verify(events).update(saved.capture(), query.capture());
-            assertNull(saved.getValue().getThoughtId());
-            assertTrue(query.getValue().getSqlSegment().contains("thought_id"));
-            verify(events, never()).insertOrUpdate(any(ThoughtRelaEventEntity.class));
-            verify(events, never()).insert(any(ThoughtRelaEventEntity.class));
-        }
+    void thoughtRemarkUpdateRequiresOwner() {
+        var thoughts = mock(IThoughtMapper.class);
+        var service = new top.aiolife.record.service.impl.ThoughtServiceImpl(thoughts);
+        var controller = new ThoughtController(service, mock(ThoughtCreationService.class));
+        var request = new ThoughtUpdateReq();
+        request.setRemark("测试备注");
+        assertThrows(IllegalArgumentException.class, () -> controller.update("11", "7", request));
+
+        var saved = ArgumentCaptor.forClass(ThoughtEntity.class);
+        ArgumentCaptor<Wrapper<ThoughtEntity>> query = ArgumentCaptor.captor();
+        verify(thoughts).update(saved.capture(), query.capture());
+        assertEquals(11L, saved.getValue().getUserId());
+        assertEquals(7L, saved.getValue().getId());
+        assertEquals("测试备注", saved.getValue().getRemark());
+        assertTrue(query.getValue().getSqlSegment().contains("user_id"));
     }
 
     @Test
@@ -235,8 +230,5 @@ class PermissionMutationTest {
     void globalNotification_requiresAdmin() throws Exception {
         var role = LeetcodeAdminController.class.getAnnotation(SaCheckRole.class);
         assertNotNull(role); assertArrayEquals(new String[]{"admin"}, role.value());
-        assertNotNull(top.aiolife.record.service.impl.ThoughtServiceImpl.class
-                .getMethod("updateForUser", long.class, long.class, ThoughtEntity.class)
-                .getAnnotation(Transactional.class));
     }
 }

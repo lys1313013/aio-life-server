@@ -32,12 +32,26 @@ class PostgresqlMigrationIT {
             assertTrue(pending.length > 0, "项目应包含可执行迁移");
             var latestVersion = pending[pending.length - 1].getVersion();
             assertNotNull(latestVersion);
-            assertEquals(pending.length, flyway.migrate().migrationsExecuted);
+            var beforeRemark = Flyway.configure().configuration(configuration).target("20261125.01").load();
+            int beforeCount = beforeRemark.migrate().migrationsExecuted;
+            try (var connection = DriverManager.getConnection(url, "postgres", "isolated-fixture");
+                 var statement = connection.createStatement()) {
+                statement.execute("INSERT INTO thought(id,user_id,content) VALUES (21,1,'模拟闪念'),(22,1,'无事件')");
+                statement.execute("""
+                        INSERT INTO thought_rela_event(id,thought_id,content,create_time,is_deleted) VALUES
+                        (32,21,'第二条','2026-10-01',0),(31,21,'第一条','2026-10-01',0),
+                        (30,21,'第三条','2026-10-02',0),(33,21,'已删除','2026-10-03',1)
+                        """);
+            }
+            assertEquals(pending.length, beforeCount + flyway.migrate().migrationsExecuted);
             assertEquals(latestVersion, flyway.info().current().getVersion());
             assertEquals(0, flyway.migrate().migrationsExecuted);
             try (var connection = DriverManager.getConnection(url,"postgres","isolated-fixture")) {
                 var snapshot = SchemaSnapshot.read(connection);
-                assertEquals(74, snapshot.sections().get("tables").size());
+                assertEquals("第一条\n第二条\n第三条", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=21").getFirst().getFirst());
+                assertEquals("", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=22").getFirst().getFirst());
+                assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('thought_rela_event')").getFirst().getFirst());
+                assertEquals(73, snapshot.sections().get("tables").size());
                 assertTrue(snapshot.sections().get("columns").stream().allMatch(c -> c.get(9)!=null && !c.get(9).isBlank()));
                 assertEquals("0", SchemaSnapshot.rows(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='sys_dict_data' AND column_name='dict_type'").getFirst().getFirst());
                 assertEquals("1", SchemaSnapshot.rows(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='sys_dict_type' AND column_name='id'").getFirst().getFirst());
@@ -48,7 +62,7 @@ class PostgresqlMigrationIT {
                 assertEquals("31", SchemaSnapshot.rows(connection, "SELECT count(*) FROM sys_region WHERE parent_code IS NULL").getFirst().getFirst());
                 assertEquals("3196", SchemaSnapshot.rows(connection, "SELECT count(*) FROM university").getFirst().getFirst());
                 assertEquals("500", SchemaSnapshot.rows(connection, "SELECT count(*) FROM ranking_list_item WHERE is_deleted=0").getFirst().getFirst());
-                assertEquals("112", SchemaSnapshot.rows(connection, "SELECT count(*) FROM query_schema_relation WHERE is_deleted=0").getFirst().getFirst());
+                assertEquals("111", SchemaSnapshot.rows(connection, "SELECT count(*) FROM query_schema_relation WHERE is_deleted=0").getFirst().getFirst());
                 Path contract = temporary.resolve("contract.json");
                 SchemaContract.write(contract,root,latestVersion.getVersion(),connection);
                 SchemaContract.read(contract,root).check(connection);

@@ -113,7 +113,7 @@ public class RecordMcpTools {
         return true;
     }
 
-    @Tool("保存一条想法，并可附带多个关联事件")
+    @Tool("保存一条闪念，可填写备注")
     public boolean thought_save(ThoughtSaveReq req) {
         thoughtCreationService.create(StpUtil.getLoginIdAsLong(), req);
         return true;

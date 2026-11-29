@@ -157,16 +157,13 @@ class ApiBoundaryContractTest {
     }
 
     @Test
-    void 关联事件和附件保留空列表及未传的区别() throws Exception {
-        var absent = json.readValue("{}", ThoughtUpdateReq.class);
-        var empty = json.readValue("{\"events\":[]}", ThoughtUpdateReq.class);
-        assertNull(RecordApiConvertor.INSTANCE.fromThoughtUpdateReq(absent).getEvents());
-        assertEquals(List.of(), RecordApiConvertor.INSTANCE.fromThoughtUpdateReq(empty).getEvents());
-        var nested = json.readValue("{\"events\":[{\"id\":\"9007199254740993\",\"content\":\"事件\",\"thoughtId\":\"22\",\"createUser\":\"22\"}]}", ThoughtUpdateReq.class);
-        var event = RecordApiConvertor.INSTANCE.fromThoughtUpdateReq(nested).getEvents().getFirst();
-        assertEquals(9007199254740993L, event.getId());
-        assertNull(event.getThoughtId());
-        assertNull(event.getCreateUser());
+    void 闪念备注省略时保留且可显式清空() throws Exception {
+        assertNull(RecordApiConvertor.INSTANCE.fromThoughtUpdateReq(json.readValue("{}", ThoughtUpdateReq.class)).getRemark());
+        assertEquals("", RecordApiConvertor.INSTANCE.fromThoughtUpdateReq(json.readValue("{\"remark\":null}", ThoughtUpdateReq.class)).getRemark());
+    }
+
+    @Test
+    void 附件保留空列表及未传的区别() throws Exception {
         assertNull(RecordApiConvertor.INSTANCE.fromHonorRecordUpdateReq(json.readValue("{}", HonorRecordUpdateReq.class)).getFileIds());
         assertEquals(List.of(), RecordApiConvertor.INSTANCE.fromHonorRecordUpdateReq(json.readValue("{\"fileIds\":[]}", HonorRecordUpdateReq.class)).getFileIds());
     }
@@ -189,7 +186,7 @@ class ApiBoundaryContractTest {
     }
 
     @Test
-    void 前端正在展示的财务时间和事件时间继续返回() {
+    void 前端正在展示的财务时间和闪念时间继续返回() {
         LocalDateTime time = LocalDateTime.of(2026, 10, 1, 12, 30);
         var expense = new ExpenseEntity(); expense.setCreateTime(time); expense.setUpdateTime(time);
         JsonNode expenseJson = json.valueToTree(RecordApiConvertor.INSTANCE.toExpenseVO(expense));
@@ -197,8 +194,8 @@ class ApiBoundaryContractTest {
         assertEquals("2026-10-01 12:30:00", expenseJson.path("updateTime").asText());
         var income = new IncomeEntity(); income.setUpdateTime(time);
         assertEquals("2026-10-01 12:30:00", json.valueToTree(RecordApiConvertor.INSTANCE.toIncomeVO(income)).path("updateTime").asText());
-        var event = new ThoughtRelaEventEntity(); event.setCreateTime(time);
-        assertEquals("2026-10-01 12:30:00", json.valueToTree(RecordApiConvertor.INSTANCE.toThoughtEventVO(event)).path("createTime").asText());
+        var thought = new ThoughtEntity(); thought.setCreateTime(time);
+        assertEquals("2026-10-01 12:30:00", json.valueToTree(RecordApiConvertor.INSTANCE.toThoughtRecordVO(thought)).path("createTime").asText());
     }
 
     @Test

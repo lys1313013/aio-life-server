@@ -1,8 +1,6 @@
 package top.aiolife.record.pojo.entity;
 
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
-import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -24,10 +22,9 @@ public class ThoughtEntity extends BaseEntity {
 
     private String content;
 
+    private String remark;
+
     private Integer isPinned;
 
     private Boolean hiddenContent;
-
-    @TableField(exist = false)
-    private List<ThoughtRelaEventEntity> events;
 }
