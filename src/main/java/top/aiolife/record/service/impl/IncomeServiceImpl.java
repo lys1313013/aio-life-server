@@ -1,6 +1,7 @@
 package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import java.time.LocalDate;
@@ -11,10 +12,12 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.QueryOrder;
-import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.util.SysUtil;
+import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.enums.DictTypeEnum;
 import top.aiolife.record.enums.LedgerSort;
 import top.aiolife.record.mapper.IIncomeMapper;
@@ -23,6 +26,7 @@ import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.query.IncomeQuery;
 import top.aiolife.record.pojo.vo.IncStaByYearVO;
 import top.aiolife.record.pojo.vo.IncStaticByYearVO;
+import top.aiolife.record.pojo.vo.IncomePageVO;
 import top.aiolife.record.service.IIncomeService;
 import top.aiolife.record.service.UserDictDataService;
 
@@ -39,7 +43,8 @@ public class IncomeServiceImpl extends ServiceImpl<IIncomeMapper, IncomeEntity> 
     private final UserDictDataService userDictDataService;
 
     @Override
-    public PageResp<IncomeEntity> pageForUser(long userId, IncomeQuery condition, int page, int pageSize) {
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public IncomePageVO pageForUser(long userId, IncomeQuery condition, int page, int pageSize) {
         LambdaQueryWrapper<IncomeEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(IncomeEntity::getUserId, userId);
         if (condition != null) {
@@ -56,14 +61,24 @@ public class IncomeServiceImpl extends ServiceImpl<IIncomeMapper, IncomeEntity> 
             wrapper.lt(SysUtil.isNotEmpty(condition.getEndTimeBefore()), IncomeEntity::getIncomeDate,
                     condition.getEndTimeBefore());
         }
+        IncomePageVO result = baseMapper.summarize(wrapper);
         LedgerSort sort = condition == null ? null : condition.getSort();
-        wrapper.orderBy(sort == LedgerSort.AMOUNT_ASC || sort == LedgerSort.AMOUNT_DESC,
-                sort == LedgerSort.AMOUNT_ASC, IncomeEntity::getGrossAmount);
+        if (sort != null && sort != LedgerSort.DATE_ASC && sort != LedgerSort.DATE_DESC) {
+            SFunction<IncomeEntity, ?> column = switch (sort) {
+                case AMOUNT_ASC, AMOUNT_DESC -> IncomeEntity::getGrossAmount;
+                case TYPE_ASC, TYPE_DESC -> IncomeEntity::getIncomeTypeId;
+                case UPDATED_ASC, UPDATED_DESC -> IncomeEntity::getUpdateTime;
+                case REMARK_ASC, REMARK_DESC -> IncomeEntity::getRemark;
+                default -> throw new IllegalArgumentException("不支持的排序字段");
+            };
+            wrapper.orderBy(true, sort.ascending(), column);
+        }
         wrapper.orderBy(true, sort == LedgerSort.DATE_ASC, IncomeEntity::getIncomeDate);
         QueryOrder.ascNullsFirst(wrapper, IncomeEntity::getIncomeTypeId);
         wrapper.orderByDesc(IncomeEntity::getId);
-        Page<IncomeEntity> result = baseMapper.selectPage(new Page<>(page, pageSize), wrapper);
-        return PageResp.of(result.getRecords(), result.getTotal());
+        Page<IncomeEntity> details = baseMapper.selectPage(new Page<>(page, pageSize, false), wrapper);
+        result.setItems(RecordApiConvertor.INSTANCE.toIncomeVOList(details.getRecords()));
+        return result;
     }
 
     @Override

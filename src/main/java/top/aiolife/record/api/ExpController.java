@@ -3,8 +3,8 @@ package top.aiolife.record.api;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +12,6 @@ import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.resq.ApiResponse;
-import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.ExpenseEntity;
@@ -21,7 +20,7 @@ import top.aiolife.record.pojo.req.CommonReq;
 import top.aiolife.record.pojo.req.ExpenseCreateReq;
 import top.aiolife.record.pojo.req.ExpenseUpdateReq;
 import top.aiolife.record.pojo.vo.ExpStaticByYearVO;
-import top.aiolife.record.pojo.vo.ExpenseVO;
+import top.aiolife.record.pojo.vo.ExpensePageVO;
 import top.aiolife.record.service.DeviceExpenseService;
 import top.aiolife.record.service.IExpenseService;
 
@@ -43,11 +42,11 @@ public class ExpController {
 
     @Operation(summary = "分页查询支出记录")
     @GetMapping("/query")
-    public ApiResponse<PageResp<ExpenseVO>> query(@CurrentUserId String userId,
-                                                  @QueryParams CommonQuery<ExpenseQuery> requestQuery) {
+    public ApiResponse<ExpensePageVO> query(@CurrentUserId String userId,
+            @QueryParams CommonQuery<ExpenseQuery> requestQuery) {
         long uid = IdCodec.decode(userId);
-        PageResp<ExpenseVO> result = RecordApiConvertor.INSTANCE.toExpenseVOPage(expenseService.pageForUser(
-                uid, requestQuery.getCondition(), requestQuery.getPage(), requestQuery.getPageSize()));
+        ExpensePageVO result = expenseService.pageForUser(
+                uid, requestQuery.getCondition(), requestQuery.getPage(), requestQuery.getPageSize());
         deviceExpenseService.enrich(uid, result.getItems());
         return ApiResponse.success(result);
     }

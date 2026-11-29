@@ -182,10 +182,6 @@ public interface RecordApiConvertor {
     ExpenseVO toExpenseVO(ExpenseEntity entity);
     List<ExpenseVO> toExpenseVOList(List<ExpenseEntity> entities);
 
-    default PageResp<ExpenseVO> toExpenseVOPage(PageResp<ExpenseEntity> page) {
-        return page == null ? null : page.map(this::toExpenseVO);
-    }
-
     TaskVO toTaskVO(TaskEntity entity);
     List<TaskVO> toTaskVOList(List<TaskEntity> entities);
 
@@ -195,10 +191,6 @@ public interface RecordApiConvertor {
 
     IncomeVO toIncomeVO(IncomeEntity entity);
     List<IncomeVO> toIncomeVOList(List<IncomeEntity> entities);
-
-    default PageResp<IncomeVO> toIncomeVOPage(PageResp<IncomeEntity> page) {
-        return page == null ? null : page.map(this::toIncomeVO);
-    }
 
     MbtiResultVO toMbtiResultVO(MbtiResultEntity entity);
     List<MbtiResultVO> toMbtiResultVOList(List<MbtiResultEntity> entities);

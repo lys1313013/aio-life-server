@@ -17,7 +17,6 @@ import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.resq.ApiResponse;
-import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.IncomeEntity;
@@ -25,7 +24,7 @@ import top.aiolife.record.pojo.query.IncomeQuery;
 import top.aiolife.record.pojo.req.IncomeCreateReq;
 import top.aiolife.record.pojo.req.IncomeUpdateReq;
 import top.aiolife.record.pojo.vo.IncStaticByYearVO;
-import top.aiolife.record.pojo.vo.IncomeVO;
+import top.aiolife.record.pojo.vo.IncomePageVO;
 import top.aiolife.record.service.IIncomeService;
 
 /**
@@ -44,11 +43,11 @@ public class IncomeController {
 
     @Operation(summary = "分页查询收入记录")
     @GetMapping("/query")
-    public ApiResponse<PageResp<IncomeVO>> query(@CurrentUserId String userId,
-                                                 @QueryParams CommonQuery<IncomeQuery> requestQuery) {
-        return ApiResponse.success(RecordApiConvertor.INSTANCE.toIncomeVOPage(incomeService.pageForUser(
+    public ApiResponse<IncomePageVO> query(@CurrentUserId String userId,
+            @QueryParams CommonQuery<IncomeQuery> requestQuery) {
+        return ApiResponse.success(incomeService.pageForUser(
                 IdCodec.decode(userId), requestQuery.getCondition(),
-                requestQuery.getPage(), requestQuery.getPageSize())));
+                requestQuery.getPage(), requestQuery.getPageSize()));
     }
 
     @Operation(summary = "新增收入记录")

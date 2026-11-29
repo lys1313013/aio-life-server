@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.lang.reflect.Modifier;
+import top.aiolife.record.enums.LedgerSort;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -67,11 +68,19 @@ class ExpenseCalendarDetailsQueryTest {
             query.setCondition(filter);
             query.setPageSize(1);
             var first = controller.query("7", query).getData();
+            assertEquals("30.00", first.getTotalAmount());
             assertEquals(2L, first.getTotal());
             assertEquals(2L, first.getItems().getFirst().getId());
             query.setPage(2);
             assertEquals(1L, controller.query("7", query).getData().getItems().getFirst().getId());
+            filter.setSort(LedgerSort.AMOUNT_ASC);
+            assertEquals(2L, controller.query("7", query).getData().getItems().getFirst().getId());
+            query.setPage(1);
+            assertEquals(1L, controller.query("7", query).getData().getItems().getFirst().getId());
+            filter.setSort(LedgerSort.AMOUNT_DESC);
+            assertEquals(2L, controller.query("7", query).getData().getItems().getFirst().getId());
             query.setPage(3);
+            assertEquals("30.00", controller.query("7", query).getData().getTotalAmount());
             assertTrue(controller.query("7", query).getData().getItems().isEmpty());
             filter = new ExpenseQuery();
             filter.setStartTime(LocalDateTime.of(2026, 8, 13, 0, 0));
@@ -79,6 +88,11 @@ class ExpenseCalendarDetailsQueryTest {
             query.setCondition(filter);
             query.setPage(1);
             assertEquals(List.of(3L), controller.query("7", query).getData().getItems().stream().map(row -> row.getId()).toList());
+            filter.setStartTime(LocalDateTime.of(2027, 1, 1, 0, 0));
+            var empty = controller.query("7", query).getData();
+            assertEquals("0.00", empty.getTotalAmount());
+            assertEquals(0L, empty.getTotal());
+            assertTrue(empty.getItems().isEmpty());
         } finally {
             jdbc.execute("DROP ALL OBJECTS");
         }

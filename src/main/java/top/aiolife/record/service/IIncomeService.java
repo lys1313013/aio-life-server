@@ -2,10 +2,10 @@ package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import java.util.List;
-import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.entity.IncomeEntity;
 import top.aiolife.record.pojo.query.IncomeQuery;
 import top.aiolife.record.pojo.vo.IncStaticByYearVO;
+import top.aiolife.record.pojo.vo.IncomePageVO;
 
 /**
  * 收入服务
@@ -16,7 +16,7 @@ import top.aiolife.record.pojo.vo.IncStaticByYearVO;
 public interface IIncomeService extends IService<IncomeEntity> {
 
     /** 当前用户的收入分页，保留收入日期与 ID 的稳定倒序。 */
-    PageResp<IncomeEntity> pageForUser(long userId, IncomeQuery condition, int page, int pageSize);
+    IncomePageVO pageForUser(long userId, IncomeQuery condition, int page, int pageSize);
 
     /** 新增收入，用户归属和审计字段由服务端设置。 */
     boolean createForUser(long userId, IncomeEntity entity);
