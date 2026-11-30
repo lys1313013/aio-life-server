@@ -54,7 +54,7 @@ class TencentMapProxyClientTest {
         assertTrue(body.startsWith("TMap._svcb.test("));
         assertFalse(body.contains("synthetic-server-key"));
         assertEquals("no-store", result.getHeaders().getCacheControl());
-        assertFalse(result.getHeaders().containsKey("Set-Cookie"));
+        assertFalse(result.getHeaders().containsHeader("Set-Cookie"));
     }
 
     @Test void 统计与海外路由按官方映射且兼容海外异常ContentType() throws Exception {

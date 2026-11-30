@@ -51,23 +51,14 @@ public class LangChain4jToolSchemaAdapter {
         } else {
             schemaMap = buildSchema(method.getGenericParameterTypes()[0], "");
         }
-        McpSchema.JsonSchema inputSchema = new McpSchema.JsonSchema(
-                stringValue(schemaMap.get("type")),
-                mapValue(schemaMap.get("properties")),
-                listValue(schemaMap.get("required")),
-                booleanValue(schemaMap.get("additionalProperties")),
-                mapValue(schemaMap.get("definitions")),
-                mapValue(schemaMap.get("definitions"))
-        );
-        return new McpSchema.Tool(
-                name,
-                name,
-                description != null ? description : toolSpecification.description(),
-                inputSchema,
-                null,
-                new McpSchema.ToolAnnotations(name, false, false, false, false, null),
-                toolSpecification.metadata()
-        );
+        return McpSchema.Tool.builder()
+                .name(name)
+                .title(name)
+                .description(description != null ? description : toolSpecification.description())
+                .inputSchema(schemaMap)
+                .annotations(new McpSchema.ToolAnnotations(name, false, false, false, false, null))
+                .meta(toolSpecification.metadata())
+                .build();
     }
 
     private Map<String, Object> buildSchema(Type type, String path) {
@@ -244,33 +235,5 @@ public class LangChain4jToolSchemaAdapter {
                 || OffsetDateTime.class.isAssignableFrom(type)
                 || ZonedDateTime.class.isAssignableFrom(type)
                 || Temporal.class.isAssignableFrom(type);
-    }
-
-    private Map<String, Object> mapValue(Object value) {
-        if (value instanceof Map<?, ?> map) {
-            Map<String, Object> result = new LinkedHashMap<>();
-            map.forEach((key, mapValue) -> result.put(String.valueOf(key), mapValue));
-            return result;
-        }
-        return Map.of();
-    }
-
-    private List<String> listValue(Object value) {
-        if (value instanceof Collection<?> collection) {
-            List<String> result = new ArrayList<>();
-            for (Object item : collection) {
-                result.add(String.valueOf(item));
-            }
-            return result;
-        }
-        return List.of();
-    }
-
-    private Boolean booleanValue(Object value) {
-        return value instanceof Boolean bool ? bool : null;
-    }
-
-    private String stringValue(Object value) {
-        return value == null ? null : String.valueOf(value);
     }
 }

@@ -97,14 +97,15 @@ def main():
             context.mkdir(exist_ok=True)
             probe_jar(original, context / "app.jar", bytecode, variant)
             shutil.copy2(ROOT / "Dockerfile.runtime", context / "Dockerfile")
-            tag = "aio-life-image-check:" + uuid.uuid4().hex
-            images.append(tag)
             oci = output / f"{variant}.oci.tar"
             command = ["docker", "buildx", "build", "--platform", args.platform,
                        "--provenance=false", "--sbom=false", "--progress=plain",
                        # 每次重新解包，防止仅靠解包缓存使测试假通过。
-                       "--no-cache-filter=extractor", "--tag", tag,
-                       "--output", f"type=oci,dest={oci}", "--output", "type=docker"]
+                       "--no-cache-filter=extractor", "--output", f"type=oci,dest={oci}"]
+            if variant == "B":
+                tag = "aio-life-image-check:" + uuid.uuid4().hex
+                images.append(tag)
+                command.extend(["--tag", tag, "--output", "type=docker"])
             if args.builder:
                 command.extend(["--builder", args.builder])
             run(command + [str(context)])

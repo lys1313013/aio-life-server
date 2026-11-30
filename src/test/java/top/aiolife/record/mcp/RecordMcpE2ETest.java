@@ -26,9 +26,8 @@ import org.mockito.Mockito;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
@@ -94,7 +93,6 @@ public class RecordMcpE2ETest {
     @EnableAutoConfiguration(exclude = {
             DataSourceAutoConfiguration.class,
             DataSourceTransactionManagerAutoConfiguration.class,
-            HibernateJpaAutoConfiguration.class,
             SaTokenDaoRedisJackson.class
     })
     @ComponentScan(basePackages = {
@@ -245,7 +243,7 @@ public class RecordMcpE2ETest {
         McpSchema.Tool updateTool = toolsResult.tools().stream()
                 .filter(tool -> tool.name().equals("task_detail_update"))
                 .findFirst().orElseThrow();
-        Map<?, ?> idSchema = (Map<?, ?>) updateTool.inputSchema().properties().get("id");
+        Map<?, ?> idSchema = (Map<?, ?>) ((Map<?, ?>) updateTool.inputSchema().get("properties")).get("id");
         assertEquals("string", idSchema.get("type"), "明细ID必须使用字符串传输");
     }
 
@@ -256,8 +254,8 @@ public class RecordMcpE2ETest {
         for (String name : List.of("goal_progress_update", "task_detail_save", "task_detail_update")) {
             var tool = tools.stream().filter(value -> value.name().equals(name)).findFirst().orElseThrow();
             String id = name.equals("goal_progress_update") ? "goalId" : name.equals("task_detail_save") ? "taskId" : "id";
-            assertTrue(tool.inputSchema().required().contains(id));
-            Map<?, ?> schema = (Map<?, ?>) tool.inputSchema().properties().get(id);
+            assertTrue(((List<?>) tool.inputSchema().get("required")).contains(id));
+            Map<?, ?> schema = (Map<?, ?>) ((Map<?, ?>) tool.inputSchema().get("properties")).get(id);
             assertEquals("string", schema.get("type"));
             assertEquals("^[1-9][0-9]*$", schema.get("pattern"));
         }
@@ -333,8 +331,10 @@ public class RecordMcpE2ETest {
         mcpClient.initialize();
         var tool = mcpClient.listTools().tools().stream()
                 .filter(value -> value.name().equals("time_record_update")).findFirst().orElseThrow();
-        assertEquals(List.of("id"), tool.inputSchema().required());
-        assertEquals("string", ((Map<?, ?>) tool.inputSchema().properties().get("id")).get("type"));
+        assertEquals(List.of("id"), tool.inputSchema().get("required"));
+        Map<?, ?> properties = assertInstanceOf(Map.class, tool.inputSchema().get("properties"));
+        Map<?, ?> idSchema = assertInstanceOf(Map.class, properties.get("id"));
+        assertEquals("string", idSchema.get("type"));
 
         var result = mcpClient.callTool(new McpSchema.CallToolRequest(tool.name(),
                 Map.of("id", "9007199254740993", "date", "2026-11-21", "startMinute", 0, "description", "")));

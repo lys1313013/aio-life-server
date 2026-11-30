@@ -17,7 +17,7 @@ AIO Life 的业务后端，提供生活记录、目标与待办、财务与物�
 | SMTP | 邮箱验证码、注册及邮件相关功能需要；默认配置为 QQ 邮箱 SMTP |
 | Neo4j | 人际关系图谱需要，默认关闭 |
 
-核心技术为 Spring Boot 3.5.16、MyBatis-Plus、Sa-Token JWT、Redis / Caffeine、MinIO、MapStruct 和 Log4j2；使用 Micrometer + Brave 提供指标与链路日志。详细版本统一查看 `pom.xml`，不在此重复维护完整依赖清单。
+核心技术为 Spring Boot 4.2.0、MyBatis-Plus、Sa-Token JWT、Redis / Caffeine、MinIO、MapStruct 和 Log4j2；使用 Micrometer + Brave 提供指标与链路日志。详细版本统一查看 `pom.xml`，不在此重复维护完整依赖清单。
 
 ## 本地启动
 

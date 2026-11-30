@@ -4,9 +4,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.redisson.api.RedissonClient;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.redis.RedisConnectionDetails;
-import org.springframework.boot.autoconfigure.data.redis.RedisProperties;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -19,15 +19,15 @@ class RedissonConfigTest {
 
     @Test
     void createConfig_复用连接认证数据库和超时() {
-        var details = mock(RedisConnectionDetails.class);
-        var standalone = mock(RedisConnectionDetails.Standalone.class);
+        var details = mock(DataRedisConnectionDetails.class);
+        var standalone = mock(DataRedisConnectionDetails.Standalone.class);
         when(details.getStandalone()).thenReturn(standalone);
         when(standalone.getHost()).thenReturn("redis.internal");
         when(standalone.getPort()).thenReturn(6380);
         when(standalone.getDatabase()).thenReturn(3);
         when(details.getUsername()).thenReturn("app");
         when(details.getPassword()).thenReturn("password");
-        var properties = new RedisProperties();
+        var properties = new DataRedisProperties();
         properties.getSsl().setEnabled(true);
         properties.setTimeout(Duration.ofSeconds(2));
         properties.setConnectTimeout(Duration.ofSeconds(4));
@@ -42,29 +42,29 @@ class RedissonConfigTest {
 
     @Test
     void createConfig_支持IPv6且空密码不启用认证() {
-        var details = mock(RedisConnectionDetails.class);
-        var standalone = mock(RedisConnectionDetails.Standalone.class);
+        var details = mock(DataRedisConnectionDetails.class);
+        var standalone = mock(DataRedisConnectionDetails.Standalone.class);
         when(details.getStandalone()).thenReturn(standalone);
         when(standalone.getHost()).thenReturn("::1");
         when(standalone.getPort()).thenReturn(6379);
         when(details.getPassword()).thenReturn("");
-        var server = config.createConfig(details, new RedisProperties()).useSingleServer();
+        var server = config.createConfig(details, new DataRedisProperties()).useSingleServer();
         assertEquals("redis://[::1]:6379", server.getAddress());
         assertNull(server.getPassword());
     }
 
     @Test
     void createConfig_集群配置不能静默连接默认单节点() {
-        var details = mock(RedisConnectionDetails.class);
-        when(details.getCluster()).thenReturn(mock(RedisConnectionDetails.Cluster.class));
-        assertThrows(IllegalStateException.class, () -> config.createConfig(details, new RedisProperties()));
+        var details = mock(DataRedisConnectionDetails.class);
+        when(details.getCluster()).thenReturn(mock(DataRedisConnectionDetails.Cluster.class));
+        assertThrows(IllegalStateException.class, () -> config.createConfig(details, new DataRedisProperties()));
     }
     @Test
     @EnabledIfEnvironmentVariable(named = "AIO_LOCK_TEST_REDIS_PORT", matches = ".+")
     void redissonClient_自动配置共存且保留Lettuce连接() {
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
-                        RedisAutoConfiguration.class))
+                        DataRedisAutoConfiguration.class))
                 .withUserConfiguration(RedissonConfig.class)
                 .withPropertyValues("spring.data.redis.host=127.0.0.1",
                         "spring.data.redis.port=" + System.getenv("AIO_LOCK_TEST_REDIS_PORT"),
@@ -81,12 +81,12 @@ class RedissonConfigTest {
     }
     @Test
     void createConfig_rediss连接URL不能降级为明文() {
-        var details = mock(RedisConnectionDetails.class);
-        var standalone = mock(RedisConnectionDetails.Standalone.class);
+        var details = mock(DataRedisConnectionDetails.class);
+        var standalone = mock(DataRedisConnectionDetails.Standalone.class);
         when(details.getStandalone()).thenReturn(standalone);
         when(standalone.getHost()).thenReturn("redis.internal");
         when(standalone.getPort()).thenReturn(6380);
-        var properties = new RedisProperties();
+        var properties = new DataRedisProperties();
         properties.setUrl("rediss://redis.internal:6380");
         assertEquals("rediss://redis.internal:6380", config.createConfig(details, properties).useSingleServer().getAddress());
     }

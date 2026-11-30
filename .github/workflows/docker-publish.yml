@@ -151,6 +151,27 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Set up Docker Buildx for image probe
+        if: matrix.package == 'true' && github.event_name != 'pull_request'
+        uses: docker/setup-buildx-action@v4
+
+      # JAR 就绪后即可检查镜像层；发布仍须等待所有测试及迁移验证。
+      - name: Verify application-only image updates and startup
+        if: matrix.package == 'true' && github.event_name != 'pull_request'
+        run: |
+          python3 scripts/verify-image-layers.py \
+            --jar target/*.jar \
+            --output-dir "$RUNNER_TEMP/image-layer-check"
+
+      - name: Upload image layer verification
+        if: matrix.package == 'true' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: image-layer-check-${{ github.sha }}
+          path: ${{ runner.temp }}/image-layer-check/report.json
+          if-no-files-found: error
+          retention-days: 7
+
   integration-test:
     name: Integration tests (Testcontainers)
     runs-on: ubuntu-latest
@@ -214,26 +235,6 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Set up JDK 21 for image probe
-        uses: actions/setup-java@v5
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Verify application-only image updates and startup
-        run: |
-          python3 scripts/verify-image-layers.py \
-            --jar "$RUNNER_TEMP/server-image/app.jar" \
-            --output-dir "$RUNNER_TEMP/image-layer-check"
-
-      - name: Upload image layer verification
-        uses: actions/upload-artifact@v6
-        with:
-          name: image-layer-check-${{ github.sha }}
-          path: ${{ runner.temp }}/image-layer-check/report.json
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Log in to Alibaba Cloud ACR
         uses: docker/login-action@v4
         with:
@@ -254,7 +255,7 @@ jobs:
             type=sha,prefix=,format=short,enable=${{ !startsWith(github.ref, 'refs/tags/v') }}
           labels: |
             org.opencontainers.image.title=aio-life-server
-            org.opencontainers.image.description=AIO Life Service Backend (Spring Boot 3 / Java 21)
+            org.opencontainers.image.description=AIO Life Service Backend (Spring Boot 4 / Java 21)
             org.opencontainers.image.vendor=lys1313013
 
       - name: Build and push Docker image

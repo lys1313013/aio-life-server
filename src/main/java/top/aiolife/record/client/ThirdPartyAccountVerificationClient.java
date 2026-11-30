@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -29,23 +30,25 @@ public class ThirdPartyAccountVerificationClient {
     @Autowired
     public ThirdPartyAccountVerificationClient(DoubanAccountClient douban, DuolingoClient duolingo,
                                                ICsdnService csdn, WereadClient weread) {
-        this(douban, duolingo, csdn, weread, createClient());
+        this(douban, duolingo, csdn, weread, clientBuilder());
     }
 
     ThirdPartyAccountVerificationClient(DoubanAccountClient douban, DuolingoClient duolingo,
-                                        ICsdnService csdn, WereadClient weread, RestClient client) {
+                                        ICsdnService csdn, WereadClient weread, RestClient.Builder builder) {
         this.douban = douban;
         this.duolingo = duolingo;
         this.csdn = csdn;
         this.weread = weread;
-        this.client = client;
+        this.client = builder
+                .configureMessageConverters(converters -> converters.withJsonConverter(new MappingJackson2HttpMessageConverter()))
+                .build();
     }
 
-    private static RestClient createClient() {
+    private static RestClient.Builder clientBuilder() {
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(3)).build());
         factory.setReadTimeout(Duration.ofSeconds(8));
-        return RestClient.builder().requestFactory(factory).build();
+        return RestClient.builder().requestFactory(factory);
     }
 
     public String verify(String platform, String username, String token) {

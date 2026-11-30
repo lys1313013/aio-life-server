@@ -57,7 +57,7 @@ class BankCardServiceTest {
         jdbc.execute("CREATE TABLE sys_dict_data(id BIGINT PRIMARY KEY,dict_type_id BIGINT,dict_label VARCHAR(100),dict_value VARCHAR(100),sort_order INT,is_enabled SMALLINT,is_deleted INT DEFAULT 0)");
         jdbc.execute("INSERT INTO sys_dict_type VALUES(10,'bank',1,0),(11,'other',1,0)");
         jdbc.execute("INSERT INTO sys_dict_data VALUES(20,10,'测试银行','TEST',0,1,0),(21,11,'其他字典','OTHER',0,1,0)");
-        jdbc.execute("CREATE TABLE user_dict_data(id BIGINT PRIMARY KEY,user_id BIGINT,dict_type VARCHAR(100),dict_label VARCHAR(100),dict_value VARCHAR(100),color VARCHAR(20),sort_order INT,is_enabled SMALLINT,is_default SMALLINT,is_readonly SMALLINT,is_deleted INT DEFAULT 0,create_user BIGINT,update_user BIGINT,create_time DATETIME,update_time DATETIME)");
+        jdbc.execute("CREATE TABLE user_dict_data(id BIGINT PRIMARY KEY,user_id BIGINT,dict_type VARCHAR(100),dict_label VARCHAR(100),dict_value VARCHAR(100),color VARCHAR(20),sort_order INT,is_enabled SMALLINT,is_default SMALLINT,is_readonly SMALLINT,is_deleted INT DEFAULT 0,create_user BIGINT,update_user BIGINT,create_time TIMESTAMP,update_time TIMESTAMP)");
         top.aiolife.support.AttachmentTestFixtures.create(jdbc);
         for (String table : List.of("bank_card", "bank_card_tag_rel", "bank_card_cover_template")) {
             jdbc.execute(CurrentSchema.h2Table(table));

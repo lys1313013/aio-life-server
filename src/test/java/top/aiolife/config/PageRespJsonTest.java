@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
+import org.springframework.boot.jackson2.autoconfigure.Jackson2AutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import top.aiolife.core.resq.PageResp;
 
@@ -16,7 +16,7 @@ class PageRespJsonTest {
   @Test
   void 分页总数为数字且长ID和文件大小保持字符串() {
     new ApplicationContextRunner()
-        .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class))
+        .withConfiguration(AutoConfigurations.of(Jackson2AutoConfiguration.class))
         .withUserConfiguration(JsonConfig.class)
         .run(context -> {
           ObjectMapper mapper = context.getBean(ObjectMapper.class);
@@ -39,7 +39,7 @@ class PageRespJsonTest {
   @Test
   void 空值和映射保留分页原有语义() {
     new ApplicationContextRunner()
-        .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class))
+        .withConfiguration(AutoConfigurations.of(Jackson2AutoConfiguration.class))
         .withUserConfiguration(JsonConfig.class)
         .run(context -> {
           ObjectMapper mapper = context.getBean(ObjectMapper.class);

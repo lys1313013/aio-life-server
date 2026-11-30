@@ -120,6 +120,12 @@ public class OpenApiConfig {
     @Bean
     public GlobalOpenApiCustomizer apiContractCustomizer() {
         return openApi -> {
+            // JsonNode 的响应字段由上游业务 JSON 决定，Jackson 的类型判断方法不是字段。
+            var components = openApi.getComponents();
+            if (components != null && components.getSchemas() != null) {
+                var jsonNode = components.getSchemas().get("JsonNode");
+                if (jsonNode != null) jsonNode.setProperties(null);
+            }
             if (openApi.getPaths() == null) return;
             openApi.getPaths().forEach((path, item) -> item.readOperationsMap().forEach((method, operation) -> {
                 // 根据 HTTP 方法和路径生成，避免多个 Controller 的 query/save 方法相互冲突。

@@ -261,7 +261,7 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
                 }
                 """);
 
-        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody, null);
+        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody);
 
         ResponseEntity<RecentACSubmissionsResponse> responseEntity = restTemplate.exchange(url, HttpMethod.POST, requestEntity,
                 new ParameterizedTypeReference<RecentACSubmissionsResponse>() {

@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
@@ -60,7 +61,9 @@ public class RedisConfig implements CachingConfigurer {
                 objectMapper.getTypeFactory().constructCollectionType(List.class, TimeTrackerCategoryEntity.class));
         var categoryConfiguration = cacheConfiguration.entryTtl(Duration.ofMinutes(5))
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(categorySerializer));
-        return RedisCacheManager.builder(factory)
+        // 保证提交后失效与回源重建在返回前可见，写入故障交由 CacheErrorHandler 处理。
+        var writer = RedisCacheWriter.create(factory, RedisCacheWriter.RedisCacheWriterConfigurer::immediateWrites);
+        return RedisCacheManager.builder(writer)
                 .cacheDefaults(cacheConfiguration)
                 .withInitialCacheConfigurations(Map.of("timeRecordDay:v1", dayConfiguration,
                         UserDictDataCache.CACHE_NAME, dictConfiguration,

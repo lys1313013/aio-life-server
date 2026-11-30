@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.16</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
 
@@ -21,8 +21,9 @@
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <sa-token.version>1.40.0</sa-token.version>
-        <mcp.version>0.14.0</mcp.version>
-        <springdoc.version>2.8.17</springdoc.version>
+        <mcp.version>2.2.0</mcp.version>
+        <spring-ai-mcp.version>2.1.0</spring-ai-mcp.version>
+        <springdoc.version>3.2.1</springdoc.version>
         <therapi.version>0.15.0</therapi.version>
         <redisson.version>3.52.0</redisson.version>
         <okhttp.version>4.12.0</okhttp.version>
@@ -47,6 +48,14 @@
     </dependencyManagement>
 
     <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-jackson2</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-micrometer-tracing-brave</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers</artifactId>
@@ -101,7 +110,11 @@
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-restclient</artifactId>
         </dependency>
         <!-- 供 AI / HTTP 客户端读取的 OpenAPI，复用源码 JavaDoc，不附带 UI。 -->
         <dependency>
@@ -116,29 +129,29 @@
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aop</artifactId>
+            <artifactId>spring-boot-starter-aspectj</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
 
         <dependency>
             <groupId>com.baomidou</groupId>
-            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
-            <version>3.5.11</version>
+            <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
+            <version>3.5.15</version>
         </dependency>
         <!-- 分页插件，v3.5.9以上需要引入以下依赖 -->
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-jsqlparser-4.9</artifactId>
-            <version>3.5.11</version>
+            <version>3.5.15</version>
         </dependency>
         <dependency>
             <groupId>com.alibaba</groupId>
-            <artifactId>druid-spring-boot-starter</artifactId>
-            <version>1.2.24</version>
+            <artifactId>druid-spring-boot-4-starter</artifactId>
+            <version>1.2.28</version>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>
@@ -275,9 +288,9 @@
             <version>${mcp.version}</version>
         </dependency>
         <dependency>
-            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <groupId>org.springframework.ai</groupId>
             <artifactId>mcp-spring-webmvc</artifactId>
-            <version>${mcp.version}</version>
+            <version>${spring-ai-mcp.version}</version>
         </dependency>
 
         <!-- Neo4j 图数据库 -->

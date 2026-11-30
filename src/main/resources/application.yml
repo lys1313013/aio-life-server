@@ -38,7 +38,10 @@ springdoc:
 spring:
   application:
     name: aio-life-server
-  jackson:
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  jackson2:
     date-format: yyyy-MM-dd HH:mm:ss
     serialization:
       write-dates-as-timestamps: false
@@ -56,7 +59,7 @@ spring:
     driver-class-name: org.postgresql.Driver
     type: com.alibaba.druid.pool.DruidDataSource
     druid:
-      # Druid 使用毫秒；不要在 JDBC URL 中设置同名秒数，1.2.24 会按毫秒重新应用。
+      # Druid 使用毫秒；不要在 JDBC URL 中设置同名秒数，Druid 会按毫秒重新应用。
       connect-timeout: 10000
       socket-timeout: 30000
       # 连接池空闲检测，及时回收 PostgreSQL 失效连接
@@ -120,22 +123,24 @@ management:
       percentiles:
         http.server.requests: 0.5, 0.9, 0.95, 0.99 # 自动生成 50%, 90%, 95%, 99% 分位数指标
   tracing:
-    enabled: true
+    export:
+      enabled: true
     sampling:
       probability: 1.0
   endpoints:
-    enabled-by-default: false
+    access:
+      default: none
     web:
       exposure:
         include: "health,info,prometheus" # 暴露 Prometheus 端点
   endpoint:
     prometheus:
-      enabled: true
+      access: read-only
     health:
-      enabled: true
+      access: read-only
       show-details: never
     info:
-      enabled: true
+      access: read-only
 
 sa-token:
   token-name: Authorization

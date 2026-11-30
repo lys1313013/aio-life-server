@@ -3,7 +3,7 @@ package top.aiolife.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
+import org.springframework.boot.jackson2.autoconfigure.Jackson2AutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.resq.ApiResponse;
@@ -20,7 +20,7 @@ class JsonConfigTest {
     @Test
     void 统一响应使用整数业务码和新字段且不改变长ID() {
         new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(Jackson2AutoConfiguration.class))
                 .withUserConfiguration(JsonConfig.class)
                 .run(context -> {
                     ObjectMapper mapper = context.getBean(ObjectMapper.class);
@@ -51,11 +51,11 @@ class JsonConfigTest {
     @Test
     void jackson自动配置_保留大整数ID和日期响应契约() {
         new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(Jackson2AutoConfiguration.class))
                 .withUserConfiguration(JsonConfig.class)
                 .withPropertyValues(
-                        "spring.jackson.date-format=yyyy-MM-dd HH:mm:ss",
-                        "spring.jackson.serialization.write-dates-as-timestamps=false")
+                        "spring.jackson2.date-format=yyyy-MM-dd HH:mm:ss",
+                        "spring.jackson2.serialization.write-dates-as-timestamps=false")
                 .run(context -> {
                     assertNull(context.getStartupFailure());
                     ObjectMapper mapper = context.getBean(ObjectMapper.class);

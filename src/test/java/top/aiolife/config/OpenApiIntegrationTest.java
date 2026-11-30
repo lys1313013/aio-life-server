@@ -34,7 +34,7 @@ import org.springdoc.webmvc.core.configuration.SpringDocWebMvcConfiguration;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
@@ -87,6 +87,13 @@ class OpenApiIntegrationTest {
     void closeLogin() {
         login.close();
         SaManager.setSaTokenContext(previousContext);
+    }
+
+    @Test
+    void 动态JSON响应不暴露Jackson内部属性() throws Exception {
+        JsonNode schema = document("/v3/api-docs").at("/components/schemas/JsonNode");
+        assertEquals("object", schema.path("type").asText());
+        assertFalse(schema.has("properties"), schema.toString());
     }
 
     @Test

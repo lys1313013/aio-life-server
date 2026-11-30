@@ -7,6 +7,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
@@ -27,7 +28,9 @@ public class CodingPlatformService {
 
     CodingPlatformService(IUserThirdPartyAccountService bindings, RestClient.Builder builder) {
         this.bindings = bindings;
-        this.client = builder.build();
+        this.client = builder
+                .configureMessageConverters(converters -> converters.withJsonConverter(new MappingJackson2HttpMessageConverter()))
+                .build();
     }
 
     private static RestClient.Builder builder() {

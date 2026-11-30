@@ -5,8 +5,8 @@ import org.redisson.api.RedissonClient;
 import org.redisson.client.codec.StringCodec;
 import org.redisson.config.Config;
 import org.redisson.config.SingleServerConfig;
-import org.springframework.boot.autoconfigure.data.redis.RedisConnectionDetails;
-import org.springframework.boot.autoconfigure.data.redis.RedisProperties;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
@@ -18,15 +18,15 @@ import java.net.URI;
 public class RedissonConfig {
 
     @Bean(destroyMethod = "shutdown")
-    public RedissonClient redissonClient(RedisConnectionDetails connection, RedisProperties properties) {
+    public RedissonClient redissonClient(DataRedisConnectionDetails connection, DataRedisProperties properties) {
         return Redisson.create(createConfig(connection, properties));
     }
 
-    Config createConfig(RedisConnectionDetails connection, RedisProperties properties) {
+    Config createConfig(DataRedisConnectionDetails connection, DataRedisProperties properties) {
         if (connection.getCluster() != null || connection.getSentinel() != null) {
             throw new IllegalStateException("Redisson 锁当前使用单节点 Redis，请为集群或哨兵部署配置对应模式");
         }
-        RedisConnectionDetails.Standalone standalone = connection.getStandalone();
+        DataRedisConnectionDetails.Standalone standalone = connection.getStandalone();
         String host = standalone.getHost();
         if (host.contains(":") && !host.startsWith("[")) {
             host = "[" + host + "]";

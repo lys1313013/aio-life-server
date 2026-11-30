@@ -29,7 +29,7 @@ class BankCardOrderTest {
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
         for (var table : List.of("bank_card", "bank_card_cover_template")) {
-            jdbc.execute("CREATE TABLE " + table + "(id BIGINT PRIMARY KEY,user_id BIGINT,sort_order INT,is_deleted INT DEFAULT 0,update_user BIGINT,update_time DATETIME)");
+            jdbc.execute("CREATE TABLE " + table + "(id BIGINT PRIMARY KEY,user_id BIGINT,sort_order INT,is_deleted INT DEFAULT 0,update_user BIGINT,update_time TIMESTAMP)");
             for (long id = 1; id <= 6; id++)
                 jdbc.update("INSERT INTO " + table + "(id,user_id,sort_order,is_deleted) VALUES(?,?,0,?)", id, id == 5 ? 2 : 1, id == 6 ? 1 : 0);
         }

@@ -55,12 +55,13 @@ public class McpToolInvoker {
         if (tool.method().getParameterCount() == 0) {
             return tool.method().invoke(tool.bean());
         }
-        if (arguments != null && !tool.mcpTool().inputSchema().properties().keySet().containsAll(arguments.keySet())) {
-            throw new IllegalArgumentException("包含未知工具参数，请重新读取 inputSchema");
-        }
         if (arguments != null) {
+            Map<?, ?> properties = (Map<?, ?>) tool.mcpTool().inputSchema().get("properties");
+            if (!properties.keySet().containsAll(arguments.keySet())) {
+                throw new IllegalArgumentException("包含未知工具参数，请重新读取 inputSchema");
+            }
             for (var entry : arguments.entrySet()) {
-                Object definition = tool.mcpTool().inputSchema().properties().get(entry.getKey());
+                Object definition = properties.get(entry.getKey());
                 if (definition instanceof Map<?, ?> schema && "string".equals(schema.get("type"))
                         && entry.getValue() != null && !(entry.getValue() instanceof String)) {
                     throw new IllegalArgumentException(entry.getKey() + " 必须使用字符串，不接受数字自动转换");

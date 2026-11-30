@@ -10,15 +10,15 @@ This file provides guidance to AI coding agents when working with code in this r
 
 ## 技术栈
 
-- **Java 21** + **Spring Boot 3.5.16**
-- **MyBatis Plus 3.5.11** + **Druid 1.2.24** (ORM + 连接池)
+- **Java 21** + **Spring Boot 4.2.0**
+- **MyBatis Plus 3.5.15** + **Druid 1.2.28** (ORM + 连接池)
 - **PostgreSQL 18+**（版本及排序规则见 [SQL 脚本规范](docs/SQL脚本规范.md)）
 - **Redis** (分布式缓存、Session、Sa-Token 存储)
 - **Caffeine** (本地内存缓存，配合 Spring Cache 作为二级缓存)
 - **Sa-Token 1.40.0** (认证授权，JWT 模式)
 - **MinIO** (对象存储)
 - **Neo4j** (关系图谱，可选模块)
-- **LangChain4j 1.12.2** + **MCP 0.14.0** (MCP 工具注册与 Schema 适配)
+- **LangChain4j 1.12.2** + **MCP Java SDK 2.2.0** (MCP 工具注册与 Schema 适配)
 - **MapStruct 1.6.0** (对象映射)
 - **Hutool 5.8.36** (Java 工具库)
 - **fastjson2 2.0.66** (JSON 处理)
