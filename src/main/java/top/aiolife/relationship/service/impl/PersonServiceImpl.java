@@ -1,24 +1,33 @@
 package top.aiolife.relationship.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import lombok.RequiredArgsConstructor;
 import org.neo4j.driver.Driver;
-import org.neo4j.driver.Session;
-import org.neo4j.driver.Result;
 import org.neo4j.driver.Record;
+import org.neo4j.driver.Result;
+import org.neo4j.driver.Session;
 import org.neo4j.driver.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.data.neo4j.core.Neo4jTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import top.aiolife.core.constant.ResponseCodeConst;
+import top.aiolife.core.exception.ApiException;
+import top.aiolife.core.id.IdCodec;
+import top.aiolife.relationship.enums.UniversityStage;
+import top.aiolife.relationship.pojo.entity.PersonCompany;
 import top.aiolife.relationship.pojo.entity.PersonRelationship;
 import top.aiolife.relationship.pojo.entity.PersonWithRelationships;
 import top.aiolife.relationship.repository.PersonRepository;
 import top.aiolife.relationship.service.IPersonService;
+import top.aiolife.system.pojo.entity.UniversityEntity;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,8 +40,8 @@ import java.util.UUID;
 public class PersonServiceImpl implements IPersonService {
 
     private final PersonRepository personRepository;
-    private final Neo4jTemplate neo4jTemplate;
     private final Driver driver;
+    private final UniversityService universityService;
 
     @Override
     public List<PersonRelationship> getAllPersons(Long userId) {
@@ -50,15 +59,19 @@ public class PersonServiceImpl implements IPersonService {
     }
 
     @Override
-    public PersonRelationship createPerson(PersonRelationship person) {
+    @Transactional("neo4jTransactionManager")
+    public PersonRelationship createPerson(PersonRelationship person, Map<UniversityStage, String> universityIds,
+                                           List<PersonCompany> companies) {
         person.setId(UUID.randomUUID().toString());
         person.setCreatedAt(LocalDateTime.now());
         person.setUpdatedAt(LocalDateTime.now());
-        return personRepository.save(person);
+        return savePerson(person, universityIds, companies);
     }
 
     @Override
-    public PersonRelationship updatePerson(Long userId, PersonRelationship person) {
+    @Transactional("neo4jTransactionManager")
+    public PersonRelationship updatePerson(Long userId, PersonRelationship person,
+                                           Map<UniversityStage, String> universityIds, List<PersonCompany> companies) {
         PersonRelationship existing = personRepository.findById(person.getId())
                 .orElseThrow(() -> new RuntimeException("人物不存在"));
         if (!existing.getUserId().equals(userId)) {
@@ -66,7 +79,7 @@ public class PersonServiceImpl implements IPersonService {
         }
         person.setCreatedAt(existing.getCreatedAt());
         person.setUpdatedAt(LocalDateTime.now());
-        return personRepository.save(person);
+        return savePerson(person, universityIds, companies);
     }
 
     @Override
@@ -76,11 +89,50 @@ public class PersonServiceImpl implements IPersonService {
         if (!existing.getUserId().equals(userId)) {
             throw new RuntimeException("无权操作该人物");
         }
-        try (Session session = driver.session()) {
-            session.run("MATCH (p:Person {id: $id, userId: $userId})-[r:RELATES_TO]-() DELETE r", 
-                        Map.of("id", personId, "userId", userId));
+        personRepository.deleteOwnedPerson(personId, userId);
+    }
+
+    private PersonRelationship savePerson(PersonRelationship person, Map<UniversityStage, String> universityIds,
+                                          List<PersonCompany> companies) {
+        Map<String, UniversityEntity> entries = universityService.findCatalogEntries(universityIds.values());
+        Map<UniversityStage, UniversityEntity> selected = new EnumMap<>(UniversityStage.class);
+        universityIds.forEach((stage, id) -> {
+            UniversityEntity university = entries.get(id);
+            if (university == null) {
+                throw new ApiException(ResponseCodeConst.PARAM_FAIL, "学校不在高校目录中");
+            }
+            selected.put(stage, university);
+        });
+
+        Map<UniversityStage, String> names = new EnumMap<>(UniversityStage.class);
+        names.put(UniversityStage.UNDERGRADUATE, person.getUndergraduateSchool());
+        names.put(UniversityStage.MASTERS, person.getMastersSchool());
+        names.put(UniversityStage.DOCTORAL, person.getDoctoralSchool());
+        names.keySet().removeAll(selected.keySet());
+        names.values().removeIf(Objects::isNull);
+        Map<String, UniversityEntity> exactMatches = universityService.findUniqueNames(names.values());
+        names.forEach((stage, name) -> {
+            UniversityEntity university = exactMatches.get(name);
+            if (university != null) {
+                selected.put(stage, university);
+            }
+        });
+
+        List<Map<String, String>> studies = new ArrayList<>();
+        selected.forEach((stage, university) -> {
+            switch (stage) {
+                case UNDERGRADUATE -> person.setUndergraduateSchool(university.getName());
+                case MASTERS -> person.setMastersSchool(university.getName());
+                case DOCTORAL -> person.setDoctoralSchool(university.getName());
+            }
+            studies.add(Map.of("id", IdCodec.encode(university.getId()), "stage", stage.name()));
+        });
+        PersonRelationship saved = personRepository.save(person);
+        personRepository.replaceUniversityStudies(saved.getId(), saved.getUserId(), studies);
+        if (companies != null) {
+            personRepository.replaceCompanies(saved.getId(), saved.getUserId(), JSON.toJSONString(companies));
         }
-        personRepository.deleteById(personId);
+        return saved;
     }
 
     private String toString(Value value) {
@@ -136,7 +188,11 @@ public class PersonServiceImpl implements IPersonService {
     public PersonWithRelationships getPersonWithRelationships(Long userId, String personId) {
         try (Session session = driver.session()) {
             Result personResult = session.run(
-                "MATCH (p:Person {id: $id, userId: $userId}) RETURN p",
+                """
+                MATCH (p:Person {id: $id, userId: $userId})
+                OPTIONAL MATCH (p)-[study:STUDIED_AT]->(u:University)
+                RETURN p, collect(study { .stage, universityId: u.id }) AS studies
+                """,
                 Map.of("id", personId, "userId", userId)
             );
 
@@ -144,7 +200,8 @@ public class PersonServiceImpl implements IPersonService {
                 return null;
             }
 
-            var personNode = personResult.next().get("p").asNode();
+            Record row = personResult.single();
+            var personNode = row.get("p").asNode();
             PersonWithRelationships result = new PersonWithRelationships();
             result.setId(personNode.get("id").asString());
             result.setUserId(personNode.get("userId").asLong());
@@ -162,14 +219,16 @@ public class PersonServiceImpl implements IPersonService {
             result.setUndergraduateSchool(toString(personNode.get("undergraduateSchool")));
             result.setMastersSchool(toString(personNode.get("mastersSchool")));
             result.setDoctoralSchool(toString(personNode.get("doctoralSchool")));
+            applyUniversityDetails(result, row.get("studies").asList(Value::asMap));
+            result.setCompanies(JSON.parseArray(personNode.get("companies").asString("[]"), PersonCompany.class));
             result.setSocialLinks(toString(personNode.get("socialLinks")));
             result.setNotes(toString(personNode.get("notes")));
             result.setCreatedAt(toString(personNode.get("createdAt")));
             result.setUpdatedAt(toString(personNode.get("updatedAt")));
 
             Result relResult = session.run(
-                "MATCH (p:Person {id: $id})-[r:RELATES_TO]-(other:Person) RETURN r, other",
-                Map.of("id", personId)
+                "MATCH (p:Person {id: $id, userId: $userId})-[r:RELATES_TO]-(other:Person {userId: $userId}) RETURN r, other",
+                Map.of("id", personId, "userId", userId)
             );
 
             List<PersonWithRelationships.RelationshipDetail> relationships = new ArrayList<>();
@@ -199,5 +258,33 @@ public class PersonServiceImpl implements IPersonService {
 
             return result;
         }
+    }
+
+    private void applyUniversityDetails(PersonWithRelationships person, List<Map<String, Object>> studies) {
+        Map<UniversityStage, String> ids = new EnumMap<>(UniversityStage.class);
+        for (Map<String, Object> study : studies) {
+            ids.put(UniversityStage.valueOf((String) study.get("stage")), (String) study.get("universityId"));
+        }
+        Map<String, UniversityEntity> entries = universityService.findCatalogEntries(ids.values());
+        ids.forEach((stage, id) -> {
+            UniversityEntity university = entries.get(id);
+            if (university == null) {
+                return;
+            }
+            switch (stage) {
+                case UNDERGRADUATE -> {
+                    person.setUndergraduateSchoolId(id);
+                    person.setUndergraduateSchool(university.getName());
+                }
+                case MASTERS -> {
+                    person.setMastersSchoolId(id);
+                    person.setMastersSchool(university.getName());
+                }
+                case DOCTORAL -> {
+                    person.setDoctoralSchoolId(id);
+                    person.setDoctoralSchool(university.getName());
+                }
+            }
+        });
     }
 }

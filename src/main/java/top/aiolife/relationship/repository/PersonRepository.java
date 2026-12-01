@@ -6,6 +6,7 @@ import org.springframework.data.repository.query.Param;
 import top.aiolife.relationship.pojo.entity.PersonRelationship;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -15,6 +16,32 @@ public interface PersonRepository extends Neo4jRepository<PersonRelationship, St
     @Query("MATCH (p:Person) WHERE p.userId = $userId DETACH DELETE p")
     void eraseByUserId(@Param("userId") Long userId);
 
+    @Query("""
+            MATCH (p:Person {id: $id, userId: $userId})
+            DETACH DELETE p
+            """)
+    void deleteOwnedPerson(@Param("id") String id, @Param("userId") Long userId);
+
+    @Query("""
+            MATCH (p:Person {id: $id, userId: $userId})
+            OPTIONAL MATCH (p)-[link:STUDIED_AT]->(:University)
+            WITH p, collect(link) AS links
+            FOREACH (old IN links | DELETE old)
+            WITH p
+            UNWIND $studies AS study
+            WITH p, study ORDER BY study.id, study.stage
+            MERGE (u:University {id: study.id})
+            CREATE (p)-[:STUDIED_AT {stage: study.stage}]->(u)
+            """)
+    void replaceUniversityStudies(@Param("id") String id, @Param("userId") Long userId,
+                                  @Param("studies") List<Map<String, String>> studies);
+
+    @Query("""
+            MATCH (p:Person {id: $id, userId: $userId})
+            SET p.companies = $companies
+            """)
+    void replaceCompanies(@Param("id") String id, @Param("userId") Long userId,
+                          @Param("companies") String companies);
 
     /**
      * 查询用户的所有人物

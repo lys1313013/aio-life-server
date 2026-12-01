@@ -21,6 +21,10 @@ public class PersonDetailVO {
     private String undergraduateSchool;
     private String mastersSchool;
     private String doctoralSchool;
+    private String undergraduateSchoolId;
+    private String mastersSchoolId;
+    private String doctoralSchoolId;
+    private List<PersonCompanyVO> companies;
     private String socialLinks;
     private String notes;
     private List<RelationshipDetailVO> relationships;

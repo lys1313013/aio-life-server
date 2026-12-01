@@ -82,6 +82,7 @@ public class RelationshipDatasets implements ExportDatasetContributor {
                                 {"undergraduateSchool", "本科学校"},
                                 {"mastersSchool", "硕士学校"},
                                 {"doctoralSchool", "博士学校"},
+                                {"companies", "公司经历"},
                                 {"socialLinks", "社交链接"},
                                 {"notes", "备注"},
                                 {"createdAt", "创建时间"},
@@ -112,7 +113,7 @@ public class RelationshipDatasets implements ExportDatasetContributor {
                                   + " p.primarySchool AS primarySchool, p.juniorHighSchool AS juniorHighSchool,"
                                   + " p.highSchool AS highSchool, p.undergraduateSchool AS undergraduateSchool,"
                                   + " p.mastersSchool AS mastersSchool, p.doctoralSchool AS doctoralSchool,"
-                                  + " p.socialLinks AS socialLinks, p.notes AS notes,"
+                                  + " coalesce(p.companies, '[]') AS companies, p.socialLinks AS socialLinks, p.notes AS notes,"
                                   + " p.createdAt AS createdAt, p.updatedAt AS updatedAt"
                                   + " ORDER BY id LIMIT $limit";
             try (var session = driver.session()) {

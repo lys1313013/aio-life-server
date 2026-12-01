@@ -31,6 +31,10 @@ public class PersonWithRelationships {
     private String undergraduateSchool;
     private String mastersSchool;
     private String doctoralSchool;
+    private String undergraduateSchoolId;
+    private String mastersSchoolId;
+    private String doctoralSchoolId;
+    private List<PersonCompany> companies;
     private String socialLinks;
     private String notes;
     private String createdAt;

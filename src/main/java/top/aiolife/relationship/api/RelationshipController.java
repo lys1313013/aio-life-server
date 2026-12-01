@@ -4,7 +4,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.util.StringUtils;
@@ -13,6 +15,8 @@ import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.relationship.convertor.RelationshipApiConvertor;
+import top.aiolife.relationship.enums.UniversityStage;
+import top.aiolife.relationship.pojo.entity.PersonCompany;
 import top.aiolife.relationship.pojo.entity.PersonRelationship;
 import top.aiolife.relationship.pojo.entity.RelatesToRelationship;
 import top.aiolife.relationship.pojo.req.PersonReq;
@@ -21,6 +25,7 @@ import top.aiolife.relationship.pojo.req.RelationshipUpdateReq;
 import top.aiolife.relationship.pojo.vo.*;
 import top.aiolife.relationship.service.IPersonService;
 import top.aiolife.relationship.service.IRelationshipService;
+import top.aiolife.relationship.service.impl.UniversityService;
 
 /**
  * 关系图谱控制器。
@@ -37,6 +42,19 @@ public class RelationshipController {
 
     private final IPersonService personService;
     private final IRelationshipService relationshipService;
+    private final UniversityService universityService;
+
+    @Operation(summary = "搜索高校目录", description = "按学校名称搜索，最多返回 20 个选项")
+    @GetMapping("/universities/search")
+    public ApiResponse<List<UniversityOptionVO>> searchUniversities(@RequestParam String keyword) {
+        return ApiResponse.success(universityService.search(keyword));
+    }
+
+    @Operation(summary = "查询高校及关联人物", description = "只返回当前用户的关联人物")
+    @GetMapping("/universities/{id}")
+    public ApiResponse<UniversityDetailVO> getUniversity(@CurrentUserId String userId, @PathVariable String id) {
+        return ApiResponse.success(universityService.getDetail(IdCodec.decode(userId), id));
+    }
 
     @Operation(summary = "查询人际关系图谱")
     @GetMapping("/graph")
@@ -74,7 +92,7 @@ public class RelationshipController {
         PersonRelationship person = toPerson(req);
         person.setUserId(IdCodec.decode(userId));
         return ApiResponse.success(RelationshipApiConvertor.INSTANCE.toPersonVO(
-                personService.createPerson(person)));
+                personService.createPerson(person, toUniversityIds(req), toCompanies(req))));
     }
 
     @Operation(summary = "更新人际关系人物")
@@ -85,7 +103,8 @@ public class RelationshipController {
         person.setId(id);
         person.setUserId(IdCodec.decode(userId));
         return ApiResponse.success(RelationshipApiConvertor.INSTANCE.toPersonVO(
-                personService.updatePerson(IdCodec.decode(userId), person)));
+                personService.updatePerson(IdCodec.decode(userId), person, toUniversityIds(req),
+                        req.isCompaniesProvided() ? toCompanies(req) : null)));
     }
 
     @Operation(summary = "删除人际关系人物")
@@ -143,6 +162,27 @@ public class RelationshipController {
         person.setSocialLinks(req.getSocialLinks());
         person.setNotes(req.getNotes());
         return person;
+    }
+
+    private Map<UniversityStage, String> toUniversityIds(PersonReq req) {
+        Map<UniversityStage, String> ids = new EnumMap<>(UniversityStage.class);
+        addUniversityId(ids, UniversityStage.UNDERGRADUATE, req.getUndergraduateSchoolId());
+        addUniversityId(ids, UniversityStage.MASTERS, req.getMastersSchoolId());
+        addUniversityId(ids, UniversityStage.DOCTORAL, req.getDoctoralSchoolId());
+        return ids;
+    }
+
+    private List<PersonCompany> toCompanies(PersonReq req) {
+        return req.getCompanies().stream()
+                .map(company -> new PersonCompany(
+                        company.name().strip(), company.startDate(), company.endDate(), company.ongoing()))
+                .toList();
+    }
+
+    private void addUniversityId(Map<UniversityStage, String> ids, UniversityStage stage, String id) {
+        if (StringUtils.hasText(id)) {
+            ids.put(stage, IdCodec.encode(IdCodec.decode(id)));
+        }
     }
 
     private String optionalSchool(String value) {

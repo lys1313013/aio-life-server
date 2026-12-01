@@ -13,6 +13,7 @@ public interface RelationshipApiConvertor {
     PersonVO toPersonVO(PersonRelationship entity);
     List<PersonVO> toPersonVOList(List<PersonRelationship> entities);
     PersonDetailVO toPersonDetailVO(PersonWithRelationships entity);
+    PersonCompanyVO toPersonCompanyVO(PersonCompany entity);
     RelationshipVO toRelationshipVO(RelatesToRelationship entity);
     PersonBasicVO toPersonBasicVO(PersonRelationship entity);
     RelationshipDetailVO toRelationshipDetailVO(PersonWithRelationships.RelationshipDetail entity);

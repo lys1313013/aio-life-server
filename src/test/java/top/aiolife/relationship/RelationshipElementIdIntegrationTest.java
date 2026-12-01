@@ -1,10 +1,12 @@
 package top.aiolife.relationship;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -17,12 +19,13 @@ import org.neo4j.driver.GraphDatabase;
 import org.springframework.boot.data.neo4j.autoconfigure.DataNeo4jAutoConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
-import org.springframework.data.neo4j.core.Neo4jTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import top.aiolife.core.web.CurrentUserIdArgumentResolver;
@@ -33,8 +36,13 @@ import top.aiolife.relationship.api.RelationshipController;
 import top.aiolife.relationship.pojo.entity.RelatesToRelationship;
 import top.aiolife.relationship.repository.PersonRepository;
 import top.aiolife.relationship.repository.RelationshipRepository;
+import top.aiolife.relationship.repository.UniversityGraphRepository;
+import top.aiolife.relationship.service.IPersonService;
 import top.aiolife.relationship.service.impl.PersonServiceImpl;
 import top.aiolife.relationship.service.impl.RelationshipServiceImpl;
+import top.aiolife.relationship.service.impl.UniversityService;
+import top.aiolife.system.mapper.UniversityMapper;
+import top.aiolife.system.pojo.entity.UniversityEntity;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -53,7 +61,12 @@ class RelationshipElementIdIntegrationTest {
             .withExposedPorts(7687)
             .waitingFor(Wait.forLogMessage(".*Started\\.\\n", 1))
             .withStartupTimeout(Duration.ofMinutes(3));
+    private static final long UNIVERSITY_ID = 240000000000000003L;
     private static Driver driver;
+    private static UniversityMapper universities;
+
+    @EnableTransactionManagement
+    static class GraphTransactions {}
     private static AnnotationConfigApplicationContext graphContext;
     private final ObjectMapper json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
     private RelationshipServiceImpl relationships;
@@ -68,7 +81,10 @@ class RelationshipElementIdIntegrationTest {
         graphContext.getEnvironment().getPropertySources().addFirst(
                 new MapPropertySource("graphTest", Map.of("aio.life.neo4j.enabled", "true")));
         graphContext.registerBean(Driver.class, () -> driver, bean -> bean.setDestroyMethodName(""));
-        graphContext.register(Neo4jConfig.class, DataNeo4jAutoConfiguration.class);
+        universities = mock(UniversityMapper.class);
+        graphContext.registerBean(UniversityMapper.class, () -> universities);
+        graphContext.register(Neo4jConfig.class, DataNeo4jAutoConfiguration.class, GraphTransactions.class,
+                UniversityGraphRepository.class, UniversityService.class, PersonServiceImpl.class);
         graphContext.refresh();
     }
 
@@ -81,16 +97,17 @@ class RelationshipElementIdIntegrationTest {
 
     @BeforeEach
     void setup() {
+        reset(universities);
         try (var session = driver.session()) {
             session.run("MATCH (n) DETACH DELETE n").consume();
             session.run("CREATE (:Person {id:'source', userId:1, name:'来源'}), "
                     + "(:Person {id:'target', userId:1, name:'目标'}), "
                     + "(:Person {id:'foreign', userId:2, name:'其他用户'})").consume();
         }
-        var persons = new PersonServiceImpl(graphContext.getBean(PersonRepository.class),
-                graphContext.getBean(Neo4jTemplate.class), driver);
+        var persons = graphContext.getBean(IPersonService.class);
+        var universityService = graphContext.getBean(UniversityService.class);
         relationships = new RelationshipServiceImpl(mock(RelationshipRepository.class), mock(PersonRepository.class), driver);
-        mvc = MockMvcBuilders.standaloneSetup(new RelationshipController(persons, relationships))
+        mvc = MockMvcBuilders.standaloneSetup(new RelationshipController(persons, relationships, universityService))
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
     }
@@ -162,6 +179,160 @@ class RelationshipElementIdIntegrationTest {
             assertNull(exported.get("doctoralSchool"));
             assertFalse(exported.containsKey("school"));
         }
+    }
+
+    @Test
+    void 高校目录按学段建立关联并只反查当前用户人物() throws Exception {
+        var university = new UniversityEntity();
+        university.setId(UNIVERSITY_ID);
+        university.setName("模拟大学");
+        when(universities.selectById(UNIVERSITY_ID)).thenReturn(university);
+        when(universities.selectByIds(List.of(UNIVERSITY_ID))).thenReturn(List.of(university));
+        String id = Long.toString(UNIVERSITY_ID);
+        String universityUrl = "/relationships/universities/" + id;
+        String migration = Files.readString(Path.of("neo4j/migrations/V20261201_01__link_person_universities.cypher"));
+        String[] statements = migration.split(";", 3);
+        try (var session = driver.session()) {
+            session.run(statements[0]).consume();
+            session.run("""
+                    MATCH (source:Person {id:'source'}), (target:Person {id:'target'}),
+                          (foreign:Person {id:'foreign'})
+                    SET source.undergraduateSchool=' 模拟大学 ', target.mastersSchool='无法匹配',
+                        foreign.doctoralSchool='模拟大学'
+                    """).consume();
+            Map<String, Object> params = Map.of("catalog", List.of(List.of("模拟大学", id)));
+            var first = session.run(statements[1], params).single();
+            assertEquals(2, first.get("linked").asInt());
+            assertEquals(1, first.get("unmatched").asInt());
+            assertEquals(0, session.run(statements[1], params).single().get("linked").asInt());
+        }
+
+        try (var auth = mockStatic(StpUtil.class)) {
+            auth.when(StpUtil::getLoginIdAsString).thenReturn("1");
+            var roster = readData(mvc.perform(get(universityUrl)).andExpect(status().isOk()));
+            assertEquals(id, roster.path("id").asText());
+            assertEquals(1, roster.path("people").size());
+            assertEquals("source", roster.at("/people/0/id").asText());
+            assertEquals("本科", roster.at("/people/0/stages/0").asText());
+
+            var person = readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
+            assertEquals(id, person.path("undergraduateSchoolId").asText());
+            assertEquals("模拟大学", person.path("undergraduateSchool").asText());
+
+            var target = readData(mvc.perform(get("/relationships/persons/target")).andExpect(status().isOk()));
+            assertEquals("无法匹配", target.path("mastersSchool").asText());
+            assertTrue(target.path("mastersSchoolId").isNull());
+
+            var request = json.createObjectNode().put("name", "来源").put("undergraduateSchoolId", id)
+                    .put("mastersSchoolId", id).put("mastersSchool", "应使用目录名称");
+            mvc.perform(put("/relationships/persons/source")
+                            .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
+                    .andExpect(status().isOk());
+            roster = readData(mvc.perform(get(universityUrl)).andExpect(status().isOk()));
+            assertEquals(1, roster.path("people").size());
+            assertEquals(2, roster.at("/people/0/stages").size());
+            assertEquals("本科", roster.at("/people/0/stages/0").asText());
+            assertEquals("硕士", roster.at("/people/0/stages/1").asText());
+
+            request.remove(List.of("undergraduateSchoolId", "mastersSchoolId", "mastersSchool"));
+            mvc.perform(put("/relationships/persons/source")
+                            .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
+                    .andExpect(status().isOk());
+            assertEquals(0, readData(mvc.perform(get(universityUrl)).andExpect(status().isOk())).path("people").size());
+            person = readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
+            assertTrue(person.path("mastersSchool").isNull());
+            assertTrue(person.path("undergraduateSchoolId").isNull());
+
+            when(universities.selectList(any())).thenReturn(List.of(university));
+            request.put("doctoralSchool", "模拟大学");
+            mvc.perform(put("/relationships/persons/source")
+                            .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
+                    .andExpect(status().isOk());
+            university.setName("模拟大学新校名");
+            person = readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
+            assertEquals(id, person.path("doctoralSchoolId").asText());
+            assertEquals("模拟大学新校名", person.path("doctoralSchool").asText());
+
+            mvc.perform(delete("/relationships/persons/source")).andExpect(status().isOk());
+            assertEquals(0, readData(mvc.perform(get(universityUrl)).andExpect(status().isOk())).path("people").size());
+        }
+    }
+
+    @Test
+    void 公司经历可多次任职且支持日期校验保留和清空() throws Exception {
+        String migration = Files.readString(Path.of("neo4j/migrations/V20261201_02__add_person_companies.cypher"));
+        try (var session = driver.session()) {
+            assertEquals(3, session.run(migration).single().get("initialized").asInt());
+        }
+
+        try (var auth = mockStatic(StpUtil.class)) {
+            auth.when(StpUtil::getLoginIdAsString).thenReturn("1");
+            var original = readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
+            assertEquals(json.createArrayNode(), original.path("companies"));
+
+            var created = readData(mvc.perform(post("/relationships/persons")
+                    .contentType(MediaType.APPLICATION_JSON).content("""
+                            {"name":"测试人物","companies":[
+                              {"name":" 示例公司 ","startDate":"2020-02-29","endDate":"2022-06-30","ongoing":false},
+                              {"name":"示例公司","startDate":"2025-01-01","ongoing":false},
+                              {"name":"现公司","startDate":"2025-01-01","ongoing":true},
+                              {"name":"另一家公司","ongoing":true}
+                            ]}
+                            """)).andExpect(status().isOk()));
+            String id = created.path("id").asText();
+            assertFalse(id.isBlank());
+            String url = "/relationships/persons/" + id;
+            var saved = readData(mvc.perform(get(url)).andExpect(status().isOk())).path("companies");
+            assertEquals(4, saved.size());
+            assertEquals("示例公司", saved.at("/0/name").asText());
+            assertEquals("2020-02-29", saved.at("/0/startDate").asText());
+            assertEquals("2022-06-30", saved.at("/0/endDate").asText());
+            assertEquals("示例公司", saved.at("/1/name").asText());
+            assertTrue(saved.at("/1/endDate").isNull());
+            assertEquals(false, saved.at("/1/ongoing").booleanValue());
+            assertEquals(saved.at("/1/startDate"), saved.at("/2/startDate"));
+            assertEquals(saved.at("/1/endDate"), saved.at("/2/endDate"));
+            assertTrue(saved.at("/2/ongoing").booleanValue());
+            assertTrue(saved.at("/3/startDate").isNull());
+            assertTrue(saved.at("/3/ongoing").booleanValue());
+
+            try (var session = driver.session()) {
+                assertEquals(0, session.run(migration).single().get("initialized").asInt());
+            }
+
+            for (String invalid : List.of("null", "[null]", "[{\"name\":\" \",\"ongoing\":false}]",
+                    "[{\"name\":\"示例公司\"}]",
+                    "[{\"name\":\"示例公司\",\"endDate\":\"2025-02-01\",\"ongoing\":true}]",
+                    "[{\"name\":\"示例公司\",\"startDate\":\"2025-02-29\",\"ongoing\":false}]",
+                    "[{\"name\":\"示例公司\",\"startDate\":\"2025-1-01\",\"ongoing\":false}]",
+                    "[{\"name\":\"示例公司\",\"startDate\":\"2025-02-02\",\"endDate\":\"2025-02-01\",\"ongoing\":false}]")) {
+                mvc.perform(put(url).contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"测试人物\",\"companies\":" + invalid + "}"))
+                        .andExpect(status().isBadRequest());
+            }
+            mvc.perform(put(url).contentType(MediaType.APPLICATION_JSON).content("""
+                    {"name":"修改后的姓名"}
+                    """)).andExpect(status().isOk());
+            assertEquals(saved, readData(mvc.perform(get(url)).andExpect(status().isOk())).path("companies"));
+
+            var exports = new RelationshipDatasets(graphContext.getBeanProvider(Driver.class), true);
+            var exported = exports.datasets().getFirst().readBatch(1L, "", 10).stream()
+                    .filter(row -> id.equals(row.get("id"))).findFirst().orElseThrow();
+            var stored = json.readTree((String) exported.get("companies"));
+            assertEquals("示例公司", stored.at("/0/name").asText());
+            assertEquals(json.getNodeFactory().booleanNode(false), stored.at("/1/ongoing"));
+            assertEquals(json.getNodeFactory().booleanNode(true), stored.at("/2/ongoing"));
+
+            mvc.perform(put(url).contentType(MediaType.APPLICATION_JSON).content("""
+                    {"name":"修改后的姓名","companies":[]}
+                    """)).andExpect(status().isOk());
+            assertEquals(json.createArrayNode(),
+                    readData(mvc.perform(get(url)).andExpect(status().isOk())).path("companies"));
+        }
+    }
+
+    private JsonNode readData(ResultActions result) throws Exception {
+        return json.readTree(result.andReturn().getResponse().getContentAsString()).path("data");
     }
 
     @Test
