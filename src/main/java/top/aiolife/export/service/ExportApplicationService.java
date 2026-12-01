@@ -69,7 +69,7 @@ public class ExportApplicationService {
                 secondary ? "SECONDARY_PASSWORD" : "PASSWORD",
                 List.of(
                         "不含登录凭据、密码库秘密、完整卡号和附件原件",
-                        "不含已删除数据、历史停用模块和外部实时数据",
+                        "不含反馈及其附件、站内消息、已删除数据、历史停用模块和外部实时数据",
                         "不可用或锁定模块需处理后再选择"));
     }
 

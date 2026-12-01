@@ -19,7 +19,6 @@ public class AttachmentDatasets implements ExportDatasetContributor {
     public List<ExportDataset> datasets() {
         return List.of(
                 attachment("wardrobe_item_cover", "衣柜附件", "wardrobe_item", "/wardrobe"),
-                attachment("feedback", "反馈附件", "feedback", "/my-hub/feedback"),
                 attachment("movie_cover", "影视附件", "movie", "/record/movie"),
                 attachment("honor_record", "荣誉附件", "honor_record", "/my-hub/honor"),
                 attachment("read_cover", "阅读附件", "read_record", "/record/read"),

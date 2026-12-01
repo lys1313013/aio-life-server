@@ -3,12 +3,17 @@ package top.aiolife.export;
 import top.aiolife.support.AttachmentDatabaseFixture;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.junit.jupiter.api.Test;
 
+import top.aiolife.export.dataset.AttachmentDatasets;
+import top.aiolife.export.dataset.ExportDataset;
+import top.aiolife.export.dataset.ExportDatasetRegistry;
+import top.aiolife.export.mapper.ExportDatasetMapper;
 import top.aiolife.export.mapper.ExportDatasetSql;
 import top.aiolife.export.mapper.SqlDatasetDefinition;
 
@@ -40,11 +45,6 @@ class ExportDatasetRegistryTest extends AttachmentDatabaseFixture {
                             .filter(c -> c.key().equals("id"))
                             .findFirst()
                             .orElse(null));
-            if (item.key().equals("feedback_comment")) {
-                assertFalse(
-                        item.columns().stream().anyMatch(c -> c.key().equals("user_id")),
-                        "Do not export other reply authors' internal identifiers");
-            }
             for (var column : item.columns())
                 assertFalse(
                         Set.of(
@@ -70,6 +70,18 @@ class ExportDatasetRegistryTest extends AttachmentDatabaseFixture {
         for (var table : tables) {
             assertTrue(classified.contains(table), "Missing classification: " + table);
         }
+    }
+
+    @Test
+    void 反馈回复附件和站内消息不出现在目录且无法指定导出() throws Exception {
+        var mapper = mock(ExportDatasetMapper.class);
+        var registry = new ExportDatasetRegistry(json, mapper, List.of(new AttachmentDatasets(mapper)));
+        var keys = registry.all().stream().map(ExportDataset::key).toList();
+        for (String key : List.of("feedback", "feedback_comment", "files_feedback", "message")) {
+            assertFalse(keys.contains(key), key);
+            assertThrows(IllegalArgumentException.class, () -> registry.resolve(List.of("memo", key)), key);
+        }
+        assertTrue(keys.containsAll(List.of("memo", "files_movie")));
     }
 
     @Test
