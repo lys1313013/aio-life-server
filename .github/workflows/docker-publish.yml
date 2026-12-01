@@ -34,6 +34,7 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
           cache: 'maven'
+          cache-dependency-path: tools/flyway/pom.xml
       - name: Verify migration guards, data preservation and recovery
         run: mvn -B -ntp -f tools/flyway/pom.xml verify
       - name: Upload schema contracts and JUnit reports
@@ -115,7 +116,14 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: 'maven'
+
+      # 分片既需应用依赖也需 Flyway 插件，缓存独立于只执行迁移验证的作业。
+      - name: Cache application and Flyway dependencies
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-${{ runner.arch }}-maven-test-${{ hashFiles('pom.xml', 'tools/flyway/pom.xml') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-maven-test-
 
       - name: Initialize test database
         env:
@@ -197,6 +205,7 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
           cache: 'maven'
+          cache-dependency-path: pom.xml
 
       - name: Test
         run: mvn test -B -ntp -Dgroups=integration -Dtest.excludedGroups=external
