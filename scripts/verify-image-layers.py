@@ -7,9 +7,9 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import tarfile
+import tempfile
 import uuid
 import zipfile
 
@@ -96,19 +96,19 @@ def main():
             context = output / variant
             context.mkdir(exist_ok=True)
             probe_jar(original, context / "app.jar", bytecode, variant)
-            shutil.copy2(ROOT / "Dockerfile.runtime", context / "Dockerfile")
             oci = output / f"{variant}.oci.tar"
             command = ["docker", "buildx", "build", "--platform", args.platform,
                        "--provenance=false", "--sbom=false", "--progress=plain",
-                       # 每次重新解包，防止仅靠解包缓存使测试假通过。
-                       "--no-cache-filter=extractor", "--output", f"type=oci,dest={oci}"]
+                       "--file", str(ROOT / "Dockerfile.runtime"), "--output", f"type=oci,dest={oci}"]
             if variant == "B":
                 tag = "aio-life-image-check:" + uuid.uuid4().hex
                 images.append(tag)
                 command.extend(["--tag", tag, "--output", "type=docker"])
             if args.builder:
                 command.extend(["--builder", args.builder])
-            run(command + [str(context)])
+            with tempfile.TemporaryDirectory(dir=context) as build_context:
+                run(["sh", str(ROOT / "scripts/extract-image-layers.sh"), str(context), build_context])
+                run(command + [build_context])
             versions.append(oci_image(oci))
 
         before, after = versions

@@ -9,14 +9,12 @@ FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-21-alpine AS builder
 
 WORKDIR /app
 
-# 复制 pom.xml 并下载依赖（利用 Docker 层缓存，源码不变时跳过依赖下载）
+# 依赖下载保存在 BuildKit 缓存中，POM 或源码变更时只补齐缺失项。
 COPY pom.xml .
-RUN mvn dependency:go-offline -B
-
-# 复制源码并构建
-COPY src ./src
-RUN mvn -B -ntp clean package -Dmaven.test.skip=true
-RUN cp target/*.jar app.jar \
+COPY src/main ./src/main
+RUN --mount=type=cache,target=/root/.m2/repository,sharing=locked \
+    mvn -B -ntp package -Dmaven.test.skip=true \
+    && cp target/*.jar app.jar \
     && java -Djarmode=tools -jar app.jar extract --layers --destination extracted \
     && find extracted -exec touch -h -t 198001010000.00 {} +
 
