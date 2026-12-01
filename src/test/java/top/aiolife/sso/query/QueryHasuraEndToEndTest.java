@@ -199,7 +199,7 @@ class QueryHasuraEndToEndTest {
         "exercise_record,exercise,exercise-record-v4,exerciseRecords,exerciseRecordStats,exerciseDate,exerciseCount,30",
         "read_record,reading,read-record-v5,readRecords,readRecordStats,createdAt,,",
         "movie,movie,movie-v5,movies,movieStats,createdAt,,",
-        "b_video,video,b-video-v3,bVideos,bVideoStats,createdAt,watchedDurationSeconds,120",
+        "b_video,video,b-video-v5,bVideos,bVideoStats,createdAt,watchedDurationSeconds,120",
         "event_record,event,event-record-v1,eventRecords,eventRecordStats,eventDate,ticketPrice,40.01"})
     void 新数据集真实REST及MCP明细统计分页和隔离(String dataset,String domain,String version,String root,String statsRoot,String date,String numeric,String expectedSum) throws Exception {
         var catalog=call("GET",gatewayUrl+"/api/v1/datasets/"+dataset,tokenA,null);
