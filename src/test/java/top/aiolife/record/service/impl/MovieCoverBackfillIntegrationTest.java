@@ -10,10 +10,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import top.aiolife.record.api.BaseIntegrationTest;
 import top.aiolife.record.mapper.MovieCoverBackfillMapper;
+import top.aiolife.record.mapper.DoubanTitleFetchMapper;
 import top.aiolife.record.service.CreativeWorkService;
+import top.aiolife.record.service.DoubanTitleFetchService;
 import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.MovieCoverBackfillService;
 import top.aiolife.record.service.VideoCoverDownloader;
+import top.aiolife.record.util.DoubanSubjectUrl.MediaType;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -23,6 +26,8 @@ class MovieCoverBackfillIntegrationTest extends BaseIntegrationTest {
     @Autowired MovieCoverBackfillMapper jobs;
     @Autowired IMovieService movies;
     @Autowired CreativeWorkService catalog;
+    @Autowired DoubanTitleFetchMapper titleJobs;
+    @Autowired DoubanTitleFetchService titleFetch;
     @MockitoBean VideoCoverDownloader downloader;
 
     private static final String POSTER = "https://img1.doubanio.com/view/photo/l/public/p99668844.jpg";
@@ -100,6 +105,28 @@ class MovieCoverBackfillIntegrationTest extends BaseIntegrationTest {
         assertNotNull(record.getCoverImgUrl());
         assertNull(record.getFileId());
         assertEquals(0, covers.enqueue(1, null));
+        verifyNoInteractions(downloader);
+    }
+
+    @Test
+    void testTitleFetch_电影按条目查询并缓存标题而不下载封面() throws Exception {
+        seedMovies(1);
+        jdbc.update("UPDATE movie SET title=? WHERE id=1", DoubanTitleFetchService.pendingTitle("97000001"));
+        titleJobs.enqueue(MediaType.MOVIE, List.of(1L));
+        var connection = mock(Connection.class, RETURNS_SELF);
+        var response = mock(Connection.Response.class);
+        when(connection.execute()).thenReturn(response);
+        when(response.body()).thenReturn("{\"title\":\"豆瓣片名\",\"cover_url\":\"" + POSTER + "\"}");
+        try (var network = mockStatic(Jsoup.class)) {
+            String endpoint = "https://m.douban.com/rexxar/api/v2/movie/97000001";
+            network.when(() -> Jsoup.connect(endpoint)).thenReturn(connection);
+            titleFetch.processNext(MediaType.MOVIE);
+            network.verify(() -> Jsoup.connect(endpoint), times(1));
+            network.verifyNoMoreInteractions();
+        }
+        assertEquals("豆瓣片名", movies.getVOById(1L).getTitle());
+        assertEquals("豆瓣片名", catalog.doubanTitles(MediaType.MOVIE, List.of("97000001")).get("97000001"));
+        assertNull(titleJobs.claim(MediaType.MOVIE));
         verifyNoInteractions(downloader);
     }
 

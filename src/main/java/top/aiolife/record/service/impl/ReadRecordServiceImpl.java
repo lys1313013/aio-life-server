@@ -1,6 +1,7 @@
 package top.aiolife.record.service.impl;
 
 import top.aiolife.record.service.CreativeWorkService;
+import top.aiolife.record.service.DoubanTitleFetchService;
 
 import cn.dev33.satoken.stp.StpUtil;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,10 +16,12 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.mapper.ReadRecordMapper;
 import top.aiolife.record.pojo.entity.ReadRecordEntity;
+import top.aiolife.record.pojo.entity.CreativeWorkEntity;
 import top.aiolife.record.pojo.query.ReadRecordQuery;
 import top.aiolife.record.pojo.req.ReadRecordReq;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
@@ -28,6 +31,7 @@ import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.util.DoubanSubjectUrl;
+import top.aiolife.record.util.DoubanSubjectUrl.Subject;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -142,6 +146,10 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
 
         
         BeanUtil.copyProperties(req, entity);
+        if (source != null && DoubanTitleFetchService.isLookupTitle(source.subjectId(), req.getTitle())) {
+            // 列表编辑可能提交查询完成前的旧占位标题，交给后台任务维护该字段。
+            entity.setTitle(null);
+        }
         entity.fillUpdateCommonField(userId);
         
         if (entity.getStatus() == ProgressStatusEnum.IN_PROGRESS && entity.getStartDate() == null) {
@@ -177,19 +185,8 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
     }
 
     private ReadRecordReq parseDouban(String url, boolean includeCoverPreview) {
-        DoubanSubjectUrl.Subject subject = DoubanSubjectUrl.parse(url);
-        if (subject.mediaType() != DoubanSubjectUrl.MediaType.BOOK) {
-            throw new IllegalArgumentException("该地址不是豆瓣书籍条目地址");
-        }
-        var work = works.resolve(subject, DoubanSubjectUrl.MediaType.BOOK, StpUtil.getLoginIdAsLong(), target -> {
-            var details = fetchDetails(subject.canonicalUrl());
-            target.setTitle(details.getTitle());
-            target.setAuthor(details.getAuthor());
-            if (details.getCoverImgUrl() != null) target.setCoverUrl(details.getCoverImgUrl());
-            Integer total = details.getTotalProgress();
-            if (total != null && total <= 0) total = null;
-            target.setPageCount(total);
-        });
+        var subject = DoubanSubjectUrl.parse(url);
+        var work = resolveDoubanWork(subject, StpUtil.getLoginIdAsLong());
         var result = new ReadRecordReq();
         result.setTitle(work.getTitle());
         result.setUrl(subject.canonicalUrl());
@@ -201,6 +198,26 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
         result.setType(1);
         result.setTotalProgress(work.getPageCount());
         return result;
+    }
+
+    @Override
+    public String resolveDoubanTitle(Subject subject) {
+        return resolveDoubanWork(subject, null).getTitle();
+    }
+
+    private CreativeWorkEntity resolveDoubanWork(Subject subject, @Nullable Long owner) {
+        if (subject.mediaType() != DoubanSubjectUrl.MediaType.BOOK) {
+            throw new IllegalArgumentException("该地址不是豆瓣书籍条目地址");
+        }
+        return works.resolve(subject, DoubanSubjectUrl.MediaType.BOOK, owner, target -> {
+            var details = fetchDetails(subject.canonicalUrl());
+            target.setTitle(details.getTitle().strip());
+            target.setAuthor(details.getAuthor());
+            if (details.getCoverImgUrl() != null) target.setCoverUrl(details.getCoverImgUrl());
+            Integer total = details.getTotalProgress();
+            if (total != null && total <= 0) total = null;
+            target.setPageCount(total);
+        });
     }
 
     private ReadRecordReq fetchDetails(String url) {

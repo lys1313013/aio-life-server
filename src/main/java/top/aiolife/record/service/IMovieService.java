@@ -7,6 +7,7 @@ import top.aiolife.record.pojo.entity.MovieEntity;
 import top.aiolife.record.pojo.query.MovieQuery;
 import top.aiolife.record.pojo.req.MovieReq;
 import top.aiolife.record.pojo.vo.MovieVO;
+import top.aiolife.record.util.DoubanSubjectUrl.Subject;
 
 public interface IMovieService extends IService<MovieEntity> {
 
@@ -31,4 +32,6 @@ public interface IMovieService extends IService<MovieEntity> {
     MovieVO getVOById(Long id);
     /** 仅解析元数据，不上传封面或创建业务记录。 */
     MovieReq parseDoubanMetadata(String url);
+
+    String resolveDoubanTitle(Subject subject);
 }

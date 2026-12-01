@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 public final class DoubanSubjectUrl {
 
     private static final Pattern SUBJECT_PATH = Pattern.compile("^/subject/(\\d+)/?$");
+    private static final Pattern SUBJECT_ID = Pattern.compile("\\d{1,255}");
     private static final Pattern SHARE_PATH = Pattern.compile("^/doubanapp/dispatch/(movie|book)/(\\d+)/?$");
 
     private DoubanSubjectUrl() {
@@ -66,6 +67,13 @@ public final class DoubanSubjectUrl {
         }
         MediaType mediaType = MediaType.MOVIE.domain.equals(matcher.group(1)) ? MediaType.MOVIE : MediaType.BOOK;
         return subject(mediaType, matcher.group(2));
+    }
+
+    public static Subject fromId(MediaType mediaType, String subjectId) {
+        if (subjectId == null || !SUBJECT_ID.matcher(subjectId).matches()) {
+            throw new IllegalArgumentException("豆瓣条目 ID 必须为 1 至 255 位数字");
+        }
+        return subject(mediaType, subjectId);
     }
 
     private static Subject subject(MediaType mediaType, String subjectId) {

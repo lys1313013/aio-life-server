@@ -7,6 +7,7 @@ import top.aiolife.record.pojo.entity.ReadRecordEntity;
 import top.aiolife.record.pojo.query.ReadRecordQuery;
 import top.aiolife.record.pojo.req.ReadRecordReq;
 import top.aiolife.record.pojo.vo.ReadRecordVO;
+import top.aiolife.record.util.DoubanSubjectUrl.Subject;
 
 public interface IReadRecordService extends IService<ReadRecordEntity> {
     Page<ReadRecordVO> pageList(ReadRecordQuery query);
@@ -28,4 +29,6 @@ public interface IReadRecordService extends IService<ReadRecordEntity> {
     ReadRecordVO getVOById(Long id);
     /** 仅解析元数据，不上传封面或创建业务记录。 */
     ReadRecordReq parseDoubanMetadata(String url);
+
+    String resolveDoubanTitle(Subject subject);
 }

@@ -10,7 +10,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.record.mapper.IMovieMapper;
 import top.aiolife.record.pojo.entity.MovieEntity;
+import top.aiolife.record.service.CreativeWorkService;
 import top.aiolife.record.service.DoubanImportValidation;
+import top.aiolife.record.service.DoubanTitleFetchService;
 import top.aiolife.record.pojo.req.DoubanMovieImportItemReq;
 import top.aiolife.record.pojo.req.DoubanMovieImportReq;
 import top.aiolife.record.pojo.vo.DoubanImportPreviewVO;
@@ -18,8 +20,10 @@ import top.aiolife.record.pojo.vo.DoubanImportResultVO;
 import top.aiolife.record.service.IDoubanMovieImportService;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
 import top.aiolife.record.util.DoubanSubjectUrl;
+import top.aiolife.record.util.DoubanSubjectUrl.MediaType;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -39,6 +43,8 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
 
     private final DoubanSourceGuard doubanSources;
     private final MovieCoverBackfillService covers;
+    private final CreativeWorkService works;
+    private final DoubanTitleFetchService titles;
 
     @Override
     public int enqueueMissingCovers(long userId) {
@@ -69,29 +75,34 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
         int created = 0;
         int updated = 0;
         int skipped = 0;
+        var subjectIds = inspection.items().stream().map(NormalizedItem::subjectId).toList();
+        var cachedTitles = works.doubanTitles(MediaType.MOVIE, subjectIds);
+        var pending = new ArrayList<Long>();
         // 正式写入前的 inspect 是第二次判重，不能复用前端预览结果。
-        for (NormalizedItem item : inspection.items().stream().sorted(java.util.Comparator.comparing(NormalizedItem::subjectId)).toList()) {
+        for (NormalizedItem item : inspection.items().stream().sorted(Comparator.comparing(NormalizedItem::subjectId)).toList()) {
             MovieEntity existing = (MovieEntity) doubanSources.lockExisting(userId,
-                    DoubanSubjectUrl.parse("https://movie.douban.com/subject/" + item.subjectId() + "/"));
-            if (existing != null) {
-                if ("skip".equals(policy)) {
-                    skipped++;
-                    continue;
-                }
-                applyImportedFields(existing, item, userId, false);
-                movieMapper.updateById(existing);
-                updated++;
+                    DoubanSubjectUrl.fromId(MediaType.MOVIE, item.subjectId()));
+            if (existing != null && "skip".equals(policy)) {
+                skipped++;
                 continue;
             }
 
-            MovieEntity entity = new MovieEntity();
-            entity.setUserId(userId);
-            applyImportedFields(entity, item, userId, true);
-            movieMapper.insert(entity);
-            inspection.existingBySubjectId().put(item.subjectId(), entity);
-            created++;
+            String title = cachedTitles.get(item.subjectId());
+            String savedTitle = title == null ? DoubanTitleFetchService.pendingTitle(item.subjectId()) : title;
+            MovieEntity entity = existing == null ? new MovieEntity() : existing;
+            if (existing == null) entity.setUserId(userId);
+            applyImportedFields(entity, item, userId, existing == null, savedTitle);
+            if (existing == null) {
+                movieMapper.insert(entity);
+                created++;
+            } else {
+                movieMapper.updateById(entity);
+                updated++;
+            }
+            if (title == null) pending.add(entity.getId());
         }
-        covers.enqueue(userId, inspection.items().stream().map(NormalizedItem::subjectId).toList());
+        titles.enqueue(MediaType.MOVIE, pending);
+        covers.enqueue(userId, subjectIds);
         return new DoubanImportResultVO(created, updated, skipped);
     }
 
@@ -99,7 +110,7 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
         DoubanImportPreviewVO preview = new DoubanImportPreviewVO();
         if (request == null) {
             preview.addError(0, "导入内容不能为空");
-            return new Inspection(preview, List.of(), new HashMap<>());
+            return new Inspection(preview, List.of());
         }
 
         List<DoubanMovieImportItemReq> records = request.getRecords() == null
@@ -139,7 +150,7 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
             }
         }
         preview.setErrorCount(preview.getErrors().size());
-        return new Inspection(preview, items, existingBySubjectId);
+        return new Inspection(preview, items);
     }
 
     private Map<String, MovieEntity> loadExisting(Long userId) {
@@ -158,8 +169,8 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
             throw new IllegalArgumentException("记录不能为空");
         }
         String subjectId = required(row.getDoubanSubjectId(), "douban_subject_id");
-        if (!subjectId.chars().allMatch(Character::isDigit)) {
-            throw new IllegalArgumentException("douban_subject_id 必须为数字");
+        if (subjectId.length() > 255 || !subjectId.chars().allMatch(Character::isDigit)) {
+            throw new IllegalArgumentException("douban_subject_id 必须为 1 至 255 位数字");
         }
         String title = required(row.getTitle(), "title");
         if (title.length() > 255) {
@@ -195,9 +206,9 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
     }
 
     private void applyImportedFields(MovieEntity entity, NormalizedItem item,
-                                     Long userId, boolean creating) {
+                                     Long userId, boolean creating, String title) {
         DoubanMovieImportItemReq row = item.row();
-        entity.setTitle(row.getTitle());
+        entity.setTitle(title);
         entity.setType(item.type());
         entity.setUrl(item.canonicalUrl());
         entity.setStatus(row.getStatus());
@@ -231,7 +242,6 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
                                   Integer type, DoubanMovieImportItemReq row) {
     }
 
-    private record Inspection(DoubanImportPreviewVO preview, List<NormalizedItem> items,
-                              Map<String, MovieEntity> existingBySubjectId) {
+    private record Inspection(DoubanImportPreviewVO preview, List<NormalizedItem> items) {
     }
 }
