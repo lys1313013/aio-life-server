@@ -42,7 +42,8 @@ COPY --from=skywalking-agent --chown=appuser:appgroup /skywalking/agent/ /opt/sk
 COPY --from=builder --chown=appuser:appgroup /app/extracted/dependencies/ ./
 COPY --from=builder --chown=appuser:appgroup /app/extracted/spring-boot-loader/ ./
 COPY --from=builder --chown=appuser:appgroup /app/extracted/snapshot-dependencies/ ./
-COPY --from=builder --chown=appuser:appgroup /app/extracted/application/ ./
+# 应用层独立生成，代码更新时 BuildKit 可直接复用镜像仓库中的前置层。
+COPY --link --from=builder --chown=1001:1001 /app/extracted/application/ ./
 
 USER appuser
 

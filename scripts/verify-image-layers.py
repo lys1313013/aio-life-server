@@ -17,10 +17,14 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 PROBE_CLASS = "top.aiolife.imagecheck.LayerProbe"
 PROBE_SOURCE = """package top.aiolife.imagecheck;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 public class LayerProbe {
     public static void main(String[] args) throws Exception {
         if (!Boolean.getBoolean("image.layer.probe")) throw new AssertionError("JAVA_OPTS");
         if (!"appuser".equals(System.getProperty("user.name"))) throw new AssertionError("USER");
+        Files.delete(Files.createTempFile(Path.of("/app"), "layer-probe-", ".tmp"));
         Class.forName("org.springframework.boot.SpringApplication");
         System.out.println("LAYER_PROBE_A");
         System.exit(0);
