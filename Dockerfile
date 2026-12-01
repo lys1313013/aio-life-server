@@ -10,13 +10,11 @@ FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-21-alpine AS builder
 WORKDIR /app
 
 # 依赖下载保存在 BuildKit 缓存中，POM 或源码变更时只补齐缺失项。
-COPY pom.xml .
+COPY pom.xml scripts/extract-image-layers.sh ./
 COPY src/main ./src/main
 RUN --mount=type=cache,target=/root/.m2/repository,sharing=locked \
     mvn -B -ntp package -Dmaven.test.skip=true \
-    && cp target/*.jar app.jar \
-    && java -Djarmode=tools -jar app.jar extract --layers --destination extracted \
-    && find extracted -exec touch -h -t 198001010000.00 {} +
+    && sh extract-image-layers.sh target/*.jar .
 
 # ================================
 # Stage 2: Runtime

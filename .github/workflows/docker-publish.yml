@@ -235,9 +235,7 @@ jobs:
           distribution: 'temurin'
 
       - name: Extract Spring Boot image layers
-        run: |
-          mv "$RUNNER_TEMP/tested-jar/"*.jar "$RUNNER_TEMP/tested-jar/app.jar"
-          sh scripts/extract-image-layers.sh "$RUNNER_TEMP/tested-jar" "$RUNNER_TEMP/server-image"
+        run: sh scripts/extract-image-layers.sh "$RUNNER_TEMP"/tested-jar/*.jar "$RUNNER_TEMP/server-image"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4

@@ -107,7 +107,7 @@ def main():
             if args.builder:
                 command.extend(["--builder", args.builder])
             with tempfile.TemporaryDirectory(dir=context) as build_context:
-                run(["sh", str(ROOT / "scripts/extract-image-layers.sh"), str(context), build_context])
+                run(["sh", str(ROOT / "scripts/extract-image-layers.sh"), str(context / "app.jar"), build_context])
                 run(command + [build_context])
             versions.append(oci_image(oci))
 
