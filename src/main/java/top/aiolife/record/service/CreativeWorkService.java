@@ -14,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.jspecify.annotations.Nullable;
 import top.aiolife.core.util.FileContentPolicy;
 import top.aiolife.core.util.MinioUtil;
 import top.aiolife.record.enums.AttachmentBizType;
@@ -75,7 +74,7 @@ public class CreativeWorkService {
 
     /** 首次解析按作品行锁串行化。个人记录、导入表格及采集草稿均不能写入共享详情。 */
     @Transactional
-    public CreativeWorkEntity resolve(Subject subject, MediaType expected, @Nullable Long owner, Consumer<CreativeWorkEntity> fetch) {
+    public CreativeWorkEntity resolve(Subject subject, MediaType expected, long owner, Consumer<CreativeWorkEntity> fetch) {
         long id = ensureSubject(subject, expected);
         var work = works.selectById(id);
         if (work.getMetadataReadyTime() != null) return work;
@@ -93,7 +92,7 @@ public class CreativeWorkService {
         work.setMetadataReadyTime(LocalDateTime.now());
         work.setUpdateTime(work.getMetadataReadyTime());
         works.updateById(work);
-        if (owner != null && work.getCoverUrl() != null) {
+        if (work.getCoverUrl() != null) {
             try {
                 images.image(work.getCoverUrl(), type, owner);
             } catch (RuntimeException failure) {
@@ -101,15 +100,6 @@ public class CreativeWorkService {
             }
         }
         return work;
-    }
-
-    /** 作品仅由豆瓣详情、公开榜单或预登记写入。预登记以条目 ID 占位。 */
-    public Map<String, String> doubanTitles(MediaType media, List<String> subjectIds) {
-        if (subjectIds.isEmpty()) return Map.of();
-        var subjects = subjectIds.stream().map(id -> new Source("douban", id)).toList();
-        return works.findSources(media.resourceType(), subjects).stream()
-                .filter(work -> work.getMetadataReadyTime() != null || !work.getExternalKey().equals(work.getTitle()))
-                .collect(Collectors.toMap(CreativeWorkEntity::getExternalKey, CreativeWorkEntity::getTitle));
     }
 
     /** 补图只写共享封面来源，保留已经解析的作品资料和个人观影字段。 */

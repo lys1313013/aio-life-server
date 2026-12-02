@@ -1,7 +1,6 @@
 package top.aiolife.record.service.impl;
 
 import top.aiolife.record.service.CreativeWorkService;
-import top.aiolife.record.service.DoubanTitleFetchService;
 
 import cn.dev33.satoken.stp.StpUtil;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,14 +22,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.springframework.stereotype.Service;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.mapper.IMovieMapper;
-import top.aiolife.record.pojo.entity.CreativeWorkEntity;
 import top.aiolife.record.pojo.entity.MovieEntity;
 import top.aiolife.record.pojo.query.MovieQuery;
 import top.aiolife.record.pojo.req.MovieReq;
@@ -41,7 +38,6 @@ import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.util.DoubanSubjectUrl;
-import top.aiolife.record.util.DoubanSubjectUrl.Subject;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -157,10 +153,6 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
         if (source == null) ensureCoverUploaded(req, true);
 
         BeanUtil.copyProperties(req, entity);
-        if (source != null && DoubanTitleFetchService.isLookupTitle(source.subjectId(), req.getTitle())) {
-            // 列表编辑可能提交查询完成前的旧占位标题，交给后台任务维护该字段。
-            entity.setTitle(null);
-        }
         entity.fillUpdateCommonField(userId);
 
         if (entity.getStatus() == ProgressStatusEnum.IN_PROGRESS && entity.getStartDate() == null) {
@@ -210,31 +202,10 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
 
     private MovieReq parseDouban(String url, boolean includeCoverPreview) {
         var subject = DoubanSubjectUrl.parse(url);
-        var work = resolveDoubanWork(subject, StpUtil.getLoginIdAsLong());
-        var result = new MovieReq();
-        result.setTitle(work.getTitle());
-        result.setUrl(subject.canonicalUrl());
-        result.setDirector(work.getDirector());
-        result.setCoverImgUrl(includeCoverPreview ? works.cachedCoverPath(work) : null);
-        if (includeCoverPreview && result.getCoverImgUrl() == null && work.getCoverUrl() != null) {
-            result.setRetryCoverWorkId(work.getId());
-        }
-        boolean series = "series".equals(work.getKind());
-        result.setType(series ? 2 : 1);
-        result.setTotalProgress(series ? work.getEpisodeCount() : work.getDurationMinutes());
-        return result;
-    }
-
-    @Override
-    public String resolveDoubanTitle(Subject subject) {
-        return resolveDoubanWork(subject, null).getTitle();
-    }
-
-    private CreativeWorkEntity resolveDoubanWork(Subject subject, @Nullable Long owner) {
         if (subject.mediaType() != DoubanSubjectUrl.MediaType.MOVIE) {
             throw new IllegalArgumentException("该地址不是豆瓣电影条目地址");
         }
-        return works.resolve(subject, DoubanSubjectUrl.MediaType.MOVIE, owner, target -> {
+        var work = works.resolve(subject, DoubanSubjectUrl.MediaType.MOVIE, StpUtil.getLoginIdAsLong(), target -> {
             var details = fetchDetails(subject.canonicalUrl());
             target.setTitle(details.getTitle().strip());
             target.setDirector(details.getDirector());
@@ -247,6 +218,18 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
             target.setEpisodeCount(series ? total : null);
             target.setDurationMinutes(series ? null : total);
         });
+        var result = new MovieReq();
+        result.setTitle(work.getTitle());
+        result.setUrl(subject.canonicalUrl());
+        result.setDirector(work.getDirector());
+        result.setCoverImgUrl(includeCoverPreview ? works.cachedCoverPath(work) : null);
+        if (includeCoverPreview && result.getCoverImgUrl() == null && work.getCoverUrl() != null) {
+            result.setRetryCoverWorkId(work.getId());
+        }
+        boolean series = "series".equals(work.getKind());
+        result.setType(series ? 2 : 1);
+        result.setTotalProgress(series ? work.getEpisodeCount() : work.getDurationMinutes());
+        return result;
     }
 
     @Override

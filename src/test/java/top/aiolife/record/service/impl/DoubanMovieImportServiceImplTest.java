@@ -17,15 +17,10 @@ import top.aiolife.record.pojo.req.DoubanMovieImportItemReq;
 import top.aiolife.record.pojo.req.DoubanMovieImportReq;
 import top.aiolife.record.pojo.vo.DoubanImportPreviewVO;
 import top.aiolife.record.pojo.vo.DoubanImportResultVO;
-import top.aiolife.record.service.CreativeWorkService;
-import top.aiolife.record.service.DoubanTitleFetchService;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
-import top.aiolife.record.util.DoubanSubjectUrl.MediaType;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,10 +37,6 @@ class DoubanMovieImportServiceImplTest {
 
     @Mock
     private MovieCoverBackfillService covers;
-    @Mock
-    private CreativeWorkService works;
-    @Mock
-    private DoubanTitleFetchService titles;
 
     @Test
     void newRecordMapsMarkedDateAndLeavesBlankDateNull() {
@@ -53,9 +44,8 @@ class DoubanMovieImportServiceImplTest {
         when(userThirdPartyAccountService.getBindByUserIdAndPlatform(7L, "douban"))
                 .thenReturn(binding("doubanfilm"));
         when(movieMapper.selectList(any())).thenReturn(List.of());
-        when(works.doubanTitles(MediaType.MOVIE, List.of("1292052")))
-                .thenReturn(Map.of("1292052", "肖申克的救赎"));
         DoubanMovieImportReq request = request(item("1292052", LocalDate.of(2026, 9, 7), 5));
+        request.getRecords().getFirst().setTitle("  文件里的片名  ");
 
         try (MockedStatic<StpUtil> auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
@@ -66,19 +56,14 @@ class DoubanMovieImportServiceImplTest {
         ArgumentCaptor<MovieEntity> captor = ArgumentCaptor.forClass(MovieEntity.class);
         verify(movieMapper).insert(captor.capture());
         MovieEntity inserted = captor.getValue();
-        assertEquals("肖申克的救赎", inserted.getTitle());
+        assertEquals("  文件里的片名  ", inserted.getTitle());
         assertEquals(LocalDate.of(2026, 9, 7), inserted.getFinishDate());
         assertEquals(5, inserted.getRating());
         assertEquals("https://movie.douban.com/subject/1292052/", inserted.getUrl());
 
         verify(covers).enqueue(7L, List.of("1292052"));
-        verify(titles).enqueue(MediaType.MOVIE, List.of());
         reset(movieMapper);
         when(movieMapper.selectList(any())).thenReturn(List.of());
-        when(movieMapper.insert(any(MovieEntity.class))).thenAnswer(invocation -> {
-            invocation.getArgument(0, MovieEntity.class).setId(43L);
-            return 1;
-        });
         request = request(item("1295644", null, null));
         try (MockedStatic<StpUtil> auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
@@ -86,8 +71,7 @@ class DoubanMovieImportServiceImplTest {
         }
         verify(movieMapper).insert(captor.capture());
         assertNull(captor.getValue().getFinishDate(), "空 marked_date 不应自动填充当前日期");
-        assertEquals(DoubanTitleFetchService.pendingTitle("1295644"), captor.getValue().getTitle());
-        verify(titles).enqueue(MediaType.MOVIE, List.of(43L));
+        assertEquals("导入片名", captor.getValue().getTitle());
     }
 
     @Test
@@ -110,7 +94,6 @@ class DoubanMovieImportServiceImplTest {
             assertEquals(1, result.getSkippedCount());
         }
         verify(covers).enqueue(7L, List.of("1292052"));
-        verify(titles).enqueue(MediaType.MOVIE, List.of());
         verify(movieMapper, never()).updateById((MovieEntity) any());
         verify(movieMapper, never()).insert((MovieEntity) any());
     }
@@ -138,8 +121,7 @@ class DoubanMovieImportServiceImplTest {
         assertEquals("原备注", existing.getRemark());
         assertEquals("cover-id", existing.getFileId());
         assertEquals(LocalDate.of(2020, 1, 1), existing.getStartDate());
-        assertEquals(DoubanTitleFetchService.pendingTitle("1292052"), existing.getTitle());
-        verify(titles).enqueue(MediaType.MOVIE, List.of(42L));
+        assertEquals("导入片名", existing.getTitle());
         verify(movieMapper).updateById(existing);
     }
 
@@ -151,7 +133,7 @@ class DoubanMovieImportServiceImplTest {
                     .filter(e -> e.getUrl() != null && e.getUrl().contains("/subject/" + subject.subjectId() + "/"))
                     .findFirst().orElse(null);
         });
-        return new DoubanMovieImportServiceImpl(movieMapper, userThirdPartyAccountService, guard, covers, works, titles);
+        return new DoubanMovieImportServiceImpl(movieMapper, userThirdPartyAccountService, guard, covers);
     }
 
     private static DoubanMovieImportReq request(DoubanMovieImportItemReq item) {

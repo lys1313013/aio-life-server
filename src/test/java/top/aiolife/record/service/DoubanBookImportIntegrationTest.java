@@ -1,34 +1,24 @@
 package top.aiolife.record.service;
 
-import org.jsoup.Connection;
-import org.jsoup.Jsoup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.record.api.BaseIntegrationTest;
-import top.aiolife.record.mapper.CreativeWorkMapper;
-import top.aiolife.record.mapper.DoubanTitleFetchMapper;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.pojo.req.DoubanBookImportItemReq;
 import top.aiolife.record.pojo.req.DoubanBookImportReq;
-import top.aiolife.record.util.DoubanSubjectUrl;
-import top.aiolife.record.util.DoubanSubjectUrl.MediaType;
 
 import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 class DoubanBookImportIntegrationTest extends BaseIntegrationTest {
     private static final long USER = 77110891L;
     @Autowired DoubanBookImportService service;
     @Autowired JdbcTemplate jdbc;
-    @Autowired CreativeWorkMapper works;
-    @Autowired DoubanTitleFetchMapper jobs;
-    @Autowired DoubanTitleFetchService titles;
 
     @BeforeEach void 创建模拟账号绑定() {
         jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES(?,?,?)", USER, "book-import-fixture", "模拟书友");
@@ -39,6 +29,7 @@ class DoubanBookImportIntegrationTest extends BaseIntegrationTest {
         var request = request();
         var items = request.getRecords();
         var completed = items.getFirst();
+        completed.setTitle("  文件里的书名  ");
         completed.setPublication("模拟作者 / 模拟出版社 / 2001");
         completed.setAuthor("模拟作者");
         completed.setRating(4);
@@ -56,7 +47,7 @@ class DoubanBookImportIntegrationTest extends BaseIntegrationTest {
         assertEquals(3, service.importRecords(USER, request).getSkippedCount());
         var date = completed.getMarkedDate();
         var record = jdbc.queryForMap("SELECT * FROM read_record WHERE user_id=? AND external_key='901'", USER);
-        assertEquals("豆瓣书名", record.get("title"));
+        assertEquals("  文件里的书名  ", record.get("title"));
         assertEquals(completed.getPublication(), record.get("publication"));
         assertEquals(4, ((Number)record.get("rating")).intValue());
         assertEquals(date.toString(), record.get("marked_date").toString());
@@ -72,86 +63,13 @@ class DoubanBookImportIntegrationTest extends BaseIntegrationTest {
         completed.setRating(null);
         assertEquals(3, service.importRecords(USER, request).getUpdatedCount());
         var updated = jdbc.queryForMap("SELECT * FROM read_record WHERE user_id=? AND external_key='901'", USER);
-        assertEquals("豆瓣书名", updated.get("title"));
+        assertEquals("模拟更名", updated.get("title"));
         assertEquals(12, updated.get("current_progress"));
         assertEquals(record.get("publication"), updated.get("publication"));
         assertEquals(record.get("remark"), updated.get("remark"));
         assertEquals(record.get("rating"), updated.get("rating"));
         assertEquals("2026-05-01", updated.get("finish_date").toString());
         assertEquals(3, count());
-    }
-
-    @Test
-    void testImport_按条目查详情写入个人标题及共享缓存() throws Exception {
-        jdbc.execute("CREATE TEMP TABLE read_record (LIKE public.read_record INCLUDING ALL) ON COMMIT DROP");
-        works.register(77110892L, "book_subject", "901", "book");
-        var request = request();
-        var item = request.getRecords().getFirst();
-        request.setRecords(List.of(item));
-        assertEquals(1, service.importRecords(USER, request).getCreatedCount());
-        assertEquals(DoubanTitleFetchService.pendingTitle("901"), importedTitle());
-        assertEquals("901", works.findSubject("book_subject", "901").getTitle());
-
-        var doc = Jsoup.parse("""
-            <meta property="og:title" content="豆瓣详情书名">
-            <div id="info">图书详情</div>
-            """);
-        var connection = mock(Connection.class, RETURNS_SELF);
-        when(connection.get()).thenReturn(doc);
-        try (var network = mockStatic(Jsoup.class)) {
-            network.when(() -> Jsoup.connect(item.getUrl())).thenReturn(connection);
-            titles.processNext(MediaType.BOOK);
-            network.verify(() -> Jsoup.connect(item.getUrl()), times(1));
-        }
-        var cached = works.findSubject("book_subject", "901");
-        assertNotNull(cached.getMetadataReadyTime());
-        assertEquals("豆瓣详情书名", cached.getTitle());
-        assertEquals("豆瓣详情书名", importedTitle());
-        assertNull(jobs.claim(MediaType.BOOK));
-    }
-
-    @Test
-    void testImport_查询失败会重试且返回时保留个人改名() {
-        jdbc.execute("CREATE TEMP TABLE read_record (LIKE public.read_record INCLUDING ALL) ON COMMIT DROP");
-        var request = request();
-        request.setRecords(List.of(request.getRecords().getFirst()));
-        service.importRecords(USER, request);
-        var reads = mock(IReadRecordService.class);
-        var worker = new DoubanTitleFetchService(jobs, mock(IMovieService.class), reads);
-        var subject = DoubanSubjectUrl.fromId(MediaType.BOOK, "901");
-        when(reads.resolveDoubanTitle(subject)).thenThrow(new IllegalArgumentException("模拟无法获取详情"))
-                .thenAnswer(invocation -> {
-                    jdbc.update("UPDATE read_record SET title='手动改名' WHERE user_id=?", USER);
-                    return "豆瓣详情书名";
-                });
-        worker.processNext(MediaType.BOOK);
-        assertEquals(1, jdbc.queryForObject("SELECT douban_title_fetch_attempts FROM read_record", Integer.class));
-        assertNull(jobs.claim(MediaType.BOOK));
-        jdbc.update("UPDATE read_record SET douban_title_fetch_at=CURRENT_TIMESTAMP");
-        worker.processNext(MediaType.BOOK);
-        assertEquals("手动改名", importedTitle());
-        assertNull(jobs.claim(MediaType.BOOK));
-    }
-
-    @Test
-    void testImport_重试用完后明确标记未查到标题() {
-        jdbc.execute("CREATE TEMP TABLE read_record (LIKE public.read_record INCLUDING ALL) ON COMMIT DROP");
-        var request = request();
-        request.setRecords(List.of(request.getRecords().getFirst()));
-        service.importRecords(USER, request);
-        jdbc.update("UPDATE read_record SET douban_title_fetch_attempts=4");
-        var reads = mock(IReadRecordService.class);
-        when(reads.resolveDoubanTitle(DoubanSubjectUrl.fromId(MediaType.BOOK, "901")))
-                .thenThrow(new IllegalArgumentException("模拟无法获取详情"));
-        new DoubanTitleFetchService(jobs, mock(IMovieService.class), reads).processNext(MediaType.BOOK);
-        assertEquals("豆瓣条目 901（标题未查到）", importedTitle());
-        assertEquals(5, jdbc.queryForObject("SELECT douban_title_fetch_attempts FROM read_record", Integer.class));
-        assertNull(jobs.claim(MediaType.BOOK));
-        assertNull(works.findSubject("book_subject", "901"));
-    }
-
-    private String importedTitle() {
-        return jdbc.queryForObject("SELECT title FROM read_record WHERE user_id=? AND external_key='901'", String.class, USER);
     }
 
     @Test void 账号不匹配或文件内条目重复时整批拒绝() {

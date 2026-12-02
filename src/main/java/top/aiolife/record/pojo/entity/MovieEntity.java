@@ -58,14 +58,6 @@ public class MovieEntity extends BaseEntity {
     @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
     private Integer coverBackfillAttempts;
 
-    @JsonIgnore
-    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
-    private LocalDateTime doubanTitleFetchAt;
-
-    @JsonIgnore
-    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
-    private Integer doubanTitleFetchAttempts;
-
     private ProgressStatusEnum status;
 
     private Integer totalProgress;

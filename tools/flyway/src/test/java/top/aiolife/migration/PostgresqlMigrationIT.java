@@ -43,11 +43,33 @@ class PostgresqlMigrationIT {
                         (30,21,'第三条','2026-10-02',0),(33,21,'已删除','2026-10-03',1)
                         """);
             }
-            assertEquals(pending.length, beforeCount + flyway.migrate().migrationsExecuted);
+            var titleQueue = Flyway.configure().configuration(configuration).target("20261201.01").load();
+            int titleQueueCount = titleQueue.migrate().migrationsExecuted;
+            try (var connection = DriverManager.getConnection(url, "postgres", "isolated-fixture");
+                 var statement = connection.createStatement()) {
+                statement.execute("""
+                        INSERT INTO movie(id,user_id,type,title,douban_title_fetch_at,douban_title_fetch_attempts)
+                        VALUES (81,1,1,'已有片名',CURRENT_TIMESTAMP,2)
+                        """);
+                statement.execute("""
+                        INSERT INTO read_record(id,user_id,type,title,douban_title_fetch_at,douban_title_fetch_attempts)
+                        VALUES (82,1,1,'已有书名',CURRENT_TIMESTAMP,3)
+                        """);
+            }
+            assertEquals(pending.length, beforeCount + titleQueueCount + flyway.migrate().migrationsExecuted);
             assertEquals(latestVersion, flyway.info().current().getVersion());
             assertEquals(0, flyway.migrate().migrationsExecuted);
             try (var connection = DriverManager.getConnection(url,"postgres","isolated-fixture")) {
                 var snapshot = SchemaSnapshot.read(connection);
+                assertEquals("已有片名", SchemaSnapshot.rows(connection, "SELECT title FROM movie WHERE id=81").getFirst().getFirst());
+                assertEquals("已有书名", SchemaSnapshot.rows(connection, "SELECT title FROM read_record WHERE id=82").getFirst().getFirst());
+                assertEquals("0", SchemaSnapshot.rows(connection, """
+                        SELECT count(*) FROM information_schema.columns
+                        WHERE table_schema=current_schema() AND table_name IN ('movie','read_record')
+                          AND column_name IN ('douban_title_fetch_at','douban_title_fetch_attempts')
+                        """).getFirst().getFirst());
+                assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('idx_movie_douban_title_fetch_due')").getFirst().getFirst());
+                assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('idx_read_record_douban_title_fetch_due')").getFirst().getFirst());
                 assertEquals("第一条\n第二条\n第三条", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=21").getFirst().getFirst());
                 assertEquals("", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=22").getFirst().getFirst());
                 assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('thought_rela_event')").getFirst().getFirst());

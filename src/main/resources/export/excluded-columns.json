@@ -182,8 +182,6 @@
   },
   "read_record": {
     "create_user": "内部审计、安全字段或存储实现字段，不进入标准导出",
-    "douban_title_fetch_at": "豆瓣标题补全任务的调度时间，不进入个人导出",
-    "douban_title_fetch_attempts": "豆瓣标题补全任务的重试次数，不进入个人导出",
     "external_key": "从已导出的来源 URL 生成，仅用于共享作品关联",
     "is_deleted": "内部审计、安全字段或存储实现字段，不进入标准导出",
     "platform": "从已导出的来源 URL 生成，仅用于共享作品关联",
@@ -193,8 +191,6 @@
     "cover_backfill_at": "封面补全任务的调度时间，不进入个人导出",
     "cover_backfill_attempts": "封面补全任务的重试次数，不进入个人导出",
     "create_user": "内部审计、安全字段或存储实现字段，不进入标准导出",
-    "douban_title_fetch_at": "豆瓣标题补全任务的调度时间，不进入个人导出",
-    "douban_title_fetch_attempts": "豆瓣标题补全任务的重试次数，不进入个人导出",
     "external_key": "从已导出的来源 URL 生成，仅用于共享作品关联",
     "is_deleted": "内部审计、安全字段或存储实现字段，不进入标准导出",
     "platform": "从已导出的来源 URL 生成，仅用于共享作品关联",

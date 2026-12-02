@@ -13,7 +13,6 @@ import top.aiolife.record.pojo.req.DoubanBookImportReq;
 import top.aiolife.record.pojo.vo.DoubanImportPreviewVO;
 import top.aiolife.record.pojo.vo.DoubanImportResultVO;
 import top.aiolife.record.util.DoubanSubjectUrl;
-import top.aiolife.record.util.DoubanSubjectUrl.MediaType;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -27,8 +26,6 @@ public class DoubanBookImportService {
     private final ReadRecordMapper reads;
     private final IUserThirdPartyAccountService accounts;
     private final DoubanSourceGuard sources;
-    private final CreativeWorkService works;
-    private final DoubanTitleFetchService titles;
 
     public DoubanImportPreviewVO preview(long userId, DoubanBookImportReq request) {
         var result = new DoubanImportPreviewVO();
@@ -67,9 +64,7 @@ public class DoubanBookImportService {
             throw new IllegalArgumentException((first.getRowNumber() > 0 ? "第 " + first.getRowNumber() + " 行：" : "") + first.getMessage());
         }
         var subjectIds = rows.stream().map(row -> row.subject().subjectId()).toList();
-        var cachedTitles = works.doubanTitles(MediaType.BOOK, subjectIds);
         var existing = sources.lockBooks(userId, subjectIds);
-        var pending = new ArrayList<Long>();
         int created = 0, updated = 0, skipped = 0;
         for (var row : rows) {
             String subjectId = row.subject().subjectId();
@@ -78,24 +73,20 @@ public class DoubanBookImportService {
                 skipped++;
                 continue;
             }
-            String title = cachedTitles.get(subjectId);
-            String savedTitle = title == null ? DoubanTitleFetchService.pendingTitle(subjectId) : title;
             if (book == null) {
                 book = new ReadRecordEntity();
                 book.setUserId(userId);
                 book.fillCreateCommonField(userId);
-                apply(book, row, savedTitle);
+                apply(book, row);
                 reads.insert(book);
                 created++;
             } else {
                 book.fillUpdateCommonField(userId);
-                apply(book, row, savedTitle);
+                apply(book, row);
                 reads.updateById(book);
                 updated++;
             }
-            if (title == null) pending.add(book.getId());
         }
-        titles.enqueue(MediaType.BOOK, pending);
         return new DoubanImportResultVO(created, updated, skipped);
     }
 
@@ -147,9 +138,9 @@ public class DoubanBookImportService {
         }
     }
 
-    private static void apply(ReadRecordEntity book, BookRow row, String title) {
+    private static void apply(ReadRecordEntity book, BookRow row) {
         var item = row.item();
-        book.setTitle(title);
+        book.setTitle(item.getTitle());
         book.setType(1);
         book.setUrl(row.subject().canonicalUrl());
         book.setStatus(item.getStatus());
