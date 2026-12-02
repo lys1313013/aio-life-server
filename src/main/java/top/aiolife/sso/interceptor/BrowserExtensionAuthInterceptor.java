@@ -1,5 +1,6 @@
 package top.aiolife.sso.interceptor;
 
+import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.stp.StpUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -33,8 +34,8 @@ public class BrowserExtensionAuthInterceptor implements HandlerInterceptor {
     private final BrowserExtensionSessionService sessions;
     private final AccountStatusGuard accounts;
 
-    public static boolean authenticated(HttpServletRequest request) {
-        return Boolean.TRUE.equals(request.getAttribute(AUTHENTICATED));
+    public static boolean authenticated() {
+        return Boolean.TRUE.equals(SaHolder.getStorage().get(AUTHENTICATED));
     }
 
     @Override
@@ -55,7 +56,7 @@ public class BrowserExtensionAuthInterceptor implements HandlerInterceptor {
         long userId = sessions.authenticate(authorization.substring("Bearer ".length()));
         accounts.requireActive(userId);
         StpUtil.switchTo(userId);
-        request.setAttribute(AUTHENTICATED, true);
+        SaHolder.getStorage().set(AUTHENTICATED, true);
         response.setHeader("Cache-Control", "no-store");
         return true;
     }
@@ -63,6 +64,9 @@ public class BrowserExtensionAuthInterceptor implements HandlerInterceptor {
     @Override
     public void afterCompletion(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
                                 @NonNull Object handler, @Nullable Exception exception) {
-        if (authenticated(request)) StpUtil.endSwitch();
+        if (authenticated()) {
+            SaHolder.getStorage().delete(AUTHENTICATED);
+            StpUtil.endSwitch();
+        }
     }
 }

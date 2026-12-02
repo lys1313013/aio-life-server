@@ -5,7 +5,6 @@ import cn.dev33.satoken.context.SaTokenContextForThreadLocal;
 import cn.dev33.satoken.context.model.SaRequest;
 import cn.dev33.satoken.context.model.SaResponse;
 import cn.dev33.satoken.context.model.SaStorage;
-import jakarta.servlet.http.HttpServletRequest;
 import cn.dev33.satoken.context.second.SaTokenSecondContext;
 import cn.dev33.satoken.interceptor.SaInterceptor;
 import cn.dev33.satoken.SaManager;
@@ -103,7 +102,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
             }
             // API Key 和浏览器插件凭据已在各自的拦截器中完成验证。
             if (Boolean.TRUE.equals(SaHolder.getStorage().get("IS_API_KEY_AUTH"))
-                    || BrowserExtensionAuthInterceptor.authenticated((HttpServletRequest) SaHolder.getRequest().getSource())) {
+                    || BrowserExtensionAuthInterceptor.authenticated()) {
                 return;
             }
             RequestLoginContext.checkLogin();
