@@ -5,6 +5,7 @@ import cn.dev33.satoken.context.SaTokenContextForThreadLocal;
 import cn.dev33.satoken.context.model.SaRequest;
 import cn.dev33.satoken.context.model.SaResponse;
 import cn.dev33.satoken.context.model.SaStorage;
+import jakarta.servlet.http.HttpServletRequest;
 import cn.dev33.satoken.context.second.SaTokenSecondContext;
 import cn.dev33.satoken.interceptor.SaInterceptor;
 import cn.dev33.satoken.SaManager;
@@ -21,7 +22,9 @@ import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import top.aiolife.sso.api.BrowserExtensionAuthController;
 import top.aiolife.sso.interceptor.ApiKeyInterceptor;
+import top.aiolife.sso.interceptor.BrowserExtensionAuthInterceptor;
 import top.aiolife.sso.interceptor.SecondaryLockInterceptor;
 import top.aiolife.sso.interceptor.UserLastActiveInterceptor;
 import top.aiolife.sso.service.AccountStatusGuard;
@@ -85,6 +88,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                 .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH)
                 .excludePathPatterns(WechatAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QrLoginController.PUBLIC_PATHS)
+                .excludePathPatterns(BrowserExtensionAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QueryAccessController.INTERNAL_EVALUATE_PATH)
                 .excludePathPatterns(WechatWebLoginController.PUBLIC_PATHS)
                 .excludePathPatterns("/auth/legal", "/auth/login", "/auth/register", "/auth/sendEmailCode", "/auth/sendResetPasswordCode",
@@ -97,8 +101,9 @@ public class SaTokenConfig implements WebMvcConfigurer {
             if (RequestMethod.OPTIONS.name().equalsIgnoreCase(SaHolder.getRequest().getMethod())) {
                 return;
             }
-            // 如果已经通过 API Key 认证了，就不要再 checkLogin 了（实现 API Key 或 Token 二选一）
-            if (Boolean.TRUE.equals(SaHolder.getStorage().get("IS_API_KEY_AUTH"))) {
+            // API Key 和浏览器插件凭据已在各自的拦截器中完成验证。
+            if (Boolean.TRUE.equals(SaHolder.getStorage().get("IS_API_KEY_AUTH"))
+                    || BrowserExtensionAuthInterceptor.authenticated((HttpServletRequest) SaHolder.getRequest().getSource())) {
                 return;
             }
             RequestLoginContext.checkLogin();
@@ -109,6 +114,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                 .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH)
                 .excludePathPatterns(WechatAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QrLoginController.PUBLIC_PATHS)
+                .excludePathPatterns(BrowserExtensionAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QueryAccessController.INTERNAL_EVALUATE_PATH)
                 .excludePathPatterns(WechatWebLoginController.PUBLIC_PATHS)
                 .excludePathPatterns("/auth/legal", "/auth/login", "/auth/register", "/auth/sendEmailCode", "/auth/sendResetPasswordCode",
@@ -125,6 +131,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                 .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH)
                 .excludePathPatterns(WechatAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QrLoginController.PUBLIC_PATHS)
+                .excludePathPatterns(BrowserExtensionAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QueryAccessController.INTERNAL_EVALUATE_PATH)
                 .excludePathPatterns(WechatWebLoginController.PUBLIC_PATHS)
                 .excludePathPatterns("/auth/legal", "/auth/login", "/auth/register", "/auth/sendEmailCode", "/auth/sendResetPasswordCode",
@@ -144,6 +151,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                 .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH)
                 .excludePathPatterns(WechatAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QrLoginController.PUBLIC_PATHS)
+                .excludePathPatterns(BrowserExtensionAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QueryAccessController.INTERNAL_EVALUATE_PATH)
                 .excludePathPatterns(WechatWebLoginController.PUBLIC_PATHS)
                 .excludePathPatterns("/auth/legal", "/auth/login", "/auth/register", "/auth/sendEmailCode", "/auth/sendResetPasswordCode",
