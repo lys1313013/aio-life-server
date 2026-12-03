@@ -1,6 +1,9 @@
 # 与 Dockerfile.runtime 同步固定 Agent 版本和多架构镜像摘要；仅复制文件，不继承其 JVM 配置。
 FROM apache/skywalking-java-agent:9.8.0-alpine@sha256:805086f04157b5e9046854fe385f73928e802a16be7606e67eb6d6e602941d2a AS skywalking-agent
 
+RUN --mount=type=bind,source=scripts/prune-skywalking-plugins.sh,target=/tmp/prune-skywalking-plugins.sh \
+    sh /tmp/prune-skywalking-plugins.sh /skywalking/agent/plugins
+
 # ================================
 # Stage 1: Build
 # ================================

@@ -164,7 +164,12 @@ python3 scripts/verify-image-layers.py --jar target/aio-life-server-1.0.0.jar
 
 ### SkyWalking Java Agent
 
-[Dockerfile](Dockerfile)（源码构建）和 [Dockerfile.runtime](Dockerfile.runtime)（CI 已测试 JAR）均从固定版本及镜像摘要的 `apache/skywalking-java-agent:9.8.0-alpine` 复制完整 Agent 到 `/opt/skywalking-agent`，包含 `plugins`、`activations` 和配置。升级时同步修改两份文件中的版本及摘要。最终镜像继续使用原 Java 21 基础镜像、非 root 用户和 JVM 内存参数；Agent 默认不加载。
+[Dockerfile](Dockerfile)（源码构建）和 [Dockerfile.runtime](Dockerfile.runtime)（CI 已测试 JAR）均从固定版本及镜像摘要的 `apache/skywalking-java-agent:9.8.0-alpine` 构建 Agent 层。两条路径共用 [插件裁剪脚本](scripts/prune-skywalking-plugins.sh)，在复制到 `/opt/skywalking-agent` 之前移除后端用不到的插件，保留现有链路使用的插件、激活组件和 Agent 配置。部署沿用原有环境变量。最终镜像继续使用原 Java 21 基础镜像、非 root 用户和 JVM 内存参数；Agent 默认不加载。
+
+在以下两个时机复核插件裁剪清单。
+
+- **新增中间件依赖**时，确认新依赖的链路追踪需要哪些插件。如果所需插件在裁剪清单中，将对应 JAR 从清单移除。
+- **升级 SkyWalking** 时，同步更新两份 Dockerfile 中的 Agent 版本和镜像摘要。按新版 Agent 的 `skywalking-plugin.def` 核对插件与 JAR 的对应关系，处理改名、拆包或合包，并保留现有链路所需的插件。
 
 使用主仓库 Compose 时已经自动启用 Agent；下面的变量用于手动 `docker run`，已有 `JAVA_TOOL_OPTIONS` 时追加 Agent 参数。使用 Compose 时无需在 `.env` 重复填写 `-javaagent`：
 

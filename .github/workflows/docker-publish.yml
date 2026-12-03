@@ -243,8 +243,10 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Extract Spring Boot image layers
-        run: sh scripts/extract-image-layers.sh "$RUNNER_TEMP"/tested-jar/*.jar "$RUNNER_TEMP/server-image"
+      - name: Prepare runtime image context
+        run: |
+          sh scripts/extract-image-layers.sh "$RUNNER_TEMP"/tested-jar/*.jar "$RUNNER_TEMP/server-image"
+          install -D -m 0644 scripts/prune-skywalking-plugins.sh "$RUNNER_TEMP/server-image/scripts/prune-skywalking-plugins.sh"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4

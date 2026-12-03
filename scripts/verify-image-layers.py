@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -26,6 +27,21 @@ public class LayerProbe {
         if (!"appuser".equals(System.getProperty("user.name"))) throw new AssertionError("USER");
         Files.delete(Files.createTempFile(Path.of("/app"), "layer-probe-", ".tmp"));
         Class.forName("org.springframework.boot.SpringApplication");
+        Path agent = Path.of("/opt/skywalking-agent");
+        for (String plugin : new String[] {
+                "plugins/apm-tomcat-plugin", "plugins/apm-postgresql-8.x-plugin",
+                "plugins/druid-1.x-plugin", "plugins/apm-redisson-3.x-plugin",
+                "plugins/apm-spring-scheduled-annotation-plugin",
+                "activations/apm-toolkit-trace-activation"
+        }) {
+            Path prefix = agent.resolve(plugin);
+            try (var jars = Files.newDirectoryStream(prefix.getParent(), prefix.getFileName() + "-*.jar")) {
+                if (!jars.iterator().hasNext()) throw new AssertionError("Missing plugin: " + plugin);
+            }
+        }
+        try (var jars = Files.newDirectoryStream(agent.resolve("plugins"), "apm-kafka-plugin-*.jar")) {
+            if (jars.iterator().hasNext()) throw new AssertionError("Unused Kafka plugin is still packaged");
+        }
         System.out.println("LAYER_PROBE_A");
         System.exit(0);
     }
@@ -112,6 +128,10 @@ def main():
                 command.extend(["--builder", args.builder])
             with tempfile.TemporaryDirectory(dir=context) as build_context:
                 run(["sh", str(ROOT / "scripts/extract-image-layers.sh"), str(context / "app.jar"), build_context])
+                context_scripts = Path(build_context) / "scripts"
+                context_scripts.mkdir()
+                shutil.copyfile(ROOT / "scripts/prune-skywalking-plugins.sh",
+                                context_scripts / "prune-skywalking-plugins.sh")
                 run(command + [build_context])
             versions.append(oci_image(oci))
 
