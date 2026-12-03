@@ -11,12 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import top.aiolife.sso.service.SecondaryLockPolicy;
-import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.export.dataset.ExportDataset;
 import top.aiolife.export.mapper.ExportSecurityMapper;
-import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.pojo.entity.UserEntity;
-import top.aiolife.sso.util.SecondaryLockSession;
 import top.aiolife.system.pojo.entity.SysMenuEntity;
 import top.aiolife.system.service.MenuClient;
 
@@ -33,7 +30,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ExportAccessGuard {
     private final ExportSecurityMapper security;
-    private final RedisUtil redis;
 
     public long requestUser() {
         if (Boolean.TRUE.equals(SaHolder.getStorage().get("IS_API_KEY_AUTH")) || StpUtil.isSwitch())
@@ -69,12 +65,7 @@ public class ExportAccessGuard {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public void check(long userId, List<ExportDataset> datasets, boolean requireUnlocked) {
-        check(userId, datasets, requireUnlocked, requireUnlocked ? SecondaryLockSession.currentHash() : null);
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public void check(long userId, List<ExportDataset> datasets, boolean requireUnlocked, String sessionHash) {
+    public void check(long userId, List<ExportDataset> datasets) {
         UserEntity user = security.user(userId);
         if (user == null) throw ExportException.denied();
         Map<Long, SysMenuEntity> menus =
@@ -83,8 +74,6 @@ public class ExportAccessGuard {
                 Arrays.stream(Objects.toString(user.getRole(), "user").split(","))
                         .map(String::trim)
                         .collect(Collectors.toSet());
-        Set<Long> locked = new HashSet<>(security.lockedMenus(userId));
-        // 个人中心本身也可能被锁定，资料类数据没有业务菜单时同样不能绕过。
         Set<String> paths = new HashSet<>();
         paths.add("/profile");
         for (ExportDataset dataset : datasets) {
@@ -101,15 +90,8 @@ public class ExportAccessGuard {
                                                             SecondaryLockPolicy.canonicalMenu(
                                                                     path)))
                             .toList();
-            SysMenuEntity match =
-                    matches.stream()
-                            .filter(
-                                    m ->
-                                            accessible(m, menus, roles, false)
-                                                    || accessible(m, menus, roles, true))
-                            .findFirst()
-                            .orElseThrow(ExportException::denied);
-            if (requireUnlocked) checkLocks(match, menus, locked, userId, sessionHash);
+            if (matches.stream().noneMatch(menu -> accessible(menu, menus, roles, false)
+                    || accessible(menu, menus, roles, true))) throw ExportException.denied();
         }
     }
 
@@ -130,17 +112,5 @@ public class ExportAccessGuard {
         return roles.contains("admin")
                 || !StringUtils.hasText(configured)
                 || Arrays.stream(configured.split(",")).map(String::trim).anyMatch(roles::contains);
-    }
-
-    private void checkLocks(
-            SysMenuEntity leaf, Map<Long, SysMenuEntity> menus, Set<Long> locked, long userId, String sessionHash) {
-        Set<Long> visited = new HashSet<>();
-        for (SysMenuEntity cursor = leaf;
-                cursor != null && visited.add(cursor.getId());
-                cursor = menus.get(cursor.getParentId())) {
-            if (locked.contains(cursor.getId())
-                    && !SecondaryLockSession.isUnlocked(redis, userId, sessionHash, cursor.getPath()))
-                throw new SecondaryLockRequiredException(cursor.getPath());
-        }
     }
 }

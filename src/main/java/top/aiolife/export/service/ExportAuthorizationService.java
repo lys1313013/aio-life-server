@@ -62,7 +62,7 @@ public class ExportAuthorizationService {
             if (!"CREATE".equals(req.getPurpose())) throw new IllegalArgumentException("核验用途无效");
             datasets = registry.resolve(req.getDatasetKeys());
         }
-        access.check(userId, datasets, true);
+        access.check(userId, datasets);
         String token = UUID.randomUUID() + "-" + UUID.randomUUID();
         ExportGrantEntity grant = new ExportGrantEntity();
         grant.fillCreateCommonField(userId);

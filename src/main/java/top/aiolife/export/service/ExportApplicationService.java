@@ -7,7 +7,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.export.config.ExportProperties;
 import top.aiolife.export.dataset.ExportDatasetRegistry;
@@ -50,16 +49,12 @@ public class ExportApplicationService {
         List<DatasetInfo> items = new ArrayList<>();
         for (var dataset : registry.all()) {
             String state = "AVAILABLE";
-            String menu = null;
             try {
-                access.check(userId, List.of(dataset), true);
-            } catch (SecondaryLockRequiredException locked) {
-                state = "LOCKED";
-                menu = locked.getMenuPath();
+                access.check(userId, List.of(dataset));
             } catch (ExportException forbidden) {
                 state = "UNAVAILABLE";
             }
-            items.add(new DatasetInfo(dataset.key(), dataset.title(), state, menu));
+            items.add(new DatasetInfo(dataset.key(), dataset.title(), state));
         }
         boolean secondary = StringUtils.hasText(access.user(userId).getSecondaryPassword());
         return new Catalog(
@@ -70,7 +65,7 @@ public class ExportApplicationService {
                 List.of(
                         "不含登录凭据、密码库秘密、完整卡号和附件原件",
                         "不含反馈及其附件、站内消息、已删除数据、历史停用模块和外部实时数据",
-                        "不可用或锁定模块需处理后再选择"));
+                        "只能选择当前可用的导出项目"));
     }
 
     public ExportQuotaService.Quota quota(long userId) {
@@ -125,7 +120,7 @@ public class ExportApplicationService {
         }
     }
 
-    public record DatasetInfo(String key, String title, String state, String lockedMenu) {
+    public record DatasetInfo(String key, String title, String state) {
     }
 
     public record Catalog(

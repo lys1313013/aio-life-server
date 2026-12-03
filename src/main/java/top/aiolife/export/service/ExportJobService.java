@@ -78,7 +78,7 @@ public class ExportJobService {
         if (!registry.version().equals(req.getCatalogVersion()))
             throw new ExportException(
                     HttpStatus.CONFLICT, "EXPORT_SCOPE_CHANGED", "数据目录已更新，请刷新后重新申请");
-        access.check(userId, datasets, true);
+        access.check(userId, datasets);
         List<ExportJobEntity> active = jobs.active();
         if (active.stream().anyMatch(j -> j.getUserId().equals(userId)))
             throw new ExportException(
@@ -185,7 +185,7 @@ public class ExportJobService {
                 || !attempt.getSecurityHash()
                         .equals(ExportAccessGuard.securityHash(access.user(attempt.getUserId()))))
             throw ExportException.denied();
-        access.check(attempt.getUserId(), scope.decode(attempt.getScopeJson()), true, attempt.getSessionHash());
+        access.check(attempt.getUserId(), scope.decode(attempt.getScopeJson()));
     }
 
     @Transactional

@@ -18,10 +18,4 @@ public interface ExportSecurityMapper {
     @Select("SELECT * FROM sys_menu WHERE is_deleted = 0")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     List<SysMenuEntity> menus();
-
-    @Select(
-            "SELECT menu_id FROM user_secondary_lock_menu WHERE user_id = #{userId} AND is_deleted"
-                    + " = 0")
-    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    List<Long> lockedMenus(@Param("userId") long userId);
 }

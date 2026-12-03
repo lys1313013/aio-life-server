@@ -3,7 +3,6 @@ package top.aiolife.export.api;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.exception.NotRoleException;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import lombok.RequiredArgsConstructor;
@@ -19,7 +18,6 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.export.service.ExportAuditRecorder;
 import top.aiolife.export.service.ExportException;
@@ -37,10 +35,9 @@ public class ExportExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handle(
-            Exception error, HttpServletResponse response, HttpServletRequest request) {
+            Exception error, HttpServletResponse response) {
         String code = "EXPORT_UNAVAILABLE", message = "数据导出暂不可用，请稍后重试";
         HttpStatus status = HttpStatus.SERVICE_UNAVAILABLE;
-        Map<String, String> data;
         if (error instanceof ExportException export) {
             code = export.getErrorCode();
             message = export.getReason();
@@ -53,13 +50,6 @@ public class ExportExceptionHandler {
             code = "EXPORT_FORBIDDEN";
             message = "无权访问";
             status = HttpStatus.FORBIDDEN;
-        } else if (error instanceof SecondaryLockRequiredException) {
-            code = "EXPORT_LOCKED";
-            message = "请先解锁相关菜单";
-            status =
-                    request.getRequestURI().endsWith("/download")
-                            ? HttpStatus.FORBIDDEN
-                            : HttpStatus.OK;
         } else if (error instanceof IllegalArgumentException
                 || error instanceof MethodArgumentNotValidException
                 || error instanceof HttpMessageNotReadableException
@@ -77,16 +67,8 @@ public class ExportExceptionHandler {
         if (response.isCommitted()) return null;
         // 文件流尚未写出时清除下载响应头，避免错误 JSON 被当作附件或沿用文件长度。
         response.reset();
-        data =
-                error instanceof SecondaryLockRequiredException locked
-                        ? Map.of("menuPath", locked.getMenuPath())
-                        : Map.of("errorCode", code);
         var builder = ResponseEntity.status(status);
         if (status == HttpStatus.TOO_MANY_REQUESTS) builder.header("Retry-After", "60");
-        return builder.body(
-                ApiResponse.error(
-                        error instanceof SecondaryLockRequiredException ? 2001 : 4001,
-                        message,
-                        data));
+        return builder.body(ApiResponse.error(4001, message, Map.of("errorCode", code)));
     }
 }

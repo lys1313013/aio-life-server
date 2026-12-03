@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.redisson.api.RedissonClient;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.export.config.ExportProperties;
 import top.aiolife.export.dataset.ExportDataset;
 import top.aiolife.export.mapper.ExportJobMapper;
@@ -22,46 +21,27 @@ import top.aiolife.export.service.ExportException;
 import top.aiolife.export.service.ExportScope;
 import top.aiolife.export.service.ExportTime;
 import top.aiolife.export.storage.ExportArtifactStore;
-import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.pojo.entity.UserEntity;
-import top.aiolife.sso.util.SecondaryLockSession;
 import top.aiolife.system.pojo.entity.SysMenuEntity;
 
 import java.io.ByteArrayInputStream;
 import java.util.List;
 
 class ExportSecurityTest {
-    private static final String SESSION_HASH = SecondaryLockSession.hash("session-a");
     private final ExportSecurityMapper security = mock(ExportSecurityMapper.class);
-    private final RedisUtil redis = mock(RedisUtil.class);
-    private final ExportAccessGuard guard = new ExportAccessGuard(security, redis);
+    private final ExportAccessGuard guard = new ExportAccessGuard(security);
 
     @Test
     void 所有菜单祖先必须在同一端启用且满足角色() {
-        setupMenus("user", false);
+        setupMenus("user");
         var dataset = dataset();
-        assertDoesNotThrow(() -> guard.check(7L, List.of(dataset), true, SESSION_HASH));
+        assertDoesNotThrow(() -> guard.check(7L, List.of(dataset)));
         var parent = security.menus().get(1);
         parent.setVisibleClients(0);
-        assertThrows(ExportException.class, () -> guard.check(7L, List.of(dataset), true, SESSION_HASH));
+        assertThrows(ExportException.class, () -> guard.check(7L, List.of(dataset)));
         parent.setVisibleClients(1);
         parent.setRoles("admin");
-        assertThrows(ExportException.class, () -> guard.check(7L, List.of(dataset), true, SESSION_HASH));
-    }
-
-    @Test
-    void 管理员不能绕过个人中心或业务祖先锁() {
-        setupMenus("admin", true);
-        assertThrows(
-                SecondaryLockRequiredException.class,
-                () -> guard.check(7L, List.of(dataset()), true, SESSION_HASH));
-        when(redis.hasKey(SecondaryLockSession.unlockKey(7L, SESSION_HASH, "/finance"))).thenReturn(true);
-        assertDoesNotThrow(() -> guard.check(7L, List.of(dataset()), true, SESSION_HASH));
-        assertThrows(SecondaryLockRequiredException.class,
-                () -> guard.check(7L, List.of(dataset()), true, SecondaryLockSession.hash("session-b")));
-        when(security.lockedMenus(7L)).thenReturn(List.of(1L));
-        when(redis.hasKey(anyString())).thenReturn(false);
-        assertThrows(SecondaryLockRequiredException.class, () -> guard.check(7L, List.of(), true, SESSION_HASH));
+        assertThrows(ExportException.class, () -> guard.check(7L, List.of(dataset)));
     }
 
     @Test
@@ -91,7 +71,7 @@ class ExportSecurityTest {
         when(access.user(7L)).thenReturn(new UserEntity());
         when(store.open("private-object"))
                 .thenReturn(new ByteArrayInputStream(new byte[] {1, 2, 3}));
-        doThrow(ExportException.denied()).when(access).check(eq(7L), anyList(), eq(true));
+        doThrow(ExportException.denied()).when(access).check(eq(7L), anyList());
         var response = new MockHttpServletResponse();
         assertThrows(
                 ExportException.class,
@@ -108,7 +88,7 @@ class ExportSecurityTest {
                 .independent(7L, 3L, "DOWNLOAD_INTERRUPTED", "INTERRUPTED", "transfer,bytes=0");
     }
 
-    private void setupMenus(String role, boolean locked) {
+    private void setupMenus(String role) {
         var user = new UserEntity();
         user.setId(7L);
         user.setRole(role);
@@ -119,7 +99,6 @@ class ExportSecurityTest {
                                 menu(1L, null, "/profile"),
                                 menu(2L, null, "/finance"),
                                 menu(3L, 2L, "/finance/expenses")));
-        when(security.lockedMenus(7L)).thenReturn(locked ? List.of(2L) : List.of());
     }
 
     private SysMenuEntity menu(long id, Long parent, String path) {

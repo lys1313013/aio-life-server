@@ -64,7 +64,7 @@ public class ExportDownloadService {
                 || job.getExpiresAt() == null
                 || !job.getExpiresAt().isAfter(ExportTime.now()))
             throw new ExportException(HttpStatus.GONE, "EXPORT_ARTIFACT_EXPIRED", "导出文件不可用或已过期");
-        access.check(userId, scope.decode(job.getScopeJson()), true);
+        access.check(userId, scope.decode(job.getScopeJson()));
     }
 
     public void stream(Transfer transfer, ExportArtifactStore store, HttpServletResponse response)
