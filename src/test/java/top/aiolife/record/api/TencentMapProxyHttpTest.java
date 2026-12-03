@@ -31,7 +31,6 @@ import top.aiolife.system.service.FootprintTencentConfigService;
 
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
-import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -61,7 +60,6 @@ class TencentMapProxyHttpTest {
         var apiKeys = mock(ApiKeyInterceptor.class); locks = mock(SecondaryLockInterceptor.class);
         var active = mock(UserLastActiveInterceptor.class); accounts = mock(AccountStatusGuard.class);
         when(apiKeys.preHandle(any(), any(), any())).thenReturn(true);
-        when(locks.preHandle(any(), any(), any())).thenReturn(true);
         when(active.preHandle(any(), any(), any())).thenReturn(true);
         var registry = new Registry(); new SaTokenConfig(apiKeys, locks, active, accounts).addInterceptors(registry);
         mvc = MockMvcBuilders.standaloneSetup(new TencentMapProxyController(client),
@@ -87,14 +85,15 @@ class TencentMapProxyHttpTest {
         mvc.perform(get(TencentMapProxySessionFilter.PATH + "/checkKey").cookie(cookie).param("cb", "TMap._svcb.test"))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("TMap._svcb.test")));
         verify(client).forward(eq(7L), eq("/checkKey"), any());
-        verify(accounts, atLeast(2)).requireActive(7L); verify(locks, atLeast(2)).preHandle(any(), any(), any());
+        verify(accounts, atLeast(2)).requireActive(7L);
         StpUtil.logoutByTokenValue(token);
         mvc.perform(get(TencentMapProxySessionFilter.PATH + "/checkKey").cookie(cookie))
                 .andExpect(jsonPath("$.code").value(not(0)));
         verify(client, times(1)).forward(anyLong(), anyString(), any());
+        verifyNoInteractions(locks);
     }
 
-    @Test void 匿名伪造Cookie和POST不能访问上游且二级锁仍能拦截() throws Exception {
+    @Test void 匿名请求伪造Cookie和POST均不能访问上游() throws Exception {
         mvc.perform(get(TencentMapProxySessionFilter.PATH + "/checkKey"))
                 .andExpect(jsonPath("$.code").value(not(0)));
         mvc.perform(get(TencentMapProxySessionFilter.PATH).cookie(new Cookie("aio_tencent_proxy", "forged")))
@@ -102,8 +101,6 @@ class TencentMapProxyHttpTest {
         String token = StpUtil.getStpLogic().createLoginSession(7L);
         mvc.perform(post(TencentMapProxySessionFilter.PATH).header("Authorization", "Bearer " + token))
                 .andExpect(status().isMethodNotAllowed());
-        when(locks.preHandle(any(), any(), any())).thenReturn(false);
-        mvc.perform(get(TencentMapProxySessionFilter.PATH).header("Authorization", "Bearer " + token));
         verifyNoInteractions(client);
     }
 

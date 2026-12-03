@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +28,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
-import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.mapper.DeviceExpenseMapper;
 import top.aiolife.record.mapper.IDeviceMapper;
@@ -42,7 +42,6 @@ import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.service.UserDictDataService;
 import top.aiolife.record.service.VideoCoverStorage;
 import top.aiolife.record.service.impl.ExpenseServiceImpl;
-import top.aiolife.sso.service.SecondaryLockGuard;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.doThrow;
@@ -63,7 +62,6 @@ class DeviceExpenseIntegrationTest {
     @Autowired private IExpenseMapper expenses;
     @MockitoSpyBean private DeviceExpenseMapper links;
     @Autowired private PlatformTransactionManager transactions;
-    @MockitoBean private SecondaryLockGuard locks;
     @MockitoBean private UserDictDataService dictionaries;
     @MockitoBean private VideoCoverStorage storage;
 
@@ -135,15 +133,22 @@ class DeviceExpenseIntegrationTest {
         assertEquals(row.getBookkeepingAmount(), expenses.selectById(row.getId()).getBookkeepingAmount());
     }
 
-    @Test void 新增关联互斥且设备锁定时不写入支出() {
-        long before = expenses.selectCount(null);
-        var request = draftExpense(); request.setDeviceId(99L); request.setNewDevice(new DeviceCreateReq());
-        assertThrows(ResponseStatusException.class, () -> service.createExpenses(1L, List.of(request)));
-        request.setNewDevice(null);
-        doThrow(new SecondaryLockRequiredException("/my-hub/device")).when(locks).checkMenus(1L, "/my-hub/device");
-        assertThrows(SecondaryLockRequiredException.class, () -> service.createExpenses(1L, List.of(request)));
-        assertEquals(before, expenses.selectCount(null));
-        assertTrue(service.createExpenses(1L, List.of(draftExpense())));
+    @Test void 同时提交已有设备与新设备时拒绝新增支出() {
+        var existingDevice = device(1L);
+        long expenseCount = expenses.selectCount(null);
+        long deviceCount = devices.selectCount(null);
+        var newDevice = new DeviceCreateReq();
+        newDevice.setName("不应保存的新设备");
+        var request = draftExpense();
+        request.setDeviceId(existingDevice.getId());
+        request.setNewDevice(newDevice);
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.createExpenses(1L, List.of(request)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        assertEquals(expenseCount, expenses.selectCount(null));
+        assertEquals(deviceCount, devices.selectCount(null));
     }
 
     @Test
@@ -249,18 +254,18 @@ class DeviceExpenseIntegrationTest {
         assertEquals(otherDevice.getId(), service.context(2L, foreign.getId()).getDevice().getId());
     }
 
-    @Test void 账单列表显示关联且设备二级锁不泄露名称() {
+    @Test void 账单列表只补全当前用户的设备关联() {
         var expense = expense(1L); var device = device(1L);
         service.bind(1L, expense.getId(), device.getId());
         var row = RecordApiConvertor.INSTANCE.toExpenseVO(expense);
         service.enrich(1L, List.of(row));
         assertEquals(device.getId(), row.getDeviceId());
         assertEquals("模拟设备", row.getDeviceName());
-        doThrow(new SecondaryLockRequiredException("/my-hub/device")).when(locks).checkMenus(1L, "/my-hub/device");
-        var hidden = RecordApiConvertor.INSTANCE.toExpenseVO(expense);
-        service.enrich(1L, List.of(hidden));
-        assertNull(hidden.getDeviceName());
-        assertNull(hidden.getDeviceId());
+
+        var foreignRow = RecordApiConvertor.INSTANCE.toExpenseVO(expense);
+        service.enrich(2L, List.of(foreignRow));
+        assertNull(foreignRow.getDeviceName());
+        assertNull(foreignRow.getDeviceId());
     }
 
     @Test
