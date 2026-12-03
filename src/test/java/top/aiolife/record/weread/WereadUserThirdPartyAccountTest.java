@@ -1,11 +1,18 @@
 package top.aiolife.record.weread;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.alibaba.fastjson2.JSON;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.util.List;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import top.aiolife.core.redis.RedisUtil;
+import top.aiolife.core.web.CurrentUserIdArgumentResolver;
+import top.aiolife.record.api.UserThirdPartyAccountController;
 import top.aiolife.record.client.ThirdPartyAccountVerificationClient;
 import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
 import top.aiolife.record.notification.NotificationCryptoService;
@@ -17,6 +24,8 @@ import top.aiolife.record.service.impl.UserThirdPartyAccountServiceImpl;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class WereadUserThirdPartyAccountTest {
 
@@ -46,11 +55,30 @@ class WereadUserThirdPartyAccountTest {
     }
 
     @Test
-    void list_请求包含Token也不返回微信凭证() {
-        var item = binding();
-        when(mapper.selectList(any())).thenReturn(List.of(item));
-        service.listForUser(42L, true);
-        assertNull(item.getAccessToken());
+    void list_仅返回绑定信息且不解密平台凭证() throws Exception {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""),
+                UserThirdPartyAccountEntity.class);
+        var wereadBinding = binding();
+        wereadBinding.setAccessTokenCiphertext("unreadable-fixture-ciphertext");
+        var githubBinding = binding();
+        githubBinding.setId(12L);
+        githubBinding.setPlatform("github");
+        githubBinding.setPlatformUsername("fixture-user");
+        githubBinding.setAccessToken("fixture-github-credential");
+        githubBinding.setAccessTokenCiphertext("unreadable-fixture-ciphertext");
+        when(mapper.selectList(any())).thenReturn(List.of(githubBinding, wereadBinding));
+
+        var mvc = MockMvcBuilders.standaloneSetup(new UserThirdPartyAccountController(service))
+                .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver()).build();
+        try (var login = mockStatic(StpUtil.class)) {
+            login.when(StpUtil::getLoginIdAsString).thenReturn("42");
+            mvc.perform(get("/userbinds/list"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data[0].platformUsername").value("fixture-user"))
+                    .andExpect(jsonPath("$.data[1].platform").value("weread"))
+                    .andExpect(jsonPath("$.data[*].accessToken").doesNotExist())
+                    .andExpect(jsonPath("$.data[*].accessTokenCiphertext").doesNotExist());
+        }
     }
 
     @Test

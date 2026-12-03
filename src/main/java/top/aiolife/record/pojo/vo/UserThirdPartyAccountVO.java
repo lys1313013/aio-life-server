@@ -21,11 +21,6 @@ public class UserThirdPartyAccountVO {
     private String platformUsername;
 
     /**
-     * 访问令牌
-     */
-    private String accessToken;
-
-    /**
      * 额外配置(JSON)
      */
     private String metaFields;

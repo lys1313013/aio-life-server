@@ -13,13 +13,6 @@ import java.util.List;
 public interface IUserThirdPartyAccountService extends IService<UserThirdPartyAccountEntity> {
 
     /**
-     * 获取用户的所有绑定信息
-     * @param userId 用户ID
-     * @return 绑定列表
-     */
-    List<UserThirdPartyAccountEntity> getBindsByUserId(Long userId);
-
-    /**
      * 获取用户指定平台的绑定信息
      * @param userId 用户ID
      * @param platform 平台类型
@@ -27,8 +20,8 @@ public interface IUserThirdPartyAccountService extends IService<UserThirdPartyAc
      */
     UserThirdPartyAccountEntity getBindByUserIdAndPlatform(Long userId, String platform);
 
-    /** 查询当前用户绑定列表，按需隐藏凭证；微信读书凭证始终隐藏。 */
-    List<UserThirdPartyAccountEntity> listForUser(long userId, Boolean includeToken);
+    /** 查询当前用户的第三方账号绑定信息，仅查询列表展示字段。 */
+    List<UserThirdPartyAccountEntity> listForUser(long userId);
 
     /** 验证当前表单配置，不写入绑定。 */
     UserThirdPartyAccountVerifyVO verifyForUser(long userId, UserThirdPartyAccountVerifyReq request);

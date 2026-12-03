@@ -15,7 +15,7 @@ import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import java.util.Map;
 import java.util.function.Supplier;
 
-/** 小程序编程页面的数据入口：仅代理固定只读操作，账号和凭证取自当前用户绑定。 */
+/** 编程页面的数据入口：仅代理固定只读操作，账号和凭证取自当前用户绑定。 */
 @Service
 public class CodingPlatformService {
     private final IUserThirdPartyAccountService bindings;

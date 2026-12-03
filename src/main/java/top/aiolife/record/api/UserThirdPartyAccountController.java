@@ -35,9 +35,8 @@ public class UserThirdPartyAccountController {
      */
     @Operation(summary = "查询第三方账号绑定")
     @GetMapping("/list")
-    public ApiResponse<List<UserThirdPartyAccountVO>> list(@CurrentUserId String userId,
-                                              @RequestParam(required = false) Boolean includeToken) {
-        List<UserThirdPartyAccountEntity> list = userThirdPartyAccountService.listForUser(IdCodec.decode(userId), includeToken);
+    public ApiResponse<List<UserThirdPartyAccountVO>> list(@CurrentUserId String userId) {
+        List<UserThirdPartyAccountEntity> list = userThirdPartyAccountService.listForUser(IdCodec.decode(userId));
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toUserThirdPartyAccountVOList(list));
     }
 

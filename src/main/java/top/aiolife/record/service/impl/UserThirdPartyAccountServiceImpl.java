@@ -36,14 +36,6 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
     private final NotificationCryptoService crypto;
 
     @Override
-    public List<UserThirdPartyAccountEntity> getBindsByUserId(Long userId) {
-        List<UserThirdPartyAccountEntity> list = this.list(new LambdaQueryWrapper<UserThirdPartyAccountEntity>()
-                .eq(UserThirdPartyAccountEntity::getUserId, userId));
-        list.forEach(this::decryptToken);
-        return list;
-    }
-
-    @Override
     public UserThirdPartyAccountEntity getBindByUserIdAndPlatform(Long userId, String platform) {
         return decryptToken(this.getOne(new LambdaQueryWrapper<UserThirdPartyAccountEntity>()
                 .eq(UserThirdPartyAccountEntity::getUserId, userId)
@@ -51,15 +43,11 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
     }
 
     @Override
-    public List<UserThirdPartyAccountEntity> listForUser(long userId, Boolean includeToken) {
-        List<UserThirdPartyAccountEntity> list = getBindsByUserId(userId);
-        list.forEach(item -> {
-            // 微信读书凭证始终隐藏，其他平台保留原 includeToken 行为。
-            if ("weread".equalsIgnoreCase(item.getPlatform()) || includeToken == null || !includeToken) {
-                item.setAccessToken(null);
-            }
-        });
-        return list;
+    public List<UserThirdPartyAccountEntity> listForUser(long userId) {
+        return this.list(new LambdaQueryWrapper<UserThirdPartyAccountEntity>()
+                .select(UserThirdPartyAccountEntity::getId, UserThirdPartyAccountEntity::getPlatform,
+                        UserThirdPartyAccountEntity::getPlatformUsername, UserThirdPartyAccountEntity::getMetaFields)
+                .eq(UserThirdPartyAccountEntity::getUserId, userId));
     }
 
     @Override
