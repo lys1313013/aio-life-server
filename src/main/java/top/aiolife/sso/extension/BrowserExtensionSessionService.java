@@ -35,7 +35,7 @@ public class BrowserExtensionSessionService {
             local now = tonumber(redis.call('TIME')[1])
             if ARGV[1] == '' then
                 if redis.call('EXISTS', KEYS[1]) ~= 0 then return 0 end
-                redis.call('HSET', KEYS[1], 'user', ARGV[2])
+                redis.call('HSET', KEYS[1], 'user', ARGV[2], 'passwordVersion', ARGV[7])
                 redis.call('EXPIRE', KEYS[1], ARGV[6])
             elseif redis.call('HGET', KEYS[1], 'refresh') ~= ARGV[1] then
                 return 0
@@ -46,9 +46,9 @@ public class BrowserExtensionSessionService {
             """, Long.class);
 
     private static final DefaultRedisScript<String> AUTHENTICATE = new DefaultRedisScript<>("""
-            local data = redis.call('HMGET', KEYS[1], 'user', 'access', 'accessUntil')
-            if data[2] == ARGV[1] and tonumber(data[3]) > tonumber(redis.call('TIME')[1]) then
-                return data[1]
+            local data = redis.call('HMGET', KEYS[1], 'user', 'access', 'accessUntil', 'passwordVersion')
+            if data[2] == ARGV[1] and data[4] and tonumber(data[3]) > tonumber(redis.call('TIME')[1]) then
+                return data[1] .. ':' .. data[4]
             end
             return nil
             """, String.class);
@@ -64,28 +64,32 @@ public class BrowserExtensionSessionService {
     private final UserMapper userMapper;
 
     public String authorize(long userId, String authorization, String challenge) {
-        if (StpUtil.isSwitch() || authorization == null
-                || !authorization.equals("Bearer " + StpUtil.getTokenValue())) {
+        String token = StpUtil.getTokenValue();
+        if (StpUtil.isSwitch() || token == null || !("Bearer " + token).equals(authorization)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "请使用 AIO Life 网页账号登录后授权");
         }
+        var user = currentUser(userId);
+        // 读完密码版本后再次核对网页会话，避免找回密码期间签发新版本的授权码。
+        if (StpUtil.getLoginIdAsLong() != userId) throw expired();
         String code = secret();
-        redis.opsForValue().set(codeKey(code, challenge), Long.toString(userId), CODE_TTL);
+        redis.opsForValue().set(codeKey(code, challenge), userId + ":" + passwordVersion(user), CODE_TTL);
         return code;
     }
 
     public BrowserExtensionSessionVO exchange(String code, String verifier) {
         String challenge = BASE64.encodeToString(DigestUtil.sha256(verifier.getBytes(StandardCharsets.US_ASCII)));
-        String userId = redis.opsForValue().getAndDelete(codeKey(code, challenge));
-        if (userId == null) throw expired();
-        return issue(secret(), currentUser(userId), "");
+        String authorization = redis.opsForValue().getAndDelete(codeKey(code, challenge));
+        return issue(secret(), authorizedUser(authorization), "");
     }
 
     public BrowserExtensionSessionVO refresh(String refreshToken) {
         String key = sessionKey(refreshToken, REFRESH_PREFIX);
         String digest = DigestUtil.sha256Hex(refreshToken);
-        List<Object> session = redis.opsForHash().multiGet(key, List.of("user", "refresh"));
+        List<Object> session = redis.opsForHash().multiGet(key, List.of("user", "refresh", "passwordVersion"));
         if (!digest.equals(session.get(1))) throw expired();
-        return issue(key.substring(KEYS.length()), currentUser((String) session.getFirst()), digest);
+        var user = requirePasswordVersion(currentUser(Long.parseLong((String) session.getFirst())),
+                (String) session.get(2));
+        return issue(key.substring(KEYS.length()), user, digest);
     }
 
     public void revoke(String refreshToken) {
@@ -94,10 +98,9 @@ public class BrowserExtensionSessionService {
     }
 
     public long authenticate(String accessToken) {
-        String userId = redis.execute(AUTHENTICATE, List.of(sessionKey(accessToken, ACCESS_PREFIX)),
+        String authorization = redis.execute(AUTHENTICATE, List.of(sessionKey(accessToken, ACCESS_PREFIX)),
                 DigestUtil.sha256Hex(accessToken));
-        if (userId == null) throw expired();
-        return Long.parseLong(userId);
+        return authorizedUser(authorization).getId();
     }
 
     private BrowserExtensionSessionVO issue(String id, UserEntity user, String previousRefreshDigest) {
@@ -105,16 +108,35 @@ public class BrowserExtensionSessionService {
         String refresh = REFRESH_PREFIX + id + "." + secret();
         Long issued = redis.execute(ISSUE, List.of(KEYS + id), previousRefreshDigest, user.getId().toString(),
                 DigestUtil.sha256Hex(refresh), DigestUtil.sha256Hex(access), Integer.toString(ACCESS_SECONDS),
-                Long.toString(SESSION_TTL.toSeconds()));
+                Long.toString(SESSION_TTL.toSeconds()), passwordVersion(user));
         if (!Long.valueOf(1).equals(issued)) throw expired();
         return new BrowserExtensionSessionVO(user.getId(),
                 user.getNickname() == null ? user.getUsername() : user.getNickname(), access, refresh, ACCESS_SECONDS);
     }
 
-    private UserEntity currentUser(String userId) {
-        UserEntity user = userMapper.selectById(Long.valueOf(userId));
+    private UserEntity currentUser(long userId) {
+        UserEntity user = userMapper.selectById(userId);
         if (user == null) throw expired();
         return user;
+    }
+
+    private UserEntity authorizedUser(String authorization) {
+        if (authorization == null) throw expired();
+        int separator = authorization.indexOf(':');
+        if (separator < 0) throw expired();
+        return requirePasswordVersion(currentUser(Long.parseLong(authorization.substring(0, separator))),
+                authorization.substring(separator + 1));
+    }
+
+    private UserEntity requirePasswordVersion(UserEntity user, String expected) {
+        if (!passwordVersion(user).equals(expected)) throw expired();
+        return user;
+    }
+
+    private static String passwordVersion(UserEntity user) {
+        // 以 PostgreSQL 当前密码为准，密码事务回滚时已签发的凭据仍可用。
+        String password = user.getPassword();
+        return DigestUtil.sha256Hex(password == null ? "" : password);
     }
 
     private static String codeKey(String code, String challenge) {

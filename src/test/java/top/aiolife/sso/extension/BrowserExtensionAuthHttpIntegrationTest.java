@@ -23,6 +23,8 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import top.aiolife.AioLifeMain;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
+import top.aiolife.sso.service.AuthAttemptStore;
+import top.aiolife.sso.service.AuthAttemptStore.EmailPurpose;
 import top.aiolife.support.CurrentSchema;
 
 import java.nio.charset.StandardCharsets;
@@ -78,13 +80,17 @@ class BrowserExtensionAuthHttpIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired UserMapper users;
+    @Autowired AuthAttemptStore authAttempts;
     private String webToken;
     private String userId;
+    private String email;
 
     @BeforeEach
     void login() {
         UserEntity user = new UserEntity();
         user.setUsername("extension_" + UUID.randomUUID().toString().replace("-", ""));
+        email = user.getUsername() + "@example.test";
+        user.setEmail(email);
         user.setNickname("浏览器授权测试");
         user.setRole("user");
         user.setIsDeleted(0);
@@ -129,6 +135,28 @@ class BrowserExtensionAuthHttpIntegrationTest {
                 .andExpect(status().isOk());
         mvc.perform(get("/capture/options").header("Authorization", bearer(refreshed)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 找回密码使旧授权码和插件会话失效() throws Exception {
+        var credentials = exchange(authorize());
+        String pendingCode = authorize();
+        String resetCode = authAttempts.issueEmailCode(EmailPurpose.RESET_PASSWORD, email, "127.0.0.1");
+        responseData(mvc.perform(post("/auth/resetPassword").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("email", email, "code", resetCode,
+                        "password", "Replaced-password-2026")))));
+
+        mvc.perform(get("/capture/options").header("Authorization", bearer(credentials)))
+                .andExpect(status().isUnauthorized());
+        request("refresh", Map.of("refreshToken", credentials.path("refreshToken").asText()), null)
+                .andExpect(status().isUnauthorized());
+        request("exchange", Map.of("code", pendingCode, "codeVerifier", VERIFIER), null)
+                .andExpect(status().isUnauthorized());
+
+        webToken = "Bearer " + StpUtil.getStpLogic().createLoginSession(Long.valueOf(userId));
+        var renewed = exchange(authorize());
+        mvc.perform(get("/capture/options").header("Authorization", bearer(renewed)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
     }
 
     private String authorize() throws Exception {

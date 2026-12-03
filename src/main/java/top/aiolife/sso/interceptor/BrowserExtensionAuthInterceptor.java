@@ -13,7 +13,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
 import top.aiolife.sso.extension.BrowserExtensionSessionService;
-import top.aiolife.sso.service.AccountStatusGuard;
 
 import java.util.Set;
 
@@ -32,7 +31,6 @@ public class BrowserExtensionAuthInterceptor implements HandlerInterceptor {
     private static final Set<String> UPLOAD_TYPES = Set.of("read", "movie", "device", "wardrobe_item");
 
     private final BrowserExtensionSessionService sessions;
-    private final AccountStatusGuard accounts;
 
     public static boolean authenticated() {
         return Boolean.TRUE.equals(SaHolder.getStorage().get(AUTHENTICATED));
@@ -54,7 +52,6 @@ public class BrowserExtensionAuthInterceptor implements HandlerInterceptor {
             }
         }
         long userId = sessions.authenticate(authorization.substring("Bearer ".length()));
-        accounts.requireActive(userId);
         StpUtil.switchTo(userId);
         SaHolder.getStorage().set(AUTHENTICATED, true);
         response.setHeader("Cache-Control", "no-store");
