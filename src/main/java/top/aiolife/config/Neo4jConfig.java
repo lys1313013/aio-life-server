@@ -2,10 +2,12 @@ package top.aiolife.config;
 
 import org.neo4j.driver.Driver;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.neo4j.core.transaction.Neo4jTransactionManager;
 import org.springframework.data.neo4j.repository.config.EnableNeo4jRepositories;
+import top.aiolife.relationship.pojo.entity.PersonRelationship;
 
 /**
  * Neo4j 配置
@@ -20,6 +22,7 @@ import org.springframework.data.neo4j.repository.config.EnableNeo4jRepositories;
  */
 @Configuration
 @ConditionalOnProperty(name = "aio.life.neo4j.enabled", havingValue = "true", matchIfMissing = false)
+@EntityScan(basePackageClasses = PersonRelationship.class)
 @EnableNeo4jRepositories(basePackages = "top.aiolife.relationship.repository", transactionManagerRef = "neo4jTransactionManager")
 public class Neo4jConfig {
 

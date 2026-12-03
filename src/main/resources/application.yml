@@ -93,6 +93,10 @@ spring:
             enable: true
             required: true
   data:
+    neo4j:
+      repositories:
+        # Neo4jConfig 会按图谱开关注册阻塞式仓库，跳过 Boot 的重复发现。
+        type: none
     redis:
       host: ${AIO_LIFE_REDIS_HOST:127.0.0.1}
       port: ${AIO_LIFE_REDIS_PORT:6379}
