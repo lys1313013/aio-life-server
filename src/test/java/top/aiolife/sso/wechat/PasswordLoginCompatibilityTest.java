@@ -3,11 +3,15 @@ package top.aiolife.sso.wechat;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import top.aiolife.core.exception.ExceptionHandle;
+import top.aiolife.sso.api.UserCenterController;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.mapper.LoginLogMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
@@ -29,6 +33,8 @@ import top.aiolife.record.service.IMailService;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 @ExtendWith(MockitoExtension.class)
 class PasswordLoginCompatibilityTest {
@@ -114,6 +120,41 @@ class PasswordLoginCompatibilityTest {
         service.addUser(adminCreated, null);
         assertTrue(PasswordUtil.matches("admin-created-password", adminCreated.getPassword()));
         verify(users).insert(adminCreated);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" \t", "　"})
+    void testAddUser_空白密码拒绝建号(String password) {
+        var user = new UserEntity();
+        user.setPassword(password);
+
+        var error = assertThrows(IllegalArgumentException.class, () -> service.addUser(user, null));
+
+        assertEquals("密码不能为空", error.getMessage());
+        verifyNoInteractions(users);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"user", "admin"})
+    void testAddUser_建号接口对两种角色均要求密码(String role) throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(new UserCenterController(service))
+                .setControllerAdvice(new ExceptionHandle())
+                .build();
+        for (String passwordField : new String[]{"", ",\"password\":null", ",\"password\":\"\"", ",\"password\":\"   \""}) {
+            mvc.perform(post("/user-center").contentType("application/json")
+                            .content("{\"role\":\"" + role + "\"" + passwordField + "}"))
+                    .andExpect(jsonPath("$.message").value("密码不能为空"));
+        }
+        verifyNoInteractions(users);
+
+        mvc.perform(post("/user-center").contentType("application/json")
+                        .content("{\"role\":\"" + role + "\",\"password\":\"test-password\"}"))
+                .andExpect(jsonPath("$.code").value(0));
+        var created = ArgumentCaptor.forClass(UserEntity.class);
+        verify(users).insert(created.capture());
+        assertEquals(role, created.getValue().getRole());
+        assertTrue(PasswordUtil.matches("test-password", created.getValue().getPassword()));
     }
 
     @Test void 超长新密码不会消耗注册或重置验证码() {

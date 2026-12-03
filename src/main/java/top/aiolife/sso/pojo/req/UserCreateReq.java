@@ -1,5 +1,6 @@
 package top.aiolife.sso.pojo.req;
 
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import top.aiolife.core.id.AttachmentKey;
@@ -21,6 +22,7 @@ public class UserCreateReq {
     /**
      * 密码
      */
+    @NotBlank(message = "密码不能为空")
     private String password;
 
     /**

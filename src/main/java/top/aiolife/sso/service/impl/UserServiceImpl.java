@@ -329,9 +329,6 @@ public class UserServiceImpl implements IUserService {
     @Transactional(rollbackFor = Exception.class)
     public void addUser(UserEntity userEntity, String avatarFileId) {
         clearExternalCredentials(userEntity);
-        if (!StringUtils.hasText(userEntity.getPassword())) {
-            userEntity.setPassword("123456");
-        }
         userEntity.setPassword(PasswordUtil.hashPassword(userEntity.getPassword()));
         try {
             userMapper.insert(userEntity);
