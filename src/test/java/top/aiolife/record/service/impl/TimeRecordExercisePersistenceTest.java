@@ -59,10 +59,10 @@ class TimeRecordExercisePersistenceTest {
     private static final long SECOND_ID = 9223372036854775002L;
     private static final LocalDate DATE = LocalDate.of(2026, 10, 20);
     private JdbcTemplate jdbc;
+    private SecondaryLockGuard guard;
     private TimeRecordServiceImpl service;
     private TimeRecordController controller;
     private DataSourceTransactionManager transactions;
-    private SecondaryLockGuard guard;
     private MockedStatic<StpUtil> login;
     private final ObjectMapper json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
 
@@ -277,7 +277,6 @@ class TimeRecordExercisePersistenceTest {
         save(List.of(exercise(SECOND_ID, 10), exercise(FIRST_ID, 10)), DATE);
         save(List.of(exercise(FIRST_ID, 10), exercise(SECOND_ID, 10)), DATE);
         assertEquals(before, jdbc.queryForList("SELECT * FROM exercise_record ORDER BY id"));
-        verify(guard, times(2)).checkMenus(1L, "/record/exercise");
     }
 
     @Test
@@ -331,7 +330,6 @@ class TimeRecordExercisePersistenceTest {
         assertTime(0, 599, 600);
         assertEquals(8001L, jdbc.queryForObject("SELECT relate_id FROM time_record WHERE id = 1001", Long.class));
         assertEquals(before, jdbc.queryForList("SELECT * FROM exercise_record ORDER BY id"));
-        verifyNoInteractions(guard);
     }
 
     @Test
@@ -395,13 +393,6 @@ class TimeRecordExercisePersistenceTest {
                 () -> save(List.of(exercise(FIRST_ID, 20), exercise(null, -1)), DATE));
         assertOriginal();
         assertEquals(2, totalCount());
-    }
-
-    @Test
-    void update_二级锁失败回滚时迹且不修改运动() {
-        doThrow(new IllegalStateException("locked")).when(guard).checkMenus(1L, "/record/exercise");
-        assertThrows(IllegalStateException.class, () -> save(List.of(exercise(FIRST_ID, 20)), DATE));
-        assertOriginal();
     }
 
     @Test

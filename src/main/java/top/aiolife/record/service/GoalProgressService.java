@@ -13,7 +13,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.record.mapper.IGoalMapper;
 import top.aiolife.record.pojo.entity.GoalEntity;
 
@@ -76,7 +75,7 @@ public class GoalProgressService {
                     .set(GoalEntity::getUpdateUser, userId)
                     .set(GoalEntity::getCurrentValue, computed.getCurrentValue())
                     .set(GoalEntity::getProgressCheckedAt, LocalDateTime.now()).set(GoalEntity::getProgressError, null);
-        } catch (IllegalArgumentException | SecondaryLockRequiredException error) {
+        } catch (IllegalArgumentException error) {
             update.set(GoalEntity::getProgressError, error.getMessage())
                     .set(GoalEntity::getUpdateTime, LocalDateTime.now()).set(GoalEntity::getUpdateUser, userId);
         }

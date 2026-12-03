@@ -163,7 +163,7 @@ class QueryAccessHttpIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
-    @Test void 授权后重新锁定时迹仍然拒绝() throws Exception {
+    @Test void 锁定时迹页面不影响当前账号查询() throws Exception {
         var grant = issue();
         assertEquals(0, evaluate(grant, KEY).path("code").intValue());
         // CI 已通过初始化脚本创建菜单；复用现有记录，空库才补充测试夹具。
@@ -175,10 +175,10 @@ class QueryAccessHttpIntegrationTest {
         }
         UserSecondaryLockMenuEntity lock = new UserSecondaryLockMenuEntity();
         lock.setUserId(userId); lock.setMenuId(menu.getId()); lock.fillCreateCommonField(userId); locks.insert(lock);
-        assertEquals(2001, evaluate(grant, KEY).path("code").intValue());
+        assertEquals(0, evaluate(grant, KEY).path("code").intValue());
         mvc.perform(post(QueryAccessController.INTERNAL_CHECK_TOKEN_PATH).header("Authorization", "Bearer " + session)
                 .header("X-AIO-Query-Service-Key", KEY).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"dataset\":\"time_record\"}")).andExpect(jsonPath("$.code").value(2001));
+                .content("{\"dataset\":\"time_record\"}")).andExpect(jsonPath("$.code").value(0));
     }
 
     @Test void 直接校验登录Token且退出立即失效() throws Exception {
@@ -195,7 +195,7 @@ class QueryAccessHttpIntegrationTest {
                 .content("{\"dataset\":\"time_record\"}")).andExpect(status().isUnauthorized());
     }
 
-    @Test void 解锁只授权当前会话并可用于该会话签发的查询授权() throws Exception {
+    @Test void 页面锁和解锁会话不影响本人普通业务接口与Query() throws Exception {
         String menuPath = "/time/time-tracker";
         SysMenuEntity menu = menus.selectOne(new LambdaQueryWrapper<SysMenuEntity>().eq(SysMenuEntity::getPath, menuPath));
         if (menu == null) {
@@ -220,19 +220,19 @@ class QueryAccessHttpIntegrationTest {
         tokens.add(otherSession);
         String apiKey = apiKeys.generateApiKey(userId, "session-lock-fixture", 1).getApiKey();
         String verifyBody = json.writeValueAsString(Map.of("password", "0123", "menuPath", menuPath));
-        assertEquals(2001, checkToken(session, KEY).path("code").intValue());
+        assertEquals(0, checkToken(session, KEY).path("code").intValue());
         mvc.perform(post("/auth/secondary-verify").header("Authorization", "Bearer " + session)
                 .contentType(MediaType.APPLICATION_JSON).content(verifyBody))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
 
         assertEquals(0, checkToken(session, KEY).path("code").intValue());
-        assertEquals(2001, checkToken(otherSession, KEY).path("code").intValue());
-        assertEquals(2001, checkToken(apiKey, KEY).path("code").intValue());
+        assertEquals(0, checkToken(otherSession, KEY).path("code").intValue());
+        assertEquals(0, checkToken(apiKey, KEY).path("code").intValue());
         mvc.perform(get("/timeRecord/query").param("date", "2026-11-20")
                 .header("Authorization", "Bearer " + session)).andExpect(jsonPath("$.code").value(0));
         for (String credential : List.of(otherSession, apiKey)) {
             mvc.perform(get("/timeRecord/query").param("date", "2026-11-20")
-                    .header("Authorization", "Bearer " + credential)).andExpect(jsonPath("$.code").value(2001));
+                    .header("Authorization", "Bearer " + credential)).andExpect(jsonPath("$.code").value(0));
         }
         mvc.perform(post("/auth/secondary-verify").header("Authorization", "Bearer " + apiKey)
                 .contentType(MediaType.APPLICATION_JSON).content(verifyBody)).andExpect(status().isForbidden());
@@ -241,7 +241,7 @@ class QueryAccessHttpIntegrationTest {
         assertEquals(0, evaluate(grant, KEY).path("code").intValue());
         StpUtil.logoutByTokenValue(session);
         assertNotEquals(0, evaluate(grant, KEY).path("code").intValue());
-        assertEquals(2001, checkToken(otherSession, KEY).path("code").intValue());
+        assertEquals(0, checkToken(otherSession, KEY).path("code").intValue());
     }
 
     @Test void 直接校验ApiKey且删除及过期立即失效() throws Exception {
@@ -271,7 +271,7 @@ class QueryAccessHttpIntegrationTest {
     @ParameterizedTest
     @CsvSource({"exercise_record,exercise,/record/exercise", "read_record,reading,/record/read",
             "movie,movie,/record/movie", "b_video,video,/record/videoWatch", "event_record,event,/record/event-records", "income_month,income,/finance/income"})
-    void 新数据集使用独立范围且对应业务锁不能绕过(String dataset, String domain, String path) throws Exception {
+    void 各已发布数据集按账号授权且不继承页面锁(String dataset, String domain, String path) throws Exception {
         var decision = checkToken(session, KEY, dataset);
         assertEquals(0, decision.path("code").intValue());
         assertEquals("ai_"+domain+"_reader", decision.at("/data/role").asText());
@@ -285,14 +285,11 @@ class QueryAccessHttpIntegrationTest {
         }
         var lock = new UserSecondaryLockMenuEntity(); lock.setUserId(userId); lock.setMenuId(menu.getId());
         lock.fillCreateCommonField(userId); locks.insert(lock);
-        assertEquals(2001, checkToken(session, KEY, dataset).path("code").intValue());
-        assertEquals(2001, checkToken(apiKey.getApiKey(), KEY, dataset).path("code").intValue());
+        assertEquals(0, checkToken(session, KEY, dataset).path("code").intValue());
+        assertEquals(0, checkToken(apiKey.getApiKey(), KEY, dataset).path("code").intValue());
         var catalog = checkToken(session, KEY, "catalog");
         assertEquals(0, catalog.path("code").intValue());
-        var allowed = catalog.at("/data/allowedDatasets");
-        assertEquals(6, allowed.size());
-        assertTrue(java.util.stream.StreamSupport.stream(allowed.spliterator(), false).anyMatch(name -> "time_record".equals(name.asText())));
-        assertFalse(java.util.stream.StreamSupport.stream(allowed.spliterator(), false).anyMatch(name -> dataset.equals(name.asText())));
+        assertEquals("ai_query_catalog", catalog.at("/data/role").asText());
         assertEquals(0, checkToken(session, KEY, "time_record").path("code").intValue());
     }
 

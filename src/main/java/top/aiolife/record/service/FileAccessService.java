@@ -8,7 +8,6 @@ import top.aiolife.core.util.FileContentPolicy;
 import top.aiolife.core.util.MinioUtil;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.pojo.vo.AttachmentVO;
-import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.system.mapper.StorageObjectMapper;
 
 @Service
@@ -18,9 +17,7 @@ public class FileAccessService {
     private final IAttachmentService fileService;
     private final MinioUtil minio;
     private final FilePreviewGuard guard;
-    private final SecondaryLockGuard locks;
-    public AttachmentVO upload(MultipartFile file,String bizType,long userId) {
-        if("bank_card_face".equals(bizType)) locks.checkMenus(userId,"/finance/bank-cards");
+    public AttachmentVO upload(MultipartFile file,String bizType) {
         return fileService.upload(file,AttachmentBizType.fromBizType(bizType));
     }
     public void write(String id,boolean download,HttpServletResponse response) {

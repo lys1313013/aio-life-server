@@ -28,6 +28,7 @@ import top.aiolife.record.service.ITaskService;
 import top.aiolife.record.service.ITimeRecordService;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
 import top.aiolife.record.service.ThoughtCreationService;
+import top.aiolife.sso.service.SecondaryLockGuard;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -35,7 +36,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * RecordMcpTools 单元测试
- * 不依赖数据库，通过 mock 5 个 Service 模拟依赖组件的行为
+ * 不依赖数据库，通过 mock 依赖服务 模拟依赖组件的行为
  */
 class RecordMcpToolsTest {
 
@@ -140,7 +141,8 @@ class RecordMcpToolsTest {
                 timeRecordService,
                 timeTrackerCategoryService,
                 taskService,
-                taskDetailService
+                taskDetailService,
+                mock(SecondaryLockGuard.class)
         );
     }
 

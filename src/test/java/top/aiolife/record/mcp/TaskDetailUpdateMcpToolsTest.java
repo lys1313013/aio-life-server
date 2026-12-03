@@ -26,7 +26,7 @@ class TaskDetailUpdateMcpToolsTest {
     @BeforeEach
     void setUp() {
         taskDetailService = mock(ITaskDetail.class);
-        tools = new RecordMcpTools(null, null, null, null, taskDetailService);
+        tools = new RecordMcpTools(null, null, null, null, taskDetailService, null);
         login = mockStatic(cn.dev33.satoken.stp.StpUtil.class);
         login.when(cn.dev33.satoken.stp.StpUtil::getLoginIdAsLong).thenReturn(1L);
     }

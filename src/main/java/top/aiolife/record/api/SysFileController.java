@@ -14,9 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
-import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.pojo.vo.AttachmentVO;
 import top.aiolife.record.service.FileAccessService;
 
@@ -38,10 +36,9 @@ public class SysFileController {
      */
     @Operation(summary = "上传文件")
     @PostMapping("/upload")
-    public ApiResponse<AttachmentVO> upload(@CurrentUserId String userId,
-                                      @RequestParam("file") MultipartFile file,
+    public ApiResponse<AttachmentVO> upload(@RequestParam("file") MultipartFile file,
                                       @RequestParam("bizType") String bizType) {
-        return ApiResponse.success(fileAccessService.upload(file, bizType, IdCodec.decode(userId)));
+        return ApiResponse.success(fileAccessService.upload(file, bizType));
     }
 
     @GetMapping("/preview/{id:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}}")

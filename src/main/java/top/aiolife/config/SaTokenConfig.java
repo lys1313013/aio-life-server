@@ -122,25 +122,9 @@ public class SaTokenConfig implements WebMvcConfigurer {
                         "/file/preview/**",
                         "/file/download/**");
 
-        // 二级锁拦截器，在 Sa-Token 校验通过后执行
+        // 首页展示接入卡片锁，业务 MCP 保留其现有锁策略。
         registry.addInterceptor(secondaryLockInterceptor)
-                .addPathPatterns("/**")
-                .excludePathPatterns(PUBLIC_OPENAPI_PATHS)
-                .excludePathPatterns(PublicImageController.PATH)
-                .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH)
-                .excludePathPatterns(WechatAuthController.PUBLIC_PATHS)
-                .excludePathPatterns(QrLoginController.PUBLIC_PATHS)
-                .excludePathPatterns(BrowserExtensionAuthController.PUBLIC_PATHS)
-                .excludePathPatterns(QueryAccessController.INTERNAL_EVALUATE_PATH)
-                .excludePathPatterns(WechatWebLoginController.PUBLIC_PATHS)
-                .excludePathPatterns("/auth/legal", "/auth/login", "/auth/register", "/auth/sendEmailCode", "/auth/sendResetPasswordCode",
-                        "/auth/resetPassword",
-                        "/auth/secondary-verify", "/auth/secondary-password/status", "/auth/secondary-password",
-                        "/auth/secondary-lock/menus",
-                        "/auth/send-reset-secondary-password-code", "/auth/reset-secondary-password",
-                        "/actuator/**",
-                        "/file/preview/**",
-                        "/file/download/**");
+                .addPathPatterns("/dashboard/**", "/home/sections/**", "/mcp", "/mcp/**");
 
         // 记录最后活跃时间（仅 Token 请求），需在 Sa-Token 校验通过后执行
         registry.addInterceptor(userLastActiveInterceptor)

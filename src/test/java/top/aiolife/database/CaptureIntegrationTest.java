@@ -28,7 +28,6 @@ import top.aiolife.capture.service.DoubanSyncCoverService;
 import top.aiolife.capture.service.PurchaseCaptureService;
 import top.aiolife.capture.service.PurchaseSourceGuard;
 import top.aiolife.config.JsonConfig;
-import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.mapper.IExpenseMapper;
@@ -49,7 +48,6 @@ import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.IReadRecordService;
 import top.aiolife.record.service.UserDictDataService;
 import top.aiolife.record.service.VideoCoverStorage;
-import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.wardrobe.mapper.WardrobeItemMapper;
 
 import java.math.BigDecimal;
@@ -91,7 +89,6 @@ class CaptureIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired StringRedisTemplate redis;
     @MockitoBean top.aiolife.record.service.CreativeWorkService works;
-    @MockitoBean SecondaryLockGuard locks;
     @MockitoBean UserDictDataService dictionaries;
     @MockitoBean IReadRecordService readService;
     @MockitoBean IMovieService movieService;
@@ -247,17 +244,6 @@ class CaptureIntegrationTest {
     }
 
     @Test
-    void 设备菜单锁定后重放仍被拦截() {
-        var req = request();
-        asset(req, "device", 1);
-        purchases.commit(USER, req);
-        doThrow(new SecondaryLockRequiredException("/my-hub/device"))
-                .when(locks)
-                .checkMenus(USER, "/my-hub/device");
-        assertThrows(SecondaryLockRequiredException.class, () -> purchases.commit(USER, req));
-    }
-
-    @Test
     void 后一件无权图片失败回滚前一件且明确回滚后原键可重试() {
         var req = request();
         asset(req, "device", 1);
@@ -289,15 +275,6 @@ class CaptureIntegrationTest {
         var preview = purchases.preview(USER, order());
         assertEquals(saved.path("assets"), preview.path("existingAssets"));
         assertEquals(1, countDevices());
-    }
-
-    @Test
-    void 跨归属查重重放仍检查实际物品菜单锁() {
-        var first = request(); asset(first, "device", 1); purchases.commit(USER, first);
-        var second = request(); asset(second, "wardrobe", 1);
-        assertEquals("device", purchases.commit(USER, second).path("assets").get(0).path("kind").asText());
-        doThrow(new SecondaryLockRequiredException("/my-hub/device")).when(locks).checkMenus(USER, "/my-hub/device");
-        assertThrows(SecondaryLockRequiredException.class, () -> purchases.commit(USER, second));
     }
 
     @Test
@@ -334,11 +311,9 @@ class CaptureIntegrationTest {
     }
 
     @Test
-    void 查重不泄露锁定模块和其他用户记录() {
+    void 查重不泄露其他用户记录() {
         var req = request(); asset(req, "device", 1); purchases.commit(USER, req);
         assertTrue(purchases.preview(USER + 1, order()).path("existingAssets").isEmpty());
-        doThrow(new SecondaryLockRequiredException("/my-hub/device")).when(locks).checkMenus(USER, "/my-hub/device");
-        assertThrows(SecondaryLockRequiredException.class, () -> purchases.preview(USER, order()));
     }
 
     @Test
@@ -419,18 +394,6 @@ class CaptureIntegrationTest {
         assertThrows(RuntimeException.class, () -> purchases.commit(USER, next));
         assertEquals(1, countDevices());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM wardrobe_item WHERE user_id=?", Long.class, USER));
-    }
-
-    @Test
-    void 来源冲突先检查实际物品菜单权限() {
-        var first = request(); asset(first, "device", 1); purchases.commit(USER, first);
-        var changed = request(); asset(changed, "wardrobe", 1);
-        ((ObjectNode) changed.path("order").path("items").get(0)).put("sku", "other-product");
-        doThrow(new SecondaryLockRequiredException("/my-hub/device"))
-                .when(locks).checkMenus(USER, "/my-hub/device");
-        assertThrows(SecondaryLockRequiredException.class, () -> purchases.commit(USER, changed));
-        assertThrows(SecondaryLockRequiredException.class,
-                () -> purchases.preview(USER, (ObjectNode) changed.path("order")));
     }
 
     @Test
@@ -647,14 +610,7 @@ class CaptureIntegrationTest {
     }
 
     @Test
-    void 原生同步菜单锁和无效用户拒绝且不会跨用户修改() {
-        doThrow(new SecondaryLockRequiredException("/record/movie"))
-                .when(locks)
-                .checkMenus(USER, "/record/movie");
-        assertThrows(
-                SecondaryLockRequiredException.class,
-                () -> douban.sync(USER, nativeSync("completed")));
-        reset(locks);
+    void 原生同步拒绝无效用户且不会跨用户修改() {
         assertThrows(RuntimeException.class, () -> douban.sync(USER + 2, nativeSync("completed")));
         var foreign = new MovieEntity();
         foreign.setUserId(USER + 1);

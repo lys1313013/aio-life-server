@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.util.CollectionUtils;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.mcp.annotation.McpToolProvider;
@@ -31,6 +32,7 @@ import top.aiolife.record.service.ITaskService;
 import top.aiolife.record.service.ITimeRecordService;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
 import top.aiolife.record.service.ThoughtCreationService;
+import top.aiolife.sso.service.SecondaryLockGuard;
 
 @McpToolProvider
 @RequiredArgsConstructor
@@ -41,11 +43,16 @@ public class RecordMcpTools {
     private final ITimeTrackerCategoryService timeTrackerCategoryService;
     private final ITaskService taskService;
     private final ITaskDetail taskDetailService;
+    private final SecondaryLockGuard secondaryLockGuard;
 
     @Tool("查询指定日期范围内的所有时间记录，包含时迹描述（备注），以及仅有运动名称和运动次数的运动明细")
     public List<TimeRecordDateRangeVO> time_record_queryByDateRange(TimeRecordDateRangeMcpReq req) {
-        return timeRecordService.queryByDateRangeForAI(
-                StpUtil.getLoginIdAsLong(), req.getStartDate(), req.getEndDate());
+        long userId = StpUtil.getLoginIdAsLong();
+        var records = timeRecordService.queryByDateRangeForAI(userId, req.getStartDate(), req.getEndDate());
+        if (records.stream().anyMatch(record -> !CollectionUtils.isEmpty(record.getExercises()))) {
+            secondaryLockGuard.checkMenus(userId, "/record/exercise");
+        }
+        return records;
     }
 
     @Tool("新增时迹；省略起止分钟时追加今天末条记录之后至当前时刻。补记历史日期或指定时段须同时提供 startMinute/endMinute（0–1439，闭区间）")

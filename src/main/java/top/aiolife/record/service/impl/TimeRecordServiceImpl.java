@@ -182,7 +182,6 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
             return;
         }
 
-        secondaryLockGuard.checkMenus(userId, "/record/exercise");
         Map<Long, String> exerciseNameMap = userDictDataService
                 .listUserVisibleDictData(userId, DictTypeEnum.EXERCISE_TYPE.getValue(), true)
                 .stream()
@@ -225,7 +224,6 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                 .eq(ExerciseRecordEntity::getTimeRecordId, id)
                 .eq(ExerciseRecordEntity::getUserId, userId)
                 .list();
-        if (!exercises.isEmpty()) secondaryLockGuard.checkMenus(userId, "/record/exercise");
         vo.setExercises(RecordApiConvertor.INSTANCE.toExerciseRecordVOList(exercises));
 
         return vo;
@@ -266,13 +264,6 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         }
     }
 
-    private void checkExistingExercises(long userId, List<Long> timeRecordIds) {
-        if (!timeRecordIds.isEmpty() && exerciseRecordService.count(new LambdaQueryWrapper<ExerciseRecordEntity>()
-                .eq(ExerciseRecordEntity::getUserId, userId).in(ExerciseRecordEntity::getTimeRecordId, timeRecordIds)) > 0) {
-            secondaryLockGuard.checkMenus(userId, "/record/exercise");
-        }
-    }
-
     private void validateCategory(Long categoryId, long userId, boolean existingCategory) {
         if (categoryId == null) return;
         boolean allowed = timeTrackerCategoryService.count(new LambdaQueryWrapper<TimeTrackerCategoryEntity>()
@@ -290,7 +281,6 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         if (entity.getRelateId() != null && entity.getRelateType() != null) {
             log.info("Check relate status, type: {}, id: {}", entity.getRelateType(), entity.getRelateId());
             if (entity.getRelateType().equals(RelateTypeEnum.READ.getValue())) {
-                secondaryLockGuard.checkMenus(userId, "/record/read");
                 readRecordService.update(new LambdaUpdateWrapper<ReadRecordEntity>()
                         .eq(ReadRecordEntity::getId, entity.getRelateId())
                         .eq(ReadRecordEntity::getUserId, userId)
@@ -299,7 +289,6 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                         .set(ReadRecordEntity::getUpdateUser, userId)
                         .set(ReadRecordEntity::getUpdateTime, LocalDateTime.now()));
             } else if (entity.getRelateType().equals(RelateTypeEnum.MOVIE.getValue())) {
-                secondaryLockGuard.checkMenus(userId, "/record/movie");
                 movieService.update(new LambdaUpdateWrapper<MovieEntity>()
                         .eq(MovieEntity::getId, entity.getRelateId())
                         .eq(MovieEntity::getUserId, userId)
@@ -337,7 +326,6 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         updateRelateStatusIfNecessary(entity, userId);
 
         if (exerciseRecordReqs != null && !exerciseRecordReqs.isEmpty()) {
-            secondaryLockGuard.checkMenus(userId, "/record/exercise");
             List<ExerciseRecordEntity> validExercises = new ArrayList<>();
             for (ExerciseRecordReq exerciseReq : exerciseRecordReqs) {
                 if (exerciseReq.getExerciseTypeId() == null) {
@@ -412,6 +400,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                 .eq(ExerciseRecordEntity::getTimeRecordId, timeRecordId))) {
             return;
         }
+        // 部分字段更新目前仅供普通业务 MCP，保留工具编辑运动明细的检查。
         secondaryLockGuard.checkMenus(userId, "/record/exercise");
         boolean updated = exerciseRecordService.update(new LambdaUpdateWrapper<ExerciseRecordEntity>()
                 .eq(ExerciseRecordEntity::getUserId, userId)
@@ -453,10 +442,6 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                                 .eq(ExerciseRecordEntity::getUserId, userId))
                 .stream().collect(Collectors.toMap(ExerciseRecordEntity::getId, exercise -> exercise));
         List<ExerciseRecordReq> exercises = requests == null ? List.of() : requests;
-        if (!remaining.isEmpty() || !exercises.isEmpty()) {
-            secondaryLockGuard.checkMenus(userId, "/record/exercise");
-        }
-
         Set<Long> submittedIds = new HashSet<>();
         for (ExerciseRecordReq request : exercises) {
             if (request.getId() == null) continue;
@@ -530,7 +515,6 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         TimeRecordEntity existing = this.getOne(new LambdaQueryWrapper<TimeRecordEntity>()
                 .eq(TimeRecordEntity::getId, id).eq(TimeRecordEntity::getUserId, userId));
         if (existing == null) return;
-        checkExistingExercises(userId, List.of(id));
         LambdaQueryWrapper<TimeRecordEntity> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(TimeRecordEntity::getId, id);
         queryWrapper.eq(TimeRecordEntity::getUserId, userId);
@@ -559,7 +543,6 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
 
         List<Long> ids = list.stream().map(TimeRecordEntity::getId).toList();
 
-        checkExistingExercises(userId, ids);
         // 2. 删除关联的运动记录
         exerciseRecordService.remove(new LambdaQueryWrapper<ExerciseRecordEntity>()
                 .in(ExerciseRecordEntity::getTimeRecordId, ids)

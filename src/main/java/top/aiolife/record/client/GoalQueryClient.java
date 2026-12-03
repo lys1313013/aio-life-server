@@ -11,7 +11,6 @@ import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import top.aiolife.record.config.GoalProgressProperties;
-import top.aiolife.core.exception.SecondaryLockRequiredException;
 
 /** 仅向部署指定 Query 网关转发当前请求凭据，禁止直接调用 Hasura 管理入口。 */
 @Component
@@ -33,16 +32,10 @@ public class GoalQueryClient {
             if (response.body().length > 1_000_000) throw new IllegalArgumentException("查询结果过大");
             JsonNode result = json.readTree(response.body());
             if (response.statusCode() != 200 || result == null || result.has("errors") || !result.path("data").isObject()) {
-                String code = result == null ? "" : result.path("errors").path(0).path("extensions").path("code").asText();
-                if ("SECONDARY_LOCK_REQUIRED".equals(code)) {
-                    String menuPath = result.path("errors").path(0).path("extensions").path("menuPath").asText();
-                    if (menuPath.matches("/[A-Za-z0-9/_-]{1,200}")) throw new SecondaryLockRequiredException(menuPath);
-                    throw new IllegalArgumentException("请先解锁查询所需业务及 AI 工具");
-                }
                 throw new IllegalArgumentException("查询失败，请检查查询、变量、权限及 Query 服务");
             }
             return result.path("data");
-        } catch (IllegalArgumentException | SecondaryLockRequiredException error) { throw error; }
+        } catch (IllegalArgumentException error) { throw error; }
         catch (InterruptedException error) { Thread.currentThread().interrupt(); throw new IllegalArgumentException("查询已中断"); }
         catch (Exception error) { throw new IllegalArgumentException("Query 服务不可用或查询超时"); }
         finally { pending.cancel(true); }

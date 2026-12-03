@@ -14,10 +14,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.record.convertor.RecordApiConvertor;
-import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
-import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.record.mapper.DeviceExpenseMapper;
 import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.mapper.IExpenseMapper;
@@ -39,7 +37,6 @@ public class DeviceExpenseService {
     private final IExpenseMapper expenses;
     private final IDeviceMapper devices;
     private final RecordImageService images;
-    private final SecondaryLockGuard locks;
     private final IExpenseService expenseService;
 
     /** 支出、设备和关联统一提交，任一步失败均回滚。 */
@@ -49,9 +46,6 @@ public class DeviceExpenseService {
         for (var request : requests) {
             if (request.getDeviceId() != null && request.getNewDevice() != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "已有设备与新建设备只能选择一种");
-            }
-            if (request.getDeviceId() != null || request.getNewDevice() != null) {
-                locks.checkMenus(userId, "/my-hub/device");
             }
         }
         var rows = requests.stream().map(request -> {
@@ -122,9 +116,6 @@ public class DeviceExpenseService {
 
     public void enrich(long userId, List<ExpenseVO> rows) {
         if (rows == null || rows.isEmpty()) return;
-        // 设备墙锁定时，普通账单仍可读取，但不泄露关联设备名称。
-        try { locks.checkMenus(userId, "/my-hub/device"); }
-        catch (SecondaryLockRequiredException exception) { return; }
         var byId = links.findLinks(userId, rows.stream().map(ExpenseVO::getId).toList()).stream()
                 .collect(Collectors.toMap(ExpenseDeviceVO::getExpenseId, Function.identity()));
         rows.forEach(row -> {

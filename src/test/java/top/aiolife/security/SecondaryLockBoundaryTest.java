@@ -129,9 +129,12 @@ class SecondaryLockBoundaryTest {
         String hash = SecondaryLockSession.hash("session-a");
         when(redis.hasKey(SecondaryLockSession.unlockKey(11L, hash, "/record"))).thenReturn(true);
         var guard = new SecondaryLockGuard(resolver, redis);
-        assertThrows(SecondaryLockRequiredException.class, () -> guard.checkMenusForSession(11L, hash, "/my-hub/honor"));
-        when(redis.hasKey(SecondaryLockSession.unlockKey(11L, hash, "/my-hub/honor"))).thenReturn(true);
-        assertDoesNotThrow(() -> guard.checkMenusForSession(11L, hash, "/my-hub/honor"));
+        try (var session = mockStatic(StpUtil.class)) {
+            session.when(StpUtil::getTokenValue).thenReturn("session-a");
+            assertThrows(SecondaryLockRequiredException.class, () -> guard.checkMenus(11L, "/my-hub/honor"));
+            when(redis.hasKey(SecondaryLockSession.unlockKey(11L, hash, "/my-hub/honor"))).thenReturn(true);
+            assertDoesNotThrow(() -> guard.checkMenus(11L, "/my-hub/honor"));
+        }
     }
 
     @Test

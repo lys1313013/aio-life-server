@@ -6,9 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.sso.service.AccountStatusGuard;
-import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.sso.service.IApiKeyService;
-import top.aiolife.sso.util.SecondaryLockSession;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -19,7 +17,6 @@ import java.time.ZoneId;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Service
@@ -27,12 +24,9 @@ import java.util.UUID;
 public class QueryAccessService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String TOKEN_PATTERN = "aqt_[a-f0-9]{32}\\.[A-Za-z0-9_-]{43}";
-    private static final Set<String> DATASETS = Set.of("time_record", "exercise_record", "read_record",
-            "movie", "b_video", "event_record", "income_month");
     private final QueryAccessProperties properties;
     private final QueryGrantStore store;
     private final AccountStatusGuard accounts;
-    private final SecondaryLockGuard locks;
     private final IApiKeyService apiKeys;
 
     /** 身份由常规 Sa-Token / API Key 拦截器验证，此处只做查询权限收敛。 */
@@ -45,10 +39,6 @@ public class QueryAccessService {
         if (!equal(properties.getServiceKey(), serviceKey) || !properties.getAllowedApps().contains("aio-life-query")) throw denied();
         var policy = policy(dataset);
         if (!accounts.isActive(userId)) throw denied();
-        // 两个查询页面与 API/MCP 共享只读查询能力，入口锁不能通过其他传输绕过。
-        String sessionHash = apiKey ? null : SecondaryLockSession.hash(token);
-        locks.checkMenusForSession(userId, sessionHash, "/query/workbench", "/query/models");
-        locks.checkMenusForSession(userId, sessionHash, policy.menus());
         long expiresAt;
         if (apiKey) {
             var key = apiKeys.getByApiKey(token);
@@ -62,20 +52,15 @@ public class QueryAccessService {
             expiresAt = timeout == -1 ? Long.MAX_VALUE : Instant.now().getEpochSecond() + timeout;
         }
         if (expiresAt <= Instant.now().getEpochSecond()) throw denied();
-        var allowedDatasets = "catalog".equals(dataset)
-                ? locks.accessibleGroups(userId, sessionHash, DATASETS.stream()
-                        .collect(Collectors.toMap(name -> name, name -> Set.of(policy(name).menus()))))
-                        .stream().sorted().toList()
-                : null;
         return new QueryAccessModels.TokenDecision(Long.toString(userId), "aio-life-query", hash(token).substring(0, 32),
-                apiKey ? "api_key" : "login", policy.role(), Set.of(policy.scope()), expiresAt, allowedDatasets);
+                apiKey ? "api_key" : "login", policy.role(), Set.of(policy.scope()), expiresAt);
     }
 
     public QueryAccessModels.Issued issue(long userId, String sessionToken, String appId) {
         requireEnabled();
         if (!properties.getAllowedApps().contains(appId)) throw denied();
         requireSourceSession(Long.toString(userId), sessionToken);
-        checkUser(userId, sessionToken);
+        requireActiveAccount(userId);
         store.rateLimit(userId);
         String id = UUID.randomUUID().toString().replace("-", "");
         byte[] secret = new byte[32]; RANDOM.nextBytes(secret);
@@ -96,7 +81,7 @@ public class QueryAccessService {
                 || grant.expiresAt() <= Instant.now().getEpochSecond()
                 || !properties.getAllowedApps().contains(grant.appId())) throw denied();
         requireSourceSession(grant.userId(), grant.authorizerToken());
-        checkUser(Long.parseLong(grant.userId()), grant.authorizerToken());
+        requireActiveAccount(Long.parseLong(grant.userId()));
         return new QueryAccessModels.Decision(grant.userId(), grant.appId(), id, "ai_time_reader",
                 Set.of("time.read"), grant.expiresAt());
     }
@@ -108,27 +93,24 @@ public class QueryAccessService {
         store.delete(grantId);
     }
 
-    private record DatasetPolicy(String role, String scope, String... menus) {}
+    private record DatasetPolicy(String role, String scope) {}
 
     private DatasetPolicy policy(String dataset) {
         return switch (dataset) {
-            case "catalog" -> new DatasetPolicy("ai_query_catalog", "query.catalog", "/mcp/tools");
-            case "time_record" -> new DatasetPolicy("ai_time_reader", "time.read", "/mcp/tools", "/time/time-tracker", "/time/dashboard");
-            case "exercise_record" -> new DatasetPolicy("ai_exercise_reader", "exercise.read", "/mcp/tools", "/record/exercise");
-            case "read_record" -> new DatasetPolicy("ai_reading_reader", "reading.read", "/mcp/tools", "/record/read");
-            case "movie" -> new DatasetPolicy("ai_movie_reader", "movie.read", "/mcp/tools", "/record/movie");
-            case "b_video" -> new DatasetPolicy("ai_video_reader", "video.read", "/mcp/tools", "/record/videoWatch");
-            case "income_month" -> new DatasetPolicy("ai_income_reader", "income.read", "/mcp/tools", "/finance/income");
-            case "event_record" -> new DatasetPolicy("ai_event_reader", "event.read", "/mcp/tools", "/record/event-records");
+            case "catalog" -> new DatasetPolicy("ai_query_catalog", "query.catalog");
+            case "time_record" -> new DatasetPolicy("ai_time_reader", "time.read");
+            case "exercise_record" -> new DatasetPolicy("ai_exercise_reader", "exercise.read");
+            case "read_record" -> new DatasetPolicy("ai_reading_reader", "reading.read");
+            case "movie" -> new DatasetPolicy("ai_movie_reader", "movie.read");
+            case "b_video" -> new DatasetPolicy("ai_video_reader", "video.read");
+            case "income_month" -> new DatasetPolicy("ai_income_reader", "income.read");
+            case "event_record" -> new DatasetPolicy("ai_event_reader", "event.read");
             default -> throw denied();
         };
     }
 
-    private void checkUser(long userId, String sessionToken) {
+    private void requireActiveAccount(long userId) {
         if (!accounts.isActive(userId)) throw denied();
-        String sessionHash = SecondaryLockSession.hash(sessionToken);
-        locks.checkMenusForSession(userId, sessionHash, "/query/workbench", "/query/models");
-        locks.checkMenusForSession(userId, sessionHash, "/mcp/tools", "/time/time-tracker", "/time/dashboard");
     }
 
     private void requireSourceSession(String userId, String token) {

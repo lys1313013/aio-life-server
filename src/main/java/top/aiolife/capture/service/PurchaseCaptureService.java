@@ -77,7 +77,7 @@ public class PurchaseCaptureService {
         var matches = sources.find(user, draft, false);
         for (var line : draft.path("items")) {
             for (int unit = 1; unit <= line.path("quantity").asInt(); unit++) {
-                var asset = findExistingAsset(user, matches, line.path("sourceItemId").asText(),
+                var asset = findExistingAsset(matches, line.path("sourceItemId").asText(),
                         unit, text(line, "sku", false, 100));
                 if (asset != null) {
                     existing.addObject().put("sourceItemId", line.path("sourceItemId").asText())
@@ -98,16 +98,12 @@ public class PurchaseCaptureService {
         JsonNode assetRequests = request.path("assets");
         if (!assetRequests.isArray() || assetRequests.isEmpty() || assetRequests.size() > 500)
             throw bad("至少选择一件设备或衣物，单次最多500件");
-        for (JsonNode a : assetRequests) {
-            String kind = choice(a, "kind", Set.of("device", "wardrobe"));
-            access.menu(user, assetMenu(kind));
+        for (JsonNode asset : assetRequests) {
+            choice(asset, "kind", Set.of("device", "wardrobe"));
         }
         var attempt = requests.begin(user, "purchase-direct", request);
         JsonNode replay = requests.replay(attempt);
-        if (replay != null) {
-            for (var asset : replay.path("assets")) access.menu(user, assetMenu(asset.path("kind").asText()));
-            return replay;
-        }
+        if (replay != null) return replay;
         var matches = sources.find(user, order, true);
         // 显式保留必须指向同一来源件，且删除后不得自动重建。
         Set<String> existingIds = new HashSet<>();
@@ -137,7 +133,7 @@ public class PurchaseCaptureService {
             String productId = text(line, "sku", true, 100);
             if (!productId.matches("[0-9A-Za-z_-]+")) throw bad("商品ID格式不正确");
             String existingId = text(a, "existingId", false, 30);
-            var existing = findExistingAsset(user, matches, source, unit, productId);
+            var existing = findExistingAsset(matches, source, unit, productId);
             if (existingId != null && (existing == null || !existing.id().equals(existingId)))
                 throw conflict("已保存物品已删除或来源变化，请重新采集后核实");
             String id;
@@ -160,15 +156,9 @@ public class PurchaseCaptureService {
         return requests.finish(attempt, result);
     }
 
-    private String assetMenu(String kind) {
-        return "device".equals(kind) ? "/my-hub/device" : "/wardrobe";
-    }
-
-    private Asset findExistingAsset(long user, Map<SourceUnit, List<Asset>> matches,
+    private Asset findExistingAsset(Map<SourceUnit, List<Asset>> matches,
             String itemId, int unitIndex, String productId) {
         var candidates = matches.getOrDefault(new SourceUnit(itemId, unitIndex), List.of());
-        // 先核对实际物品的访问权限，来源冲突不得泄露锁定模块的记录状态。
-        for (var asset : candidates) access.menu(user, assetMenu(asset.kind()));
         if (candidates.size() > 1)
             throw conflict("同一订单来源件对应多个物品，请核实设备和衣柜记录");
         if (candidates.isEmpty()) return null;

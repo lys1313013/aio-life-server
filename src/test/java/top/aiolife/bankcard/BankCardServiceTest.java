@@ -29,7 +29,6 @@ import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.service.FilePreviewGuard;
 import top.aiolife.sso.service.AccountStatusGuard;
-import top.aiolife.sso.service.SecondaryLockGuard;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -301,17 +300,15 @@ class BankCardServiceTest {
         assertEquals(NUMBER,crypto.normalize("6222 0000-0000 1234"));
     }
     @Test void privateCoverGuardChecksOwnerAndDeletedBankCard() {
-        var lock=Mockito.mock(SecondaryLockGuard.class);
-        var preview=new FilePreviewGuard(lock,fileMapper,
+        var preview=new FilePreviewGuard(fileMapper,
                 Mockito.mock(AccountStatusGuard.class), Mockito.mock(IBVideoMapper.class), org.mockito.Mockito.mock(top.aiolife.record.mapper.AttachmentBusinessMapper.class));
         var file=new AttachmentEntity();
         file.setBizType("bank_card_face");file.setUserId(1L);file.setCreateUser(1L);file.setIsPublic(1);
         assertEquals(FilePreviewGuard.AccessDecision.UNAUTHORIZED,preview.check(file,null));
-        assertEquals(FilePreviewGuard.AccessDecision.FORBIDDEN,preview.check(file,new FilePreviewGuard.Identity(2L,"session-hash")));
-        assertEquals(FilePreviewGuard.AccessDecision.ALLOW,preview.check(file,new FilePreviewGuard.Identity(1L,"session-hash")));
+        assertEquals(FilePreviewGuard.AccessDecision.FORBIDDEN,preview.check(file,new FilePreviewGuard.Identity(2L)));
+        assertEquals(FilePreviewGuard.AccessDecision.ALLOW,preview.check(file,new FilePreviewGuard.Identity(1L)));
         file.setBizId(123L);
-        assertEquals(FilePreviewGuard.AccessDecision.FORBIDDEN,preview.check(file,new FilePreviewGuard.Identity(1L,"session-hash")));
-        Mockito.verify(lock,Mockito.atLeastOnce()).checkMenusForSession(1L,"session-hash","/finance/bank-cards");
+        assertEquals(FilePreviewGuard.AccessDecision.FORBIDDEN,preview.check(file,new FilePreviewGuard.Identity(1L)));
     }
 
     BankCardCoverTemplateService templates() { return templateService; }
@@ -397,18 +394,17 @@ class BankCardServiceTest {
     }
     @Test void 公共图片拒绝匿名和临时图读取停用只允许已有引用者() {
         long id=template();var req=request();req.setCoverTemplateId(id);create(1,req);
-        var menu=Mockito.mock(SecondaryLockGuard.class);
-        var preview=Mockito.spy(new FilePreviewGuard(menu,fileMapper,
+        var preview=Mockito.spy(new FilePreviewGuard(fileMapper,
                 Mockito.mock(AccountStatusGuard.class), Mockito.mock(IBVideoMapper.class), org.mockito.Mockito.mock(top.aiolife.record.mapper.AttachmentBusinessMapper.class)));
         Mockito.doReturn(false).when(preview).isAdmin(ArgumentMatchers.anyLong());
         var file=new AttachmentEntity();file.setBizType(BankCardCoverTemplateService.FILE_TYPE);file.setIsPublic(1);
         assertEquals(FilePreviewGuard.AccessDecision.UNAUTHORIZED,preview.check(file,null));
-        assertEquals(FilePreviewGuard.AccessDecision.FORBIDDEN,preview.check(file,new FilePreviewGuard.Identity(2L,"session-hash")));
+        assertEquals(FilePreviewGuard.AccessDecision.FORBIDDEN,preview.check(file,new FilePreviewGuard.Identity(2L)));
         file.setBizId(id);
-        assertEquals(FilePreviewGuard.AccessDecision.ALLOW,preview.check(file,new FilePreviewGuard.Identity(2L,"session-hash")));
+        assertEquals(FilePreviewGuard.AccessDecision.ALLOW,preview.check(file,new FilePreviewGuard.Identity(2L)));
         tx.execute(s->templates().setEnabled(1,id,0));
-        assertEquals(FilePreviewGuard.AccessDecision.FORBIDDEN,preview.check(file,new FilePreviewGuard.Identity(2L,"session-hash")));
-        assertEquals(FilePreviewGuard.AccessDecision.ALLOW,preview.check(file,new FilePreviewGuard.Identity(1L,"session-hash")));
+        assertEquals(FilePreviewGuard.AccessDecision.FORBIDDEN,preview.check(file,new FilePreviewGuard.Identity(2L)));
+        assertEquals(FilePreviewGuard.AccessDecision.ALLOW,preview.check(file,new FilePreviewGuard.Identity(1L)));
     }
     @Test void 并发删除与选用不会产生悬空引用() throws Exception {
         long id=template();var req=request();req.setCoverTemplateId(id);

@@ -12,8 +12,6 @@ import top.aiolife.bankcard.mapper.BankCardFileMapper;
 import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.sso.service.AccountStatusGuard;
-import top.aiolife.sso.service.SecondaryLockGuard;
-import top.aiolife.sso.util.SecondaryLockSession;
 
 import java.util.List;
 
@@ -28,7 +26,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class FilePreviewGuard {
 
-    private final SecondaryLockGuard secondaryLockGuard;
     private final BankCardFileMapper bankCardFileMapper;
     private final AccountStatusGuard accountStatusGuard;
 
@@ -47,14 +44,14 @@ public class FilePreviewGuard {
         FORBIDDEN
     }
 
-    public record Identity(long userId, String sessionHash) {}
+    public record Identity(long userId) {}
 
-    /** 同时解析附件访问身份与同一凭据对应的菜单解锁会话。 */
+    /** 解析附件访问身份并核验账号状态。 */
     public Identity resolveIdentity() {
         if (StpUtil.isLogin()) {
             long userId = StpUtil.getLoginIdAsLong();
             return accountStatusGuard.isActive(userId)
-                    ? new Identity(userId, SecondaryLockSession.currentHash()) : null;
+                    ? new Identity(userId) : null;
         }
         String tokenName = StpUtil.getTokenName();
         String token = SaHolder.getRequest().getCookieValue(tokenName);
@@ -75,7 +72,7 @@ public class FilePreviewGuard {
         } catch (NotLoginException e) {
             return null;
         }
-        return new Identity(userId, SecondaryLockSession.hash(token));
+        return new Identity(userId);
     }
 
     /**
@@ -105,20 +102,17 @@ public class FilePreviewGuard {
         if ("b_video_cover".equals(fileEntity.getBizType())) {
             if (!userId.equals(fileEntity.getUserId()) || fileEntity.getBizId() == null)
                 return AccessDecision.FORBIDDEN;
-            secondaryLockGuard.checkMenusForSession(userId, identity.sessionHash(), "/record/videoWatch");
             return videoMapper.countOwnedVideo(fileEntity.getBizId(), userId) > 0
                     ? AccessDecision.ALLOW : AccessDecision.FORBIDDEN;
         }
         if ("bank_card_template_face".equals(fileEntity.getBizType())) {
             if (isAdmin(userId)) return AccessDecision.ALLOW;
             if (fileEntity.getBizId()==null) return AccessDecision.FORBIDDEN;
-            secondaryLockGuard.checkMenusForSession(userId, identity.sessionHash(), "/finance/bank-cards");
             long visible = bankCardFileMapper.countVisibleTemplate(fileEntity.getBizId(), userId);
             return visible>0 ? AccessDecision.ALLOW : AccessDecision.FORBIDDEN;
         }
         if ("bank_card_face".equals(fileEntity.getBizType())) {
             if (!userId.equals(fileEntity.getUserId())) return AccessDecision.FORBIDDEN;
-            secondaryLockGuard.checkMenusForSession(userId, identity.sessionHash(), "/finance/bank-cards");
             if (fileEntity.getBizId() != null && bankCardFileMapper.countOwnedCard(fileEntity.getBizId(), userId) == 0) return AccessDecision.FORBIDDEN;
             return AccessDecision.ALLOW;
         }
@@ -130,23 +124,11 @@ public class FilePreviewGuard {
             if (!permitted) {
                 return AccessDecision.FORBIDDEN;
             }
-            secondaryLockGuard.checkMenusForSession(userId, identity.sessionHash(), "/my-hub/feedback");
             return AccessDecision.ALLOW;
         }
         if (!userId.equals(fileEntity.getUserId()) && !(isAdmin(userId) && Set.of("feedback","feedback_comment").contains(fileEntity.getBizType()))) {
             return AccessDecision.FORBIDDEN;
         }
-        String menu = switch (fileEntity.getBizType() == null ? "" : fileEntity.getBizType()) {
-            case "wardrobe_item_cover" -> "/wardrobe";
-            case "feedback", "feedback_comment" -> "/my-hub/feedback";
-            case "movie_cover" -> "/record/movie";
-            case "honor_record" -> "/my-hub/honor";
-            case "read_cover" -> "/record/read";
-            case "event_record" -> "/record/event-records";
-            case "device_cover" -> "/my-hub/device";
-            default -> null;
-        };
-        if (menu != null) secondaryLockGuard.checkMenusForSession(userId, identity.sessionHash(), menu);
         if(fileEntity.getBizId()!=null && Set.of("movie_cover","read_cover","device_cover","wardrobe_item_cover","honor_record","event_record","feedback","feedback_comment","avatar").contains(fileEntity.getBizType())) {
             if(fileEntity.getUserId()==null || bindings.countOwned(fileEntity.getBizType(),fileEntity.getBizId(),fileEntity.getUserId())==0)
                 return AccessDecision.FORBIDDEN;

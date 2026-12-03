@@ -11,7 +11,6 @@ import top.aiolife.core.util.MinioUtil;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.service.FilePreviewGuard;
 import top.aiolife.record.service.IAttachmentService;
-import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.system.mapper.StorageObjectMapper;
 import top.aiolife.system.pojo.entity.StorageObjectEntity;
 
@@ -43,7 +42,7 @@ class FilePreviewSecurityTest {
         object.setFileSize(68L); object.setContentType("application/octet-stream");
         when(objects.selectById(11L)).thenReturn(object);file.setStorageObjectId(11L);
         mvc = MockMvcBuilders.standaloneSetup(new SysFileController(new top.aiolife.record.service.FileAccessService(
-                objects, files, minio, guard, mock(SecondaryLockGuard.class)))).build();
+                objects, files, minio, guard))).build();
         file.setId("1234567890123456789"); file.setFileKey(ID);
         file.setFileName(OBJECT);
         file.setFileType("text/html");

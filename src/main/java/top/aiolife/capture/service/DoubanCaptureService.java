@@ -60,7 +60,7 @@ public class DoubanCaptureService {
 
     public JsonNode preview(long user, ObjectNode request) {
         fields(request, "url", "metadata");
-        var subject = subject(user, request);
+        var subject = subject(request);
         ObjectNode draft = json.createObjectNode();
         draft.put("url", subject.canonicalUrl());
         draft.put("subjectId", subject.subjectId());
@@ -105,7 +105,7 @@ public class DoubanCaptureService {
     @Transactional(rollbackFor = Exception.class)
     public JsonNode commit(long user, ObjectNode request) {
         fields(request, "url", "idempotencyKey", "action", "existingId", "version", "fields");
-        var subject = subject(user, request);
+        var subject = subject(request);
         String action = choice(request, "action", Set.of("create", "update"));
         ObjectNode patch = object(request.path("fields"), "fields");
         fields(patch, EDITABLE);
@@ -229,7 +229,6 @@ public class DoubanCaptureService {
         fields(request, "url", "idempotencyKey", "status", "metadata");
         var subject = DoubanSubjectUrl.parse(text(request, "url", true, 2048));
         if (book(subject)) throw bad("原生标记同步仅支持豆瓣影视条目");
-        access.menu(user, "/record/movie");
         String status = choice(request, "status", Set.of("not_started", "completed", "removed"));
         ObjectNode metadata =
                 request.hasNonNull("metadata")
@@ -343,10 +342,8 @@ public class DoubanCaptureService {
         return requests.finish(attempt, result);
     }
 
-    private DoubanSubjectUrl.Subject subject(long user, JsonNode req) {
-        var s = DoubanSubjectUrl.parse(text(req, "url", true, 2048));
-        access.menu(user, book(s) ? "/record/read" : "/record/movie");
-        return s;
+    private DoubanSubjectUrl.Subject subject(JsonNode req) {
+        return DoubanSubjectUrl.parse(text(req, "url", true, 2048));
     }
 
     private boolean book(DoubanSubjectUrl.Subject s) {
