@@ -4,7 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import top.aiolife.record.pojo.vo.ReadRecordVO;
+import top.aiolife.record.mcp.DoubanWishlistMcpTools;
+import top.aiolife.record.mcp.req.DoubanWishlistAddMcpReq;
 import top.aiolife.record.pojo.req.MovieReq;
 import org.jsoup.Jsoup;
 import top.aiolife.record.util.DoubanSubjectUrl;
@@ -36,6 +37,7 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
     @Autowired CreativeWorkMapper works;
     @Autowired IMovieMapper movieMapper;
     @Autowired CreativeWorkService catalog;
+    @Autowired DoubanWishlistMcpTools wishlist;
     @Autowired JdbcTemplate jdbc;
 
     @MockitoBean VideoCoverDownloader downloader;
@@ -71,26 +73,55 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
         assertNull(untouched.getFinishDate());
     }
 
-    @Test
-    void 共享封面按图片身份读取本地对象() {
-        var book = works.findSubject("book_subject", "1007305");
-        book.setCoverUrl("https://img1.doubanio.com/view/subject/l/public/s9900112233.jpg");
-        works.updateById(book);
+    @ParameterizedTest
+    @CsvSource({
+            "book,1007305,book_cover,subject,s9900112233,想读",
+            "movie,1292052,movie_poster,photo,p9900112233,想看"
+    })
+    void MCP按图片身份复用就绪的共享封面且重复录入返回原记录(
+            String media, String subjectId, String resourceType, String imagePath, String imageKey, String expectedStatus) {
+        var req = new DoubanWishlistAddMcpReq();
+        req.setUrl("https://" + media + ".douban.com/subject/" + subjectId + "/");
+        var subject = DoubanSubjectUrl.parse(req.getUrl());
+        var work = works.findSubject(subject.mediaType().resourceType(), subjectId);
+        String coverUrl = "https://img1.doubanio.com/view/" + imagePath + "/l/public/" + imageKey + ".jpg";
+        work.setCoverUrl(coverUrl);
+        work.setMetadataReadyTime(LocalDateTime.now());
+        works.updateById(work);
+        jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING",
+                TEST_USER_ID, "ranking-test-fixture", "榜单测试");
+
+        assertThrows(IllegalStateException.class, () -> wishlist.douban_wishlist_add(req));
+        assertNull(catalog.cachedCoverPath(work));
         jdbc.update("""
             INSERT INTO storage_object(id,bucket,object_key,content_hash,file_size,content_type)
             VALUES (99112233,'fixture','ranking-cover.jpg',repeat('a',64),4,'image/jpeg')
             """);
         jdbc.update("""
             INSERT INTO external_resource(id,platform,resource_type,external_key,variant,source_url,state,storage_object_id)
-            VALUES (99112233,'douban','book_cover','s9900112233','l',?,'READY',99112233)
-            """, "https://img2.doubanio.com/view/subject/l/public/s9900112233.jpg");
-        var record = new ReadRecordVO();
-        record.setPlatform("douban");
-        record.setExternalKey("1007305");
-        catalog.fill(DoubanSubjectUrl.MediaType.BOOK, List.of(record));
-        assertEquals("/creative-works/" + book.getId() + "/cover", record.getCoverImgUrl());
-        assertEquals(record.getCoverImgUrl(), catalog.cachedCoverPath(book));
-        assertNull(record.getRetryCoverWorkId());
+            VALUES (99112233,'douban',?,?,'l',?,'READY',99112233)
+            """, resourceType, imageKey, coverUrl.replace("img1.", "img2."));
+
+        var added = wishlist.douban_wishlist_add(req);
+        assertTrue(added.isCreated());
+        assertEquals(expectedStatus, added.getStatus());
+        assertNull(added.getFileId());
+        String coverPath = "/creative-works/" + work.getId() + "/cover";
+        assertEquals(coverPath, catalog.cachedCoverPath(work));
+        if (subject.mediaType() == DoubanSubjectUrl.MediaType.BOOK) {
+            var record = books.getVOById(added.getId());
+            assertEquals(coverPath, record.getCoverImgUrl());
+            assertNull(record.getRetryCoverWorkId());
+        } else {
+            var record = movies.getVOById(added.getId());
+            assertEquals(coverPath, record.getCoverImgUrl());
+            assertNull(record.getRetryCoverWorkId());
+        }
+        var existing = wishlist.douban_wishlist_add(req);
+        assertFalse(existing.isCreated());
+        assertEquals(added.getId(), existing.getId());
+        assertEquals(expectedStatus, existing.getStatus());
+        assertNull(existing.getFileId());
         verifyNoInteractions(downloader);
     }
 

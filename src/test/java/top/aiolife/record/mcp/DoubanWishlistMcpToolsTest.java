@@ -178,7 +178,7 @@ class DoubanWishlistMcpToolsTest {
     }
 
     @Test
-    void add_封面上传失败时不保存无图记录() {
+    void add_封面尚未就绪时不保存无图记录() {
         MovieReq parsed = new MovieReq();
         parsed.setTitle("无封面电影");
         when(movieService.parseDouban("https://movie.douban.com/subject/36354085/")).thenReturn(parsed);
@@ -186,7 +186,7 @@ class DoubanWishlistMcpToolsTest {
         IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> tools.douban_wishlist_add(request("https://movie.douban.com/subject/36354085/")));
 
-        assertTrue(exception.getMessage().contains("封面上传失败"));
+        assertTrue(exception.getMessage().contains("封面尚未就绪"));
         verify(movieService, never()).saveRecord(any());
     }
 

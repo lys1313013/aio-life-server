@@ -28,7 +28,7 @@ public class DoubanWishlistMcpTools {
     private final IMovieService movieService;
     private final IReadRecordService readRecordService;
 
-    @Tool("根据豆瓣电影或书籍条目地址录入想看/想读记录；后端自动识别类型并解析条目信息，同一用户重复录入同一 subjectId 时返回已有记录")
+    @Tool("根据豆瓣电影或书籍条目地址录入想看/想读记录，同一用户重复录入同一 subjectId 时返回已有记录。使用作品共享封面时，个人附件 fileId 可以为空。")
     public DoubanWishlistAddMcpVO douban_wishlist_add(DoubanWishlistAddMcpReq req) {
         if (req == null) {
             throw new IllegalArgumentException("请求参数不能为空");
@@ -44,18 +44,19 @@ public class DoubanWishlistMcpTools {
 
     private DoubanWishlistAddMcpVO addMovie(DoubanSubjectUrl.Subject subject) {
         MovieEntity existing = movieService.findByDoubanSubjectId(subject.subjectId());
+        if (existing != null && StrUtil.isNotBlank(existing.getFileId())) {
+            return movieResult(existing, false, subject.canonicalUrl());
+        }
+        MovieReq parsed = movieService.parseDouban(subject.canonicalUrl());
+        requireCover(parsed.getFileId(), parsed.getCoverImgUrl(), "电影");
         if (existing != null) {
-            if (StrUtil.isBlank(existing.getFileId())) {
-                MovieReq parsed = movieService.parseDouban(subject.canonicalUrl());
-                requireCoverFileId(parsed.getFileId(), "电影");
+            if (StrUtil.isNotBlank(parsed.getFileId())) {
                 movieService.updateCoverFileId(existing.getId(), parsed.getFileId());
                 existing.setFileId(parsed.getFileId());
             }
             return movieResult(existing, false, subject.canonicalUrl());
         }
 
-        MovieReq parsed = movieService.parseDouban(subject.canonicalUrl());
-        requireCoverFileId(parsed.getFileId(), "电影");
         parsed.setUrl(subject.canonicalUrl());
         parsed.setStatus(ProgressStatusEnum.NOT_STARTED);
         if (parsed.getCurrentProgress() == null) {
@@ -75,18 +76,19 @@ public class DoubanWishlistMcpTools {
 
     private DoubanWishlistAddMcpVO addBook(DoubanSubjectUrl.Subject subject) {
         ReadRecordEntity existing = readRecordService.findByDoubanSubjectId(subject.subjectId());
+        if (existing != null && StrUtil.isNotBlank(existing.getFileId())) {
+            return bookResult(existing, false, subject.canonicalUrl());
+        }
+        ReadRecordReq parsed = readRecordService.parseDouban(subject.canonicalUrl());
+        requireCover(parsed.getFileId(), parsed.getCoverImgUrl(), "书籍");
         if (existing != null) {
-            if (StrUtil.isBlank(existing.getFileId())) {
-                ReadRecordReq parsed = readRecordService.parseDouban(subject.canonicalUrl());
-                requireCoverFileId(parsed.getFileId(), "书籍");
+            if (StrUtil.isNotBlank(parsed.getFileId())) {
                 readRecordService.updateCoverFileId(existing.getId(), parsed.getFileId());
                 existing.setFileId(parsed.getFileId());
             }
             return bookResult(existing, false, subject.canonicalUrl());
         }
 
-        ReadRecordReq parsed = readRecordService.parseDouban(subject.canonicalUrl());
-        requireCoverFileId(parsed.getFileId(), "书籍");
         parsed.setUrl(subject.canonicalUrl());
         parsed.setStatus(ProgressStatusEnum.NOT_STARTED);
         if (parsed.getCurrentProgress() == null) {
@@ -128,9 +130,10 @@ public class DoubanWishlistMcpTools {
                 .build();
     }
 
-    private void requireCoverFileId(String fileId, String mediaLabel) {
-        if (StrUtil.isBlank(fileId)) {
-            throw new IllegalStateException(mediaLabel + "封面上传失败，未保存记录，请检查 MinIO 后重试");
+    /** 豆瓣解析仅在共享封面已缓存时返回预览路径。 */
+    private void requireCover(String fileId, String cachedCoverPath, String mediaLabel) {
+        if (StrUtil.isBlank(fileId) && StrUtil.isBlank(cachedCoverPath)) {
+            throw new IllegalStateException(mediaLabel + "封面尚未就绪，请补齐封面后重试");
         }
     }
 
