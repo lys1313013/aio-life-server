@@ -231,6 +231,8 @@ public interface MyConvertor {
 
 ### 集成测试基类
 
+使用临时数据库启动完整后端做联调、E2E 或启动对照时，应同时指定测试专用的 MinIO 端点、桶和凭据。未测试定时任务时显式设置 `AIO_LIFE_SCHEDULING_ENABLED=false`。附件回收专项使用隔离桶，归属登记见[附件回收与重试](docs/附件与来源表设计.md#回收与重试)。
+
 继承 `BaseIntegrationTest`，自动 Mock Sa-Token：
 
 ```java

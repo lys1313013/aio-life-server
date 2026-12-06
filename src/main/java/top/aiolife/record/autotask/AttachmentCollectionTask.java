@@ -2,6 +2,8 @@ package top.aiolife.record.autotask;
 
 import io.minio.ListObjectsArgs;
 import io.minio.MinioClient;
+import io.minio.StatObjectArgs;
+import io.minio.errors.ErrorResponseException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,6 +26,8 @@ import top.aiolife.system.mapper.StorageObjectMapper;
 @Slf4j
 @ConditionalOnProperty(name="aio.life.scheduling.enabled",havingValue="true",matchIfMissing=true)
 public class AttachmentCollectionTask {
+    private static final String OWNER_KEY = ".aio-life/attachment-collection-owner";
+    private static final String OWNER_METADATA = "database-id";
     private static final int SCAN_BATCH_SIZE = 1000;
     private static final String SCAN_CURSOR = "attachment:orphan-scan:cursor:";
     private final AttachmentCollectionService collection;
@@ -35,17 +39,33 @@ public class AttachmentCollectionTask {
     @Scheduled(fixedDelayString="${aio.life.server.attachment.collect-ms:3600000}",initialDelay=60000)
     public void execute() {
         String bucket = config.getBucketName();
+        if (!ownsBucket(bucket)) return;
         locks.tryRun("attachment:collection:" + bucket, () -> {
             collection.expire();
-            for (var object : objects.collectionCandidates()) {
+            for (var object : objects.collectionCandidates(bucket)) {
                 try {
-                    collection.collect(object.getId());
+                    collection.collect(bucket, object.getId());
                 } catch (Exception e) {
                     log.warn("附件对象回收暂未完成 objectId={},cause={}", object.getId(), e.getClass().getSimpleName());
                 }
             }
             scanOrphans(bucket);
         });
+    }
+
+    /** 桶的归属由部署时登记。启动临时数据库的实例不能替自己认领已有业务桶。 */
+    private boolean ownsBucket(String bucket) {
+        try {
+            var marker = minio.statObject(StatObjectArgs.builder().bucket(bucket).object(OWNER_KEY).build());
+            String owner = marker.userMetadata().get(OWNER_METADATA);
+            if (owner != null && !owner.isBlank() && owner.equals(objects.collectionDatabaseId())) return true;
+            log.warn("附件回收已跳过：桶归属与当前数据库不匹配 bucket={}", bucket);
+        } catch (Exception e) {
+            String reason = e instanceof ErrorResponseException minioError
+                    ? minioError.errorResponse().code() : e.getClass().getSimpleName();
+            log.warn("附件回收已跳过：无法验证桶归属 bucket={}, cause={}", bucket, reason);
+        }
+        return false;
     }
 
     private void scanOrphans(String bucket) {
@@ -73,7 +93,7 @@ public class AttachmentCollectionTask {
                     try {
                         collection.collectOrphan(bucket, key);
                     } catch (Exception e) {
-                        log.warn("孤立附件回收暂未完成，留待下一轮复查 cause={}", e.getClass().getSimpleName());
+                        log.warn("孤立附件回收暂未完成 bucket={}, key={}, cause={}", bucket, key, e.getClass().getSimpleName());
                     }
                 }
             }
