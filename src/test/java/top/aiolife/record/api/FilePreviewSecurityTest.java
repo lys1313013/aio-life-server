@@ -9,6 +9,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import top.aiolife.config.MinioConfig;
 import top.aiolife.core.util.MinioUtil;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
+import top.aiolife.record.service.FileAccessService;
 import top.aiolife.record.service.FilePreviewGuard;
 import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.system.mapper.StorageObjectMapper;
@@ -18,6 +19,7 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 
 import static org.hamcrest.Matchers.startsWith;
+import static java.util.Objects.requireNonNull;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -41,7 +43,7 @@ class FilePreviewSecurityTest {
         object.setId(11L);object.setBucket("aiolife");object.setObjectKey(OBJECT);
         object.setFileSize(68L); object.setContentType("application/octet-stream");
         when(objects.selectById(11L)).thenReturn(object);file.setStorageObjectId(11L);
-        mvc = MockMvcBuilders.standaloneSetup(new SysFileController(new top.aiolife.record.service.FileAccessService(
+        mvc = MockMvcBuilders.standaloneSetup(new SysFileController(new FileAccessService(
                 objects, files, minio, guard))).build();
         file.setId("1234567890123456789"); file.setFileKey(ID);
         file.setFileName(OBJECT);
@@ -71,7 +73,7 @@ class FilePreviewSecurityTest {
         byte[] html = "<!doctype html><script>alert(document.domain)</script>".getBytes(StandardCharsets.UTF_8);
         when(minio.getFile("aiolife", OBJECT)).thenAnswer(call -> new ByteArrayInputStream(html));
         // 展示附件的声明类型和后缀不能覆盖物理对象在写入时确认的类型。
-        for (String declared : new String[]{"text/html", "image/png", "image/svg+xml", null}) {
+        for (String declared : new String[]{"text/html", "image/png", "image/avif", "image/svg+xml", null}) {
             file.setFileType(declared);
             mvc.perform(get(url())).andExpect(status().isOk())
                     .andExpect(content().contentType("application/octet-stream"))
@@ -79,6 +81,37 @@ class FilePreviewSecurityTest {
                     .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                     .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"))
                     .andExpect(content().bytes(html));
+        }
+    }
+
+    @Test
+    void 已核验的设备AVIF原图按图片预览并保留鉴权与安全响应头() throws Exception {
+        byte[] avif = avif();
+        file.setBizType("device_cover");
+        file.setFileName("设备照片");
+        object.setContentType("image/avif");
+        object.setFileSize((long) avif.length);
+        var identity = new FilePreviewGuard.Identity(1L);
+        when(guard.resolveIdentity()).thenReturn(identity);
+        when(guard.check(file, identity)).thenReturn(FilePreviewGuard.AccessDecision.ALLOW);
+        when(minio.getFile("aiolife", OBJECT)).thenAnswer(call -> new ByteArrayInputStream(avif));
+
+        mvc.perform(get(url())).andExpect(status().isOk())
+                .andExpect(content().contentType("image/avif"))
+                .andExpect(header().string("Content-Disposition", startsWith("inline;")))
+                .andExpect(header().string("Cache-Control", "private, no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"))
+                .andExpect(content().bytes(avif));
+        mvc.perform(get("/file/download/" + ID)).andExpect(status().isOk())
+                .andExpect(content().contentType("application/octet-stream"))
+                .andExpect(header().string("Content-Disposition", startsWith("attachment;")))
+                .andExpect(content().bytes(avif));
+    }
+
+    private byte[] avif() throws Exception {
+        try (var input = getClass().getResourceAsStream("/file-security/preview.avif")) {
+            return requireNonNull(input).readAllBytes();
         }
     }
 
@@ -97,9 +130,17 @@ class FilePreviewSecurityTest {
     @ParameterizedTest
     @ValueSource(strings = {"UNAUTHORIZED", "FORBIDDEN"})
     void 无权限不能读取对象或返回文件内容(String decision) throws Exception {
+        object.setContentType("image/avif");
         when(guard.check(file, null)).thenReturn(FilePreviewGuard.AccessDecision.valueOf(decision));
         mvc.perform(get(url())).andExpect(status().is(decision.equals("UNAUTHORIZED") ? 401 : 403));
         verify(minio, never()).getFile(anyString(), anyString());
+    }
+
+    @Test
+    void 存储对象缺失时返回404() throws Exception {
+        object.setContentType("image/avif");
+        when(minio.getFile("aiolife", OBJECT)).thenThrow(new java.io.IOException("fixture"));
+        mvc.perform(get(url())).andExpect(status().isNotFound());
     }
 
     @ParameterizedTest

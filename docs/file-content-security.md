@@ -14,4 +14,8 @@
 
 历史合法图片按已保存的 MIME 与原始尺寸预览，无需重新解码或复用新上传的像素上限。公开响应在 ETag 校验前确认公开资格，私有响应使用 `private, no-store`。[私有访问](../src/main/java/top/aiolife/record/service/FileAccessService.java) [公开响应](../src/main/java/top/aiolife/record/service/PublicImageService.java)
 
+已核验的 AVIF 原图可通过私有附件入口按 `image/avif` 预览。旧导入中标为通用二进制的 AVIF 使用 [元数据修复工具](../tools/attachments/repair_avif_metadata.py)一次性补正。工具只更新数据库中的 MIME 和尺寸，保留原始字节、对象键和附件引用，也无需变更表结构。
+
+使用应用的 PostgreSQL 与 MinIO 环境变量，并准备支持 AVIF 的 Pillow（11.3 或以上）、`boto3` 和 `psycopg[binary]`。先运行 `python3 tools/attachments/repair_avif_metadata.py` 核对候选和缺失数量。部署支持 AVIF 预览的后端后，使用相同配置加 `--apply`。工具校验对象大小、SHA-256 和图像解码，再按原索引条件更新。重复运行可确认待补正数量归零。
+
 2026-10-03 的修复清单及 2026-11-16 的实际接口和历史大图验证记录，见 [Git 历史](https://github.com/lys1313013/aio-life-server/blob/e550bc58b5b9b3ce06875c496aa16bfd552b2cd5/docs/file-content-security.md)。

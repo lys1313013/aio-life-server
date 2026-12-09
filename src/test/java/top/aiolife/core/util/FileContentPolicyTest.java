@@ -93,7 +93,7 @@ class FileContentPolicyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"text/html", "image/svg+xml", "application/pdf", "image/avif", ""})
+    @ValueSource(strings = {"text/html", "image/svg+xml", "application/pdf", "image/heic", ""})
     void 未支持的存储类型不能内联(String contentType) throws Exception {
         var response = new MockHttpServletResponse();
         FileContentPolicy.writeResponse(new ByteArrayInputStream(image("png")), response, "image.png", false, contentType);

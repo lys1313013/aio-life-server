@@ -23,7 +23,7 @@ public final class FileContentPolicy {
     /** 只允许已校验的栅格类型内联；未知类型及活动内容始终下载。 */
     public static boolean isInlineImage(String contentType) {
         return contentType != null && switch (contentType) {
-            case "image/jpeg", "image/png", "image/gif", "image/bmp", "image/webp" -> true;
+            case "image/jpeg", "image/png", "image/gif", "image/bmp", "image/webp", "image/avif" -> true;
             default -> false;
         };
     }
