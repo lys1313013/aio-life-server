@@ -700,6 +700,33 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(1, videos.insertIgnoreActive(video(4L, "")));
     }
 
+    @Test void 公共时迹分类只能在同一上级下排序且保留个人覆盖() {
+        long parentId = 9_223_372_036_854_775_701L;
+        long firstId = parentId + 1;
+        long secondId = parentId + 2;
+        long overrideId = parentId + 3;
+        jdbc.update("""
+                INSERT INTO time_tracker_category(id, name, parent_id, sort_order, is_enabled, user_id, template_id)
+                VALUES (?, 'parent', NULL, 50, 1, NULL, NULL),
+                       (?, 'first', ?, 10, 1, NULL, NULL),
+                       (?, 'second', ?, 20, 0, NULL, NULL),
+                       (?, 'override', NULL, 99, 1, 42, ?)
+                """, parentId, firstId, parentId, secondId, parentId, overrideId, firstId);
+        var cache = mock(TimeTrackerCategoryCache.class);
+        var service = new TimeTrackerCategoryServiceImpl(cache);
+        ReflectionTestUtils.setField(service, "baseMapper", mapper(ITimeTrackerCategoryMapper.class));
+
+        var order = service.adminMoveCategory(firstId, secondId, true);
+        assertEquals(List.of(secondId, firstId), order.stream().map(row -> row.id()).toList());
+        assertEquals(List.of(0, 10), order.stream().map(row -> row.sortOrder()).toList());
+        assertThrows(IllegalArgumentException.class, () -> service.adminMoveCategory(firstId, parentId, true));
+        assertThrows(IllegalArgumentException.class, () -> service.adminMoveCategory(firstId, overrideId, true));
+        assertEquals(0, jdbc.queryForObject("SELECT sort_order FROM time_tracker_category WHERE id = ?", Integer.class, secondId));
+        assertEquals(parentId, jdbc.queryForObject("SELECT parent_id FROM time_tracker_category WHERE id = ?", Long.class, secondId));
+        assertEquals(99, jdbc.queryForObject("SELECT sort_order FROM time_tracker_category WHERE id = ?", Integer.class, overrideId));
+        verify(cache).evictAfterCommit(null);
+    }
+
     @Test void 时迹分类删除落为逻辑删除() {
         var categories = mapper(ITimeTrackerCategoryMapper.class);
         var category = new TimeTrackerCategoryEntity();

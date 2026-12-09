@@ -2,6 +2,7 @@ package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
+import top.aiolife.record.pojo.vo.TimeTrackerCategoryOrderVO;
 
 import java.util.List;
 
@@ -64,6 +65,9 @@ public interface ITimeTrackerCategoryService extends IService<TimeTrackerCategor
      * @return 分类列表
      */
     List<TimeTrackerCategoryEntity> listAllCategories();
+
+    /** 在同一上级下移动公共分类，返回该组最新排序。 */
+    List<TimeTrackerCategoryOrderVO> adminMoveCategory(long id, long targetId, boolean after);
 
     /**
      * 管理员新增公共分类

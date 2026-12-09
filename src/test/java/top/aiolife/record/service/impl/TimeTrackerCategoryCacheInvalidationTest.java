@@ -24,6 +24,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import top.aiolife.record.api.TimeTrackerCategoryController;
 import top.aiolife.record.mapper.ITimeRecordMapper;
+import top.aiolife.record.mapper.ITimeTrackerCategoryMapper;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.pojo.req.TimeTrackerCategorySortReq;
@@ -51,6 +52,7 @@ class TimeTrackerCategoryCacheInvalidationTest {
         when(cache.list(nullable(Long.class), any())).thenAnswer(invocation ->
                 invocation.<Supplier<List<TimeTrackerCategoryEntity>>>getArgument(1).get());
         service = spy(new TimeTrackerCategoryServiceImpl(cache));
+        ReflectionTestUtils.setField(service, "baseMapper", mock(ITimeTrackerCategoryMapper.class));
         doNothing().when(service).lockHierarchy();
         doReturn(0L).when(service).count(anyWrapper());
         var records = mock(ITimeRecordMapper.class);

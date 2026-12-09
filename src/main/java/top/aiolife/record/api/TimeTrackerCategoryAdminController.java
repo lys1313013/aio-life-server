@@ -19,7 +19,9 @@ import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.pojo.req.TimeTrackerCategoryAdminCreateReq;
+import top.aiolife.record.pojo.req.TimeTrackerCategoryAdminMoveReq;
 import top.aiolife.record.pojo.req.TimeTrackerCategoryAdminUpdateReq;
+import top.aiolife.record.pojo.vo.TimeTrackerCategoryOrderVO;
 import top.aiolife.record.pojo.vo.TimeTrackerCategoryVO;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
 
@@ -51,6 +53,13 @@ public class TimeTrackerCategoryAdminController {
         TimeTrackerCategoryEntity entity = RecordApiConvertor.INSTANCE.fromTimeTrackerCategoryAdminCreateReq(entityReq);
         categoryService.adminCreateCategory(entity);
         return ApiResponse.success(true);
+    }
+
+    @Operation(summary = "管理员调整公共时迹分类排序")
+    @PutMapping("/admin/order")
+    public ApiResponse<List<TimeTrackerCategoryOrderVO>> adminMove(
+            @Valid @RequestBody TimeTrackerCategoryAdminMoveReq request) {
+        return ApiResponse.success(categoryService.adminMoveCategory(request.id(), request.targetId(), request.after()));
     }
 
     @Operation(summary = "管理员更新公共时迹分类")

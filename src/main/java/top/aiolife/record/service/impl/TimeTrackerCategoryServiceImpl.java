@@ -14,6 +14,7 @@ import top.aiolife.record.mapper.ITimeRecordMapper;
 import top.aiolife.record.mapper.ITimeTrackerCategoryMapper;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
+import top.aiolife.record.pojo.vo.TimeTrackerCategoryOrderVO;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 
@@ -436,12 +437,59 @@ public class TimeTrackerCategoryServiceImpl extends ServiceImpl<ITimeTrackerCate
         return this.list(new LambdaQueryWrapper<TimeTrackerCategoryEntity>()
                 .isNull(TimeTrackerCategoryEntity::getUserId)
                 .eq(TimeTrackerCategoryEntity::getIsDeleted, 0)
-                .orderByAsc(TimeTrackerCategoryEntity::getSortOrder));
+                .orderByAsc(TimeTrackerCategoryEntity::getSortOrder, TimeTrackerCategoryEntity::getId));
+    }
+
+    @Override
+    public List<TimeTrackerCategoryOrderVO> adminMoveCategory(long id, long targetId, boolean after) {
+        if (id == targetId) throw new IllegalArgumentException("请选择不同的目标分类");
+        baseMapper.lockPublicCategories();
+        var categories = listAllCategories();
+        var source = findPublicCategory(categories, id);
+        var target = findPublicCategory(categories, targetId);
+        if (!Objects.equals(source.getParentId(), target.getParentId())) {
+            throw new IllegalArgumentException("只能在同一上级分类下排序");
+        }
+
+        var siblings = categories.stream()
+                .filter(category -> Objects.equals(category.getParentId(), source.getParentId()))
+                .collect(Collectors.toCollection(ArrayList::new));
+        siblings.remove(source);
+        siblings.add(siblings.indexOf(target) + (after ? 1 : 0), source);
+
+        boolean changed = false;
+        var order = new ArrayList<TimeTrackerCategoryOrderVO>(siblings.size());
+        for (int index = 0; index < siblings.size(); index++) {
+            var sibling = siblings.get(index);
+            int sortOrder = index * 10;
+            if (!Objects.equals(sibling.getSortOrder(), sortOrder)) {
+                var update = new TimeTrackerCategoryEntity();
+                update.setId(sibling.getId());
+                update.setSortOrder(sortOrder);
+                update.fillUpdateCommonField(null);
+                if (!this.updateById(update)) {
+                    throw new IllegalStateException("公共分类排序保存失败");
+                }
+                changed = true;
+            }
+            order.add(new TimeTrackerCategoryOrderVO(sibling.getId(), sortOrder));
+        }
+        if (changed) categoryCache.evictAfterCommit(null);
+        return order;
+    }
+
+    private TimeTrackerCategoryEntity findPublicCategory(List<TimeTrackerCategoryEntity> categories, long id) {
+        return categories.stream().filter(category -> category.getId() == id).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("公共分类不存在"));
     }
 
     @Override
     public void adminCreateCategory(TimeTrackerCategoryEntity category) {
-        if (category.getParentId() != null) lockHierarchy();
+        if (category.getParentId() != null) {
+            lockHierarchy();
+        } else {
+            baseMapper.lockPublicCategories();
+        }
         category.setId(null);
         category.setUserId(null); // 系统公共预设
         category.setTemplateId(null);
