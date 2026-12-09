@@ -33,7 +33,7 @@ class HomeSectionMapperTest {
         jdbc = new JdbcTemplate(source);
         jdbc.execute("CREATE TABLE memo (id BIGINT, user_id BIGINT, title VARCHAR(255), content TEXT, hidden_content BOOLEAN, update_time TIMESTAMP, is_deleted INT DEFAULT 0)");
         jdbc.execute("CREATE TABLE b_video (id BIGINT, user_id BIGINT, title VARCHAR(255), url VARCHAR(512), bvid VARCHAR(64), current_episode INT, episodes INT, watched_duration_seconds INT, duration_seconds INT, last_watched TIMESTAMP, cover_state VARCHAR(16), update_time TIMESTAMP, create_time TIMESTAMP, status VARCHAR(32), is_deleted INT DEFAULT 0)");
-        jdbc.execute("CREATE TABLE device (id BIGINT, user_id BIGINT, name VARCHAR(255), purchase_date DATE, purchase_price DECIMAL(12,2), end_date DATE, status VARCHAR(16), is_deleted INT DEFAULT 0)");
+        jdbc.execute("CREATE TABLE device (id BIGINT, user_id BIGINT, name VARCHAR(255), type VARCHAR(32), purchase_date DATE, purchase_price DECIMAL(12,2), end_date DATE, status VARCHAR(16), is_deleted INT DEFAULT 0)");
         jdbc.execute("CREATE TABLE attachment (id VARCHAR(32), file_key VARCHAR(36), biz_type VARCHAR(50), biz_id BIGINT, user_id BIGINT, is_deleted INT DEFAULT 0)");
         jdbc.execute("CREATE TABLE import_job(id BIGINT,biz_type VARCHAR(50),biz_id BIGINT,state VARCHAR(16),create_time TIMESTAMP,is_deleted INT DEFAULT 0)");
         jdbc.execute("CREATE TABLE income (user_id BIGINT, gross_amount DECIMAL(12,2), income_date DATE, is_deleted INT DEFAULT 0)");
@@ -108,14 +108,16 @@ class HomeSectionMapperTest {
     @Test
     void testImages_查询返回存储文件ID与封面状态而非原图地址() {
         jdbc.update("INSERT INTO b_video(id,user_id,title,status,last_watched,cover_state) VALUES (1,7,'video','in_progress','2026-10-22 12:00:00','READY')");
-        jdbc.update("INSERT INTO device(id,user_id,name,status) VALUES (1,7,'device','1')");
+        jdbc.update("INSERT INTO device(id,user_id,name,type,status) VALUES (1,7,'device','9007199254740993','1')");
         jdbc.update("INSERT INTO attachment(id,file_key,biz_type,biz_id,user_id) VALUES ('9007199254740993','11111111-1111-4111-8111-111111111111','b_video_cover',1,7)");
         jdbc.update("INSERT INTO attachment(id,file_key,biz_type,biz_id,user_id) VALUES ('9007199254740995','22222222-2222-4222-8222-222222222222','device_cover',1,7)");
         var video = mapper.continuingVideos(7).getFirst();
         assertEquals("11111111-1111-4111-8111-111111111111", video.getCoverFileId());
         assertEquals("READY", video.getCoverState());
         assertNull(video.getCover());
-        assertEquals("22222222-2222-4222-8222-222222222222", mapper.activeDevices(7).getFirst().getFileId());
+        var device = mapper.activeDevices(7).getFirst();
+        assertEquals("22222222-2222-4222-8222-222222222222", device.getFileId());
+        assertEquals("9007199254740993", device.getType());
     }
 
 }

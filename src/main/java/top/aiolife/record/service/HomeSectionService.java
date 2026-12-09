@@ -6,10 +6,14 @@ import java.net.URI;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 import top.aiolife.record.convertor.HomeSectionConvertor;
+import top.aiolife.record.enums.DictTypeEnum;
 import top.aiolife.record.mapper.HomeSectionMapper;
 import top.aiolife.record.pojo.entity.BVideoEntity;
 import top.aiolife.record.pojo.entity.DeviceEntity;
@@ -22,6 +26,7 @@ public class HomeSectionService {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
     private final HomeSectionMapper mapper;
     private final HomeSectionAccessGuard access;
+    private final UserDictDataService dicts;
 
     public HomeSectionVO.Items<HomeSectionVO.Memo> memos(long userId) {
         access.check(userId, "/record/memo");
@@ -35,11 +40,23 @@ public class HomeSectionService {
                 .map(HomeSectionService::video).toList(), 300);
     }
 
-    public HomeSectionVO.Items<HomeSectionVO.Device> devices(long userId) {
+    public HomeSectionVO.Devices devices(long userId) {
         access.check(userId, "/my-hub/device");
+        var rows = mapper.activeDevices(userId);
+        if (rows.isEmpty()) return new HomeSectionVO.Devices(List.of(), 600);
+        var types = dicts.listUserVisibleDictData(userId, DictTypeEnum.DEVICE_TYPE.getValue()).stream()
+                .collect(Collectors.toMap(type -> type.getId().toString(), Function.identity()));
         LocalDate today = LocalDate.now(BUSINESS_ZONE);
-        return new HomeSectionVO.Items<>(mapper.activeDevices(userId).stream()
-                .map(row -> device(row, today)).toList(), 600);
+        var items = rows.stream().map(row -> {
+            var result = device(row, today);
+            var type = types.get(row.getType());
+            if (type != null) {
+                result.setTypeIcon(type.getIcon());
+                result.setTypeColor(type.getColor());
+            }
+            return result;
+        }).toList();
+        return new HomeSectionVO.Devices(items, 600);
     }
 
     static HomeSectionVO.Device device(DeviceEntity row, LocalDate today) {

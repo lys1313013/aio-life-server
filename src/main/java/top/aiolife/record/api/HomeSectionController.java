@@ -40,7 +40,7 @@ public class HomeSectionController {
 
     @Operation(summary = "查询首页设备摘要")
     @GetMapping("/device")
-    public ApiResponse<HomeSectionVO.Items<HomeSectionVO.Device>> devices(@CurrentUserId String userId) {
+    public ApiResponse<HomeSectionVO.Devices> devices(@CurrentUserId String userId) {
         return ApiResponse.success(service.devices(IdCodec.decode(userId)));
     }
 

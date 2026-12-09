@@ -12,6 +12,7 @@ public final class HomeSectionVO {
     private HomeSectionVO() {}
 
     public record Items<T>(List<T> items, int refreshInterval) {}
+    public record Devices(List<Device> items, int refreshInterval) {}
     @Data
     public static class Memo {
         private Long id;
@@ -42,6 +43,8 @@ public final class HomeSectionVO {
         private Long id;
         private String fileId;
         private String name;
+        private String typeIcon;
+        private String typeColor;
         @JsonFormat(pattern = "yyyy-MM-dd")
         private LocalDate purchaseDate;
         private BigDecimal purchasePrice;

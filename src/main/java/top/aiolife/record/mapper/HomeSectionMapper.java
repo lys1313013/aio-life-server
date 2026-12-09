@@ -30,7 +30,7 @@ public interface HomeSectionMapper {
     List<BVideoEntity> continuingVideos(@Param("userId") long userId);
 
     @Select("""
-        SELECT d.id, d.name, d.purchase_date, d.purchase_price, d.end_date,
+        SELECT d.id, d.name, d.type, d.purchase_date, d.purchase_price, d.end_date,
                (SELECT f.file_key FROM attachment f WHERE f.biz_type='device_cover' AND f.biz_id=d.id
                 AND f.user_id=d.user_id AND f.is_deleted=0) AS file_id FROM device d
         WHERE user_id = #{userId} AND is_deleted = 0 AND status = '1'

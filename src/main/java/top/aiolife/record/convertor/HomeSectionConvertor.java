@@ -21,5 +21,7 @@ public interface HomeSectionConvertor {
 
     @Mapping(target = "usageDays", ignore = true)
     @Mapping(target = "dailyCost", ignore = true)
+    @Mapping(target = "typeIcon", ignore = true)
+    @Mapping(target = "typeColor", ignore = true)
     HomeSectionVO.Device device(DeviceEntity source);
 }

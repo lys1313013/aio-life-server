@@ -10,6 +10,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import top.aiolife.record.mapper.HomeSectionMapper;
 import top.aiolife.record.pojo.entity.BVideoEntity;
 import top.aiolife.record.pojo.entity.DeviceEntity;
+import top.aiolife.record.pojo.entity.UserDictDataEntity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -24,7 +25,8 @@ import static org.mockito.Mockito.when;
 class HomeSectionServiceTest {
     private final HomeSectionMapper mapper = mock(HomeSectionMapper.class);
     private final HomeSectionAccessGuard access = mock(HomeSectionAccessGuard.class);
-    private final HomeSectionService service = new HomeSectionService(mapper, access);
+    private final UserDictDataService dicts = mock(UserDictDataService.class);
+    private final HomeSectionService service = new HomeSectionService(mapper, access, dicts);
     private final LocalDate today = LocalDate.of(2026, 10, 22);
 
     @Test
@@ -138,6 +140,28 @@ class HomeSectionServiceTest {
         assertThrows(ResponseStatusException.class, () -> service.videos(7));
         assertThrows(ResponseStatusException.class, () -> service.devices(7));
         verifyNoInteractions(mapper);
+        verifyNoInteractions(dicts);
+    }
+
+    @Test
+    void testDevices_摘要使用当前用户可见设备分类的图标和颜色() {
+        var tablet = device(today, "10");
+        tablet.setType("9007199254740993");
+        var unknown = device(today, "10");
+        unknown.setType("82");
+        var type = new UserDictDataEntity();
+        type.setId(9007199254740993L);
+        type.setIcon("svg:ipad");
+        type.setColor("#6381a1");
+        when(mapper.activeDevices(7)).thenReturn(List.of(tablet, unknown));
+        when(dicts.listUserVisibleDictData(7L, "device_type")).thenReturn(List.of(type));
+
+        var items = service.devices(7).items();
+        assertEquals("svg:ipad", items.getFirst().getTypeIcon());
+        assertEquals("#6381a1", items.getFirst().getTypeColor());
+        assertNull(items.getLast().getTypeIcon());
+        assertNull(items.getLast().getTypeColor());
+        verify(dicts).listUserVisibleDictData(7L, "device_type");
     }
 
 

@@ -62,9 +62,12 @@ class HomeSectionHttpTest {
         var device = new HomeSectionVO.Device();
         device.setId(9007199254740997L);
         device.setFileId("9007199254740999");
+        device.setTypeIcon("svg:ipad");
+        device.setTypeColor("#6381a1");
         device.setPurchaseDate(LocalDate.of(2026, 10, 22));
+        device.setDailyCost(new BigDecimal("12.30"));
         when(service.videos(7)).thenReturn(new HomeSectionVO.Items<>(List.of(video), 300));
-        when(service.devices(7)).thenReturn(new HomeSectionVO.Items<>(List.of(device), 600));
+        when(service.devices(7)).thenReturn(new HomeSectionVO.Devices(List.of(device), 600));
         var mvc = mvc(service);
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
@@ -80,7 +83,10 @@ class HomeSectionHttpTest {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
                     .andExpect(jsonPath("$.data.items[0].id").value("9007199254740997"))
                     .andExpect(jsonPath("$.data.items[0].fileId").value("9007199254740999"))
+                    .andExpect(jsonPath("$.data.items[0].typeIcon").value("svg:ipad"))
+                    .andExpect(jsonPath("$.data.items[0].typeColor").value("#6381a1"))
                     .andExpect(jsonPath("$.data.items[0].purchaseDate").value("2026-10-22"))
+                    .andExpect(jsonPath("$.data.items[0].dailyCost").isNumber())
                     .andExpect(jsonPath("$.data.items[0].imageUrl").doesNotExist());
         }
     }
