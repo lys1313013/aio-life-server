@@ -7,7 +7,7 @@ RUN --mount=type=bind,source=scripts/prune-skywalking-plugins.sh,target=/tmp/pru
 
 FROM amazoncorretto:21.0.13-alpine3.24@sha256:d942d2e3e0f480c076ec10d03deac7444dc717bc25bb3e2bc5373676b7b6c406
 
-RUN apk add --no-cache tzdata fontconfig ttf-dejavu \
+RUN apk add --no-cache curl tzdata fontconfig ttf-dejavu \
     && cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
     && echo "Asia/Shanghai" > /etc/timezone
 
@@ -34,6 +34,9 @@ COPY --link --chown=1001:1001 /extracted/application/ ./
 USER appuser
 
 EXPOSE 45678
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["curl", "--fail", "--silent", "--show-error", "--output", "/dev/null", "http://127.0.0.1:45679/actuator/health"]
 
 ENV JAVA_OPTS="-Xms256m -Xmx512m -XX:+UseG1GC"
 # Agent 默认不加载；部署时通过 JAVA_TOOL_OPTIONS 添加 -javaagent。
