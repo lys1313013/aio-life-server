@@ -22,7 +22,7 @@ class QuickNavClientStatusTest {
         var menus = mock(ISysMenuMapper.class);
         var access = mock(IMenuService.class);
         var service = new QuickNavServiceImpl(rows, menus, access, new ObjectMapper());
-        when(access.getAccessibleMenuIds(List.of("user"), MenuClient.MOBILE))
+        when(access.getAccessibleMenuIds(7L, List.of("user"), MenuClient.MOBILE))
                 .thenReturn(IntStream.rangeClosed(1, 16).mapToObj(i -> (long) i).collect(java.util.stream.Collectors.toSet()));
         var req = new QuickNavSaveReq();
         req.setItems(IntStream.rangeClosed(1, 15).mapToObj(i -> {
@@ -49,8 +49,8 @@ class QuickNavClientStatusTest {
         var webMenu = new SysMenuEntity(); webMenu.setId(1L); webMenu.setPath("/web");
         var mobileMenu = new SysMenuEntity(); mobileMenu.setId(2L); mobileMenu.setPath("/mobile");
         when(menus.selectList(any())).thenReturn(List.of(webMenu, mobileMenu));
-        when(access.getAccessibleMenuIds(List.of("user"), MenuClient.WEB)).thenReturn(Set.of(1L));
-        when(access.getAccessibleMenuIds(List.of("user"), MenuClient.MOBILE)).thenReturn(Set.of(2L));
+        when(access.getAccessibleMenuIds(7L, List.of("user"), MenuClient.WEB)).thenReturn(Set.of(1L));
+        when(access.getAccessibleMenuIds(7L, List.of("user"), MenuClient.MOBILE)).thenReturn(Set.of(2L));
         assertEquals(List.of(1L), service.listMy(7L, List.of("user"), MenuClient.WEB).stream().map(m -> m.getMenuId()).toList());
         assertEquals(List.of(2L), service.listMy(7L, List.of("user"), MenuClient.MOBILE).stream().map(m -> m.getMenuId()).toList());
         var req = new QuickNavSaveReq(); req.setItems(List.of());

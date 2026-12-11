@@ -544,6 +544,23 @@ class PostgresqlRegressionIntegrationTest {
                 meta, OLD_TIME);
     }
 
+    @Test void 导航绑定只读取当前用户的有效平台并随解绑更新() {
+        jdbc.update("""
+                INSERT INTO user_third_party_account(id,user_id,platform,platform_username,is_deleted)
+                VALUES (1,42,'github','fixture',0), (2,42,'leetcode',' ',0),
+                       (3,42,'csdn','deleted',1), (4,43,'douban','other-user',0),
+                       (5,42,'weread','without-key',0)
+                """);
+        var accounts = mapper(UserThirdPartyAccountMapper.class);
+        assertEquals(List.of("github"), accounts.selectBoundPlatformsForNavigation(42L));
+        assertEquals(List.of("douban"), accounts.selectBoundPlatformsForNavigation(43L));
+        accounts.deleteById(5L);
+        connection(6, 42, "weread", null);
+        assertEquals(List.of("github", "weread"), accounts.selectBoundPlatformsForNavigation(42L).stream().sorted().toList());
+        accounts.deleteById(1L);
+        assertEquals(List.of("weread"), accounts.selectBoundPlatformsForNavigation(42L));
+    }
+
     @Test void 微信读书同步和解绑保留扩展元数据并隔离用户和平台() throws Exception {
         connection(1, 42, "weread", "{\"connectionVersion\":\"v1\",\"extra\":{\"keep\":true}}");
         connection(2, 43, "weread", "{\"connectionVersion\":\"v2\"}");

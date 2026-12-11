@@ -34,7 +34,7 @@ class HomeCardPreferenceServiceTest {
     void setup() {
         mapper = mock(HomeCardPreferenceMapper.class);
         var visuals = mock(MenuVisualService.class);
-        when(visuals.get(anyLong(), any())).thenReturn(new MenuVisualsVO(List.of(), Map.of()));
+        when(visuals.get(anyLong(), any())).thenReturn(new MenuVisualsVO(List.of(), Map.of(), null));
         service = new HomeCardPreferenceService(mapper, visuals);
         rows = new HashMap<>(); nextId = 1;
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), HomeCardPreferenceEntity.class);

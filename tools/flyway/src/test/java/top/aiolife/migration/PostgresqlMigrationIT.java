@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.time.Duration;
+import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -81,6 +82,17 @@ class PostgresqlMigrationIT {
                 assertEquals("0", SchemaSnapshot.rows(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name IN ('sys_dict_data','sys_dict_type') AND column_name IN ('dict_code','dict_id')").getFirst().getFirst());
                 assertEquals("2", SchemaSnapshot.rows(connection, "SELECT count(*) FROM sys_menu WHERE path IN ('/query/workbench','/query/models')").getFirst().getFirst());
                 assertEquals("0", SchemaSnapshot.rows(connection, "SELECT visible_clients & 2 FROM sys_menu WHERE path='/query/models'").getFirst().getFirst());
+                assertEquals(List.of(
+                        List.of("/coding/csdn", "csdn"),
+                        List.of("/coding/github", "github"),
+                        List.of("/coding/leetcode", "leetcode"),
+                        List.of("/record/weread", "weread")), SchemaSnapshot.rows(connection, """
+                        SELECT path, meta ->> 'requiredBindingPlatform' FROM sys_menu
+                        WHERE meta ? 'requiredBindingPlatform'
+                        ORDER BY path
+                        """));
+                assertEquals("lucide:code-2", SchemaSnapshot.rows(connection,
+                        "SELECT meta ->> 'icon' FROM sys_menu WHERE path='/coding'").getFirst().getFirst());
                 assertEquals("31", SchemaSnapshot.rows(connection, "SELECT count(*) FROM sys_region WHERE parent_code IS NULL").getFirst().getFirst());
                 assertEquals("3196", SchemaSnapshot.rows(connection, "SELECT count(*) FROM university").getFirst().getFirst());
                 assertEquals("500", SchemaSnapshot.rows(connection, "SELECT count(*) FROM ranking_list_item WHERE is_deleted=0").getFirst().getFirst());

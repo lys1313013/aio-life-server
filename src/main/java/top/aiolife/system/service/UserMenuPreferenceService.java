@@ -96,7 +96,7 @@ public class UserMenuPreferenceService {
                 ? List.of(user.getRole().split(",")).stream().map(String::trim)
                     .filter(StringUtils::hasText).toList()
                 : List.of("user");
-        return toPreferences(menuService.getAccessibleMenuTree(roles, client));
+        return toPreferences(menuService.getAccessibleMenuTree(userId, roles, client));
     }
 
     private List<Menu> toPreferences(List<MenuRouteVO> routes) {

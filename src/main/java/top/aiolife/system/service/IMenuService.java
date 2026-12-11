@@ -16,44 +16,15 @@ import java.util.Set;
  */
 public interface IMenuService {
 
-    /**
-     * 获取当前用户可访问的菜单路由树。
-     *
-     * @param roles 当前用户角色列表
-     * @return 菜单路由树
-     */
-    default List<MenuRouteVO> getAccessibleMenuTree(List<String> roles) {
-        return getAccessibleMenuTree(roles, MenuClient.WEB);
-    }
+    record MenuVisualNavigation(List<MenuRouteVO> roleRoutes, List<String> bindingRequiredPaths) {}
 
-    List<MenuRouteVO> getAccessibleMenuTree(List<String> roles, MenuClient client);
+    MenuVisualNavigation getMenuVisualNavigation(long userId, List<String> roles, MenuClient client);
 
-    /**
-     * 获取当前用户可访问的菜单 ID 集合（用于权限校验）。
-     *
-     * @param roles 当前用户角色列表
-     * @return 菜单 ID 集合
-     */
-    default Set<Long> getAccessibleMenuIds(List<String> roles) {
-        return getAccessibleMenuIds(roles, MenuClient.WEB);
-    }
+    List<MenuRouteVO> getAccessibleMenuTree(long userId, List<String> roles, MenuClient client);
 
-    Set<Long> getAccessibleMenuIds(List<String> roles, MenuClient client);
+    Set<Long> getAccessibleMenuIds(long userId, List<String> roles, MenuClient client);
 
-    /**
-     * 获取当前用户可访问的"叶子菜单"扁平列表。
-     *
-     * <p>叶子判定：component 非空、不是 BasicLayout/IFrameView、meta.hideInMenu != true，且自身和父级的 visibleClients 包含当前端。
-     * 返回的 Map 字段：menuId, title, icon, color, path, target。</p>
-     *
-     * @param roles 当前用户角色列表
-     * @return 叶子菜单信息列表
-     */
-    default List<Map<String, Object>> listAccessibleLeaves(List<String> roles) {
-        return listAccessibleLeaves(roles, MenuClient.WEB);
-    }
-
-    List<Map<String, Object>> listAccessibleLeaves(List<String> roles, MenuClient client);
+    List<Map<String, Object>> listAccessibleLeaves(long userId, List<String> roles, MenuClient client);
 
     /**
      * 获取菜单树（管理端）。

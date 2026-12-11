@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
 import top.aiolife.system.mapper.ISysMenuMapper;
 import top.aiolife.system.mapper.IUserQuickNavMapper;
 import top.aiolife.system.pojo.entity.UserQuickNavEntity;
@@ -44,7 +45,7 @@ class MenuIconColorTest {
             var reader = mock(MenuAccessReader.class);
             when(reader.getEnabledMenus(MenuClient.WEB)).thenAnswer(call -> mapper.selectList(null));
             var objectMapper = new ObjectMapper();
-            var menus = new MenuServiceImpl(mapper, objectMapper, reader);
+            var menus = new MenuServiceImpl(mapper, mock(UserThirdPartyAccountMapper.class), objectMapper, reader);
             var req = new MenuSaveReq();
             req.setName("Sample"); req.setPath("/sample"); req.setComponent("sample/index");
             req.setMeta(Map.of("title", "示例", "icon", "lucide:book", "keepAlive", true));
@@ -53,7 +54,7 @@ class MenuIconColorTest {
             long id = created.getId();
             assertEquals("#427bea", mapper.selectById(id).getIconColor());
             assertEquals("#427bea", menus.getAdminMenuTree().getFirst().getIconColor());
-            var route = menus.getAccessibleMenuTree(List.of()).getFirst();
+            var route = menus.getAccessibleMenuTree(7L, List.of(), MenuClient.WEB).getFirst();
             assertEquals("#427bea", route.getIconColor());
             assertFalse(route.getMeta().containsKey("iconColor"));
             assertEquals(true, route.getMeta().get("keepAlive"));
@@ -62,8 +63,8 @@ class MenuIconColorTest {
             var item = new UserQuickNavEntity(); item.setMenuId(id); item.setIsEnabled(1); item.setSortOrder(0);
             when(quickMapper.selectList(any())).thenReturn(List.of(item));
             var quick = new QuickNavServiceImpl(quickMapper, mapper, menus, objectMapper);
-            assertEquals("#427bea", quick.listCandidates(List.of()).getFirst().getColor());
-            assertEquals("#427bea", quick.listMy(1L).getFirst().getColor());
+            assertEquals("#427bea", quick.listCandidates(7L, List.of(), MenuClient.WEB).getFirst().getColor());
+            assertEquals("#427bea", quick.listMy(1L, List.of(), MenuClient.WEB).getFirst().getColor());
 
             req.setIconColor("#abcdef");
             menus.update(id, req, 1L);
@@ -71,7 +72,7 @@ class MenuIconColorTest {
             req.setIconColor("");
             assertNull(menus.update(id, req, 1L).getIconColor());
             assertNull(mapper.selectById(id).getIconColor());
-            assertNull(quick.listMy(1L).getFirst().getColor());
+            assertNull(quick.listMy(1L, List.of(), MenuClient.WEB).getFirst().getColor());
             req.setIconColor("red");
             assertThrows(IllegalArgumentException.class, () -> menus.update(id, req, 1L));
             assertNull(mapper.selectById(id).getIconColor());

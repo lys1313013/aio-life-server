@@ -7,10 +7,21 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 import org.apache.ibatis.annotations.Options;
 import java.time.LocalDateTime;
+import java.util.List;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 
 @Mapper
 public interface UserThirdPartyAccountMapper extends BaseMapper<UserThirdPartyAccountEntity> {
+    /** 导航只需要平台标识，避免读取用户名和凭据。 */
+    @Select("""
+        SELECT platform FROM user_third_party_account
+        WHERE user_id=#{userId} AND is_deleted=0
+          AND ((platform='weread' AND access_token_ciphertext IS NOT NULL)
+               OR (platform<>'weread' AND platform_username ~ '[^[:space:]]'))
+        """)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    List<String> selectBoundPlatformsForNavigation(@Param("userId") long userId);
+
     /** 两个微信读书配置入口按用户串行写入，避免并发创建重复绑定。 */
     @Select("SELECT id FROM sys_user WHERE id = #{userId} FOR UPDATE")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)

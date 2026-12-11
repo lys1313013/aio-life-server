@@ -28,24 +28,24 @@ class MenuVisualServiceTest {
     @Test void 同一业务多张卡片引用当前菜单且保留字符串大整数ID() {
         var exercise = menu(9007199254740993L, "/record/exercise", "lucide:activity", "#123456");
         var tree = List.of(exercise);
-        var first = service.resolve(tree);
+        var first = service.resolve(tree, List.of());
         assertEquals(first.cards().get("overview.exercise"), first.cards().get("section.exercise"));
         assertEquals("9007199254740993", first.cards().get("section.exercise").menuId());
         assertEquals("lucide:activity", first.cards().get("overview.exercise").icon());
         exercise.setMeta(Map.of("icon", "mdi:run"));
         exercise.setIconColor("#abcdef");
-        var updated = service.resolve(tree);
+        var updated = service.resolve(tree, List.of());
         assertEquals("mdi:run", updated.cards().get("overview.exercise").icon());
         assertEquals("#abcdef", updated.cards().get("section.exercise").iconColor());
         exercise.setIconColor(null);
-        assertNull(service.resolve(tree).cards().get("section.exercise").iconColor());
+        assertNull(service.resolve(tree, List.of()).cards().get("section.exercise").iconColor());
     }
 
     @Test void 阅读记录与微信读书按实际业务区分且支持嵌套和旧路由() {
         var parent = menu(1, "/my-hub", "lucide:folder", null);
         parent.setChildren(List.of(menu(2, "/my-hub/read-record", "lucide:book-open", "#123456"),
             menu(3, "/my-hub/weread", "svg:weread", "#654321")));
-        var result = service.resolve(List.of(parent));
+        var result = service.resolve(List.of(parent), List.of());
         assertEquals("2", result.cards().get("section.reading").menuId());
         assertEquals("3", result.cards().get("overview.read").menuId());
         assertEquals("svg:weread", result.cards().get("overview.read").icon());
@@ -58,7 +58,7 @@ class MenuVisualServiceTest {
                 "video", "/record/videoWatch", "device", "/my-hub/device",
                 "income", "/finance/income", "expense", "/finance/expense");
         paths.forEach((key, path) -> {
-            var result = service.resolve(List.of(menu(42, path, "lucide:star", "#123456")));
+            var result = service.resolve(List.of(menu(42, path, "lucide:star", "#123456")), List.of());
             assertEquals("42", result.cards().get("section." + key).menuId());
             assertEquals("lucide:star", result.cards().get("section." + key).icon());
             assertEquals("#123456", result.cards().get("section." + key).iconColor());
@@ -69,11 +69,11 @@ class MenuVisualServiceTest {
         var user = new UserEntity();
         user.setRole("user, admin");
         when(users.selectById(7L)).thenReturn(user);
-        when(menus.getAccessibleMenuTree(List.of("user", "admin"), MenuClient.MOBILE))
-            .thenReturn(List.of(menu(9, "/time/timeTracker", "", "red")));
+        when(menus.getMenuVisualNavigation(7L, List.of("user", "admin"), MenuClient.MOBILE))
+            .thenReturn(new IMenuService.MenuVisualNavigation(List.of(menu(9, "/time/timeTracker", "", "red")), List.of()));
         var result = service.get(7L, MenuClient.MOBILE);
         assertEquals(MenuVisualService.DEFAULT.icon(), result.cards().get("section.time").icon());
         assertNull(result.cards().get("section.time").iconColor());
-        verify(menus).getAccessibleMenuTree(List.of("user", "admin"), MenuClient.MOBILE);
+        verify(menus).getMenuVisualNavigation(7L, List.of("user", "admin"), MenuClient.MOBILE);
     }
 }

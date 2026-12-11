@@ -53,10 +53,11 @@ public class MenuVisualService {
         var user = users.selectById(userId);
         var roles = user == null || !StringUtils.hasText(user.getRole()) ? List.of("user")
             : Arrays.stream(user.getRole().split(",")).map(String::trim).filter(StringUtils::hasText).toList();
-        return resolve(menus.getAccessibleMenuTree(roles, client));
+        var navigation = menus.getMenuVisualNavigation(userId, roles, client);
+        return resolve(navigation.roleRoutes(), navigation.bindingRequiredPaths());
     }
 
-    public MenuVisualsVO resolve(List<MenuRouteVO> tree) {
+    public MenuVisualsVO resolve(List<MenuRouteVO> tree, List<String> bindingRequiredPaths) {
         List<MenuVisualVO> all = new ArrayList<>();
         flatten(tree, all);
         Map<String, MenuVisualVO> byPath = new LinkedHashMap<>();
@@ -69,7 +70,8 @@ public class MenuVisualService {
                 .orElse(PUBLIC_VISUALS.getOrDefault(key, DEFAULT));
             cards.put(definition.cardKey(), visual);
         }
-        return new MenuVisualsVO(List.copyOf(all), Map.copyOf(cards));
+        return new MenuVisualsVO(List.copyOf(all), Map.copyOf(cards),
+                bindingRequiredPaths.isEmpty() ? null : bindingRequiredPaths);
     }
 
     public static String normalizeIcon(Object configured) {

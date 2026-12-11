@@ -20,6 +20,7 @@ import top.aiolife.system.service.MenuClient;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -47,8 +48,7 @@ public class QuickNavServiceImpl implements IQuickNavService {
 
     private final ObjectMapper objectMapper;
 
-    @Override
-    public List<QuickNavItemVO> listMy(long userId) {
+    private List<QuickNavItemVO> savedItems(long userId) {
         List<UserQuickNavEntity> rows = listByUserId(userId);
         if (rows.isEmpty()) {
             return List.of();
@@ -63,14 +63,14 @@ public class QuickNavServiceImpl implements IQuickNavService {
 
     @Override
     public List<QuickNavItemVO> listMy(long userId, List<String> roles, MenuClient client) {
-        Set<Long> allowed = menuService.getAccessibleMenuIds(roles, client);
-        return listMy(userId).stream().filter(item -> allowed.contains(item.getMenuId())).toList();
+        Set<Long> allowed = menuService.getAccessibleMenuIds(userId, roles, client);
+        return savedItems(userId).stream().filter(item -> allowed.contains(item.getMenuId())).toList();
     }
 
     @Override
-    public List<QuickNavCandidateVO> listCandidates(List<String> roles, MenuClient client) {
+    public List<QuickNavCandidateVO> listCandidates(long userId, List<String> roles, MenuClient client) {
         List<QuickNavCandidateVO> leaves = new ArrayList<>();
-        for (Map<String, Object> leaf : menuService.listAccessibleLeaves(roles, client)) {
+        for (Map<String, Object> leaf : menuService.listAccessibleLeaves(userId, roles, client)) {
             QuickNavCandidateVO vo = new QuickNavCandidateVO();
             vo.setMenuId(asLong(leaf.get("menuId")));
             vo.setTitle((String) leaf.get("title"));
@@ -97,18 +97,24 @@ public class QuickNavServiceImpl implements IQuickNavService {
                 ? List.of()
                 : req.getItems();
 
-        validateSavePayload(userId, roles, items, client);
-        // 两端共用布局，只替换当前端可配置部分，保留另一端独有的快捷项。
-        Set<Long> accessible = menuService.getAccessibleMenuIds(roles, client);
-        List<QuickNavSaveReq.Item> merged = new ArrayList<>(items);
-        int nextOrder = items.stream().mapToInt(QuickNavSaveReq.Item::getSortOrder).max().orElse(-1) + 1;
+        Set<Long> accessible = menuService.getAccessibleMenuIds(userId, roles, client);
+        validateSavePayload(userId, items, accessible);
+        // 保留另一端独有或暂时缺少绑定的配置及原有位置。
+        List<QuickNavSaveReq.Item> merged = new ArrayList<>();
+        Set<Integer> retainedOrder = new HashSet<>();
         for (UserQuickNavEntity row : listByUserId(userId)) {
             if (accessible.contains(row.getMenuId())) continue;
-            QuickNavSaveReq.Item retained = new QuickNavSaveReq.Item();
-            retained.setMenuId(row.getMenuId());
-            retained.setIsEnabled(row.getIsEnabled());
-            retained.setSortOrder(nextOrder++);
-            merged.add(retained);
+            merged.add(item(row.getMenuId(), row.getSortOrder(), row.getIsEnabled()));
+            retainedOrder.add(row.getSortOrder());
+        }
+        if (retainedOrder.isEmpty()) {
+            merged.addAll(items);
+        } else {
+            int order = 0;
+            for (var item : items.stream().sorted(Comparator.comparing(QuickNavSaveReq.Item::getSortOrder)).toList()) {
+                while (retainedOrder.contains(order)) order++;
+                merged.add(item(item.getMenuId(), order++, item.getIsEnabled()));
+            }
         }
         if (merged.size() > MAX_ITEMS) throw new IllegalArgumentException("快捷导航两端合计最多 " + MAX_ITEMS + " 项");
 
@@ -130,6 +136,14 @@ public class QuickNavServiceImpl implements IQuickNavService {
         }
 
         return listMy(userId, roles, client);
+    }
+
+    private QuickNavSaveReq.Item item(Long menuId, int sortOrder, int enabled) {
+        var item = new QuickNavSaveReq.Item();
+        item.setMenuId(menuId);
+        item.setSortOrder(sortOrder);
+        item.setIsEnabled(enabled);
+        return item;
     }
 
     // ----------------- 私有辅助 -----------------
@@ -172,7 +186,7 @@ public class QuickNavServiceImpl implements IQuickNavService {
         return vo;
     }
 
-    private void validateSavePayload(long userId, List<String> roles, List<QuickNavSaveReq.Item> items, MenuClient client) {
+    private void validateSavePayload(long userId, List<QuickNavSaveReq.Item> items, Set<Long> accessible) {
         if (items.size() > MAX_ITEMS) {
             throw new IllegalArgumentException("快捷导航最多 " + MAX_ITEMS + " 项");
         }
@@ -195,8 +209,6 @@ public class QuickNavServiceImpl implements IQuickNavService {
                 throw new IllegalArgumentException("sortOrder 重复: " + item.getSortOrder());
             }
         }
-        // 校验每个 menuId 都属于当前用户可访问集合
-        Set<Long> accessible = menuService.getAccessibleMenuIds(roles, client);
         for (Long menuId : seenMenu) {
             if (!accessible.contains(menuId)) {
                 throw new IllegalArgumentException("菜单 " + menuId + " 无访问权限");

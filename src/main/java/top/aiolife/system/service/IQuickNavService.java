@@ -22,8 +22,6 @@ public interface IQuickNavService {
      * @param userId 当前用户 ID
      * @return 已保存的布局，按 sortOrder 升序
      */
-    List<QuickNavItemVO> listMy(long userId);
-
     List<QuickNavItemVO> listMy(long userId, List<String> roles, MenuClient client);
 
     /**
@@ -32,15 +30,12 @@ public interface IQuickNavService {
      * @param roles 当前用户角色列表
      * @return 候选池
      */
-    default List<QuickNavCandidateVO> listCandidates(List<String> roles) {
-        return listCandidates(roles, MenuClient.WEB);
-    }
-    List<QuickNavCandidateVO> listCandidates(List<String> roles, MenuClient client);
+    List<QuickNavCandidateVO> listCandidates(long userId, List<String> roles, MenuClient client);
 
     /**
-     * 覆盖保存当前端可用的快捷导航布局，保留另一端独有配置。
+     * 覆盖保存当前端可用的快捷导航布局，保留另一端独有及暂不可见的配置。
      *
-     * <p>items 可为空数组（= 清空当前端）；两端合计超过 12 项、菜单无权限、sortOrder 重复均拒绝。</p>
+     * <p>items 可为空数组（= 清空当前端）；两端合计超过 15 项、菜单无权限、sortOrder 重复均拒绝。</p>
      *
      * @param userId 当前用户 ID
      * @param roles  当前用户角色列表（用于权限校验）

@@ -45,8 +45,9 @@ public class QuickNavController {
     public ApiResponse<List<QuickNavCandidateVO>> candidates(
             @CurrentUserId String userId,
             @Parameter(description = "客户端：web、mobile") @RequestParam(defaultValue = "web") String client) {
+        long currentUser = IdCodec.decode(userId);
         return ApiResponse.success(quickNavService.listCandidates(
-                userService.listRoles(IdCodec.decode(userId)), MenuClient.parse(client)));
+                currentUser, userService.listRoles(currentUser), MenuClient.parse(client)));
     }
 
     @Operation(summary = "查询我的快捷导航")

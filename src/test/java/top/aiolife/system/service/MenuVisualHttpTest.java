@@ -26,7 +26,8 @@ class MenuVisualHttpTest {
         reading.setPath("/record/read");
         reading.setMeta(Map.of("icon", "lucide:library"));
         reading.setIconColor("#427B8F");
-        when(menus.getAccessibleMenuTree(List.of("user"), MenuClient.MOBILE)).thenReturn(List.of(reading));
+        when(menus.getMenuVisualNavigation(7L, List.of("user"), MenuClient.MOBILE))
+                .thenReturn(new IMenuService.MenuVisualNavigation(List.of(reading), List.of("/coding/github")));
         var service = new MenuVisualService(menus, users);
         var mvc = MockMvcBuilders.standaloneSetup(new MenuController(menus, mock(IUserService.class), service))
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver()).build();
@@ -38,7 +39,8 @@ class MenuVisualHttpTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.cards['section.reading'].menuId").value("9007199254740993"))
                 .andExpect(jsonPath("$.data.cards['section.reading'].icon").value("lucide:library"))
-                .andExpect(jsonPath("$.data.cards['section.reading'].iconColor").value("#427B8F"));
+                .andExpect(jsonPath("$.data.cards['section.reading'].iconColor").value("#427B8F"))
+                .andExpect(jsonPath("$.data.bindingRequiredPaths[0]").value("/coding/github"));
             verify(users).selectById(7L);
             verify(users, never()).selectById(8L);
         }

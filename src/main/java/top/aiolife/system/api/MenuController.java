@@ -45,8 +45,9 @@ public class MenuController {
     public ApiResponse<List<MenuRouteVO>> all(
             @CurrentUserId String userId,
             @Parameter(description = "客户端：web、mobile") @RequestParam(defaultValue = "web") String client) {
-        List<String> roles = userService.listRoles(IdCodec.decode(userId));
-        return ApiResponse.success(menuService.getAccessibleMenuTree(roles, MenuClient.parse(client)));
+        long currentUser = IdCodec.decode(userId);
+        List<String> roles = userService.listRoles(currentUser);
+        return ApiResponse.success(menuService.getAccessibleMenuTree(currentUser, roles, MenuClient.parse(client)));
     }
 
     @Operation(summary = "查询业务图标和颜色")

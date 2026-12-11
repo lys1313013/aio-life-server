@@ -15,11 +15,14 @@ import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.system.mapper.UserMenuHiddenMapper;
 import top.aiolife.sso.pojo.entity.UserSecondaryLockMenuEntity;
+import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
 import top.aiolife.system.mapper.ISysMenuMapper;
 import top.aiolife.system.pojo.req.MenuSaveReq;
 import top.aiolife.system.service.impl.MenuServiceImpl;
 
 import java.util.List;
+import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -28,6 +31,7 @@ class MenuClientStatusTest {
     private SqlSession session;
     private JdbcTemplate jdbc;
     private MenuServiceImpl service;
+    private final UserThirdPartyAccountMapper accountMapper = mock(UserThirdPartyAccountMapper.class);
     private ISysMenuMapper mapper;
     private SecondaryLockMenuResolver locks;
 
@@ -53,7 +57,7 @@ class MenuClientStatusTest {
         var lock = new UserSecondaryLockMenuEntity(); lock.setMenuId(1L);
         when(lockMapper.selectForAccessControl(7L)).thenReturn(List.of(lock));
         var reader = new MenuAccessReader(mapper);
-        service = new MenuServiceImpl(mapper, new ObjectMapper(), reader);
+        service = new MenuServiceImpl(mapper, accountMapper, new ObjectMapper(), reader);
         locks = new SecondaryLockMenuResolver(lockMapper, reader);
         jdbc.update("""
                 INSERT INTO sys_menu(id,parent_id,name,path,component,sort_order,visible_clients,is_deleted) VALUES
@@ -68,15 +72,50 @@ class MenuClientStatusTest {
     @AfterEach void close() { session.close(); jdbc.execute("DROP ALL OBJECTS"); }
 
     @Test void 分端过滤父级角色及删除状态并用于快捷菜单() {
-        assertEquals(List.of("/web"), service.getAccessibleMenuTree(List.of("user")).stream().map(m -> m.getPath()).toList());
-        var mobile = service.getAccessibleMenuTree(List.of("user"), MenuClient.MOBILE);
+        assertEquals(List.of("/web"), service.getAccessibleMenuTree(7L, List.of("user"), MenuClient.WEB).stream().map(m -> m.getPath()).toList());
+        var mobile = service.getAccessibleMenuTree(7L, List.of("user"), MenuClient.MOBILE);
         assertEquals("/group", mobile.getFirst().getPath());
         assertEquals("/group/child", mobile.getFirst().getChildren().getFirst().getPath());
-        assertEquals(List.of(2L), service.listAccessibleLeaves(List.of("user"), MenuClient.MOBILE).stream().map(m -> m.get("menuId")).toList());
+        assertEquals(List.of(2L), service.listAccessibleLeaves(7L, List.of("user"), MenuClient.MOBILE).stream().map(m -> m.get("menuId")).toList());
         jdbc.update("UPDATE sys_menu SET roles='admin' WHERE id=1");
-        assertTrue(service.getAccessibleMenuIds(List.of("user"), MenuClient.MOBILE).isEmpty());
-        assertEquals(2, service.getAccessibleMenuIds(List.of("admin"), MenuClient.MOBILE).size());
+        assertTrue(service.getAccessibleMenuIds(7L, List.of("user"), MenuClient.MOBILE).isEmpty());
+        assertEquals(2, service.getAccessibleMenuIds(7L, List.of("admin"), MenuClient.MOBILE).size());
         assertEquals(4, service.getAdminMenuTree().stream().mapToInt(m -> 1 + (m.getChildren() == null ? 0 : m.getChildren().size())).sum());
+    }
+
+    @Test void 个人绑定筛选树和候选且保留菜单锁配置() {
+        jdbc.update("UPDATE sys_menu SET meta=? WHERE id=2", "{\"requiredBindingPlatform\":\"github\"}");
+        jdbc.update("UPDATE sys_menu SET visible_clients=3 WHERE id=1");
+        when(accountMapper.selectBoundPlatformsForNavigation(7L)).thenReturn(List.of("github"), List.of());
+        for (var client : MenuClient.values()) {
+            var otherUser = service.getMenuVisualNavigation(8L, List.of("user"), client);
+            assertEquals(List.of("/group/child"), otherUser.bindingRequiredPaths());
+            assertFalse(service.getAccessibleMenuTree(8L, List.of("user"), client).stream().anyMatch(menu -> menu.getPath().equals("/group")));
+            assertTrue(service.listAccessibleLeaves(8L, List.of("user"), client).stream()
+                    .noneMatch(menu -> menu.get("path").equals("/group/child")));
+        }
+        var bound = service.getAccessibleMenuTree(7L, List.of("user"), MenuClient.MOBILE);
+        assertEquals("/group/child", bound.getFirst().getChildren().getFirst().getPath());
+        assertEquals(List.of("/group/child"), service.getMenuVisualNavigation(7L, List.of("user"), MenuClient.MOBILE).bindingRequiredPaths());
+        assertEquals(Set.of("/group"), locks.findMatchedPaths(7L, "/group/child"));
+        assertTrue(service.getAdminMenuTree().stream().anyMatch(menu -> menu.getPath().equals("/group")));
+        jdbc.update("UPDATE sys_menu SET roles='admin' WHERE id=1");
+        assertTrue(service.getMenuVisualNavigation(8L, List.of("user"), MenuClient.MOBILE).bindingRequiredPaths().isEmpty());
+    }
+
+    @Test void 菜单绑定平台须为已登记的平台并保留其他元数据() throws Exception {
+        var req = new MenuSaveReq();
+        req.setName("New");
+        req.setPath("/new");
+        req.setMeta(Map.of("requiredBindingPlatform", List.of("github")));
+        assertThrows(IllegalArgumentException.class, () -> service.create(req, 7L));
+        req.setMeta(Map.of("requiredBindingPlatform", "invalid"));
+        assertThrows(IllegalArgumentException.class, () -> service.create(req, 7L));
+        req.setMeta(Map.of("requiredBindingPlatform", "duolingo", "title", "多邻国"));
+        var saved = service.create(req, 7L);
+        assertEquals(req.getMeta(), saved.getMeta());
+        req.setMeta(Map.of("title", "多邻国"));
+        assertEquals(req.getMeta(), service.update(saved.getId(), req, 7L).getMeta());
     }
 
     @Test void 单字段更新保留菜单其他属性且任何展示组合都不能绕过二级锁() {
@@ -88,8 +127,8 @@ class MenuClientStatusTest {
             assertEquals(java.util.Set.of("/group"), locks.findMatchedPaths(7L, "/group/child"));
             for (MenuClient client : MenuClient.values()) {
                 boolean visible = client.isVisible(mask);
-                assertEquals(visible, service.getAccessibleMenuIds(List.of("user"), client).contains(2L));
-                assertEquals(visible, service.listAccessibleLeaves(List.of("user"), client).stream()
+                assertEquals(visible, service.getAccessibleMenuIds(7L, List.of("user"), client).contains(2L));
+                assertEquals(visible, service.listAccessibleLeaves(7L, List.of("user"), client).stream()
                         .anyMatch(menu -> menu.get("menuId").equals(2L)));
             }
         }

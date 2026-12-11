@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
 import top.aiolife.system.service.MenuAccessReader;
 import top.aiolife.system.mapper.ISysMenuMapper;
 import top.aiolife.system.pojo.entity.SysMenuEntity;
@@ -40,46 +41,109 @@ public class MenuServiceImpl implements IMenuService {
 
     private static final Set<String> ALLOWED_LAYOUT_COMPONENTS = Set.of("BasicLayout", "IFrameView");
 
+    private static final String REQUIRED_BINDING = "requiredBindingPlatform";
+    private static final Set<String> BINDING_PLATFORMS = Set.of(
+            "github", "leetcode", "csdn", "shanbay", "duolingo", "douban", "weread");
+    private static final Set<String> RECOVERY_MENU_PATHS = Set.of("/profile", "/system", "/system/menu");
+
     private final ISysMenuMapper sysMenuMapper;
+    private final UserThirdPartyAccountMapper accountMapper;
 
     private final ObjectMapper objectMapper;
     private final MenuAccessReader menuAccessReader;
 
+    private record Availability(List<SysMenuEntity> roleMenus, List<SysMenuEntity> menus,
+                                List<String> bindingRequiredPaths) {}
+
     @Override
-    public List<MenuRouteVO> getAccessibleMenuTree(List<String> roles, MenuClient client) {
-        return buildTree(accessibleMenus(roles, client));
+    public MenuVisualNavigation getMenuVisualNavigation(long userId, List<String> roles, MenuClient client) {
+        var availability = availability(userId, roles, client);
+        // 首页卡片权限仍按角色和展示端判断，未绑定时沿用业务空态。
+        return new MenuVisualNavigation(buildTree(availability.roleMenus()), availability.bindingRequiredPaths());
     }
 
     @Override
-    public Set<Long> getAccessibleMenuIds(List<String> roles, MenuClient client) {
-        return accessibleMenus(roles, client).stream().map(SysMenuEntity::getId).collect(Collectors.toSet());
+    public List<MenuRouteVO> getAccessibleMenuTree(long userId, List<String> roles, MenuClient client) {
+        return buildTree(availability(userId, roles, client).menus());
     }
 
     @Override
-    public List<Map<String, Object>> listAccessibleLeaves(List<String> roles, MenuClient client) {
-        List<SysMenuEntity> accessible = accessibleMenus(roles, client);
-        Map<Long, SysMenuEntity> byId = accessible.stream()
-                .collect(Collectors.toMap(SysMenuEntity::getId, e -> e));
+    public Set<Long> getAccessibleMenuIds(long userId, List<String> roles, MenuClient client) {
+        return availability(userId, roles, client).menus().stream()
+                .map(SysMenuEntity::getId).collect(Collectors.toSet());
+    }
+
+    @Override
+    public List<Map<String, Object>> listAccessibleLeaves(long userId, List<String> roles, MenuClient client) {
+        List<SysMenuEntity> accessible = availability(userId, roles, client).menus();
+        Map<Long, SysMenuEntity> byId = byId(accessible);
         return accessible.stream().filter(this::isLeaf).map(m -> toLeafMap(m, byId)).toList();
     }
 
-    private List<SysMenuEntity> accessibleMenus(List<String> roles, MenuClient client) {
-        List<String> roleList = roles == null ? List.of() : roles;
-        List<SysMenuEntity> enabled = menuAccessReader.getEnabledMenus(client).stream()
-                .filter(m -> isRoleAllowed(m.getRoles(), roleList)).toList();
-        Map<Long, SysMenuEntity> byId = enabled.stream()
-                .collect(Collectors.toMap(SysMenuEntity::getId, m -> m));
-        // 父级停用或无权限时，所有入口都应过滤后代；循环和孤立节点也不暴露。
-        return enabled.stream().filter(menu -> {
-            Set<Long> visited = new HashSet<>();
-            SysMenuEntity cursor = menu;
-            while (cursor != null && visited.add(cursor.getId())) {
-                Long parent = cursor.getParentId();
-                if (parent == null) return true;
-                cursor = byId.get(parent);
+    private Availability availability(long userId, List<String> roles, MenuClient client) {
+        var enabled = menuAccessReader.getEnabledMenus(client).stream()
+                .filter(m -> isRoleAllowed(m.getRoles(), roles)).toList();
+        var enabledById = byId(enabled);
+        // 父级停用或无角色权限时，不能暴露后代或提示用户绑定。孤立节点和循环也不暴露。
+        var roleMenus = enabled.stream().filter(menu -> connectedToRoot(menu, enabledById)).toList();
+        Map<Long, Object> requirements = new HashMap<>();
+        for (var menu : roleMenus) {
+            var meta = readMeta(menu.getMeta());
+            if (meta.containsKey(REQUIRED_BINDING)) {
+                requirements.put(menu.getId(), meta.get(REQUIRED_BINDING));
             }
-            return false;
-        }).toList();
+        }
+        if (requirements.isEmpty()) return new Availability(roleMenus, roleMenus, List.of());
+
+        var bound = Set.copyOf(accountMapper.selectBoundPlatformsForNavigation(userId));
+        var allowedByBinding = byId(roleMenus.stream().filter(menu -> {
+            if (!requirements.containsKey(menu.getId())) return true;
+            return requirements.get(menu.getId()) instanceof String platform
+                    && BINDING_PLATFORMS.contains(platform) && bound.contains(platform);
+        }).toList());
+        List<SysMenuEntity> available = new ArrayList<>();
+        List<String> bindingRequiredPaths = new ArrayList<>();
+        Set<Long> affectedParents = new HashSet<>();
+        for (var menu : roleMenus) {
+            if (allowedByBinding.containsKey(menu.getId()) && connectedToRoot(menu, allowedByBinding)) {
+                available.add(menu);
+            } else {
+                bindingRequiredPaths.add(menu.getPath());
+                Long parent = menu.getParentId();
+                while (parent != null && affectedParents.add(parent)) {
+                    parent = enabledById.get(parent).getParentId();
+                }
+            }
+        }
+
+        // 绑定条件过滤后，上级纯目录只在还有可访问子项时出现。
+        boolean removed;
+        do {
+            Set<Long> parents = available.stream().map(SysMenuEntity::getParentId)
+                    .filter(Objects::nonNull).collect(Collectors.toSet());
+            removed = available.removeIf(menu -> affectedParents.contains(menu.getId())
+                    && !parents.contains(menu.getId()) && isDirectory(menu));
+        } while (removed);
+        return new Availability(roleMenus, available, bindingRequiredPaths);
+    }
+
+    private Map<Long, SysMenuEntity> byId(List<SysMenuEntity> menus) {
+        return menus.stream().collect(Collectors.toMap(SysMenuEntity::getId, menu -> menu));
+    }
+
+    private boolean connectedToRoot(SysMenuEntity menu, Map<Long, SysMenuEntity> byId) {
+        Set<Long> visited = new HashSet<>();
+        SysMenuEntity cursor = menu;
+        while (cursor != null && visited.add(cursor.getId())) {
+            Long parent = cursor.getParentId();
+            if (parent == null) return true;
+            cursor = byId.get(parent);
+        }
+        return false;
+    }
+
+    private boolean isDirectory(SysMenuEntity menu) {
+        return !StringUtils.hasText(menu.getComponent()) || "BasicLayout".equals(menu.getComponent().trim());
     }
 
     private boolean isLeaf(SysMenuEntity m) {
@@ -124,6 +188,7 @@ public class MenuServiceImpl implements IMenuService {
     @Override
     public MenuAdminVO create(MenuSaveReq req, long userId) throws Exception {
         validateReq(req, false);
+        validateBinding(req, req.getPath());
 
         SysMenuEntity entity = new SysMenuEntity();
         fillEntity(entity, req);
@@ -149,6 +214,7 @@ public class MenuServiceImpl implements IMenuService {
             }
         }
 
+        validateBinding(req, StringUtils.hasText(req.getPath()) ? req.getPath() : exist.getPath());
         fillEntity(exist, req);
         exist.fillUpdateCommonField(userId);
         sysMenuMapper.updateById(exist);
@@ -267,6 +333,17 @@ public class MenuServiceImpl implements IMenuService {
         }
         if (StringUtils.hasText(req.getComponent())) {
             validateComponent(req.getComponent());
+        }
+    }
+
+    private void validateBinding(MenuSaveReq req, String path) {
+        var meta = req.getMeta();
+        if (meta == null || !meta.containsKey(REQUIRED_BINDING)) return;
+        if (!(meta.get(REQUIRED_BINDING) instanceof String platform) || !BINDING_PLATFORMS.contains(platform)) {
+            throw new IllegalArgumentException("菜单显示所需账号的平台无效");
+        }
+        if (RECOVERY_MENU_PATHS.contains(path)) {
+            throw new IllegalArgumentException("个人中心及核心管理菜单不能依赖账号绑定");
         }
     }
 
