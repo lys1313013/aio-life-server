@@ -23,6 +23,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class ThirdPartyAccountVerificationClientTest {
+    private static final String SHANBAY_KEY = "osb_pat_" + "x".repeat(43);
     private MockRestServiceServer server;
     private ThirdPartyAccountVerificationClient verifier;
 
@@ -31,7 +32,8 @@ class ThirdPartyAccountVerificationClientTest {
         var builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         verifier = new ThirdPartyAccountVerificationClient(mock(DoubanAccountClient.class),
-                mock(DuolingoClient.class), mock(ICsdnService.class), mock(WereadClient.class), builder);
+                mock(DuolingoClient.class), mock(ICsdnService.class), mock(WereadClient.class),
+                new ShanbayOpenApiClient(builder.clone()), builder);
     }
 
     @Test
@@ -68,14 +70,17 @@ class ThirdPartyAccountVerificationClientTest {
     }
 
     @Test
-    void verifyShanbay_无打卡记录可通过但业务404拒绝验证() {
-        server.expect(requestTo("https://www.shanbay.com/api/v1/checkin/user/demo/?page=1&ipp=1"))
-                .andRespond(withSuccess("{\"status_code\":0,\"data\":[]}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://www.shanbay.com/api/v1/checkin/user/unknown/?page=1&ipp=1"))
-                .andRespond(withSuccess("{\"status_code\":404,\"data\":{}}", MediaType.APPLICATION_JSON));
+    void verifyShanbay_只用密钥查询授权账号且不透传上游错误() {
+        server.expect(requestTo("https://openapi.shanbay.com/bayuser/user"))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + SHANBAY_KEY))
+                .andRespond(withSuccess("{\"id\":\"example\",\"username\":\"learner\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://openapi.shanbay.com/bayuser/user"))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED).body(SHANBAY_KEY));
 
-        assertEquals("demo", verifier.verify("shanbay", "demo", null));
-        assertThrows(IllegalArgumentException.class, () -> verifier.verify("shanbay", "unknown", null));
+        assertThrows(IllegalArgumentException.class, () -> verifier.verify("shanbay", "legacy-id", null));
+        assertEquals("learner", verifier.verify("shanbay", "ignored", SHANBAY_KEY));
+        assertEquals("扇贝 API Key 无效或已过期", assertThrows(IllegalArgumentException.class,
+                () -> verifier.verify("shanbay", null, SHANBAY_KEY)).getMessage());
         server.verify();
     }
 

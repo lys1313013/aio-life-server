@@ -26,19 +26,22 @@ public class ThirdPartyAccountVerificationClient {
     private final DuolingoClient duolingo;
     private final ICsdnService csdn;
     private final WereadClient weread;
+    private final ShanbayOpenApiClient shanbay;
 
     @Autowired
     public ThirdPartyAccountVerificationClient(DoubanAccountClient douban, DuolingoClient duolingo,
-                                               ICsdnService csdn, WereadClient weread) {
-        this(douban, duolingo, csdn, weread, clientBuilder());
+                                               ICsdnService csdn, WereadClient weread, ShanbayOpenApiClient shanbay) {
+        this(douban, duolingo, csdn, weread, shanbay, clientBuilder());
     }
 
     ThirdPartyAccountVerificationClient(DoubanAccountClient douban, DuolingoClient duolingo,
-                                        ICsdnService csdn, WereadClient weread, RestClient.Builder builder) {
+                                        ICsdnService csdn, WereadClient weread, ShanbayOpenApiClient shanbay,
+                                        RestClient.Builder builder) {
         this.douban = douban;
         this.duolingo = duolingo;
         this.csdn = csdn;
         this.weread = weread;
+        this.shanbay = shanbay;
         this.client = builder
                 .configureMessageConverters(converters -> converters.withJsonConverter(new MappingJackson2HttpMessageConverter()))
                 .build();
@@ -56,7 +59,7 @@ public class ThirdPartyAccountVerificationClient {
             case "github" -> verifyGithub(requireUsername(username, "GitHub", "[A-Za-z0-9_-]{1,100}"), token);
             case "leetcode" -> verifyLeetcode(requireUsername(username, "LeetCode", "[\\p{L}\\p{M}\\p{N}_.-]{1,255}"));
             case "csdn" -> csdn.verifyAccount(requireUsername(username, "CSDN", "[A-Za-z0-9_-]{1,255}"));
-            case "shanbay" -> verifyShanbay(requireUsername(username, "扇贝", "[A-Za-z0-9]{1,128}"));
+            case "shanbay" -> shanbay.verifyKey(token);
             case "duolingo" -> verifyDuolingo(requireUsername(username, "多邻国", "[\\p{L}\\p{M}\\p{N}_.-]{1,128}"));
             case "douban" -> douban.verify(username).getNickname();
             case "weread" -> {
@@ -131,29 +134,6 @@ public class ThirdPartyAccountVerificationClient {
         }
         if (!profile.isObject()) {
             throw unavailable("LeetCode");
-        }
-        return username;
-    }
-
-    private String verifyShanbay(String username) {
-        JsonNode result;
-        try {
-            result = client.get().uri("https://www.shanbay.com/api/v1/checkin/user/{id}/?page=1&ipp=1", username)
-                    .retrieve().body(JsonNode.class);
-        } catch (RestClientResponseException e) {
-            if (e.getStatusCode().value() == 404) {
-                throw accountNotFound("扇贝");
-            }
-            throw unavailable("扇贝");
-        } catch (RestClientException e) {
-            throw unavailable("扇贝");
-        }
-        int status = result == null ? -1 : result.path("status_code").asInt(-1);
-        if (status == 404) {
-            throw accountNotFound("扇贝");
-        }
-        if (status != 0 || !result.path("data").isArray()) {
-            throw unavailable("扇贝");
         }
         return username;
     }

@@ -26,6 +26,7 @@ import java.util.List;
 public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdPartyAccountMapper, UserThirdPartyAccountEntity> implements IUserThirdPartyAccountService {
 
     private static final String TOKEN_PURPOSE = "user-bind";
+    private static final String SHANBAY = "shanbay";
 
     private final IWereadService wereadService;
 
@@ -55,7 +56,7 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
         String platform = request.getPlatform();
         String username = request.getPlatformUsername() == null ? null : request.getPlatformUsername().strip();
         String token = null;
-        boolean hasCredential = "github".equals(platform) || "weread".equals(platform);
+        boolean hasCredential = "github".equals(platform) || "weread".equals(platform) || SHANBAY.equals(platform);
         if (hasCredential && StringUtils.hasText(request.getAccessToken())) {
             token = request.getAccessToken().strip();
         }
@@ -83,6 +84,9 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
         if ("duolingo".equals(entity.getPlatform())) {
             prepareDuolingoBinding(entity);
         }
+        if (SHANBAY.equalsIgnoreCase(entity.getPlatform())) {
+            entity.setPlatform(SHANBAY);
+        }
 
         // 检查是否存在同平台绑定
         UserThirdPartyAccountEntity exist = getBindByUserIdAndPlatform(userId, entity.getPlatform());
@@ -93,6 +97,9 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
         if ("weread".equalsIgnoreCase(entity.getPlatform())) {
             wereadService.connect(userId, entity.getAccessToken().trim());
             return true;
+        }
+        if (SHANBAY.equals(entity.getPlatform())) {
+            prepareShanbayBinding(entity, null);
         }
 
         entity.fillCreateCommonField(userId);
@@ -120,6 +127,15 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
         UserThirdPartyAccountEntity exist = getById(entity.getId());
         if (exist == null || !exist.getUserId().equals(userId)) {
             throw new IllegalArgumentException("记录不存在或无权操作");
+        }
+
+        if (SHANBAY.equalsIgnoreCase(exist.getPlatform()) || SHANBAY.equalsIgnoreCase(entity.getPlatform())) {
+            if (!SHANBAY.equalsIgnoreCase(exist.getPlatform())
+                    || (entity.getPlatform() != null && !SHANBAY.equalsIgnoreCase(entity.getPlatform()))) {
+                throw new IllegalArgumentException("请先解绑，再添加其他平台账号");
+            }
+            entity.setPlatform(SHANBAY);
+            prepareShanbayBinding(entity, exist.getAccessTokenCiphertext());
         }
 
         if ("weread".equalsIgnoreCase(exist.getPlatform()) || "weread".equalsIgnoreCase(entity.getPlatform())) {
@@ -202,6 +218,15 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
         }
         entity.setPlatformUsername(username);
         entity.setAccessToken(null);
+    }
+
+    private void prepareShanbayBinding(UserThirdPartyAccountEntity entity, String existingCiphertext) {
+        String key = entity.getAccessToken();
+        if (!StringUtils.hasText(key) && StringUtils.hasText(existingCiphertext)) {
+            entity.setPlatformUsername(null);
+            return;
+        }
+        entity.setPlatformUsername(verificationClient.verify(SHANBAY, null, key == null ? null : key.strip()));
     }
 
     private String encryptToken(long userId, String token) {

@@ -1,34 +1,22 @@
 package top.aiolife.record.provider.impl;
 
-import cn.hutool.http.HttpUtil;
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
-import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
+import org.springframework.util.StringUtils;
+import top.aiolife.record.client.ShanbayOpenApiClient;
 import top.aiolife.record.pojo.vo.DashboardCardVO;
 import top.aiolife.record.provider.DashboardCardProvider;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-
-/**
- * 扇贝单词卡片提供者
- *
- * @author Lys
- * @date 2026/02/18
- */
-@Slf4j
+/** 扇贝当前词书的今日学习概览。 */
 @Component
-@AllArgsConstructor
+@RequiredArgsConstructor
 public class ShanbayCardProvider implements DashboardCardProvider {
+    private static final String BOOKS_URL = "https://web.shanbay.com/wordsweb/#/books";
+    private static final int TASK_PENDING_REFRESH_SECONDS = 15;
 
-    private final IUserThirdPartyAccountService userThirdPartyAccountService;
+    private final IUserThirdPartyAccountService accounts;
+    private final ShanbayOpenApiClient client;
 
     @Override
     public String getType() {
@@ -42,7 +30,7 @@ public class ShanbayCardProvider implements DashboardCardProvider {
 
     @Override
     public String getTotalTitle() {
-        return "今日时长";
+        return "词书今日时长";
     }
 
     @Override
@@ -52,78 +40,44 @@ public class ShanbayCardProvider implements DashboardCardProvider {
 
     @Override
     public boolean isVisible(long userId) {
-        UserThirdPartyAccountEntity bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, "shanbay");
-        return bind != null && bind.getPlatformUsername() != null;
+        return StringUtils.hasText(boundKey(userId));
     }
 
     @Override
     public DashboardCardVO getCard(long userId) {
-        UserThirdPartyAccountEntity bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, "shanbay");
-        if (bind == null || bind.getPlatformUsername() == null) {
+        String apiKey = boundKey(userId);
+        if (!StringUtils.hasText(apiKey)) {
             return null;
         }
-
-        String username = bind.getPlatformUsername();
-        DashboardCardVO card = new DashboardCardVO();
+        String bookId = client.currentBookId(apiKey).orElse(null);
+        String booksUrl = bookId == null ? BOOKS_URL : BOOKS_URL + "/setting/" + bookId;
+        var card = new DashboardCardVO();
         card.setType(getType());
-        card.setIconClickUrl("https://web.shanbay.com/web/users/" + username + "/checkin");
         card.setTitle(getTitle());
-        card.setTitleClickUrl("https://web.shanbay.com/web/users/" + username + "/checkin");
+        card.setIconClickUrl(booksUrl);
+        card.setTitleClickUrl(booksUrl);
         card.setTotalTitle(getTotalTitle());
-
-        try {
-            // 获取扇贝打卡数据
-            String url = String.format("https://www.shanbay.com/api/v1/checkin/user/%s/?page=1&ipp=1", username);
-            String jsonStr = HttpUtil.get(url);
-            JSONObject res = JSON.parseObject(jsonStr);
-
-            if (res != null && res.containsKey("data")) {
-                JSONArray data = res.getJSONArray("data");
-                if (data != null && !data.isEmpty()) {
-                    JSONObject latestCheckin = data.getJSONObject(0);
-                    
-                    String checkinDateStr = latestCheckin.getString("checkin_date");
-                    LocalDate checkinDate = LocalDate.parse(checkinDateStr, DateTimeFormatter.ofPattern("yyyy-MM-dd"));
-                    LocalDate today = LocalDate.now();
-                    
-                    boolean hasCheckedIn = today.equals(checkinDate);
-                    
-                    // 计算今日学习时间
-                    double totalUsedTime = 0;
-                    if (hasCheckedIn && latestCheckin.containsKey("stats")) {
-                        JSONObject stats = latestCheckin.getJSONObject("stats");
-                        for (String key : stats.keySet()) {
-                            JSONObject item = stats.getJSONObject(key);
-                            if (item != null && item.containsKey("used_time")) {
-                                totalUsedTime += item.getDoubleValue("used_time");
-                            }
-                        }
-                    }
-
-                    // 格式化时间，保留0位小数
-                    String totalValue = new BigDecimal(totalUsedTime).setScale(0, RoundingMode.HALF_UP).toString();
-                    card.setTotalValue(totalValue + " 分钟");
-                    
-                    card.setValue(hasCheckedIn ? "已打卡" : "未打卡");
-                    card.setValueColor(hasCheckedIn ? DashboardCardColors.POSITIVE : DashboardCardColors.NEGATIVE);
-                } else {
-                    // 没有打卡记录
-                    card.setTotalValue("0 分钟");
-                    card.setValue("未打卡");
-                    card.setValueColor(DashboardCardColors.NEGATIVE);
-                }
-            } else {
-                card.setValue("获取失败");
-                card.setValueColor(DashboardCardColors.NEGATIVE);
-                log.error("Shanbay API response invalid: {}", jsonStr);
-            }
-        } catch (Exception e) {
-            log.error("获取扇贝数据失败", e);
-            card.setValue("获取失败");
-            card.setValueColor(DashboardCardColors.NEGATIVE);
-            card.setTotalValue("0 分钟");
+        card.setTotalValue("—");
+        card.setValueColor("");
+        if (bookId == null) {
+            card.setValue("未选词书");
+            return card;
         }
-
+        var progress = client.todayProgress(apiKey, bookId).orElse(null);
+        if (progress == null) {
+            card.setValue("准备中");
+            card.setRefreshInterval(TASK_PENDING_REFRESH_SECONDS);
+            return card;
+        }
+        card.setValue(progress.learnedWords() + "/" + progress.plannedWords() + " 词");
+        card.setValueColor(progress.finished() ? DashboardCardColors.POSITIVE : "");
+        int seconds = progress.learningSeconds();
+        card.setTotalValue(seconds < 60 ? seconds + " 秒" : seconds / 60 + " 分钟");
         return card;
+    }
+
+    private String boundKey(long userId) {
+        var binding = accounts.getBindByUserIdAndPlatform(userId, "shanbay");
+        return binding == null ? null : binding.getAccessToken();
     }
 }
