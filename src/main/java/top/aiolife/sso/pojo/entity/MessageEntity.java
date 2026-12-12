@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
@@ -31,6 +33,13 @@ public class MessageEntity extends IdentityEntity {
     private String title;
 
     private String content;
+
+    private LocalDate weeklyStart;
+
+    @TableField(select = false)
+    @JsonIgnore
+    @ToString.Exclude
+    private String weeklySnapshot;
 
     /**
      * 消息类型: 0-系统通知, 1-用户消息

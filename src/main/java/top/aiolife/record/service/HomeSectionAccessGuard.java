@@ -21,12 +21,15 @@ public class HomeSectionAccessGuard {
     private final SecondaryLockGuard locks;
 
     public void check(long userId, String... requiredMenus) {
-        Set<String> accessible = Stream.of(MenuClient.WEB, MenuClient.MOBILE)
-                .flatMap(client -> visuals.get(userId, client).menus().stream())
-                .map(menu -> SecondaryLockPolicy.canonicalMenu(menu.path())).collect(Collectors.toSet());
-        if (!accessible.containsAll(Arrays.asList(requiredMenus))) {
+        if (!accessibleMenus(userId).containsAll(Arrays.asList(requiredMenus))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权访问此卡片的业务数据");
         }
         locks.checkMenus(userId, requiredMenus);
+    }
+
+    Set<String> accessibleMenus(long userId) {
+        return Stream.of(MenuClient.WEB, MenuClient.MOBILE)
+                .flatMap(client -> visuals.get(userId, client).menus().stream())
+                .map(menu -> SecondaryLockPolicy.canonicalMenu(menu.path())).collect(Collectors.toSet());
     }
 }

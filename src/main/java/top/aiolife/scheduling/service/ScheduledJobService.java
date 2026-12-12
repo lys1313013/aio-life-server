@@ -36,6 +36,7 @@ public class ScheduledJobService {
 
     /** 首次接入沿用旧配置；后续以数据库为准，不覆盖管理员修改或软删除。 */
     public void initializeDefaults() {
+        seed(ScheduledJobRegistry.WEEKLY, "一周生活分析", "0 0 8 ? * MON");
         seed(ScheduledJobRegistry.CHECK, "LeetCode 打卡检查",
                 environment.getProperty("aio.life.server.corn.leetcodeCheck",
                         environment.getProperty("aio.life.server.leetcode-corn", "0 30 23 * * ?")));

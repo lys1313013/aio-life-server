@@ -15,6 +15,8 @@ import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.web.CurrentUserId;
+import top.aiolife.record.pojo.vo.WeeklyAnalysisVO;
+import top.aiolife.record.service.WeeklyAnalysisService;
 import top.aiolife.sso.convertor.SsoApiConvertor;
 import top.aiolife.sso.pojo.entity.MessageEntity;
 import top.aiolife.sso.pojo.query.MessagePageQuery;
@@ -37,22 +39,33 @@ import top.aiolife.sso.service.IMessageService;
 public class MessageController {
 
     private final IMessageService messageService;
+    private final WeeklyAnalysisService weekly;
+
+    @Operation(summary = "查看我的一周生活分析")
+    @GetMapping("/{id}/weekly-analysis")
+    public ApiResponse<WeeklyAnalysisVO> weeklyAnalysis(@CurrentUserId String userId, @PathVariable String id) {
+        return ApiResponse.success(weekly.detail(IdCodec.decode(userId), IdCodec.decode(id)));
+    }
 
     @Operation(summary = "查询我的消息")
     @GetMapping("/list")
     public ApiResponse<List<MessageVO>> list(@CurrentUserId String userId,
                                              @RequestParam(required = false) Boolean isRead) {
         List<MessageEntity> messages = messageService.listByUserId(IdCodec.decode(userId), isRead);
-        return ApiResponse.success(SsoApiConvertor.INSTANCE.toMessageVOList(messages));
+        var rows = SsoApiConvertor.INSTANCE.toMessageVOList(messages);
+        weekly.fillSummaries(IdCodec.decode(userId), rows);
+        return ApiResponse.success(rows);
     }
 
     @Operation(summary = "分页查询我的消息")
     @GetMapping("/page")
     public ApiResponse<PageResp<MessageVO>> queryPage(@CurrentUserId String userId,
                                                       @QueryParams MessagePageQuery query) {
-        return ApiResponse.success(SsoApiConvertor.INSTANCE.toMessageVOPage(
+        var result = SsoApiConvertor.INSTANCE.toMessageVOPage(
                 messageService.pageForUser(IdCodec.decode(userId), query.getIsRead(),
-                        query.getPage(), query.getPageSize())));
+                        query.getPage(), query.getPageSize()));
+        weekly.fillSummaries(IdCodec.decode(userId), result.getItems());
+        return ApiResponse.success(result);
     }
 
     @Operation(summary = "分页查询我的会话")
@@ -66,8 +79,10 @@ public class MessageController {
     @GetMapping("/conversations/{peer}/messages")
     public ApiResponse<List<MessageVO>> conversation(@CurrentUserId String userId, @PathVariable String peer,
             @RequestParam(required = false) String beforeId, @RequestParam(defaultValue = "30") int pageSize) {
-        return ApiResponse.success(SsoApiConvertor.INSTANCE.toMessageVOList(messageService.conversation(
-                IdCodec.decode(userId), conversationPeer(peer), beforeId == null ? null : IdCodec.decode(beforeId), pageSize)));
+        var rows = SsoApiConvertor.INSTANCE.toMessageVOList(messageService.conversation(
+                IdCodec.decode(userId), conversationPeer(peer), beforeId == null ? null : IdCodec.decode(beforeId), pageSize));
+        weekly.fillSummaries(IdCodec.decode(userId), rows);
+        return ApiResponse.success(rows);
     }
 
     @Operation(summary = "标记会话已读")

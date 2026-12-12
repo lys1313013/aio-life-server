@@ -2,6 +2,7 @@ package top.aiolife.sso.pojo.vo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.Data;
 
@@ -22,6 +23,9 @@ public class MessageVO {
     private String title;
 
     private String content;
+
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate weeklyStart;
 
     /**
      * 消息类型: 0-系统通知, 1-用户消息

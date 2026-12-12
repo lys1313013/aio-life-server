@@ -12,6 +12,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.record.service.ILeetcodeService;
+import top.aiolife.record.service.WeeklyAnalysisJob;
 import top.aiolife.scheduling.mapper.ScheduledJobMapper;
 import top.aiolife.scheduling.mapper.ScheduledJobLogMapper;
 import top.aiolife.scheduling.pojo.entity.ScheduledJobEntity;
@@ -34,10 +35,10 @@ class ScheduledJobPersistenceTest {
 
     @Test void 配置保存日志分页和重复触发在真实PostgreSQL上闭环() {
         var leetcode = mock(ILeetcodeService.class);
-        var registry = new ScheduledJobRegistry(leetcode);
+        var registry = new ScheduledJobRegistry(leetcode, mock(WeeklyAnalysisJob.class));
         var service = new ScheduledJobService(jobs, logs, registry, mock(ApplicationEventPublisher.class), new MockEnvironment());
         service.initializeDefaults(); service.initializeDefaults();
-        assertEquals(2, service.list().size());
+        assertEquals(3, service.list().size());
         var row = jobs.selectOne(new LambdaQueryWrapper<ScheduledJobEntity>().eq(ScheduledJobEntity::getJobCode, ScheduledJobRegistry.CHECK));
         var req = new ScheduledJobUpdateReq(); req.setCron("0 0 22 * * ?"); req.setIsEnabled(0); req.setRevision(0);
         var saved = service.update(row.getId(), req, 1L);

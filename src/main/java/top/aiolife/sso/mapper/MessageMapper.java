@@ -1,7 +1,9 @@
 package top.aiolife.sso.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import java.time.LocalDate;
 import java.util.List;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 import top.aiolife.sso.pojo.entity.MessageEntity;
@@ -9,6 +11,35 @@ import top.aiolife.sso.pojo.vo.MessageConversationVO;
 
 @Mapper
 public interface MessageMapper extends BaseMapper<MessageEntity> {
+    /** 已软删的周报也算已投递，防止补跑恢复用户主动删除的消息。 */
+    @Select("""
+        SELECT u.id FROM sys_user u
+        WHERE u.id > #{afterId} AND u.is_deleted = 0 AND u.erasure_requested_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM message m WHERE m.receiver_id = u.id AND m.weekly_start = #{start})
+        ORDER BY u.id LIMIT 100
+        """)
+    List<Long> weeklyRecipients(long afterId, LocalDate start);
+
+    /** 锁住仍有效的接收账号，同步账号注销清理与消息入库。 */
+    @Insert("""
+        INSERT INTO message (id, receiver_id, type, title, content, weekly_start, weekly_snapshot, create_time, update_time)
+        SELECT #{id}, u.id, 0, #{title}, #{content}, #{weeklyStart}, CAST(#{weeklySnapshot} AS jsonb),
+               #{createTime}, #{createTime}
+        FROM (SELECT id FROM sys_user WHERE id = #{receiverId} AND is_deleted = 0
+              AND erasure_requested_at IS NULL FOR UPDATE) u
+        ON CONFLICT (receiver_id, weekly_start) WHERE weekly_start IS NOT NULL DO NOTHING
+        """)
+    int deliverWeekly(MessageEntity message);
+
+    @Select("""
+        <script>
+        SELECT id, weekly_snapshot FROM message
+        WHERE receiver_id = #{userId} AND type = 0 AND is_deleted = 0 AND weekly_start IS NOT NULL
+          AND id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </script>
+        """)
+    List<MessageEntity> weeklySnapshots(long userId, List<Long> ids);
+
     @Select("""
         WITH visible AS (
             SELECT m.id, m.create_time, m.is_read, m.receiver_id,

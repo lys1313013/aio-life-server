@@ -38,6 +38,15 @@ public class WereadStatsService {
             throw new IllegalArgumentException("统计粒度仅支持 week、month、year");
         }
         access.check(userId, "/record/weread");
+        return periodStats(userId, granularity, today);
+    }
+
+    /** 周报任务已按来源菜单和锁过滤，无需依赖交互会话。 */
+    WereadStatsVO completedWeek(long userId, LocalDate monday) {
+        return periodStats(userId, "week", monday.plusDays(6));
+    }
+
+    private WereadStatsVO periodStats(long userId, String granularity, LocalDate today) {
         LocalDate start = start(granularity, today);
         LocalDate end = end(granularity, start);
         int elapsedDays = elapsedDays(granularity, today);

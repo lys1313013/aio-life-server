@@ -1,5 +1,7 @@
 package top.aiolife.scheduling;
 
+import top.aiolife.record.service.WeeklyAnalysisJob;
+
 import static top.aiolife.support.MockMatchers.anyWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -33,7 +35,8 @@ class ScheduledJobTest {
     ScheduledJobMapper jobs = mock(ScheduledJobMapper.class);
     ScheduledJobLogMapper logs = mock(ScheduledJobLogMapper.class);
     ILeetcodeService leetcode = mock(ILeetcodeService.class);
-    ScheduledJobRegistry registry = new ScheduledJobRegistry(leetcode);
+    WeeklyAnalysisJob weekly = mock(WeeklyAnalysisJob.class);
+    ScheduledJobRegistry registry = new ScheduledJobRegistry(leetcode, weekly);
     ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     MockEnvironment environment = new MockEnvironment();
     ScheduledJobService service = new ScheduledJobService(jobs, logs, registry, events, environment);
@@ -74,6 +77,10 @@ class ScheduledJobTest {
         environment.setProperty("aio.life.server.corn.notifyTodayQuestion", "-");
         when(jobs.selectCount(any())).thenReturn(0L);
         service.initializeDefaults();
+        verify(jobs).insertIfAbsent(argThat((ScheduledJobEntity j) -> j.getJobCode().equals(ScheduledJobRegistry.WEEKLY)
+                && j.getCron().equals("0 0 8 ? * MON") && j.getIsEnabled() == 1));
+        registry.execute(ScheduledJobRegistry.WEEKLY);
+        verify(weekly).sendPreviousWeek();
         verify(jobs).insertIfAbsent(argThat((ScheduledJobEntity j) -> j.getJobCode().equals(ScheduledJobRegistry.CHECK) && j.getCron().equals("0 0 22 * * ?")));
         verify(jobs).insertIfAbsent(argThat((ScheduledJobEntity j) -> j.getJobCode().equals(ScheduledJobRegistry.DAILY) && j.getIsEnabled() == 0));
         clearInvocations(jobs);

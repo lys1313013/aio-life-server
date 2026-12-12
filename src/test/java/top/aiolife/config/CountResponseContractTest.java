@@ -18,6 +18,7 @@ import top.aiolife.membership.mapper.IMembershipMapper;
 import top.aiolife.membership.service.MembershipProviderService;
 import top.aiolife.membership.service.MembershipRecordWriteService;
 import top.aiolife.sso.api.MessageController;
+import top.aiolife.record.service.WeeklyAnalysisService;
 import top.aiolife.sso.service.IMessageService;
 import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
 import top.aiolife.wardrobe.mapper.WardrobeItemMapper;
@@ -107,7 +108,7 @@ class CountResponseContractTest {
     @Test
     void 未读数转换为整数且超界不静默截断() {
         var service = mock(IMessageService.class);
-        var controller = new MessageController(service);
+        var controller = new MessageController(service, mock(WeeklyAnalysisService.class));
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(11L);
             for (long count : new long[]{0L, 2L, Integer.MAX_VALUE}) {
