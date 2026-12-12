@@ -16,8 +16,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -37,7 +39,6 @@ public class QueryAccessService {
     public QueryAccessModels.TokenDecision checkToken(String serviceKey, long userId, String token, boolean apiKey, String dataset) {
         requireEnabled();
         if (!equal(properties.getServiceKey(), serviceKey) || !properties.getAllowedApps().contains("aio-life-query")) throw denied();
-        var policy = policy(dataset);
         if (!accounts.isActive(userId)) throw denied();
         long expiresAt;
         if (apiKey) {
@@ -52,8 +53,22 @@ public class QueryAccessService {
             expiresAt = timeout == -1 ? Long.MAX_VALUE : Instant.now().getEpochSecond() + timeout;
         }
         if (expiresAt <= Instant.now().getEpochSecond()) throw denied();
+        String role;
+        Set<String> scopes;
+        if ("model_overview".equals(dataset)) {
+            role = "ai_query_model_overview";
+            scopes = MODEL_SCOPES;
+        } else if ("catalog".equals(dataset)) {
+            role = "ai_query_catalog";
+            scopes = Set.of("query.catalog");
+        } else {
+            var policy = MODEL_POLICIES.get(dataset);
+            if (policy == null) throw denied();
+            role = policy.role();
+            scopes = Set.of(policy.scope());
+        }
         return new QueryAccessModels.TokenDecision(Long.toString(userId), "aio-life-query", hash(token).substring(0, 32),
-                apiKey ? "api_key" : "login", policy.role(), Set.of(policy.scope()), expiresAt);
+                apiKey ? "api_key" : "login", role, scopes, expiresAt);
     }
 
     public QueryAccessModels.Issued issue(long userId, String sessionToken, String appId) {
@@ -95,19 +110,17 @@ public class QueryAccessService {
 
     private record DatasetPolicy(String role, String scope) {}
 
-    private DatasetPolicy policy(String dataset) {
-        return switch (dataset) {
-            case "catalog" -> new DatasetPolicy("ai_query_catalog", "query.catalog");
-            case "time_record" -> new DatasetPolicy("ai_time_reader", "time.read");
-            case "exercise_record" -> new DatasetPolicy("ai_exercise_reader", "exercise.read");
-            case "read_record" -> new DatasetPolicy("ai_reading_reader", "reading.read");
-            case "movie" -> new DatasetPolicy("ai_movie_reader", "movie.read");
-            case "b_video" -> new DatasetPolicy("ai_video_reader", "video.read");
-            case "income_month" -> new DatasetPolicy("ai_income_reader", "income.read");
-            case "event_record" -> new DatasetPolicy("ai_event_reader", "event.read");
-            default -> throw denied();
-        };
-    }
+    // 已通过身份校验的账号可读这些已发布模型。单模型与总览共用授权策略。
+    private static final Map<String, DatasetPolicy> MODEL_POLICIES = Map.of(
+            "time_record", new DatasetPolicy("ai_time_reader", "time.read"),
+            "exercise_record", new DatasetPolicy("ai_exercise_reader", "exercise.read"),
+            "read_record", new DatasetPolicy("ai_reading_reader", "reading.read"),
+            "movie", new DatasetPolicy("ai_movie_reader", "movie.read"),
+            "b_video", new DatasetPolicy("ai_video_reader", "video.read"),
+            "income_month", new DatasetPolicy("ai_income_reader", "income.read"),
+            "event_record", new DatasetPolicy("ai_event_reader", "event.read"));
+    private static final Set<String> MODEL_SCOPES = MODEL_POLICIES.values().stream()
+            .map(DatasetPolicy::scope).collect(Collectors.toUnmodifiableSet());
 
     private void requireActiveAccount(long userId) {
         if (!accounts.isActive(userId)) throw denied();
