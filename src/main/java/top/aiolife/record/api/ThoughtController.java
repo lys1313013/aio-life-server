@@ -76,7 +76,13 @@ public class ThoughtController {
     @GetMapping("/dashboard")
     @Operation(summary = "查询首页闪念")
     public ApiResponse<List<ThoughtRecordVO>> dashboardThoughts(@CurrentUserId String userId) {
-        return ApiResponse.success(RecordApiConvertor.INSTANCE.toThoughtRecordVOList(
-                thoughtService.listPinnedForUser(IdCodec.decode(userId))));
+        var items = RecordApiConvertor.INSTANCE.toThoughtRecordVOList(
+                thoughtService.listPinnedForUser(IdCodec.decode(userId)));
+        for (var item : items) {
+            if (Boolean.TRUE.equals(item.getHiddenContent())) {
+                item.setContent(null);
+            }
+        }
+        return ApiResponse.success(items);
     }
 }
