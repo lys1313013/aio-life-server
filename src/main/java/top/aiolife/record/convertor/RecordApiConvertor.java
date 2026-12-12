@@ -28,7 +28,6 @@ import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
-import top.aiolife.record.pojo.query.BVideoQuery;
 import top.aiolife.record.pojo.query.DeviceQuery;
 import top.aiolife.record.pojo.query.ExerciseRecordQuery;
 import top.aiolife.record.pojo.query.MemoQuery;
@@ -336,9 +335,6 @@ public interface RecordApiConvertor {
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     SysDictTypeEntity fromSysDictTypeUpdateReq(SysDictTypeUpdateReq request);
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    BVideoEntity fromBVideoQuery(BVideoQuery request);
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     BVideoEntity fromBVideoCreateReq(BVideoCreateReq request);

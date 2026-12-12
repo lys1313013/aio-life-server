@@ -32,6 +32,15 @@ class IlikeQueryTest {
     }
 
     @Test
+    void anyOfLiteral_转义通配符并保留字面输入() {
+        LambdaQueryWrapper<SampleEntity> wrapper = new LambdaQueryWrapper<>();
+        IlikeQuery.anyOfLiteral(wrapper, "10%_\\", SampleEntity::getTitle, SampleEntity::getTags);
+        String sql = wrapper.getSqlSegment();
+        assertTrue(sql.contains("title ILIKE") && sql.contains("tags ILIKE"), sql);
+        assertTrue(wrapper.getParamNameValuePairs().containsValue("%10\\%\\_\\\\%"), sql);
+    }
+
+    @Test
     void anyOfAsText_非文本列转text后比较() {
         LambdaQueryWrapper<SampleEntity> wrapper = new LambdaQueryWrapper<>();
         IlikeQuery.anyOfAsText(wrapper, "keyword", SampleEntity::getTags);

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.stereotype.Service;
 import java.time.LocalDate;
+import java.util.List;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.constant.ResponseCodeConst;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ import top.aiolife.core.util.SysUtil;
 import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.query.DeviceQuery;
+import top.aiolife.record.pojo.vo.DeviceStatisticsVO;
 import top.aiolife.record.service.IDeviceService;
 
 /**
@@ -40,11 +42,24 @@ public class DeviceServiceImpl extends ServiceImpl<IDeviceMapper, DeviceEntity> 
             wrapper.eq(SysUtil.isNotEmpty(condition.getType()), DeviceEntity::getType, condition.getType());
             IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(condition.getName()), condition.getName(),
                     DeviceEntity::getName);
+            matchKeyword(wrapper, condition.getKeyword());
         }
         QueryOrder.descNullsLast(wrapper, DeviceEntity::getPurchaseDate).orderByDesc(DeviceEntity::getId);
         Page<DeviceEntity> result = baseMapper.selectPage(new Page<>(page, pageSize), wrapper);
         images.fill(userId, AttachmentBizType.DEVICE, result.getRecords(), DeviceEntity::getId, DeviceEntity::setFileId);
         return PageResp.of(result.getRecords(), result.getTotal());
+    }
+
+    @Override
+    public List<DeviceStatisticsVO> statisticsForUser(long userId, String keyword) {
+        LambdaQueryWrapper<DeviceEntity> filter = new LambdaQueryWrapper<>();
+        matchKeyword(filter, keyword);
+        return baseMapper.statistics(userId, filter);
+    }
+
+    private void matchKeyword(LambdaQueryWrapper<DeviceEntity> wrapper, String keyword) {
+        IlikeQuery.anyOfLiteral(wrapper, keyword,
+                DeviceEntity::getName, DeviceEntity::getSpec, DeviceEntity::getRemark);
     }
 
     @Override

@@ -1,9 +1,11 @@
 package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import java.util.List;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.query.DeviceQuery;
+import top.aiolife.record.pojo.vo.DeviceStatisticsVO;
 
 /**
  * 设备服务
@@ -15,6 +17,9 @@ public interface IDeviceService extends IService<DeviceEntity> {
 
     /** 当前用户的设备分页，购买日期倒序、空值在后。 */
     PageResp<DeviceEntity> pageForUser(long userId, DeviceQuery condition, int page, int pageSize);
+
+    /** 返回本人的全部和分类统计，保留关键词筛选前的分类集合。 */
+    List<DeviceStatisticsVO> statisticsForUser(long userId, String keyword);
 
     /** 新增设备，用户归属和审计字段由服务端设置。 */
     boolean createForUser(long userId, DeviceEntity entity);

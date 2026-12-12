@@ -18,9 +18,7 @@ public final class IlikeQuery {
     private IlikeQuery() {
     }
 
-    /**
-     * 任一列包含关键字即命中；关键字中的通配符按字面参与匹配，与原有 like 行为一致。
-     */
+    /** 任一列匹配关键字，保留 PostgreSQL LIKE 通配符语义。 */
     @SafeVarargs
     public static <T> void anyOf(LambdaQueryWrapper<T> wrapper, String keyword, SFunction<T, ?>... columns) {
         StringBuilder sql = new StringBuilder("(");
@@ -57,6 +55,13 @@ public final class IlikeQuery {
         if (condition) {
             anyOf(wrapper, keyword, columns);
         }
+    }
+
+    /** 将客户端输入按字面匹配，保留输入中出现的百分号、下划线或反斜杠。 */
+    @SafeVarargs
+    public static <T> void anyOfLiteral(LambdaQueryWrapper<T> wrapper, String keyword, SFunction<T, ?>... columns) {
+        if (keyword == null || keyword.isBlank()) return;
+        anyOf(wrapper, keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"), columns);
     }
 
     /**

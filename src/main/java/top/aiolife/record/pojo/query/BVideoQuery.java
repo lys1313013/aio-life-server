@@ -10,4 +10,7 @@ import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 public class BVideoQuery {
 
     private ProgressStatusEnum status;
+
+    /** 按标题、作者或笔记搜索。 */
+    private String keyword;
 }

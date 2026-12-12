@@ -3,11 +3,16 @@ package top.aiolife.record.api;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
+import com.baomidou.mybatisplus.core.MybatisXMLMapperBuilder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
+import org.apache.ibatis.io.Resources;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
@@ -31,6 +36,8 @@ import top.aiolife.config.MybatisPlusConfig;
 import top.aiolife.core.exception.ExceptionHandle;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.query.QueryParamsArgumentResolver;
+import top.aiolife.record.mapper.IBVideoMapper;
+import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.mapper.IMemoMapper;
 import top.aiolife.record.mapper.ISysDictDataMapper;
 import top.aiolife.record.mapper.ISysDictTypeMapper;
@@ -38,12 +45,17 @@ import top.aiolife.record.mapper.ITaskColumnMapper;
 import top.aiolife.record.mapper.ITaskMapper;
 import top.aiolife.record.mapper.UserDictDataMapper;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.service.DeviceExpenseService;
 import top.aiolife.record.service.IMemoService;
 import top.aiolife.record.service.ITaskColumnService;
 import top.aiolife.record.service.ITaskDetail;
 import top.aiolife.record.service.ITaskService;
+import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.service.UserDictDataService;
 import top.aiolife.record.service.UserDictDataCache;
+import top.aiolife.record.service.VideoCoverService;
+import top.aiolife.record.service.impl.BVideoServiceImpl;
+import top.aiolife.record.service.impl.DeviceServiceImpl;
 import top.aiolife.record.service.impl.UserDictDataServiceImpl;
 import top.aiolife.support.CurrentSchema;
 
@@ -79,7 +91,12 @@ class PaginationOrderingSqlTest {
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.addInterceptor(new MybatisPlusConfig().mybatisPlusInterceptor());
         for (Class<?> mapper : List.of(ITaskMapper.class, ITaskColumnMapper.class, IMemoMapper.class,
+                IDeviceMapper.class, IBVideoMapper.class,
                 ISysDictDataMapper.class, ISysDictTypeMapper.class)) configuration.addMapper(mapper);
+        String videoMapperPath = "mapper/IBVideoMapper.xml";
+        try (var mapperFile = Resources.getResourceAsStream(videoMapperPath)) {
+            new MybatisXMLMapperBuilder(mapperFile, configuration, videoMapperPath, configuration.getSqlFragments()).parse();
+        }
         // 自动提交，避免查询事务的共享锁阻塞清空夹具的 TRUNCATE。
         session = new MybatisSqlSessionFactoryBuilder().build(configuration).openSession(true);
     }
@@ -103,7 +120,7 @@ class PaginationOrderingSqlTest {
 
     @AfterEach
     void 清空夹具() {
-        jdbc.execute("TRUNCATE task, task_column, memo, sys_dict_type, sys_dict_data");
+        jdbc.execute("TRUNCATE task, task_column, memo, sys_dict_type, sys_dict_data, device, b_video");
     }
 
     private MockMvc mvc(Object controller) {
@@ -154,6 +171,82 @@ class PaginationOrderingSqlTest {
         org.springframework.test.util.ReflectionTestUtils.setField(memoService, "baseMapper", session.getMapper(IMemoMapper.class));
         assertPages(new MemoController(memoService),
                 "/memo/query", "id", List.of("5", "4", "3", "2", "1"));
+    }
+
+    @Test
+    void 设备统计包含未加载分页并复用列表关键词() throws Exception {
+        jdbc.update("""
+                INSERT INTO device (id, user_id, name, spec, type, status, remark, purchase_date, end_date,
+                                    purchase_price, is_deleted)
+                VALUES (21,7,'电脑','机身余量 10%','81','1',NULL,'2026-10-01','2026-10-03',12.30,0),
+                       (22,7,'手机',NULL,'82','4','备机',NULL,NULL,20,0),
+                       (23,7,'未分类',NULL,NULL,'2',NULL,NULL,NULL,5,0),
+                       (24,7,'已删除','10%','81','1',NULL,NULL,NULL,90,1),
+                       (25,8,'其他用户','10%','81','1',NULL,NULL,NULL,99,0)
+                """);
+        var service = new DeviceServiceImpl(mock(RecordImageService.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "baseMapper", session.getMapper(IDeviceMapper.class));
+        var devices = mvc(new DeviceController(service, mock(DeviceExpenseService.class)));
+        try (var login = mockStatic(StpUtil.class)) {
+            login.when(StpUtil::getLoginIdAsString).thenReturn("7");
+            devices.perform(get("/device/query").param("keyword", "%").param("pageSize", "1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data.total").value(1))
+                    .andExpect(jsonPath("$.data.items[0].id").value("21"));
+            devices.perform(get("/device/query").param("keyword", "备机").param("type", "82"))
+                    .andExpect(jsonPath("$.data.items[0].id").value("22"));
+            JsonNode result = json.readTree(devices.perform(get("/device/statistics").param("keyword", "%"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
+                    .andReturn().getResponse().getContentAsByteArray()).path("data");
+            var byType = new HashMap<String, JsonNode>();
+            for (JsonNode row : result) byType.put(row.path("type").asText(), row);
+            assertEquals(Set.of("", "81", "82"), byType.keySet());
+            assertTrue(byType.get("").path("count").isIntegralNumber());
+            assertEquals(1, byType.get("").path("count").asInt());
+            assertEquals(0, byType.get("82").path("count").asInt());
+            assertEquals(1, byType.get("81").path("usingCount").asInt());
+            assertEquals(0, new BigDecimal("12.30").compareTo(new BigDecimal(byType.get("").path("amount").asText())));
+            assertEquals(0, new BigDecimal("6.15").compareTo(new BigDecimal(byType.get("").path("dailyCost").asText())));
+
+            JsonNode allResult = json.readTree(devices.perform(get("/device/statistics")).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsByteArray()).path("data");
+            byType.clear();
+            for (JsonNode row : allResult) {
+                byType.put(row.path("type").asText(), row);
+            }
+            assertEquals(3, byType.get("").path("count").asInt());
+            assertEquals(0, new BigDecimal("37.30").compareTo(new BigDecimal(byType.get("").path("amount").asText())));
+
+            login.when(StpUtil::getLoginIdAsString).thenReturn("99");
+            devices.perform(get("/device/statistics")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].type").value(""))
+                    .andExpect(jsonPath("$.data[0].count").value(0));
+        }
+    }
+
+    @Test
+    void 视频分页按关键词状态和用户筛选() throws Exception {
+        jdbc.update("""
+                INSERT INTO b_video (id, user_id, title, url, duration_seconds, status, owner_name, notes, is_deleted)
+                VALUES (31,7,'课程','https://example.com/31',30,'in_progress','模拟_A',NULL,0),
+                       (32,7,'课程','https://example.com/32',30,'in_progress','模拟','保留 _ 标记',0),
+                       (33,7,'_已完成','https://example.com/33',30,'completed',NULL,NULL,0),
+                       (34,7,'普通记录','https://example.com/34',30,'in_progress',NULL,NULL,0),
+                       (35,7,'_已删除','https://example.com/35',30,'in_progress',NULL,NULL,1),
+                       (36,8,'_其他账号','https://example.com/36',30,'in_progress',NULL,NULL,0)
+                """);
+        var service = new BVideoServiceImpl(mock(VideoCoverService.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "baseMapper", session.getMapper(IBVideoMapper.class));
+        var videos = mvc(new BVideoController(service));
+        try (var login = mockStatic(StpUtil.class)) {
+            login.when(StpUtil::getLoginIdAsString).thenReturn("7");
+            videos.perform(get("/b-video/query").param("keyword", "_").param("status", "in_progress").param("pageSize", "1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data.total").value(2)).andExpect(jsonPath("$.data.items.length()").value(1));
+            videos.perform(get("/b-video/query").param("keyword", "_").param("status", "completed"))
+                    .andExpect(jsonPath("$.data.total").value(1)).andExpect(jsonPath("$.data.items[0].id").value("33"));
+        }
     }
 
     @Test

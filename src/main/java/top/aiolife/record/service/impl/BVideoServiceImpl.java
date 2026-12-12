@@ -17,10 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.constant.StatusConst;
 import top.aiolife.core.exception.ApiException;
+import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.pojo.entity.BVideoEntity;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
+import top.aiolife.record.pojo.query.BVideoQuery;
 import top.aiolife.record.pojo.vo.BVideoCoverVO;
 import top.aiolife.record.pojo.vo.BVideoStatisticsVO;
 import top.aiolife.record.pojo.vo.StatusCount;
@@ -47,12 +49,14 @@ public class BVideoServiceImpl extends ServiceImpl<IBVideoMapper, BVideoEntity> 
     private final VideoCoverService videoCovers;
 
     @Override
-    public PageResp<BVideoEntity> pageForUser(long userId, BVideoEntity condition, int page, int pageSize) {
+    public PageResp<BVideoEntity> pageForUser(long userId, BVideoQuery condition, int page, int pageSize) {
         LambdaQueryWrapper<BVideoEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(BVideoEntity::getUserId, userId);
         wrapper.eq(BVideoEntity::getIsDeleted, StatusConst.NO_DELETE);
-        if (condition != null && condition.getStatus() != null) {
-            wrapper.eq(BVideoEntity::getStatus, condition.getStatus());
+        if (condition != null) {
+            wrapper.eq(condition.getStatus() != null, BVideoEntity::getStatus, condition.getStatus());
+            IlikeQuery.anyOfLiteral(wrapper, condition.getKeyword(),
+                    BVideoEntity::getTitle, BVideoEntity::getOwnerName, BVideoEntity::getNotes);
         }
         Page<BVideoEntity> pageRequest = new Page<>(page, pageSize);
         IPage<BVideoEntity> result = baseMapper.selectPageWithStatusOrder(

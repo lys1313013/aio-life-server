@@ -1,8 +1,6 @@
 package top.aiolife.record.pojo.query;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.math.BigDecimal;
-import java.time.LocalDate;
 import lombok.Data;
 
 /** DeviceQuery：仅包含接口支持筛选的字段。 */
@@ -17,4 +15,7 @@ public class DeviceQuery {
 
     /** 按设备名称搜索。 */
     private String name;
+
+    /** 按名称、配置或备注搜索。 */
+    private String keyword;
 }

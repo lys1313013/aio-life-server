@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.entity.BVideoEntity;
+import top.aiolife.record.pojo.query.BVideoQuery;
 import top.aiolife.record.pojo.vo.BVideoCoverVO;
 import top.aiolife.record.pojo.vo.BVideoStatisticsVO;
 
@@ -16,7 +17,7 @@ import top.aiolife.record.pojo.vo.BVideoStatisticsVO;
  */
 public interface IBVideoService extends IService<BVideoEntity> {
 
-    PageResp<BVideoEntity> pageForUser(long userId, BVideoEntity condition, int page, int pageSize);
+    PageResp<BVideoEntity> pageForUser(long userId, BVideoQuery condition, int page, int pageSize);
 
     BVideoEntity getOwned(long userId, long id);
 

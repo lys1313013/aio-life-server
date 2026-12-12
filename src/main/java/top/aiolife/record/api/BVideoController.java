@@ -44,12 +44,11 @@ public class BVideoController {
     public ApiResponse<PageResp<BVideoVO>> query(
             @CurrentUserId String userId,
             @QueryParams CommonQuery<BVideoQuery> requestQuery) {
-        CommonQuery<BVideoEntity> query = requestQuery.map(RecordApiConvertor.INSTANCE::fromBVideoQuery);
         PageResp<BVideoEntity> page = bVideoService.pageForUser(
                 IdCodec.decode(userId),
-                query.getCondition(),
-                query.getPage(),
-                query.getPageSize());
+                requestQuery.getCondition(),
+                requestQuery.getPage(),
+                requestQuery.getPageSize());
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toBVideoVOPage(page));
     }
 

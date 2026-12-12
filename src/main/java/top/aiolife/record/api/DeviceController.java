@@ -3,6 +3,7 @@ package top.aiolife.record.api;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import top.aiolife.core.id.IdCodec;
@@ -13,6 +14,7 @@ import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.DeviceEntity;
+import top.aiolife.record.pojo.vo.DeviceStatisticsVO;
 import top.aiolife.record.pojo.query.DeviceQuery;
 import top.aiolife.record.pojo.req.DeviceCreateReq;
 import top.aiolife.record.pojo.req.DeviceUpdateReq;
@@ -43,6 +45,13 @@ public class DeviceController {
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toDeviceVOPage(deviceService.pageForUser(
                 IdCodec.decode(userId), requestQuery.getCondition(),
                 requestQuery.getPage(), requestQuery.getPageSize())));
+    }
+
+    @Operation(summary = "查询全部和各分类的设备统计")
+    @GetMapping("/statistics")
+    public ApiResponse<List<DeviceStatisticsVO>> statistics(@CurrentUserId String userId,
+                                                            @RequestParam(required = false) String keyword) {
+        return ApiResponse.success(deviceService.statisticsForUser(IdCodec.decode(userId), keyword));
     }
 
     @Operation(summary = "新增设备")
