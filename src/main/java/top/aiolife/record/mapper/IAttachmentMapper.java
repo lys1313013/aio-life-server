@@ -20,6 +20,19 @@ public interface IAttachmentMapper extends BaseMapper<AttachmentEntity> {
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach></script>
         """)
     List<AttachmentEntity> selectWithObjectByBiz(@Param("type") String type, @Param("ids") Collection<Long> ids);
+    /** 按页加载用户附件；保留缺少物理对象的行，供服务层报告异常。 */
+    @Select("""
+        <script>
+        SELECT a.biz_id, a.file_key, a.file_name, o.file_size, o.content_type AS file_type
+        FROM attachment a
+        LEFT JOIN storage_object o ON o.id = a.storage_object_id AND o.is_deleted = 0
+        WHERE a.user_id = #{userId} AND a.biz_type = #{type} AND a.is_deleted = 0 AND a.biz_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY a.biz_id, a.sort_order, a.id
+        </script>
+        """)
+    List<AttachmentEntity> selectOwnedFilesByBizIds(@Param("userId") long userId, @Param("type") String type,
+                                                    @Param("ids") Collection<Long> ids);
     @Select(WITH_OBJECT+" WHERE a.id=#{id} AND a.is_deleted=0")
     AttachmentEntity selectWithObject(@Param("id") String id);
     @Select(WITH_OBJECT+" WHERE a.file_key=#{key} AND a.is_deleted=0")

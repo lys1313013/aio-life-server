@@ -36,12 +36,12 @@ public class EventRecordService {
                 new LambdaQueryWrapper<EventRecordEntity>()
                         .eq(EventRecordEntity::getUserId, userId)
                         .orderByDesc(EventRecordEntity::getEventDate, EventRecordEntity::getId));
-        if (result.getRecords() != null) {
-            for (EventRecordEntity entity : result.getRecords()) {
-                entity.setFiles(fileService.getByBiz(BIZ_TYPE, entity.getId()));
-            }
+        var records = result.getRecords();
+        if (records != null && !records.isEmpty()) {
+            var filesById = fileService.getByBizIds(userId, BIZ_TYPE, records.stream().map(EventRecordEntity::getId).toList());
+            records.forEach(record -> record.setFiles(filesById.getOrDefault(record.getId(), List.of())));
         }
-        return PageResp.of(result.getRecords(), result.getTotal());
+        return PageResp.of(records, result.getTotal());
     }
 
     @Transactional(rollbackFor = Exception.class)

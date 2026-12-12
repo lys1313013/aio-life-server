@@ -7,6 +7,7 @@ import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.pojo.vo.AttachmentVO;
 
 import java.util.List;
+import java.util.Map;
 
 public interface IAttachmentService extends IService<AttachmentEntity> {
 
@@ -39,6 +40,9 @@ public interface IAttachmentService extends IService<AttachmentEntity> {
      * @return 文件列表VO
      */
     List<AttachmentVO> getByBiz(String bizType, Long bizId);
+
+    /** 按当前页的业务 ID 分组读取用户附件，各组按展示顺序排列。 */
+    Map<Long, List<AttachmentVO>> getByBizIds(long userId, String bizType, List<Long> bizIds);
     
     /**
      * 从白名单豆瓣 CDN 的 HTTPS URL 下载阅读/观影封面，不跟随重定向。

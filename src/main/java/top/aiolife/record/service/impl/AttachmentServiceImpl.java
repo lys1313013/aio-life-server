@@ -8,11 +8,13 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -125,13 +127,31 @@ public class AttachmentServiceImpl extends ServiceImpl<IAttachmentMapper,Attachm
     }
 
     @Override
+    public Map<Long, List<AttachmentVO>> getByBizIds(long userId, String bizType, List<Long> bizIds) {
+        if (bizIds.isEmpty()) return Map.of();
+        Map<Long, List<AttachmentVO>> filesByBizId = new HashMap<>();
+        for (var attachment : baseMapper.selectOwnedFilesByBizIds(userId, bizType, bizIds)) {
+            if (attachment.getFileSize() == null) throw new IllegalStateException("附件对象不存在");
+            filesByBizId.computeIfAbsent(attachment.getBizId(), id -> new ArrayList<>())
+                    .add(toVO(attachment, attachment.getFileSize(), attachment.getFileType()));
+        }
+        return filesByBizId;
+    }
+
+    @Override
     public AttachmentVO toVO(AttachmentEntity attachment) {
         if(attachment==null) return null;
-        var vo=new AttachmentVO(); BeanUtils.copyProperties(attachment,vo);
-        vo.setId(attachment.getFileKey());
         var object=objects.selectById(attachment.getStorageObjectId());
         if(object==null) throw new IllegalStateException("附件对象不存在");
-        vo.setFileSize(object.getFileSize()); vo.setFileType(object.getContentType());
+        return toVO(attachment, object.getFileSize(), object.getContentType());
+    }
+
+    private AttachmentVO toVO(AttachmentEntity attachment, Long fileSize, String fileType) {
+        var vo = new AttachmentVO();
+        vo.setId(attachment.getFileKey());
+        vo.setFileName(attachment.getFileName());
+        vo.setFileSize(fileSize);
+        vo.setFileType(fileType);
         vo.setFileUrl(minio.getFilePreviewUrl(attachment.getFileKey()));
         return vo;
     }
