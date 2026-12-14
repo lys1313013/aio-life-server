@@ -89,11 +89,13 @@ class WeeklyAnalysisPersistenceTest {
         assertFalse(message.getContent().contains("时迹"));
         var row = SsoApiConvertor.INSTANCE.toMessageVO(message);
         reports.fillSummaries(userId, List.of(row));
-        assertTrue(row.getContent().contains("时迹　2小时，比上一周多1小时"));
+        assertTrue(row.getContent().contains("时迹　未分类用时最多，共2小时，占记录时间的100%。"));
         assertTrue(row.getContent().contains("运动　2天，比上一周多1天"));
         assertTrue(row.getContent().contains("微信读书　1小时，比上一周多40分钟"));
         var report = reports.detail(userId, message.getId());
         assertEquals("2026年12月28日—2027年1月3日", report.period());
+        assertEquals("↑ 1小时", report.time().metric().change());
+        assertEquals("1小时", report.time().categories().getFirst().previousValue());
         assertEquals(7, report.reading().days().size());
         assertEquals(7, report.exercise().workouts().getLast().weekday());
         assertThrows(ResponseStatusException.class, () -> reports.detail(userId + 1, message.getId()));

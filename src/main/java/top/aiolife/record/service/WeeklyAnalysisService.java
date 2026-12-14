@@ -7,7 +7,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -63,11 +62,11 @@ public class WeeklyAnalysisService {
                 row.setContent("本期分析暂无可见数据");
                 continue;
             }
-            var metrics = new ArrayList<Metric>();
-            if (report.time() != null) metrics.add(report.time().metric());
-            if (report.exercise() != null) metrics.add(report.exercise().metric());
-            if (report.reading() != null) metrics.add(report.reading().metric());
-            row.setContent(metrics.stream().map(WeeklyAnalysisService::summary).collect(Collectors.joining("\n\n")));
+            var lines = new ArrayList<String>();
+            if (report.time() != null) lines.add("时迹　" + report.time().metric().insight());
+            if (report.exercise() != null) lines.add(summary(report.exercise().metric()));
+            if (report.reading() != null) lines.add(summary(report.reading().metric()));
+            row.setContent(String.join("\n\n", lines));
         }
     }
 
@@ -86,7 +85,7 @@ public class WeeklyAnalysisService {
                 try {
                     var saved = json.readValue(row.getWeeklySnapshot(), WeeklyAnalysisVO.class);
                     var report = new WeeklyAnalysisVO(saved.period(), saved.previousPeriod(),
-                            visible.time() ? saved.time() : null,
+                            visible.time() ? WeeklyTimeAnalysis.fromSnapshot(saved.time()) : null,
                             visible.exercise() ? saved.exercise() : null,
                             visible.reading() ? saved.reading() : null);
                     if (report.time() != null || report.exercise() != null || report.reading() != null) {

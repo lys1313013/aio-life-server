@@ -22,7 +22,6 @@ import top.aiolife.record.mapper.ITimeRecordMapper;
 import top.aiolife.record.pojo.query.ExerciseStatisticsQuery;
 import top.aiolife.record.pojo.vo.ExerciseStatisticsPointVO;
 import top.aiolife.record.pojo.vo.WeeklyAnalysisVO;
-import top.aiolife.record.pojo.vo.WeeklyAnalysisVO.Category;
 import top.aiolife.record.pojo.vo.WeeklyAnalysisVO.Exercise;
 import top.aiolife.record.pojo.vo.WeeklyAnalysisVO.Metric;
 import top.aiolife.record.pojo.vo.WeeklyAnalysisVO.Reading;
@@ -104,29 +103,14 @@ public class WeeklyAnalysisJob {
             categories.listUserCategories(userId).forEach(c -> names.put(c.getId(), c.getName()));
         }
         Map<Long, int[]> totals = new HashMap<>();
-        int current = 0;
-        int previous = 0;
         for (var row : rows) {
             var pair = totals.computeIfAbsent(row.getCategoryId(), key -> new int[2]);
-            int minutes = row.getDurationMinutes();
-            if (row.getDate().isBefore(start)) {
-                pair[1] += minutes;
-                previous += minutes;
-            } else {
-                pair[0] += minutes;
-                current += minutes;
-            }
+            pair[row.getDate().isBefore(start) ? 1 : 0] += row.getDurationMinutes();
         }
-        var parts = totals.entrySet().stream().map(entry -> {
-            int[] pair = entry.getValue();
-            return new Category(names.getOrDefault(entry.getKey(), "未分类"), pair[0], pair[1],
-                    duration(pair[0]), change(pair[0] - pair[1]));
-        }).sorted(Comparator.comparingInt(Category::minutes).reversed().thenComparing(Category::name)).toList();
-        String insight = current == 0 ? "本期暂无时迹记录。"
-                : "记录最多的是" + parts.getFirst().name() + "，共" + parts.getFirst().value() + "。";
-        int delta = current - previous;
-        return new Time(metric("时迹", duration(current), delta, duration(Math.abs(delta)), insight),
-                current, previous, duration(previous), parts);
+        return WeeklyTimeAnalysis.analyze(totals.entrySet().stream()
+                .map(entry -> new WeeklyTimeAnalysis.Usage(names.getOrDefault(entry.getKey(), "未分类"),
+                        entry.getValue()[0], entry.getValue()[1]))
+                .toList());
     }
 
     private Exercise exercise(long userId, LocalDate start) {
@@ -181,21 +165,12 @@ public class WeeklyAnalysisJob {
         return new Metric(label, value, change, comparison(delta, amount), insight);
     }
 
-    private static String change(int minutes) {
-        return comparison(minutes, duration(Math.abs(minutes)));
-    }
-
     private static String comparison(int delta, String amount) {
         if (delta == 0) return "与上一周持平";
         return "比上一周" + (delta > 0 ? "多" : "少") + amount;
     }
 
     private static String seconds(int seconds) {
-        return seconds > 0 && seconds < 60 ? "不足1分钟" : duration((int) Math.round(seconds / 60.0));
-    }
-
-    private static String duration(int minutes) {
-        if (minutes < 60) return minutes + "分钟";
-        return minutes / 60 + "小时" + (minutes % 60 == 0 ? "" : minutes % 60 + "分");
+        return seconds > 0 && seconds < 60 ? "不足1分钟" : WeeklyTimeAnalysis.duration((int) Math.round(seconds / 60.0));
     }
 }
