@@ -43,7 +43,7 @@ class ShanbayOpenApiClientTest {
     }
 
     @Test
-    void getCard_任务生成后按当前词书显示进度和时长() {
+    void getCard_任务生成后未完成任务显示未打卡和零分钟() {
         binding.setAccessToken(KEY);
         expectCurrentBook();
         server.expect(requestTo(PROGRESS)).andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + KEY))
@@ -59,11 +59,26 @@ class ShanbayOpenApiClientTest {
         assertEquals("—", pending.getTotalValue());
         assertEquals(15, pending.getRefreshInterval());
         var loaded = provider.getCard(42L);
-        assertEquals("28/50 词", loaded.getValue());
-        assertEquals("18 分钟", loaded.getTotalValue());
-        assertEquals("词书今日时长", loaded.getTotalTitle());
+        assertEquals("未打卡", loaded.getValue());
+        assertEquals("#ff4d4f", loaded.getValueColor());
+        assertEquals("0 分钟", loaded.getTotalValue());
+        assertEquals("今日时长", loaded.getTotalTitle());
         assertEquals("https://web.shanbay.com/wordsweb/#/books/setting/demo", loaded.getTitleClickUrl());
         assertEquals(600, loaded.getRefreshInterval());
+        server.verify();
+    }
+
+    @Test
+    void getCard_已打卡按分钟四舍五入() {
+        binding.setAccessToken(KEY);
+        expectCurrentBook();
+        server.expect(requestTo(PROGRESS)).andRespond(withSuccess("""
+                {"learning_time":1110,"is_finished":true}
+                """, MediaType.APPLICATION_JSON));
+        var card = provider.getCard(42L);
+        assertEquals("已打卡", card.getValue());
+        assertEquals("#3fb27f", card.getValueColor());
+        assertEquals("19 分钟", card.getTotalValue());
         server.verify();
     }
 

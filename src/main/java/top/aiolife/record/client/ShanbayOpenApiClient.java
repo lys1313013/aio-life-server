@@ -70,9 +70,7 @@ public class ShanbayOpenApiClient {
             if (!finished.isBoolean()) {
                 throw new IllegalStateException("扇贝学习进度异常，请稍后重试");
             }
-            long learned = (long) count(progress, "a_finished_count") + count(progress, "c_finished_count");
-            long planned = (long) count(progress, "a_count") + count(progress, "c_count");
-            return new LearningProgress(learned, planned, count(progress, "learning_time"), finished.booleanValue());
+            return new LearningProgress(count(progress, "learning_time"), finished.booleanValue());
         });
     }
 
@@ -119,5 +117,5 @@ public class ShanbayOpenApiClient {
         return new IllegalStateException("扇贝服务暂不可用，请稍后重试");
     }
 
-    public record LearningProgress(long learnedWords, long plannedWords, int learningSeconds, boolean finished) {}
+    public record LearningProgress(int learningSeconds, boolean finished) {}
 }

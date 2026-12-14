@@ -30,7 +30,7 @@ public class ShanbayCardProvider implements DashboardCardProvider {
 
     @Override
     public String getTotalTitle() {
-        return "词书今日时长";
+        return "今日时长";
     }
 
     @Override
@@ -69,10 +69,11 @@ public class ShanbayCardProvider implements DashboardCardProvider {
             card.setRefreshInterval(TASK_PENDING_REFRESH_SECONDS);
             return card;
         }
-        card.setValue(progress.learnedWords() + "/" + progress.plannedWords() + " 词");
-        card.setValueColor(progress.finished() ? DashboardCardColors.POSITIVE : "");
-        int seconds = progress.learningSeconds();
-        card.setTotalValue(seconds < 60 ? seconds + " 秒" : seconds / 60 + " 分钟");
+        boolean checkedIn = progress.finished();
+        card.setValue(checkedIn ? "已打卡" : "未打卡");
+        card.setValueColor(checkedIn ? DashboardCardColors.POSITIVE : DashboardCardColors.NEGATIVE);
+        long minutes = checkedIn ? Math.round(progress.learningSeconds() / 60.0) : 0;
+        card.setTotalValue(minutes + " 分钟");
         return card;
     }
 
