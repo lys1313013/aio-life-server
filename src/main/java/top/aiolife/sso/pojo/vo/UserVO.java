@@ -22,6 +22,8 @@ public class UserVO {
 
     private String nickname;
 
+    private String avatarUrl;
+
     private String email;
 
     private String role;

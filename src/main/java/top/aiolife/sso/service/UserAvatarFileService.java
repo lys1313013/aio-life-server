@@ -5,6 +5,9 @@ import top.aiolife.record.service.VideoCoverStorage;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +37,19 @@ public class UserAvatarFileService {
         if(file!=null) file=files.selectWithObject(file.getId());
         if (!isAvatar(file, userId)) return new Avatar(null, null);
         return new Avatar(file.getFileKey(), minio.getPublicImageUrl(file.getHashValue(), file.getFileType()));
+    }
+
+    /** 用户列表只返回本页用户本人已绑定并公开的头像地址。 */
+    public Map<Long, String> publicUrls(Collection<Long> userIds) {
+        if (userIds.isEmpty()) return Map.of();
+        Map<Long, String> urls = new HashMap<>();
+        for (AttachmentEntity file : files.selectWithObjectByBiz(BIZ_TYPE, userIds)) {
+            Long userId = file.getBizId();
+            if (!isAvatar(file, userId) || !Objects.equals(file.getIsPublic(), 1)) continue;
+            String url = minio.getPublicImageUrl(file.getHashValue(), file.getFileType());
+            if (url != null) urls.put(userId, url);
+        }
+        return urls;
     }
 
     /** null 或空白清除当前头像；替换只解除旧关联，不删除存储对象。 */

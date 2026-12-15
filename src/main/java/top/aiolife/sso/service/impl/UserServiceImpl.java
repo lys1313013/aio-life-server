@@ -256,8 +256,10 @@ public class UserServiceImpl implements IUserService {
         userMapper.selectPage(page, wrapper);
 
         Map<Long, LocalDateTime> redisLastActiveMap = buildRedisLastActiveMap(page.getRecords());
+        Map<Long, String> avatarUrls = avatarFiles.publicUrls(page.getRecords().stream().map(UserEntity::getId).toList());
         List<UserVO> voList = page.getRecords().stream().map(user -> {
             UserVO vo = UserConvertor.INSTANCE.entity2VO(user);
+            vo.setAvatarUrl(avatarUrls.get(user.getId()));
             vo.setIsOnline(StpUtil.isLogin(user.getId()));
             vo.setLastActiveTime(maxTime(vo.getLastActiveTime(), redisLastActiveMap.get(user.getId())));
             return vo;

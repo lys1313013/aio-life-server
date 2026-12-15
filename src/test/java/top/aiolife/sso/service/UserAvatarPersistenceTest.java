@@ -1,5 +1,6 @@
 package top.aiolife.sso.service;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import org.h2.jdbcx.JdbcDataSource;
@@ -10,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
+import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.util.MinioUtil;
 import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.record.service.IMailService;
@@ -64,6 +66,23 @@ class UserAvatarPersistenceTest {
         assertEquals(ID,users.getUserBasicInfo(42L).getAvatarFileId());
         assertEquals("https://example.test/api/f/"+"a".repeat(64)+".png",users.getUserBasicInfo(42L).getAvatarUrl());
     }
+    @Test void 用户列表按归属返回公开头像且不串用其他用户的头像() {
+        jdbc.update("INSERT INTO sys_user(id,nickname) VALUES(43,'other')");
+        tx.executeWithoutResult(s -> users.updateUser(update(), ID, true));
+        try (var ignored = mockStatic(StpUtil.class)) {
+            var rows = users.getUserList(new CommonQuery<>()).getItems();
+            assertEquals(2, rows.size());
+            for (var row : rows) {
+                assertEquals(row.getId() == 42L ? "https://example.test/api/f/" + "a".repeat(64) + ".png" : null,
+                        row.getAvatarUrl());
+            }
+            jdbc.update("UPDATE attachment SET biz_id=43 WHERE file_key=?", ID);
+            assertTrue(users.getUserList(new CommonQuery<>()).getItems().stream().allMatch(row -> row.getAvatarUrl() == null));
+            jdbc.update("UPDATE attachment SET biz_id=42, is_public=0 WHERE file_key=?", ID);
+            assertTrue(users.getUserList(new CommonQuery<>()).getItems().stream().allMatch(row -> row.getAvatarUrl() == null));
+        }
+    }
+
     @Test void 缺省不变显式null解除关联且不删除文件() {
         tx.executeWithoutResult(s -> users.updateUser(update(),ID,true));
         tx.executeWithoutResult(s -> users.updateUser(update(),null,false)); assertEquals(ID,saved());

@@ -21,5 +21,6 @@ public interface UserConvertor {
 
     // 在线状态由 UserServiceImpl 从 Sa-Token 会话查询，数据库实体不保存该状态。
     @Mapping(target = "isOnline", ignore = true)
+    @Mapping(target = "avatarUrl", ignore = true)
     UserVO entity2VO(UserEntity userEntity);
 }
