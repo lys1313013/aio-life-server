@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.stereotype.Service;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import top.aiolife.core.exception.ApiException;
@@ -18,6 +19,7 @@ import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.util.SysUtil;
 import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.pojo.entity.DeviceEntity;
+import top.aiolife.record.pojo.query.DeviceFilterQuery;
 import top.aiolife.record.pojo.query.DeviceQuery;
 import top.aiolife.record.pojo.vo.DeviceStatisticsVO;
 import top.aiolife.record.service.IDeviceService;
@@ -42,7 +44,7 @@ public class DeviceServiceImpl extends ServiceImpl<IDeviceMapper, DeviceEntity> 
             wrapper.eq(SysUtil.isNotEmpty(condition.getType()), DeviceEntity::getType, condition.getType());
             IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(condition.getName()), condition.getName(),
                     DeviceEntity::getName);
-            matchKeyword(wrapper, condition.getKeyword());
+            applyFilters(wrapper, condition);
         }
         QueryOrder.descNullsLast(wrapper, DeviceEntity::getPurchaseDate).orderByDesc(DeviceEntity::getId);
         Page<DeviceEntity> result = baseMapper.selectPage(new Page<>(page, pageSize), wrapper);
@@ -51,15 +53,37 @@ public class DeviceServiceImpl extends ServiceImpl<IDeviceMapper, DeviceEntity> 
     }
 
     @Override
-    public List<DeviceStatisticsVO> statisticsForUser(long userId, String keyword) {
+    public List<DeviceStatisticsVO> statisticsForUser(long userId, DeviceFilterQuery condition) {
         LambdaQueryWrapper<DeviceEntity> filter = new LambdaQueryWrapper<>();
-        matchKeyword(filter, keyword);
+        applyFilters(filter, condition);
         return baseMapper.statistics(userId, filter);
     }
 
-    private void matchKeyword(LambdaQueryWrapper<DeviceEntity> wrapper, String keyword) {
-        IlikeQuery.anyOfLiteral(wrapper, keyword,
+    private void applyFilters(LambdaQueryWrapper<DeviceEntity> wrapper, DeviceFilterQuery condition) {
+        LocalDate start = condition.getStartDate();
+        LocalDate end = condition.getEndDate();
+        BigDecimal min = condition.getMinPrice();
+        BigDecimal max = condition.getMaxPrice();
+        if (start != null && end != null && start.isAfter(end)) {
+            throw new ApiException(ResponseCodeConst.PARAM_FAIL, "开始日期不能晚于结束日期");
+        }
+        validatePrice(min);
+        validatePrice(max);
+        if (min != null && max != null && min.compareTo(max) > 0) {
+            throw new ApiException(ResponseCodeConst.PARAM_FAIL, "最低价不能高于最高价");
+        }
+        wrapper.ge(start != null, DeviceEntity::getPurchaseDate, start)
+                .le(end != null, DeviceEntity::getPurchaseDate, end)
+                .ge(min != null, DeviceEntity::getPurchasePrice, min)
+                .le(max != null, DeviceEntity::getPurchasePrice, max);
+        IlikeQuery.anyOfLiteral(wrapper, condition.getKeyword(),
                 DeviceEntity::getName, DeviceEntity::getSpec, DeviceEntity::getRemark);
+    }
+
+    private void validatePrice(BigDecimal price) {
+        if (price != null && (price.signum() < 0 || price.scale() > 2 || price.precision() - price.scale() > 8)) {
+            throw new ApiException(ResponseCodeConst.PARAM_FAIL, "价格须为非负数，最多8位整数、2位小数");
+        }
     }
 
     @Override

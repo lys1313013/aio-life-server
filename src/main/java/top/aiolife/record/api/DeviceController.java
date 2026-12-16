@@ -15,6 +15,7 @@ import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.vo.DeviceStatisticsVO;
+import top.aiolife.record.pojo.query.DeviceFilterQuery;
 import top.aiolife.record.pojo.query.DeviceQuery;
 import top.aiolife.record.pojo.req.DeviceCreateReq;
 import top.aiolife.record.pojo.req.DeviceUpdateReq;
@@ -50,8 +51,8 @@ public class DeviceController {
     @Operation(summary = "查询全部和各分类的设备统计")
     @GetMapping("/statistics")
     public ApiResponse<List<DeviceStatisticsVO>> statistics(@CurrentUserId String userId,
-                                                            @RequestParam(required = false) String keyword) {
-        return ApiResponse.success(deviceService.statisticsForUser(IdCodec.decode(userId), keyword));
+                                                            @QueryParams DeviceFilterQuery filter) {
+        return ApiResponse.success(deviceService.statisticsForUser(IdCodec.decode(userId), filter));
     }
 
     @Operation(summary = "新增设备")

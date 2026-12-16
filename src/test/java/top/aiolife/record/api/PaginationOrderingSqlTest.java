@@ -28,6 +28,7 @@ import org.springframework.http.converter.json.MappingJackson2HttpMessageConvert
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.util.LinkedMultiValueMap;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import top.aiolife.bankcard.service.BankCardDictionaryGuard;
@@ -222,6 +223,60 @@ class PaginationOrderingSqlTest {
                     .andExpect(jsonPath("$.data.length()").value(1))
                     .andExpect(jsonPath("$.data[0].type").value(""))
                     .andExpect(jsonPath("$.data[0].count").value(0));
+        }
+    }
+
+    @Test
+    void 设备按购买日期和价格筛选后再分页和统计() throws Exception {
+        jdbc.update("""
+                INSERT INTO device (id, user_id, name, type, purchase_date, purchase_price)
+                VALUES (31,7,'测试一','81','2026-10-01',0),
+                       (32,7,'测试二','81','2026-10-31',12.30),
+                       (33,7,'测试三','82','2026-10-15',12.31),
+                       (34,7,'测试四','82','2026-11-01',10),
+                       (35,7,'测试五','82',NULL,10),
+                       (36,7,'测试六','82','2026-10-20',NULL),
+                       (37,7,'其他','82','2026-10-20',8)
+                """);
+        var service = new DeviceServiceImpl(mock(RecordImageService.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "baseMapper", session.getMapper(IDeviceMapper.class));
+        var devices = mvc(new DeviceController(service, mock(DeviceExpenseService.class)));
+        try (var login = mockStatic(StpUtil.class)) {
+            login.when(StpUtil::getLoginIdAsString).thenReturn("7");
+            var filters = new LinkedMultiValueMap<String, String>();
+            filters.add("keyword", "测试");
+            filters.add("startDate", "2026-10-01");
+            filters.add("endDate", "2026-10-31");
+            filters.add("minPrice", "0");
+            filters.add("maxPrice", "12.30");
+            devices.perform(get("/device/query").params(filters).param("pageSize", "1").param("page", "2"))
+                    .andExpect(jsonPath("$.data.total").value(2))
+                    .andExpect(jsonPath("$.data.items[0].id").value("31"));
+            JsonNode stats = json.readTree(devices.perform(get("/device/statistics").params(filters))
+                    .andExpect(jsonPath("$.code").value(0))
+                    .andReturn().getResponse().getContentAsByteArray()).path("data");
+            var byType = new HashMap<String, JsonNode>();
+            for (JsonNode row : stats) byType.put(row.path("type").asText(), row);
+            assertEquals(2, byType.get("").get("count").asInt());
+            assertEquals(2, byType.get("81").get("count").asInt());
+            assertEquals(0, byType.get("82").get("count").asInt());
+            assertEquals(0, new BigDecimal("12.30").compareTo(new BigDecimal(byType.get("").get("amount").asText())));
+            devices.perform(get("/device/query").param("type", "82").param("minPrice", "10"))
+                    .andExpect(jsonPath("$.data.total").value(3));
+            devices.perform(get("/device/query").param("startDate", "2026-10-31"))
+                    .andExpect(jsonPath("$.data.total").value(2));
+            devices.perform(get("/device/query").param("maxPrice", "0"))
+                    .andExpect(jsonPath("$.data.total").value(1));
+            for (String path : List.of("/device/query", "/device/statistics")) {
+                devices.perform(get(path).param("startDate", "2026-10-31").param("endDate", "2026-10-01"))
+                        .andExpect(jsonPath("$.code").value(100400));
+                devices.perform(get(path).param("minPrice", "1").param("maxPrice", "0"))
+                        .andExpect(jsonPath("$.code").value(100400));
+                for (String invalid : List.of("-1", "0.001", "100000000")) {
+                    devices.perform(get(path).param("minPrice", invalid))
+                            .andExpect(jsonPath("$.code").value(100400));
+                }
+            }
         }
     }
 
