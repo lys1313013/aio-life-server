@@ -1,6 +1,6 @@
 # Membership platform logos
 
-Collected 2026-10-05. Public official website icon/apple-touch-icon links, verified publisher application icons from Apple App Store, and open-source brand icon packages only. No login session, user account image, or personal media accessed.
+Collected 2026-10-05. Public official website icon/apple-touch-icon links, verified publisher application icons from Apple App Store and Google Play, and open-source brand icon packages only. No login session, user account image, or personal media accessed.
 
 Use membership-icons.json as the canonical key/name/file/source/license map. Brand marks identify membership platforms only; no endorsement is implied. Official site assets have no identified open redistribution license. Simple Icons is CC0-1.0; LobeHub is MIT. Their licenses do not override trademark rights. Source license texts and vector/original assets are retained in sources/.
 
@@ -19,3 +19,7 @@ iCloud+ and Xiaomi Cloud were added on 2026-10-11. Their official PNG assets are
 KFC China was added on 2026-10-19 using the verified publisher application icon from Apple App Store (app ID `587238847`, bundle ID `com.yum.kfc.brand`). The original 512px PNG is preserved byte-for-byte, including its official application artwork and brand colors in both themes. Publisher metadata, original asset, source URL and SHA-256 hash are retained in the catalog and `sources/`.
 
 Eight additional lifestyle platforms were added on 2026-10-19: McDonald’s China, Pizza Hut China, Burger King China, Starbucks China, Luckin Coffee, Taobao Instant Commerce (formerly Ele.me), Sam’s Club China and Costco China. Each uses its verified publisher application icon from Apple App Store, matched by app ID and bundle ID. Official Apple CDN 128px PNGs are preserved byte-for-byte. Original artwork, publisher metadata, source URLs, dimensions and SHA-256 hashes are retained in the catalog and `sources/`. The Ele.me key remains `eleme`; the displayed name includes both current and former names for recognition.
+
+WeRead (微信读书, App Store ID `952059546`, bundle ID `com.tencent.weread`) and Taobao (Google Play package `com.taobao.taobao`) use the official 128px PNGs retrieved on 2026-12-15. The Taobao icon uses the standard orange tile without seasonal promotion text. Both files are preserved byte-for-byte and used in both themes. Publisher metadata and the source PNGs are retained in `sources/`.
+
+Duolingo (多邻国, App Store ID `570060128`, bundle ID `com.duolingo.DuolingoMobile`) and Shanbay Words (扇贝单词英语版, App Store ID `698013609`, bundle ID `com.beeblio.sentence`) use the official Apple CDN 128px PNGs retrieved on 2026-12-15. Both themes use the original files. Publisher metadata and source PNGs are retained in `sources/`.

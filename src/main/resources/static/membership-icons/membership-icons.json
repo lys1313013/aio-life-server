@@ -183,19 +183,18 @@
     "key": "taobao",
     "name": "淘宝 / 88VIP",
     "file": "taobao.png",
-    "source": "https://github.com/simple-icons/simple-icons/blob/16.33.0/icons/taobao.svg",
-    "upstreamBrandSource": "https://www.alibabagroup.com/en/ir/reports",
-    "license": "CC0-1.0 (Simple Icons); third-party trademarks remain owned by respective brands",
-    "sourceFile": "sources/taobao.svg",
-    "color": "#E94F20",
-    "conversion": "SVG currentColor replaced with Simple Icons brand color; Chromium transparent 128x128 PNG rasterization; geometry unchanged",
-    "sha256": "97813fe7097e9b2876fab391dffbe1c86e7d46d1add4885d68516ad35e1a365f",
-    "bytes": 6908,
+    "source": "https://play-lh.googleusercontent.com/IgM2rXXEPQnemQu05w_EZm6aYWLSo2twvxshclPtjUGal50xxtHS-NowYPcmA1GRl3ZIZvVoQf9AJcnPCJ6MFQ=s128",
+    "upstreamBrandSource": "https://play.google.com/store/apps/details?id=com.taobao.taobao&hl=zh_CN",
+    "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
+    "sourceFile": "sources/taobao.png",
+    "publisherMetadata": "sources/taobao-google-play.json",
+    "conversion": "Official Google Play CDN 128px PNG preserved byte-for-byte",
+    "sha256": "6ef5d73a6bc14ab866ab968a148819bc0b6d6934f93f2b863113ab9f2f604bc9",
+    "bytes": 9890,
     "dimensions": [
       128,
       128
-    ],
-    "upstreamOriginalFile": "sources/taobao.original.svg"
+    ]
   },
   {
     "key": "meituan",
@@ -641,6 +640,57 @@
     "notes": "Embedded PNG from official user guide header",
     "sha256": "5ceba73d044c856c649be1d51260c309a5d2bffebc64c68f4454fd5c589a76d0",
     "bytes": 5092
+  },
+  {
+    "key": "weread",
+    "name": "微信读书",
+    "file": "weread.png",
+    "source": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/da/2d/f2/da2df269-d100-27ef-8ebf-5657524bc02c/AppIcon-0-0-1x_U007epad-0-11-0-85-220.png/128x128bb.png",
+    "upstreamBrandSource": "https://apps.apple.com/cn/app/%E5%BE%AE%E4%BF%A1%E8%AF%BB%E4%B9%A6/id952059546?uo=4",
+    "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
+    "sourceFile": "sources/weread.png",
+    "publisherMetadata": "sources/weread-app-store.json",
+    "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
+    "sha256": "536a9285b90d1ef766bea72b52348f4def5a4df6de337c47386f0aa729a8d964",
+    "bytes": 6818,
+    "dimensions": [
+      128,
+      128
+    ]
+  },
+  {
+    "key": "duolingo",
+    "name": "多邻国",
+    "file": "duolingo.png",
+    "source": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/a9/f3/6b/a9f36bb3-dc18-fbe5-6acd-2130afea7929/AppIcon-0-0-1x_U007epad-0-1-85-220.png/128x128bb.png",
+    "upstreamBrandSource": "https://apps.apple.com/cn/app/%E5%A4%9A%E9%82%BB%E5%9B%BDduolingo%E8%8B%B1%E8%AF%AD%E6%97%A5%E8%AF%AD%E6%B3%95%E8%AF%AD/id570060128?uo=4",
+    "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
+    "sourceFile": "sources/duolingo.png",
+    "publisherMetadata": "sources/duolingo-app-store.json",
+    "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
+    "sha256": "ed4f2b872b35e0dafc8fbdcd73f09a2f0d73249957ec2ed50d047e054cc4f050",
+    "bytes": 8273,
+    "dimensions": [
+      128,
+      128
+    ]
+  },
+  {
+    "key": "shanbay_words",
+    "name": "扇贝单词",
+    "file": "shanbay_words.png",
+    "source": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/0b/1a/60/0b1a6023-f42e-cf13-4b3b-a800094146a1/AppIconLiquid-0-0-1x_U007epad-0-1-sRGB-85-220.png/128x128bb.png",
+    "upstreamBrandSource": "https://apps.apple.com/cn/app/%E6%89%87%E8%B4%9D%E5%8D%95%E8%AF%8D%E8%8B%B1%E8%AF%AD%E7%89%88-%E5%9B%9B%E5%85%AD%E7%BA%A7%E8%83%8C%E5%8D%95%E8%AF%8D-%E8%80%83%E7%A0%94%E5%8D%95%E8%AF%8D%E5%BF%85%E5%A4%87/id698013609?uo=4",
+    "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
+    "sourceFile": "sources/shanbay_words.png",
+    "publisherMetadata": "sources/shanbay_words-app-store.json",
+    "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
+    "sha256": "2e9216be9ad05ad2700101bdbeb4a6cece42b305c189ac37d29df0f80d943c80",
+    "bytes": 15212,
+    "dimensions": [
+      128,
+      128
+    ]
   },
   {
     "key": "kfc",
