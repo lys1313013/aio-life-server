@@ -7,10 +7,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Period;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,8 +31,17 @@ public class MembershipRecordWriteService {
     private static final long DEFAULT_REMIND_DAYS = 7;
     private static final String DEFAULT_BILLING_CYCLE = "month";
     private static final BigDecimal DAYS_PER_MONTH = BigDecimal.valueOf(30);
-    private static final Set<String> BILLING_CYCLES = Set.of(
-            "week", "two_weeks", "month", "quarter", "half_year", "year"
+    private static final Map<String, Period> BILLING_CYCLES = Map.of(
+            "week", Period.ofWeeks(1),
+            "two_weeks", Period.ofWeeks(2),
+            "month", Period.ofMonths(1),
+            "two_months", Period.ofMonths(2),
+            "quarter", Period.ofMonths(3),
+            "half_year", Period.ofMonths(6),
+            "year", Period.ofYears(1),
+            "two_years", Period.ofYears(2),
+            "three_years", Period.ofYears(3),
+            "five_years", Period.ofYears(5)
     );
 
     private final IMembershipMapper mapper;
@@ -123,10 +132,11 @@ public class MembershipRecordWriteService {
             billingCycle = DEFAULT_BILLING_CYCLE;
             req.setBillingCycle(billingCycle);
         }
-        if (!BILLING_CYCLES.contains(billingCycle)) throw new IllegalArgumentException("不支持的计费周期");
+        Period period = BILLING_CYCLES.get(billingCycle);
+        if (period == null) throw new IllegalArgumentException("不支持的计费周期");
         if (req.getPrice() != null && req.getPrice().signum() < 0) throw new IllegalArgumentException("支付金额不能小于0");
         if (req.getMonthlyAmount() != null && req.getMonthlyAmount().signum() < 0) throw new IllegalArgumentException("月均金额不能小于0");
-        if (req.getMonthlyAmount() == null) req.setMonthlyAmount(calculateMonthlyAmount(req.getPrice(), billingCycle));
+        if (req.getMonthlyAmount() == null) req.setMonthlyAmount(calculateMonthlyAmount(req.getPrice(), period));
         else req.setMonthlyAmount(req.getMonthlyAmount().setScale(2, RoundingMode.HALF_UP));
     }
 
@@ -136,17 +146,13 @@ public class MembershipRecordWriteService {
         return STATUS_ACTIVE;
     }
 
-    private BigDecimal calculateMonthlyAmount(BigDecimal price, String billingCycle) {
-        if (price == null) return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal monthlyAmount = switch (billingCycle) {
-            case "week" -> price.multiply(DAYS_PER_MONTH).divide(BigDecimal.valueOf(7), 2, RoundingMode.HALF_UP);
-            case "two_weeks" -> price.multiply(DAYS_PER_MONTH).divide(BigDecimal.valueOf(14), 2, RoundingMode.HALF_UP);
-            case "quarter" -> price.divide(BigDecimal.valueOf(3), 2, RoundingMode.HALF_UP);
-            case "half_year" -> price.divide(BigDecimal.valueOf(6), 2, RoundingMode.HALF_UP);
-            case "year" -> price.divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP);
-            default -> price.setScale(2, RoundingMode.HALF_UP);
-        };
-        return monthlyAmount.setScale(2, RoundingMode.HALF_UP);
+    private BigDecimal calculateMonthlyAmount(BigDecimal price, Period period) {
+        if (price == null) return BigDecimal.ZERO.setScale(2);
+        // 周付按每月 30 天折算，月付和年付按实际周期月数折算。
+        if (period.getDays() > 0) {
+            return price.multiply(DAYS_PER_MONTH).divide(BigDecimal.valueOf(period.getDays()), 2, RoundingMode.HALF_UP);
+        }
+        return price.divide(BigDecimal.valueOf(period.toTotalMonths()), 2, RoundingMode.HALF_UP);
     }
 
     @Transactional

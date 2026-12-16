@@ -14,6 +14,8 @@ import java.util.concurrent.TimeUnit;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -85,6 +87,37 @@ class MembershipProviderServiceTest {
         var sameDay = req(10L);
         sameDay.setStartDate(sameDay.getExpiryDate());
         assertEquals(sameDay.getExpiryDate(), tx.execute(status -> records.createVO(1, sameDay)).getExpiryDate());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "week, 428.57", "two_weeks, 214.29", "month, 100.00", "two_months, 50.00",
+            "quarter, 33.33", "half_year, 16.67", "year, 8.33", "two_years, 4.17",
+            "three_years, 2.78", "five_years, 1.67"
+    })
+    void testCreateVO_按计费周期折算月均并回读(String cycle, BigDecimal expected) {
+        var request = req(null);
+        request.setPrice(new BigDecimal("100"));
+        request.setBillingCycle(cycle);
+        var created = tx.execute(status -> records.createVO(1, request));
+        var detail = records.detailVO(1, created.getId());
+        assertEquals(cycle, detail.getBillingCycle());
+        assertEquals(expected, detail.getMonthlyAmount());
+    }
+
+    @Test void testUpdateVO_仅变更周期按原价格折算且拒绝未知周期() {
+        var request = req(null);
+        request.setPrice(new BigDecimal("2.01"));
+        var created = tx.execute(status -> records.createVO(1, request));
+        assertEquals("month", created.getBillingCycle());
+        var patch = new MembershipReq();
+        patch.setId(created.getId());
+        patch.setBillingCycle("two_months");
+        var updated = tx.execute(status -> records.updateVO(1, patch));
+        assertEquals("two_months", updated.getBillingCycle());
+        assertEquals(new BigDecimal("1.01"), updated.getMonthlyAmount());
+        patch.setBillingCycle("invalid");
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(status -> records.updateVO(1, patch)));
     }
 
     @Test void 只改备注保留年付费用并使用已有周期重算新价格() {

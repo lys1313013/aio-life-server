@@ -2517,7 +2517,7 @@
       },
       {
         "key": "billing_cycle",
-        "label": "计费周期:week/two_weeks/month/quarter/half_year/year",
+        "label": "计费周期:week/two_weeks/month/two_months/quarter/half_year/year/two_years/three_years/five_years",
         "type": "TEXT"
       },
       {

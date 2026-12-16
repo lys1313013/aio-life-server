@@ -47,7 +47,7 @@ public class MembershipRecordEntity extends BaseEntity {
     private BigDecimal price;
 
     /**
-     * week/two_weeks/month/quarter/half_year/year
+     * 计费周期，取值与 MembershipRecordWriteService 中的 BILLING_CYCLES 一致
      */
     private String billingCycle;
 
