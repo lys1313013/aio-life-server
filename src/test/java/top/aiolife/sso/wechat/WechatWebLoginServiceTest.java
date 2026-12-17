@@ -2,6 +2,7 @@ package top.aiolife.sso.wechat;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
@@ -21,29 +22,60 @@ class WechatWebLoginServiceTest {
     UserEntity user = new UserEntity();
     @BeforeEach void setup() {
         properties.setWebScanEnabled(true);
-        when(client.enabled()).thenReturn(true);
+        properties.setEnabled(true);
+        properties.setAppId("wx_test");
+        properties.setAppSecret("fixture");
         user.setId(13L); user.setWechatOpenid("wx-owner");
         when(users.selectById(13L)).thenReturn(user);
     }
     @Test void 默认关闭且关闭时不取码() {
         properties.setWebScanEnabled(false);
-        assertFalse(service.enabled());
+        assertFalse(service.available());
         assertThrows(ResponseStatusException.class, () -> service.create("ip"));
-        verify(client, never()).webLoginQrCode(anyString());
+        verify(client, never()).webLoginQrCode(same(properties), anyString());
         verifyNoInteractions(tickets);
     }
+    @Test void 取码失败时入口隐藏且同一版本不重复探测() {
+        when(client.webLoginQrCode(same(properties), anyString()))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY))
+                .thenReturn("data:image/png;base64,fixture");
+        assertFalse(service.available());
+        assertFalse(service.available());
+        properties.setWebScanEnvVersion("trial");
+        assertTrue(service.available());
+        assertTrue(service.available());
+        properties.setWebScanEnabled(false);
+        assertFalse(service.available());
+        verify(client, times(2)).webLoginQrCode(same(properties), matches("[a-f0-9]{32}"));
+        verifyNoInteractions(rate, tickets, sessions);
+    }
+    @Test void 实际取码失败立即隐藏入口但不阻止已签发票据轮询() {
+        when(client.webLoginQrCode(same(properties), anyString()))
+                .thenReturn("data:image/png;base64,fixture")
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY))
+                .thenReturn("data:image/png;base64,fixture");
+        var previous = service.create("ip");
+        assertTrue(service.available());
+        assertThrows(ResponseStatusException.class, () -> service.create("ip"));
+        assertFalse(service.available());
+        when(tickets.browser(previous.scene(), previous.browserSecret(), "status")).thenReturn("WAITING");
+        assertEquals("WAITING", service.status(previous.scene(), previous.browserSecret()));
+        service.create("ip");
+        assertTrue(service.available());
+        verify(client, times(3)).webLoginQrCode(same(properties), anyString());
+    }
     @Test void 二维码只含场景且成功取码才保存请求() {
-        when(client.webLoginQrCode(anyString())).thenReturn("data:image/png;base64,fixture");
+        when(client.webLoginQrCode(same(properties), anyString())).thenReturn("data:image/png;base64,fixture");
         var challenge = service.create("ip");
         assertTrue(challenge.scene().matches("[a-f0-9]{32}"));
         assertTrue(challenge.browserSecret().matches("[a-f0-9]{64}"));
         var order = inOrder(client, tickets);
-        order.verify(client).webLoginQrCode(challenge.scene());
+        order.verify(client).webLoginQrCode(properties, challenge.scene());
         order.verify(tickets).create(challenge.scene(), challenge.browserSecret());
         verify(rate).rateLimit("web-create", "ip", 10);
     }
     @Test void 取码失败不创建请求() {
-        when(client.webLoginQrCode(anyString())).thenThrow(new IllegalStateException("upstream"));
+        when(client.webLoginQrCode(same(properties), anyString())).thenThrow(new IllegalStateException("upstream"));
         assertThrows(IllegalStateException.class, () -> service.create("ip"));
         verifyNoInteractions(tickets, sessions);
     }

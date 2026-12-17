@@ -61,8 +61,9 @@ public class WechatMiniClient {
         return configuration == null ? properties : configuration.snapshot().mini();
     }
 
-    public boolean enabled() {
-        WechatMiniProperties properties = settings();
+    public boolean enabled() { return enabled(settings()); }
+
+    static boolean enabled(WechatMiniProperties properties) {
         return properties.isEnabled() && StringUtils.hasText(properties.getAppId())
                 && StringUtils.hasText(properties.getAppSecret());
     }
@@ -70,7 +71,7 @@ public class WechatMiniClient {
     public void requireEnabled() { requireEnabled(settings()); }
 
     private void requireEnabled(WechatMiniProperties properties) {
-        if (!(properties.isEnabled() && StringUtils.hasText(properties.getAppId()) && StringUtils.hasText(properties.getAppSecret()))) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "微信登录暂未开通，请使用账号密码登录");
+        if (!enabled(properties)) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "微信登录暂未开通，请使用账号密码登录");
     }
 
     public Identity exchangeLogin(String code) {
@@ -95,8 +96,7 @@ public class WechatMiniClient {
     }
 
     /** 微信返回图片或 JSON 错误；只接收 PNG/JPEG，绝不将上游错误正文返回前端。 */
-    public String webLoginQrCode(String scene) {
-        WechatMiniProperties properties = settings();
+    String webLoginQrCode(WechatMiniProperties properties, String scene) {
         requireEnabled(properties);
         if (!scene.matches("[a-f0-9]{32}")
                 || !Set.of("release", "trial", "develop").contains(properties.getWebScanEnvVersion())) {

@@ -106,13 +106,23 @@ class WechatMiniClientTest {
                 .andExpect(jsonPath("$.env_version").value("release"))
                 .andExpect(jsonPath("$.browserSecret").doesNotExist())
                 .andRespond(withSuccess(image, MediaType.IMAGE_PNG));
-        assertTrue(client.webLoginQrCode("a".repeat(32)).startsWith("data:image/png;base64,"));
+        assertTrue(client.webLoginQrCode(properties, "a".repeat(32)).startsWith("data:image/png;base64,"));
+        server.verify();
+    }
+
+    @Test void 个人小程序未认证时隐藏扫码入口且不重复请求微信() {
+        server.expect(anything()).andRespond(withSuccess("{\"errcode\":85412}", MediaType.APPLICATION_JSON));
+        properties.setWebScanEnabled(true);
+        var service = new WechatWebLoginService(client, properties, mock(WechatTicketStore.class),
+                mock(WechatWebTicketStore.class), null, null);
+        assertFalse(service.available());
+        assertFalse(service.available());
         server.verify();
     }
 
     @Test void 取码错误不能当图片返回且失效token会清缓存() {
         server.expect(anything()).andRespond(withSuccess("{\"errcode\":42001,\"errmsg\":\"secret-detail\"}", MediaType.TEXT_PLAIN));
-        var error = assertThrows(ResponseStatusException.class, () -> client.webLoginQrCode("b".repeat(32)));
+        var error = assertThrows(ResponseStatusException.class, () -> client.webLoginQrCode(properties, "b".repeat(32)));
         assertFalse(error.getMessage().contains("secret-detail"));
         verify(redis).unlock("auth:wechat:token:wx_test", "app-token");
         server.verify();

@@ -58,6 +58,15 @@ class WechatWebLoginHttpTest {
     }
     @AfterEach void cleanup() { holder.close(); stp.close(); context.close(); }
 
+    @Test void 能力接口返回实际取码可用性且不允许浏览器缓存() throws Exception {
+        when(service.available()).thenReturn(false, true);
+        for (boolean available : new boolean[]{false, true}) {
+            mvc.perform(get("/auth/wechat/web/capabilities")).andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data.enabled").value(available));
+        }
+    }
     @Test void 浏览器接口匿名可访问且敏感响应禁止缓存() throws Exception {
         when(service.create(anyString())).thenReturn(new WechatWebLoginService.Challenge(SCENE, SECRET, "data:image/png;base64,fixture", 300));
         when(service.status(SCENE, SECRET)).thenReturn("WAITING");

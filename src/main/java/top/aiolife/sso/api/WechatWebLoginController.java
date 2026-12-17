@@ -40,7 +40,7 @@ public class WechatWebLoginController {
 
     @Operation(summary = "查询微信网页登录能力")
     @GetMapping("/capabilities")
-    public ApiResponse<Map<String, Boolean>> capabilities() { return ApiResponse.success(Map.of("enabled", service.enabled())); }
+    public ApiResponse<Map<String, Boolean>> capabilities() { return ApiResponse.success(Map.of("enabled", service.available())); }
 
     @Operation(summary = "创建微信网页登录二维码")
     @PostMapping("/create")

@@ -1,5 +1,7 @@
 package top.aiolife.sso.wechat;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -10,6 +12,8 @@ import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.pojo.vo.UserLoginVO;
 import top.aiolife.sso.service.LoginSessionService;
 import top.aiolife.system.service.WechatSystemConfigService;
+
+import java.time.Duration;
 
 @Service
 @RequiredArgsConstructor
@@ -26,20 +30,54 @@ public class WechatWebLoginService {
     private final WechatWebTicketStore tickets;
     private final UserMapper users;
     private final LoginSessionService sessions;
+    private final Cache<ScanTarget, Boolean> availability = Caffeine.newBuilder()
+            .maximumSize(8).expireAfterWrite(Duration.ofMinutes(1)).build();
 
-    public boolean enabled() { return client.enabled() && settings().isWebScanEnabled(); }
+    private record ScanTarget(String appId, String version) {}
 
-    private void requireEnabled() {
-        if (!enabled()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "网页微信扫码登录暂未开放");
+    private ScanTarget scanTarget(WechatMiniProperties current) {
+        return new ScanTarget(current.getAppId(), current.getWebScanEnvVersion());
+    }
+
+    private boolean enabled(WechatMiniProperties current) {
+        return current.isWebScanEnabled() && WechatMiniClient.enabled(current);
+    }
+
+    /** 只探测入口可用性，不创建登录票据，也不影响已发出的二维码。 */
+    public boolean available() {
+        WechatMiniProperties current = settings();
+        if (!enabled(current)) return false;
+        return availability.get(scanTarget(current), target -> {
+            try {
+                client.webLoginQrCode(current, WechatWebTicketStore.random(16));
+                return true;
+            } catch (ResponseStatusException unavailable) {
+                return false;
+            }
+        });
+    }
+
+    private WechatMiniProperties requireEnabled() {
+        WechatMiniProperties current = settings();
+        if (!enabled(current)) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "网页微信扫码登录暂未开放");
+        return current;
     }
 
     public Challenge create(String ip) {
-        requireEnabled();
+        WechatMiniProperties current = requireEnabled();
         rate.rateLimit("web-create", ip, 10);
         rate.rateLimit("web-create-global", "all", 100);
         String scene = WechatWebTicketStore.random(16);
         String secret = WechatWebTicketStore.random(32);
-        String image = client.webLoginQrCode(scene);
+        ScanTarget target = scanTarget(current);
+        String image;
+        try {
+            image = client.webLoginQrCode(current, scene);
+        } catch (ResponseStatusException unavailable) {
+            availability.put(target, false);
+            throw unavailable;
+        }
+        availability.put(target, true);
         // 微信取码成功后才开始计时，失败不留下可使用的登录请求。
         tickets.create(scene, secret);
         return new Challenge(scene, secret, image, WechatWebTicketStore.EXPIRES_IN);
