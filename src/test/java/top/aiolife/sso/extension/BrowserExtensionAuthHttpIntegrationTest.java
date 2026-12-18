@@ -25,6 +25,7 @@ import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.service.AuthAttemptStore;
 import top.aiolife.sso.service.AuthAttemptStore.EmailPurpose;
+import top.aiolife.sso.util.PasswordUtil;
 import top.aiolife.support.CurrentSchema;
 
 import java.nio.charset.StandardCharsets;
@@ -91,6 +92,7 @@ class BrowserExtensionAuthHttpIntegrationTest {
         user.setUsername("extension_" + UUID.randomUUID().toString().replace("-", ""));
         email = user.getUsername() + "@example.test";
         user.setEmail(email);
+        user.setPassword(PasswordUtil.hashPassword(UUID.randomUUID().toString()));
         user.setNickname("浏览器授权测试");
         user.setRole("user");
         user.setIsDeleted(0);
