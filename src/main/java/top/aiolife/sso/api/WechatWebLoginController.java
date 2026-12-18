@@ -48,7 +48,33 @@ public class WechatWebLoginController {
         return ApiResponse.success(service.create(request.getRemoteAddr()));
     }
 
-    @Operation(summary = "查询微信网页登录状态")
+    @Operation(summary = "创建微信绑定邮箱二维码")
+    @PostMapping("/email-challenges")
+    public ApiResponse<WechatWebLoginService.Challenge> createEmailChallenge(@CurrentUserId String userId,
+                                                                            HttpServletRequest request) {
+        AuthService.requireAccountSession();
+        return ApiResponse.success(service.createEmailChallenge(IdCodec.decode(userId), request.getRemoteAddr()));
+    }
+
+    @Operation(summary = "创建微信首次设密二维码")
+    @PostMapping("/password-challenges")
+    public ApiResponse<WechatWebLoginService.Challenge> createPasswordChallenge(@CurrentUserId String userId,
+                                                                               HttpServletRequest request) {
+        AuthService.requireAccountSession();
+        return ApiResponse.success(service.createPasswordChallenge(IdCodec.decode(userId), request.getRemoteAddr()));
+    }
+
+    @Operation(summary = "通过微信扫码首次设置登录密码")
+    @PostMapping("/password")
+    public ApiResponse<Void> initializePassword(@CurrentUserId String userId, @Valid @RequestBody PasswordRequest body,
+                                                HttpServletRequest request) {
+        AuthService.requireAccountSession();
+        service.initializePassword(IdCodec.decode(userId), body.scene(), body.browserSecret(),
+                body.newPassword(), request.getRemoteAddr());
+        return ApiResponse.success();
+    }
+
+    @Operation(summary = "查询微信网页扫码状态")
     @PostMapping("/status")
     public ApiResponse<Map<String, String>> status(@Valid @RequestBody BrowserRequest body) {
         return state(service.status(body.scene(), body.browserSecret()));
@@ -67,23 +93,23 @@ public class WechatWebLoginController {
         return ApiResponse.success();
     }
 
-    @Operation(summary = "扫描微信网页登录二维码")
+    @Operation(summary = "扫描微信网页二维码")
     @PostMapping("/scan")
-    public ApiResponse<Map<String, String>> scan(@CurrentUserId String userId, @Valid @RequestBody ScanRequest body) {
+    public ApiResponse<WechatWebLoginService.ScanResult> scan(@CurrentUserId String userId, @Valid @RequestBody ScanRequest body) {
         AuthService.requireAccountSession();
-        return state(service.scan(body.scene(), IdCodec.decode(userId)));
+        return ApiResponse.success(service.scan(body.scene(), IdCodec.decode(userId)));
     }
 
-    @Operation(summary = "确认微信网页登录")
+    @Operation(summary = "确认微信网页操作")
     @PostMapping("/confirm")
     public ApiResponse<Map<String, String>> confirm(@CurrentUserId String userId,
                                                     @Valid @RequestBody ConfirmRequest body,
                                                     HttpServletRequest request) {
         AuthService.requireAccountSession();
-        return state(service.confirm(body.scene(), IdCodec.decode(userId), body.loginCode(), request.getRemoteAddr()));
+        return state(service.confirm(body.scene(), IdCodec.decode(userId), body.purpose(), body.loginCode(), request.getRemoteAddr()));
     }
 
-    @Operation(summary = "拒绝微信网页登录")
+    @Operation(summary = "拒绝微信网页操作")
     @PostMapping("/cancel")
     public ApiResponse<Map<String, String>> cancel(@CurrentUserId String userId, @Valid @RequestBody ScanRequest body) {
         AuthService.requireAccountSession();
@@ -94,7 +120,11 @@ public class WechatWebLoginController {
 
     public record BrowserRequest(@NotBlank @Pattern(regexp = "[a-f0-9]{32}") String scene,
                                  @NotBlank @Pattern(regexp = "[a-f0-9]{64}") String browserSecret) {}
+    public record PasswordRequest(@NotBlank @Pattern(regexp = "[a-f0-9]{32}") String scene,
+                                  @NotBlank @Pattern(regexp = "[a-f0-9]{64}") String browserSecret,
+                                  @NotBlank @Size(min = 8, max = 128) String newPassword) {}
     public record ScanRequest(@NotBlank @Pattern(regexp = "[a-f0-9]{32}") String scene) {}
     public record ConfirmRequest(@NotBlank @Pattern(regexp = "[a-f0-9]{32}") String scene,
+                                 @NotBlank @Pattern(regexp = "LOGIN|PASSWORD|EMAIL|CHANGE_EMAIL") String purpose,
                                  @NotBlank @Size(max = 256) String loginCode) {}
 }

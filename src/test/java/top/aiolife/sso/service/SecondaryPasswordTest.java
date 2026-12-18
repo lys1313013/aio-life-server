@@ -48,6 +48,7 @@ class SecondaryPasswordTest {
         user.setId(1L);
         user.setEmail("fixture@example.com");
         when(mapper.selectById(1L)).thenReturn(user);
+        when(mapper.selectForAuthUpdate(1L)).thenReturn(user);
     }
 
     @AfterEach

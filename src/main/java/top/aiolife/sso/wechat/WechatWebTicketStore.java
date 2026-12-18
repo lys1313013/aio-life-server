@@ -30,7 +30,8 @@ public class WechatWebTicketStore {
     }
     private static final DefaultRedisScript<Long> CREATE = new DefaultRedisScript<>("""
             if redis.call('exists', KEYS[1]) == 1 then return 0 end
-            redis.call('hset', KEYS[1], 'secret', ARGV[1], 'state', 'WAITING')
+            redis.call('hset', KEYS[1], 'secret', ARGV[1], 'state', 'WAITING', 'purpose', ARGV[3])
+            if ARGV[3] ~= 'LOGIN' then redis.call('hset', KEYS[1], 'uid', ARGV[4]) end
             redis.call('expire', KEYS[1], ARGV[2])
             return 1
             """, Long.class);
@@ -38,25 +39,34 @@ public class WechatWebTicketStore {
             local state = redis.call('hget', KEYS[1], 'state')
             if not state then return 'EXPIRED' end
             local op = ARGV[1]
-            if op == 'status' or op == 'exchange' or op == 'revoke' then
+            local purpose = redis.call('hget', KEYS[1], 'purpose')
+            if not purpose then return 'EXPIRED' end
+            local uid = redis.call('hget', KEYS[1], 'uid')
+            if op == 'status' or op == 'exchange' or op == 'verify' or op == 'revoke' then
               if redis.call('hget', KEYS[1], 'secret') ~= ARGV[2] then return 'DENIED' end
               if op == 'status' then return state end
               if op == 'revoke' then
                 if state ~= 'CONSUMED' then redis.call('hset', KEYS[1], 'state', 'CANCELLED') end
                 return 'CANCELLED'
               end
+              if op == 'exchange' and purpose ~= 'LOGIN' then return 'DENIED' end
+              if op == 'verify' and (purpose == 'LOGIN' or purpose ~= ARGV[5] or uid ~= ARGV[3]) then return 'DENIED' end
               if state ~= 'CONFIRMED' then return state end
-              local uid = redis.call('hget', KEYS[1], 'uid')
+              if op == 'verify' and redis.call('hget', KEYS[1], 'identity') ~= ARGV[4] then return 'DENIED' end
               redis.call('hset', KEYS[1], 'state', 'CONSUMED')
               return 'USER:' .. uid
             end
-            local uid = redis.call('hget', KEYS[1], 'uid')
             if uid and uid ~= ARGV[2] then return 'DENIED' end
-            if op == 'scan' and state == 'WAITING' then
-              redis.call('hset', KEYS[1], 'uid', ARGV[2], 'state', 'SCANNED')
-              return 'SCANNED'
+            if op == 'scan' then
+              if state == 'WAITING' then
+                state = 'SCANNED'
+                redis.call('hset', KEYS[1], 'uid', ARGV[2], 'state', state)
+              end
+              return purpose .. ':' .. state
             end
+            if op == 'confirm' and purpose ~= ARGV[3] then return 'DENIED' end
             if op == 'confirm' and state == 'SCANNED' then
+              if purpose ~= 'LOGIN' then redis.call('hset', KEYS[1], 'identity', ARGV[4]) end
               redis.call('hset', KEYS[1], 'state', 'CONFIRMED')
               return 'CONFIRMED'
             end
@@ -73,8 +83,9 @@ public class WechatWebTicketStore {
         return HexFormat.of().formatHex(value);
     }
 
-    public void create(String scene, String browserSecret) {
-        Long result = redis.execute(CREATE, List.of(key(scene)), SecureUtil.sha256(browserSecret), String.valueOf(EXPIRES_IN));
+    public void create(String scene, String browserSecret, String purpose, Long owner) {
+        Long result = redis.execute(CREATE, List.of(key(scene)), SecureUtil.sha256(browserSecret), String.valueOf(EXPIRES_IN),
+                purpose, owner == null ? "" : owner.toString());
         if (!Long.valueOf(1).equals(result)) throw new IllegalStateException("无法创建扫码登录请求");
     }
 
@@ -87,8 +98,18 @@ public class WechatWebTicketStore {
         return transition(scene, operation, String.valueOf(userId));
     }
 
-    private String transition(String scene, String operation, String credential) {
-        String result = redis.execute(TRANSITION, List.of(key(scene)), operation, credential);
+    public String confirm(String scene, long userId, String purpose, String openid) {
+        return transition(scene, "confirm", String.valueOf(userId), purpose, SecureUtil.sha256(openid));
+    }
+
+    public boolean consumeVerification(String scene, String secret, long userId, String openid, String purpose) {
+        String result = transition(scene, "verify", SecureUtil.sha256(secret), String.valueOf(userId),
+                SecureUtil.sha256(openid), purpose);
+        return result.equals("USER:" + userId);
+    }
+
+    private String transition(String scene, String... args) {
+        String result = redis.execute(TRANSITION, List.of(key(scene)), (Object[]) args);
         if (result == null || result.equals("DENIED")) throw denied();
         return result;
     }
@@ -99,6 +120,6 @@ public class WechatWebTicketStore {
     }
 
     private ResponseStatusException denied() {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "扫码登录请求无效，请刷新网页二维码");
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "二维码无效或账号不一致，请重新扫码");
     }
 }

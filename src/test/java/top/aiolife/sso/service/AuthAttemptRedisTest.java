@@ -183,6 +183,48 @@ class AuthAttemptRedisTest {
         assertThrows(IllegalArgumentException.class, () -> second.consumeEmailCode(EmailPurpose.REGISTER, EMAIL, code));
     }
 
+    @Test void 绑定验证码仅限发起账号和原邮箱且一次有效() {
+        String code = first.issueBindingCode(13L, EMAIL, IP);
+        assertThrows(IllegalArgumentException.class, () -> second.consumeEmailCode(EmailPurpose.REGISTER, EMAIL, code));
+        assertThrows(IllegalArgumentException.class, () -> second.consumeEmailCode(EmailPurpose.RESET_PASSWORD, EMAIL, code));
+        assertThrows(IllegalArgumentException.class, () -> second.consumeBindingCode(14L, EMAIL, code));
+        assertThrows(IllegalArgumentException.class, () -> second.consumeBindingCode(13L, "other@example.test", code));
+        assertLimited(() -> second.issueEmailCode(EmailPurpose.REGISTER, EMAIL, IP));
+        second.consumeBindingCode(13L, EMAIL, code);
+        assertThrows(IllegalArgumentException.class, () -> first.consumeBindingCode(13L, EMAIL, code));
+    }
+
+    @Test void 换绑凭证限制账号原地址和新地址且覆盖后立即失效() {
+        String next = "new@example.test";
+        String oldCode = first.issueCurrentEmailCode(13L, EMAIL, IP);
+        assertThrows(IllegalArgumentException.class, () -> second.consumeCurrentEmailCode(14L, EMAIL, oldCode));
+        second.consumeCurrentEmailCode(13L, EMAIL, oldCode);
+        assertThrows(IllegalArgumentException.class, () -> first.consumeCurrentEmailCode(13L, EMAIL, oldCode));
+        String ticket = first.authorizeEmailChange(13L, EMAIL);
+        assertThrows(ResponseStatusException.class, () -> second.requireEmailChange(14L, EMAIL, ticket));
+        assertThrows(ResponseStatusException.class, () -> second.requireEmailChange(13L, next, ticket));
+        String code = first.issueNewEmailCode(13L, next, ticket, IP);
+        assertThrows(IllegalArgumentException.class, () -> second.consumeBindingCode(13L, next, code));
+        assertThrows(IllegalArgumentException.class, () -> second.consumeNewEmailCode(14L, next, ticket, code));
+        assertThrows(IllegalArgumentException.class, () -> second.consumeNewEmailCode(13L, next, "wrong", code));
+        second.consumeNewEmailCode(13L, next, ticket, code);
+        String fresh = first.authorizeEmailChange(13L, EMAIL);
+        assertThrows(ResponseStatusException.class, () -> second.requireEmailChange(13L, EMAIL, ticket));
+        second.requireEmailChange(13L, EMAIL, fresh);
+        first.revokeEmailCredentials(13L, EMAIL, next);
+        assertThrows(ResponseStatusException.class, () -> second.requireEmailChange(13L, EMAIL, fresh));
+    }
+
+    @Test void 换绑清理原邮箱找回验证码并保留防滥发冷却() {
+        for (var purpose : List.of(EmailPurpose.RESET_PASSWORD, EmailPurpose.RESET_SECONDARY_PASSWORD)) {
+            String current = purpose + "@example.test";
+            String code = first.issueEmailCode(purpose, current, IP);
+            first.revokeEmailCredentials(13L, current, "new@example.test");
+            assertThrows(IllegalArgumentException.class, () -> second.consumeEmailCode(purpose, current, code));
+            assertLimited(() -> second.issueEmailCode(purpose, current, IP));
+        }
+    }
+
     private AuthAttemptStore instance(int index) {
         return index % 2 == 0 ? first : second;
     }

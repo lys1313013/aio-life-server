@@ -249,9 +249,7 @@ public class UserServiceImpl implements IUserService {
         if (userEntity == null) {
             throw new RuntimeException("用户不存在");
         }
-        if (!StringUtils.hasText(userEntity.getPassword())) {
-            throw new RuntimeException("尚未设置密码，请通过微信验证后设置登录密码");
-        }
+        requireExistingPassword(userEntity);
         if (!PasswordUtil.matches(changePasswordReq.getOldPassword(), userEntity.getPassword())) {
             throw new RuntimeException("旧密码错误");
         }
@@ -392,7 +390,14 @@ public class UserServiceImpl implements IUserService {
             throw new RuntimeException("邮箱未注册");
         }
 
+        requireExistingPassword(user);
         sendEmailCode(EmailPurpose.RESET_PASSWORD, user.getEmail(), ip, "重置密码验证码", "reset_pwd");
+    }
+
+    private void requireExistingPassword(UserEntity user) {
+        if (!StringUtils.hasText(user.getPassword())) {
+            throw new IllegalArgumentException("尚未设置密码，请通过微信验证后设置登录密码");
+        }
     }
 
     private UserEntity findByEmail(String email) {
@@ -424,6 +429,12 @@ public class UserServiceImpl implements IUserService {
         UserEntity userEntity = findByEmail(resetPasswordReq.getEmail());
         if (userEntity == null) {
             throw new IllegalArgumentException("验证码错误或已过期");
+        }
+        requireExistingPassword(userEntity);
+        String recipient = userEntity.getEmail();
+        userEntity = userMapper.selectForAuthUpdate(userEntity.getId());
+        if (userEntity == null || !recipient.equals(userEntity.getEmail())) {
+            throw new IllegalArgumentException("邮箱已变更，请重新获取验证码");
         }
         authAttempts.consumeEmailCode(EmailPurpose.RESET_PASSWORD, userEntity.getEmail(), resetPasswordReq.getCode());
 
@@ -607,10 +618,11 @@ public class UserServiceImpl implements IUserService {
     }
 
     @Override
+    @Transactional
     public void resetSecondaryPassword(long userId, String code, String password) {
         // 先校验新密码，避免无效提交消耗已发送的邮箱验证码。
         SecondaryPasswordPolicy.validate(password);
-        UserEntity user = userMapper.selectById(userId);
+        UserEntity user = userMapper.selectForAuthUpdate(userId);
         if (user == null) {
             throw new RuntimeException("用户不存在");
         }

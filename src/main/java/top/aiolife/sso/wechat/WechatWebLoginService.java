@@ -6,11 +6,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.pojo.vo.UserLoginVO;
 import top.aiolife.sso.service.LoginSessionService;
+import top.aiolife.sso.util.PasswordUtil;
 import top.aiolife.system.service.WechatSystemConfigService;
 
 import java.time.Duration;
@@ -30,6 +32,7 @@ public class WechatWebLoginService {
     private final WechatWebTicketStore tickets;
     private final UserMapper users;
     private final LoginSessionService sessions;
+    private final WechatAccountService accounts;
     private final Cache<ScanTarget, Boolean> availability = Caffeine.newBuilder()
             .maximumSize(8).expireAfterWrite(Duration.ofMinutes(1)).build();
 
@@ -64,6 +67,30 @@ public class WechatWebLoginService {
     }
 
     public Challenge create(String ip) {
+        return createChallenge(ip, "LOGIN", null);
+    }
+
+    public Challenge createPasswordChallenge(long userId, String ip) {
+        passwordOwner(userId);
+        return createChallenge(ip, "PASSWORD", userId);
+    }
+
+    public Challenge createEmailChallenge(long userId, String ip) {
+        UserEntity user = activeUser(userId);
+        if (!StringUtils.hasText(user.getWechatOpenid())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "当前账号无法通过微信绑定邮箱");
+        }
+        return createChallenge(ip, StringUtils.hasText(user.getEmail()) ? "CHANGE_EMAIL" : "EMAIL", userId);
+    }
+
+    public void verifyEmailBinding(long userId, String openid, String scene, String secret, boolean changing) {
+        requireEnabled();
+        if (!tickets.consumeVerification(scene, secret, userId, openid, changing ? "CHANGE_EMAIL" : "EMAIL")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "微信验证未完成或已失效，请重新扫码");
+        }
+    }
+
+    private Challenge createChallenge(String ip, String purpose, Long owner) {
         WechatMiniProperties current = requireEnabled();
         rate.rateLimit("web-create", ip, 10);
         rate.rateLimit("web-create-global", "all", 100);
@@ -79,7 +106,7 @@ public class WechatWebLoginService {
         }
         availability.put(target, true);
         // 微信取码成功后才开始计时，失败不留下可使用的登录请求。
-        tickets.create(scene, secret);
+        tickets.create(scene, secret, purpose, owner);
         return new Challenge(scene, secret, image, WechatWebTicketStore.EXPIRES_IN);
     }
 
@@ -93,13 +120,16 @@ public class WechatWebLoginService {
         tickets.browser(scene, secret, "revoke");
     }
 
-    public String scan(String scene, long userId) {
+    public ScanResult scan(String scene, long userId) {
         requireEnabled();
         activeUser(userId);
-        return tickets.mobile(scene, userId, "scan");
+        String result = tickets.mobile(scene, userId, "scan");
+        if ("EXPIRED".equals(result)) return new ScanResult("EXPIRED", null);
+        String[] parts = result.split(":", 2);
+        return new ScanResult(parts[1], parts[0]);
     }
 
-    public String confirm(String scene, long userId, String loginCode, String ip) {
+    public String confirm(String scene, long userId, String purpose, String loginCode, String ip) {
         requireEnabled();
         rate.rateLimit("web-confirm", ip, 20);
         UserEntity user = activeUser(userId);
@@ -108,7 +138,31 @@ public class WechatWebLoginService {
         if (!identity.openid().equals(user.getWechatOpenid())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前微信与登录账号不一致，请先绑定微信后重试");
         }
-        return tickets.mobile(scene, userId, "confirm");
+        return tickets.confirm(scene, userId, purpose, identity.openid());
+    }
+
+    /** 仅消费当前账号的首次设密凭据，不签发会话。写入时再次在行锁内校验绑定与密码状态。 */
+    public void initializePassword(long userId, String scene, String secret, String newPassword, String ip) {
+        requireEnabled();
+        rate.rateLimit("web-password", ip, 10);
+        PasswordUtil.validatePassword(newPassword);
+        UserEntity user = passwordOwner(userId);
+        String openid = user.getWechatOpenid();
+        if (!tickets.consumeVerification(scene, secret, userId, openid, "PASSWORD")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "微信验证未完成或已失效，请重新扫码");
+        }
+        accounts.initializePassword(userId, openid, newPassword);
+    }
+
+    private UserEntity passwordOwner(long userId) {
+        UserEntity user = activeUser(userId);
+        if (!StringUtils.hasText(user.getWechatOpenid())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前账号未绑定微信");
+        }
+        if (StringUtils.hasText(user.getPassword())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "已设置密码，请使用修改密码功能");
+        }
+        return user;
     }
 
     public String cancel(String scene, long userId) {
@@ -142,5 +196,6 @@ public class WechatWebLoginService {
         return user;
     }
 
+    public record ScanResult(String status, String purpose) {}
     public record Challenge(String scene, String browserSecret, String qrCode, int expiresIn) {}
 }

@@ -37,19 +37,19 @@ class WechatWebTicketStoreIntegrationTest {
         store = new WechatWebTicketStore(redis, properties);
         scene = WechatWebTicketStore.random(16);
         secret = WechatWebTicketStore.random(32);
-        store.create(scene, secret);
+        store.create(scene, secret, "LOGIN", null);
     }
     @AfterEach void cleanup() { redis.delete(prefix + scene); }
 
     @Test void 扫码只标记状态且必须明确确认才能兑换() {
         assertEquals("WAITING", store.browser(scene, secret, "exchange"));
-        assertEquals("WAITING", store.mobile(scene, 13, "confirm"));
-        assertEquals("SCANNED", store.mobile(scene, 13, "scan"));
+        assertEquals("WAITING", store.confirm(scene, 13, "LOGIN", "owner"));
+        assertEquals("LOGIN:SCANNED", store.mobile(scene, 13, "scan"));
         assertEquals("SCANNED", store.browser(scene, secret, "exchange"));
-        assertEquals("CONFIRMED", store.mobile(scene, 13, "confirm"));
+        assertEquals("CONFIRMED", store.confirm(scene, 13, "LOGIN", "owner"));
         assertEquals("USER:13", store.browser(scene, secret, "exchange"));
         assertEquals("CONSUMED", store.browser(scene, secret, "exchange"));
-        assertEquals("CONSUMED", store.mobile(scene, 13, "confirm"));
+        assertEquals("CONSUMED", store.confirm(scene, 13, "LOGIN", "owner"));
     }
 
     @Test void 二维码及其他浏览器密钥不能查询取消或兑换() {
@@ -63,17 +63,36 @@ class WechatWebTicketStoreIntegrationTest {
 
     @Test void 大整数用户ID不会经过Lua浮点数且其他账号不能抢确认() {
         long uid = 9223372036854775806L;
-        assertEquals("SCANNED", store.mobile(scene, uid, "scan"));
+        assertEquals("LOGIN:SCANNED", store.mobile(scene, uid, "scan"));
         for (String op : new String[]{"scan", "confirm", "cancel"}) {
             assertThrows(ResponseStatusException.class, () -> store.mobile(scene, 22, op));
         }
-        assertEquals("CONFIRMED", store.mobile(scene, uid, "confirm"));
+        assertEquals("CONFIRMED", store.confirm(scene, uid, "LOGIN", "owner"));
         assertEquals("USER:" + uid, store.browser(scene, secret, "exchange"));
+    }
+
+    @Test void 设密票据绑定本人和确认时的微信且不可当登录票据使用() {
+        long uid = 9223372036854775806L;
+        assertThrows(ResponseStatusException.class, () -> store.consumeVerification(scene, secret, uid, "owner", "PASSWORD"));
+        redis.delete(prefix + scene);
+        store.create(scene, secret, "PASSWORD", uid);
+        assertThrows(ResponseStatusException.class, () -> store.mobile(scene, 22, "scan"));
+        assertEquals("PASSWORD:SCANNED", store.mobile(scene, uid, "scan"));
+        assertThrows(ResponseStatusException.class, () -> store.confirm(scene, uid, "LOGIN", "owner"));
+        assertFalse(store.consumeVerification(scene, secret, uid, "owner", "PASSWORD"));
+        assertEquals("CONFIRMED", store.confirm(scene, uid, "PASSWORD", "owner"));
+        assertThrows(ResponseStatusException.class, () -> store.browser(scene, secret, "exchange"));
+        assertThrows(ResponseStatusException.class, () -> store.consumeVerification(scene, secret, 22, "owner", "PASSWORD"));
+        assertThrows(ResponseStatusException.class, () -> store.consumeVerification(scene, secret, uid, "other", "PASSWORD"));
+        assertThrows(ResponseStatusException.class, () -> store.consumeVerification(scene, WechatWebTicketStore.random(32), uid, "owner", "PASSWORD"));
+        assertThrows(ResponseStatusException.class, () -> store.consumeVerification(scene, secret, uid, "owner", "EMAIL"));
+        assertTrue(store.consumeVerification(scene, secret, uid, "owner", "PASSWORD"));
+        assertFalse(store.consumeVerification(scene, secret, uid, "owner", "PASSWORD"));
     }
 
     @Test void 并发兑换只成功一次() throws Exception {
         store.mobile(scene, 13, "scan");
-        store.mobile(scene, 13, "confirm");
+        store.confirm(scene, 13, "LOGIN", "owner");
         try (var executor = Executors.newFixedThreadPool(8)) {
             var calls = IntStream.range(0, 8).<Callable<String>>mapToObj(i ->
                     () -> store.browser(scene, secret, "exchange")).toList();
@@ -86,13 +105,13 @@ class WechatWebTicketStoreIntegrationTest {
     @Test void 取消及网页撤销都不可恢复为确认() {
         store.mobile(scene, 13, "scan");
         assertEquals("CANCELLED", store.mobile(scene, 13, "cancel"));
-        assertEquals("CANCELLED", store.mobile(scene, 13, "confirm"));
+        assertEquals("CANCELLED", store.confirm(scene, 13, "LOGIN", "owner"));
         assertEquals("CANCELLED", store.browser(scene, secret, "exchange"));
     }
 
     @Test void 已确认但未兑换时浏览器可撤销() {
         store.mobile(scene, 13, "scan");
-        store.mobile(scene, 13, "confirm");
+        store.confirm(scene, 13, "LOGIN", "owner");
         store.browser(scene, secret, "revoke");
         assertEquals("CANCELLED", store.browser(scene, secret, "exchange"));
     }
@@ -102,7 +121,7 @@ class WechatWebTicketStoreIntegrationTest {
         store.mobile(scene, 13, "scan");
         assertTrue(redis.getExpire(prefix + scene, TimeUnit.MILLISECONDS) <= 100);
         Thread.sleep(150);
-        assertEquals("EXPIRED", store.mobile(scene, 13, "confirm"));
+        assertEquals("EXPIRED", store.confirm(scene, 13, "LOGIN", "owner"));
         assertEquals("EXPIRED", store.browser(scene, secret, "exchange"));
     }
 }

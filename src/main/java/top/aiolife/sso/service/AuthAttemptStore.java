@@ -1,6 +1,7 @@
 package top.aiolife.sso.service;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -41,7 +42,7 @@ public class AuthAttemptStore {
     public record LoginAttempt(String accountKey, String accountIpKey, String id) {}
 
     public enum EmailPurpose {
-        REGISTER, RESET_PASSWORD, RESET_SECONDARY_PASSWORD
+        REGISTER, RESET_PASSWORD, RESET_SECONDARY_PASSWORD, BIND_EMAIL, CURRENT_EMAIL, NEW_EMAIL
     }
 
     public LoginAttempt reserveLogin(String username, String ip) {
@@ -66,6 +67,57 @@ public class AuthAttemptStore {
     }
 
     public String issueEmailCode(EmailPurpose purpose, String email, String ip) {
+        return issue(purpose, email, ip, addressKey(email));
+    }
+
+    /** 绑定验证码同时核对收件地址和发起账号，发送额度仍按真实邮箱共享。 */
+    public String issueBindingCode(long userId, String email, String ip) {
+        return issue(EmailPurpose.BIND_EMAIL, email, ip, addressKey(userId + ":" + email));
+    }
+
+    public String issueCurrentEmailCode(long userId, String email, String ip) {
+        return issue(EmailPurpose.CURRENT_EMAIL, email, ip, addressKey(userId + ":" + email));
+    }
+
+    public void consumeCurrentEmailCode(long userId, String email, String code) {
+        consume(EmailPurpose.CURRENT_EMAIL, email, code, addressKey(userId + ":" + email));
+    }
+
+    private String changeKey(long userId) {
+        return CODE_KEY + "change:" + userId;
+    }
+
+    /** 每个账号仅认可最新一次身份验证，凭证不包含邮箱明文。 */
+    public String authorizeEmailChange(long userId, String current) {
+        String ticket = UUID.randomUUID().toString().replace("-", "");
+        redis.opsForValue().set(changeKey(userId), addressKey(ticket + ":" + current), Duration.ofMinutes(10));
+        return ticket;
+    }
+
+    public void requireEmailChange(long userId, String current, String ticket) {
+        if (ticket == null || !addressKey(ticket + ":" + current).equals(redis.opsForValue().get(changeKey(userId)))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "换绑验证已失效，请重新验证身份");
+        }
+    }
+
+    public String issueNewEmailCode(long userId, String email, String ticket, String ip) {
+        return issue(EmailPurpose.NEW_EMAIL, email, ip, addressKey(userId + ":" + ticket + ":" + email));
+    }
+
+    public void consumeNewEmailCode(long userId, String email, String ticket, String code) {
+        consume(EmailPurpose.NEW_EMAIL, email, code, addressKey(userId + ":" + ticket + ":" + email));
+    }
+
+    /** 不清除发送冷却和日额度，防止通过换绑反复获取验证码。 */
+    public void revokeEmailCredentials(long userId, String current, String next) {
+        String from = subjectKey(current);
+        String to = subjectKey(next);
+        redis.delete(List.of(changeKey(userId), emailCodeKey(EmailPurpose.CURRENT_EMAIL, from),
+                emailCodeKey(EmailPurpose.RESET_PASSWORD, from), emailCodeKey(EmailPurpose.RESET_SECONDARY_PASSWORD, from),
+                emailCodeKey(EmailPurpose.RESET_PASSWORD, to), emailCodeKey(EmailPurpose.RESET_SECONDARY_PASSWORD, to)));
+    }
+
+    private String issue(EmailPurpose purpose, String email, String ip, String recipient) {
         var limits = properties.getCode();
         var now = ZonedDateTime.now(limits.getZone());
         var date = now.toLocalDate();
@@ -78,7 +130,7 @@ public class AuthAttemptStore {
                         dayKey + "email:" + subject, dayKey + "total", emailCodeKey(purpose, subject)),
                 Integer.toString(limits.getIpLimitDay()), Integer.toString(limits.getEmailLimitDay()),
                 Integer.toString(limits.getTotalLimitDay()), Long.toString(midnightMillis),
-                Integer.toString(limits.getIntervalSeconds()), addressKey(email), code, Integer.toString(CODE_MINUTES * 60));
+                Integer.toString(limits.getIntervalSeconds()), recipient, code, Integer.toString(CODE_MINUTES * 60));
         if (retryMillis > 0) {
             throw rateLimited("验证码发送过于频繁，请稍后重试", retryMillis);
         }
@@ -86,9 +138,17 @@ public class AuthAttemptStore {
     }
 
     public void consumeEmailCode(EmailPurpose purpose, String email, String input) {
+        consume(purpose, email, input, addressKey(email));
+    }
+
+    public void consumeBindingCode(long userId, String email, String input) {
+        consume(EmailPurpose.BIND_EMAIL, email, input, addressKey(userId + ":" + email));
+    }
+
+    private void consume(EmailPurpose purpose, String email, String input, String recipient) {
         String candidate = input != null && input.length() == 6 ? input : "";
         long result = run(CODE_CONSUME, List.of(emailCodeKey(purpose, subjectKey(email))),
-                addressKey(email), candidate, Integer.toString(CODE_MAX_FAILURES));
+                recipient, candidate, Integer.toString(CODE_MAX_FAILURES));
         if (result == -1) {
             throw new IllegalArgumentException("验证码错误次数过多，已失效，请重新获取");
         }

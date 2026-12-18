@@ -18,7 +18,8 @@ class WechatWebLoginServiceTest {
     WechatWebTicketStore tickets = mock(WechatWebTicketStore.class);
     UserMapper users = mock(UserMapper.class);
     LoginSessionService sessions = mock(LoginSessionService.class);
-    WechatWebLoginService service = new WechatWebLoginService(client, properties, rate, tickets, users, sessions);
+    WechatAccountService accounts = mock(WechatAccountService.class);
+    WechatWebLoginService service = new WechatWebLoginService(client, properties, rate, tickets, users, sessions, accounts);
     UserEntity user = new UserEntity();
     @BeforeEach void setup() {
         properties.setWebScanEnabled(true);
@@ -71,7 +72,7 @@ class WechatWebLoginServiceTest {
         assertTrue(challenge.browserSecret().matches("[a-f0-9]{64}"));
         var order = inOrder(client, tickets);
         order.verify(client).webLoginQrCode(properties, challenge.scene());
-        order.verify(tickets).create(challenge.scene(), challenge.browserSecret());
+        order.verify(tickets).create(challenge.scene(), challenge.browserSecret(), "LOGIN", null);
         verify(rate).rateLimit("web-create", "ip", 10);
     }
     @Test void 取码失败不创建请求() {
@@ -81,13 +82,13 @@ class WechatWebLoginServiceTest {
     }
     @Test void 其他微信身份即使有会话也不能确认() {
         when(client.exchangeLogin("code")).thenReturn(new WechatMiniClient.Identity("other", null));
-        assertThrows(ResponseStatusException.class, () -> service.confirm("scene", 13, "code", "ip"));
+        assertThrows(ResponseStatusException.class, () -> service.confirm("scene", 13, "LOGIN", "code", "ip"));
         verifyNoInteractions(tickets, sessions);
     }
     @Test void 确认只能修改扫码状态不向手机发网页Token() {
         when(client.exchangeLogin("code")).thenReturn(new WechatMiniClient.Identity("wx-owner", null));
-        when(tickets.mobile("scene", 13, "confirm")).thenReturn("CONFIRMED");
-        assertEquals("CONFIRMED", service.confirm("scene", 13, "code", "ip"));
+        when(tickets.confirm("scene", 13, "LOGIN", "wx-owner")).thenReturn("CONFIRMED");
+        assertEquals("CONFIRMED", service.confirm("scene", 13, "LOGIN", "code", "ip"));
         verifyNoInteractions(sessions);
     }
     @Test void 未确认取消过期重放均不能签发会话() {
@@ -97,6 +98,23 @@ class WechatWebLoginServiceTest {
         }
         verifyNoInteractions(sessions);
     }
+    @Test void 仅无密码且已绑定微信的账号可请求首次设密() {
+        user.setPassword("already-set");
+        assertThrows(ResponseStatusException.class, () -> service.createPasswordChallenge(13, "ip"));
+        assertThrows(ResponseStatusException.class, () -> service.initializePassword(13, "scene", "secret", "new-password", "ip"));
+        user.setPassword(null);
+        user.setWechatOpenid(null);
+        assertThrows(ResponseStatusException.class, () -> service.createPasswordChallenge(13, "ip"));
+        verifyNoInteractions(tickets, accounts, sessions);
+    }
+
+    @Test void 未确认或密码超长不能完成设密() {
+        assertThrows(IllegalArgumentException.class, () -> service.initializePassword(13, "scene", "secret", "密".repeat(25), "ip"));
+        verifyNoInteractions(tickets);
+        assertThrows(ResponseStatusException.class, () -> service.initializePassword(13, "scene", "secret", "new-password", "ip"));
+        verifyNoInteractions(accounts, sessions);
+    }
+
     @Test void 兑换时重新检查已删除账号() {
         when(tickets.browser("scene", "secret", "exchange")).thenReturn("USER:14");
         assertThrows(ResponseStatusException.class, () -> service.exchange("scene", "secret", "ip"));
@@ -105,7 +123,7 @@ class WechatWebLoginServiceTest {
     @Test void 原子消费之后复用浏览器会话签发() {
         when(tickets.browser("scene", "secret", "exchange")).thenReturn("USER:13");
         service.exchange("scene", "secret", "ip");
-        var order = inOrder(tickets, users, sessions);
+        var order = inOrder(tickets, users, sessions, accounts);
         order.verify(tickets).browser("scene", "secret", "exchange");
         order.verify(users).selectById(13L);
         order.verify(sessions).complete(user, "ip", true);

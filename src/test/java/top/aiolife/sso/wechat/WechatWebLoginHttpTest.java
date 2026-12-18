@@ -79,10 +79,10 @@ class WechatWebLoginHttpTest {
         }
         stp.verifyNoInteractions();
     }
-    @Test void 扫码确认取消三个接口均不能匿名调用() throws Exception {
-        for (String operation : new String[]{"scan", "confirm", "cancel"}) {
+    @Test void 扫码确认取消和首次设密均不能匿名调用() throws Exception {
+        for (String operation : new String[]{"scan", "confirm", "cancel", "password-challenges", "email-challenges", "password"}) {
             mvc.perform(post("/auth/wechat/web/" + operation).contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"scene\":\"" + SCENE + "\",\"loginCode\":\"code\"}"))
+                    .content("{\"scene\":\"" + SCENE + "\",\"purpose\":\"LOGIN\",\"loginCode\":\"code\"}"))
                     .andExpect(status().isUnauthorized());
         }
         verifyNoInteractions(service);
@@ -92,19 +92,33 @@ class WechatWebLoginHttpTest {
         stp.when(StpUtil::getLoginIdAsString).thenReturn("13");
         when(storage.get("IS_API_KEY_AUTH")).thenReturn(true);
         mvc.perform(post("/auth/wechat/web/confirm").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"scene\":\"" + SCENE + "\",\"loginCode\":\"code\"}"))
+                .content("{\"scene\":\"" + SCENE + "\",\"purpose\":\"LOGIN\",\"loginCode\":\"code\"}"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(service);
     }
     @Test void 当前会话身份传给确认服务不接受客户端用户ID() throws Exception {
         stp.when(StpUtil::getLoginIdAsLong).thenReturn(13L);
         stp.when(StpUtil::getLoginIdAsString).thenReturn("13");
-        when(service.confirm(eq(SCENE), eq(13L), eq("fresh-code"), anyString())).thenReturn("CONFIRMED");
+        when(service.confirm(eq(SCENE), eq(13L), eq("LOGIN"), eq("fresh-code"), anyString())).thenReturn("CONFIRMED");
         mvc.perform(post("/auth/wechat/web/confirm").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"scene\":\"" + SCENE + "\",\"loginCode\":\"fresh-code\",\"userId\":\"99\"}"))
+                .content("{\"scene\":\"" + SCENE + "\",\"purpose\":\"LOGIN\",\"loginCode\":\"fresh-code\",\"userId\":\"99\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CONFIRMED"));
-        verify(service).confirm(eq(SCENE), eq(13L), eq("fresh-code"), anyString());
+        verify(service).confirm(eq(SCENE), eq(13L), eq("LOGIN"), eq("fresh-code"), anyString());
     }
+    @Test void 首次设密拒绝切换身份和无效密码() throws Exception {
+        stp.when(StpUtil::getLoginIdAsLong).thenReturn(13L);
+        stp.when(StpUtil::getLoginIdAsString).thenReturn("13");
+        stp.when(StpUtil::isSwitch).thenReturn(true);
+        mvc.perform(post("/auth/wechat/web/password-challenges")).andExpect(status().isForbidden());
+        stp.when(StpUtil::isSwitch).thenReturn(false);
+        for (String password : new String[]{"1234567", "        "}) {
+            mvc.perform(post("/auth/wechat/web/password").contentType(MediaType.APPLICATION_JSON)
+                    .content(BROWSER.replace("}", ",\"newPassword\":\"" + password + "\"}")))
+                    .andExpect(jsonPath("$.code").value(100400));
+        }
+        verifyNoInteractions(service);
+    }
+
     @Test void 缺失浏览器密钥在业务处理前拒绝() throws Exception {
         mvc.perform(post("/auth/wechat/web/exchange").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"scene\":\"" + SCENE + "\"}"))

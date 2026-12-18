@@ -167,9 +167,22 @@ class PasswordLoginCompatibilityTest {
         verifyNoInteractions(authAttempts, users);
     }
 
+    @Test void 无密码账号补绑邮箱后仍须微信验证首次设密() {
+        var user = new UserEntity();
+        user.setEmail("owner@example.com");
+        when(users.selectOne(any())).thenReturn(user);
+        assertThrows(IllegalArgumentException.class, () -> service.sendResetPasswordCode(user.getEmail(), "ip"));
+        var request = new ResetPasswordReq();
+        request.setEmail(user.getEmail());
+        request.setPassword("valid-password");
+        assertThrows(IllegalArgumentException.class, () -> service.resetPassword(request));
+        verifyNoInteractions(mail, authAttempts);
+    }
+
     @Test void 找回密码仅向账号已绑定地址发送验证码() {
         var user = new UserEntity();
         user.setEmail("Owner@example.com");
+        user.setPassword("existing-hash");
         when(users.selectOne(any())).thenReturn(user);
         when(authAttempts.issueEmailCode(EmailPurpose.RESET_PASSWORD, user.getEmail(), "192.0.2.1"))
                 .thenReturn("012345");
