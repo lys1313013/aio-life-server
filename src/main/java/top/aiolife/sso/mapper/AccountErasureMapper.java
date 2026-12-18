@@ -57,7 +57,12 @@ public interface AccountErasureMapper {
     @Delete("DELETE FROM message WHERE receiver_id = #{userId} OR sender_id = #{userId}")
     int purgeMessages(@Param("userId") long userId, @Param("email") String email);
 
-    @Delete("DELETE FROM login_log WHERE user_id = #{userId} OR (username = (SELECT username FROM sys_user WHERE id = #{userId}) AND created_at <= (SELECT erasure_requested_at FROM sys_user WHERE id = #{userId}))")
+    /** 登录账号可被重新使用，有明确用户 ID 的日志始终按 ID 判断归属。 */
+    @Delete("""
+            DELETE FROM login_log WHERE user_id = #{userId}
+            OR (user_id IS NULL AND username = (SELECT username FROM sys_user WHERE id = #{userId})
+                AND created_at <= (SELECT erasure_requested_at FROM sys_user WHERE id = #{userId}))
+            """)
     int purgeLoginLogs(@Param("userId") long userId, @Param("email") String email);
 
     @Delete("DELETE FROM mail_log WHERE send_to = #{email} AND create_time <= (SELECT erasure_requested_at FROM sys_user WHERE id = #{userId})")

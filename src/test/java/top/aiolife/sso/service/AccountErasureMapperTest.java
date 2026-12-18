@@ -53,7 +53,11 @@ class AccountErasureMapperTest {
             jdbc.execute("ALTER TABLE notification_delivery ALTER COLUMN payload_ciphertext SET NOT NULL");
             assertEquals(1, mapper.cancelNotifications(7));
             assertEquals("", jdbc.queryForObject("SELECT payload_ciphertext FROM notification_delivery WHERE user_id=7", String.class));
+            // 账号 8 曾使用同名登录账号。只清理账号 7 和注销前未关联用户 ID 的同名登录尝试。
+            jdbc.update("UPDATE login_log SET username='fixture', created_at=? WHERE user_id=8", now.minusDays(1));
+            jdbc.update("INSERT INTO login_log(id, username, created_at) VALUES(4,'fixture',?)", now.minusMinutes(1));
             mapper.purgePersonalRecords(7, "fixture@example.test");
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM login_log WHERE id=4", Integer.class));
             for (var table : tables.entrySet()) if (table.getValue().contains("user_id")) {
                 assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM \"" + table.getKey() + "\" WHERE user_id=7", Long.class), table.getKey());
                 assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM \"" + table.getKey() + "\" WHERE user_id=8", Long.class), table.getKey());

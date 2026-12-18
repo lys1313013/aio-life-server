@@ -2,6 +2,7 @@ package top.aiolife.sso.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -217,7 +218,24 @@ public class UserServiceImpl implements IUserService {
         try {
             if (userEntity.getNickname() != null || userEntity.getIntroduction() != null
                     || userEntity.getUsername() != null || userEntity.getEmail() != null || userEntity.getRole() != null) {
-                userMapper.updateById(userEntity);
+                String username = userEntity.getUsername();
+                String email = userEntity.getEmail();
+                if (username == null && email == null) {
+                    userMapper.updateById(userEntity);
+                } else if (Objects.equals(userEntity.getId(), userEntity.getUpdateUser())) {
+                    // 管理员编辑本人资料时也须通过个人设置完成改名和邮箱验证。
+                    UserEntity current = userMapper.selectForAuthUpdate(userEntity.getId());
+                    if (current == null || (username != null && !username.equals(current.getUsername()))
+                            || (email != null && !email.equals(current.getEmail()))) {
+                        throw new IllegalArgumentException("请在个人设置中修改自己的登录账号或邮箱");
+                    }
+                    userMapper.updateById(userEntity);
+                } else {
+                    userMapper.update(userEntity, new LambdaUpdateWrapper<UserEntity>()
+                            .eq(UserEntity::getId, userEntity.getId())
+                            .set(username != null, UserEntity::getUsername, username)
+                            .set(email != null, UserEntity::getEmail, email));
+                }
             }
         } catch (DuplicateKeyException e) {
             throw new IllegalStateException("用户名或邮箱已被占用");

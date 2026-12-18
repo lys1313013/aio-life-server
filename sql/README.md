@@ -23,6 +23,8 @@
 | 豆瓣电影和读书 Top 250 | [20261118.14](migrations/V20261118_14__douban_top250.sql) |
 | 高校目录 | [20261119.04](migrations/V20261119_04__seed_universities.sql) |
 
+[20261217.01](migrations/V20261217_01__add_user_extra_data.sql) 为用户增加通用扩展属性 `extra_data`，保存自助修改登录账号的年度次数。
+
 已有数据库按[合并前版本升级与登记](../docs/数据库初始化与验证.md#已有库升级与登记)执行。后续增量使用高于 `20261120.01` 的新版本。
 
 [20261124.01](migrations/V20261124_01__refresh_tablet_device_icon.sql) 将原平板预设替换为 `svg:ipad`，客户端需包含新资产。

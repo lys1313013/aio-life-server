@@ -1,9 +1,11 @@
 package top.aiolife.sso.pojo.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 import lombok.Setter;
@@ -37,10 +39,14 @@ public class UserEntity extends AuditEntity {
      */
     private Long id;
 
-    /**
-     * 用户名
-     */
+    /** 登录账号只允许显式更新，防止改密等操作将先前读取的账号写回。 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String username;
+
+    /** 内部扩展属性按节点读写，禁止通过资料、管理表单或实体批量保存。 */
+    @JsonIgnore
+    @TableField(select = false, insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private String extraData;
 
     /**
      * 登录密码 bcrypt 哈希，包含随机盐与计算成本
@@ -62,6 +68,7 @@ public class UserEntity extends AuditEntity {
     /**
      * 邮箱
      */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String email;
 
     /** 国际电话区号，不含 +；与 phone 同时为空或同时有值。 */

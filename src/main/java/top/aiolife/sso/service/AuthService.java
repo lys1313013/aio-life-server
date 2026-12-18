@@ -23,7 +23,7 @@ public final class AuthService {
 
     /** API Key 或切换会话不能执行需要本人账号的操作。 */
     public static void requireAccountSession() {
-        if (Boolean.TRUE.equals(SaHolder.getStorage().get("IS_API_KEY_AUTH"))) {
+        if (StpUtil.isSwitch() || Boolean.TRUE.equals(SaHolder.getStorage().get("IS_API_KEY_AUTH"))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "请使用账号登录后操作");
         }
     }
