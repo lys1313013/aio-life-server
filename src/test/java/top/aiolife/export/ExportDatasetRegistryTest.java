@@ -1,21 +1,19 @@
 package top.aiolife.export;
 
-import top.aiolife.support.AttachmentDatabaseFixture;
-
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
-import top.aiolife.export.dataset.AttachmentDatasets;
 import top.aiolife.export.dataset.ExportDataset;
 import top.aiolife.export.dataset.ExportDatasetRegistry;
 import top.aiolife.export.mapper.ExportDatasetMapper;
 import top.aiolife.export.mapper.ExportDatasetSql;
 import top.aiolife.export.mapper.SqlDatasetDefinition;
+import top.aiolife.support.AttachmentDatabaseFixture;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -73,15 +71,38 @@ class ExportDatasetRegistryTest extends AttachmentDatabaseFixture {
     }
 
     @Test
-    void 反馈回复附件和站内消息不出现在目录且无法指定导出() throws Exception {
-        var mapper = mock(ExportDatasetMapper.class);
-        var registry = new ExportDatasetRegistry(json, mapper, List.of(new AttachmentDatasets(mapper)));
-        var keys = registry.all().stream().map(ExportDataset::key).toList();
-        for (String key : List.of("feedback", "feedback_comment", "files_feedback", "message")) {
-            assertFalse(keys.contains(key), key);
-            assertThrows(IllegalArgumentException.class, () -> registry.resolve(List.of("memo", key)), key);
+    void testRegistry_排除和合并的项目均不能单独导出() {
+        if (!session.getConfiguration().hasMapper(ExportDatasetMapper.class))
+            session.getConfiguration().addMapper(ExportDatasetMapper.class);
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(ObjectMapper.class, () -> json);
+            context.registerBean(ExportDatasetMapper.class, () -> mapper(ExportDatasetMapper.class));
+            context.scan(ExportDatasetRegistry.class.getPackageName());
+            context.refresh();
+            var registry = context.getBean(ExportDatasetRegistry.class);
+            var keys = registry.all().stream().map(ExportDataset::key).toList();
+            for (String key : List.of(
+                    "feedback", "feedback_comment", "files_feedback", "message",
+                    "user_home_card_preference", "user_quick_nav", "user_menu_hidden",
+                    "user_secondary_lock_menu", "api_key", "notification_channel_config",
+                    "notification_preference", "password_vault", "files_wardrobe_item",
+                    "files_movie", "files_honor_record", "files_read", "files_event_record",
+                    "files_device", "files_bank_card_cover", "files_b_video_cover",
+                    "time_tracker_category", "honor_category", "bank_card_tag_rel",
+                    "device_expense", "wardrobe_category", "relationship_edges", "user_dict_data")) {
+                assertFalse(keys.contains(key), key);
+                assertThrows(IllegalArgumentException.class, () -> registry.resolve(List.of("memo", key)), key);
+            }
+            assertTrue(keys.containsAll(List.of(
+                    "user", "user_third_party_account", "memo", "income", "expense", "exercise_record",
+                    "wardrobe_item", "movie", "honor_record", "read_record", "event_record",
+                    "device", "bank_card", "b_video", "relationship_nodes",
+                    "time_record", "task_column", "task", "task_detail")));
+            for (var dataset : registry.all()) {
+                if (dataset.source().equals("POSTGRESQL"))
+                    assertDoesNotThrow(() -> dataset.readBatch(42L, "1", 1), dataset.key());
+            }
         }
-        assertTrue(keys.containsAll(List.of("memo", "files_movie")));
     }
 
     @Test
@@ -122,7 +143,7 @@ class ExportDatasetRegistryTest extends AttachmentDatabaseFixture {
                         new TypeReference<>() {});
         var link =
                 datasets.stream()
-                        .filter(d -> d.key().equals("device_expense"))
+                        .filter(d -> d.key().equals("device"))
                         .findFirst()
                         .orElseThrow();
         String sql =

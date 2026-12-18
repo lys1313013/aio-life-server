@@ -5,10 +5,20 @@ import top.aiolife.export.mapper.SqlDatasetDefinition;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /** 简单表和经父表约束的数据集共享分页代码，不共享不明确的所有权规则。 */
-public record SqlExportDataset(SqlDatasetDefinition definition, ExportDatasetMapper mapper)
-        implements ExportDataset {
+public final class SqlExportDataset implements ExportDataset {
+    private final SqlDatasetDefinition definition;
+    private final ExportDatasetMapper mapper;
+    private final List<ExportColumn> columns;
+
+    public SqlExportDataset(SqlDatasetDefinition definition, ExportDatasetMapper mapper) {
+        this.definition = definition;
+        this.mapper = mapper;
+        this.columns = Stream.concat(definition.columns().stream(), definition.relatedColumns().stream()).toList();
+    }
+
     public String key() {
         return definition.key();
     }
@@ -22,7 +32,7 @@ public record SqlExportDataset(SqlDatasetDefinition definition, ExportDatasetMap
     }
 
     public List<ExportColumn> columns() {
-        return definition.columns();
+        return columns;
     }
 
     public List<Map<String, Object>> readBatch(long ownerId, String cursor, int limit) {

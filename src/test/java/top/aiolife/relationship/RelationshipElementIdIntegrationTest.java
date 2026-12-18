@@ -331,6 +331,43 @@ class RelationshipElementIdIntegrationTest {
         }
     }
 
+    @Test
+    void testExport_人物档案按人分页合并双向关联并排除跨用户关系() throws Exception {
+        try (var session = driver.session()) {
+            session.run("""
+                    MATCH (a:Person {id:'source'}), (b:Person {id:'target'}), (c:Person {id:'foreign'})
+                    CREATE (a)-[:RELATES_TO {userId:1,relationType:'同学',direction:'双向',description:'小学'}]->(b),
+                           (b)-[:RELATES_TO {userId:1,relationType:'老师',direction:'单向'}]->(a),
+                           (a)-[:RELATES_TO {userId:2,relationType:'越权'}]->(b),
+                           (a)-[:RELATES_TO {userId:1,relationType:'越权'}]->(c),
+                           (:Person {id:'unlinked',userId:1,name:'无关联'})
+                    """).consume();
+        }
+        var exports = new RelationshipDatasets(graphContext.getBeanProvider(Driver.class), true);
+        assertEquals(1, exports.datasets().size());
+        var people = exports.datasets().getFirst();
+        String cursor = null;
+        for (String expected : List.of("source", "target", "unlinked")) {
+            var batch = people.readBatch(1L, cursor, 1);
+            assertEquals(1, batch.size());
+            var row = batch.getFirst();
+            assertEquals(expected, row.get("id"));
+            cursor = expected;
+            if (expected.equals("unlinked")) {
+                assertNull(row.get("relationships"));
+                continue;
+            }
+            var details = json.readTree((String) row.get("relationshipDetails"));
+            assertEquals(2, details.size());
+            assertTrue(details.toString().contains("小学"));
+            assertFalse(details.toString().contains("越权"));
+            String summary = (String) row.get("relationships");
+            assertTrue(summary.contains("同学"));
+            assertTrue(summary.contains("老师"));
+        }
+        assertTrue(people.readBatch(1L, cursor, 1).isEmpty());
+    }
+
     private JsonNode readData(ResultActions result) throws Exception {
         return json.readTree(result.andReturn().getResponse().getContentAsString()).path("data");
     }

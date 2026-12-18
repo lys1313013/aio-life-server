@@ -62,10 +62,7 @@ public class ExportApplicationService {
                 properties.getArtifactHours(),
                 items,
                 secondary ? "SECONDARY_PASSWORD" : "PASSWORD",
-                List.of(
-                        "不含登录凭据、密码库秘密、完整卡号和附件原件",
-                        "不含反馈及其附件、站内消息、已删除数据、历史停用模块和外部实时数据",
-                        "只能选择当前可用的导出项目"));
+                List.of("不含附件、登录凭据、密码库数据和完整卡号"));
     }
 
     public ExportQuotaService.Quota quota(long userId) {

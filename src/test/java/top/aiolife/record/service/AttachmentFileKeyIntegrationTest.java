@@ -3,8 +3,6 @@ package top.aiolife.record.service;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import top.aiolife.export.dataset.AttachmentDatasets;
-import top.aiolife.export.mapper.ExportDatasetMapper;
 import top.aiolife.record.mapper.HomeSectionMapper;
 import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
@@ -12,11 +10,10 @@ import top.aiolife.support.AttachmentDatabaseFixture;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 真实 PostgreSQL 检查接口投影不泄露内部主键，导出分页与首页图片使用同一 file_key。 */
+/** 真实 PostgreSQL 检查接口投影不泄露内部主键，首页图片使用 file_key。 */
 class AttachmentFileKeyIntegrationTest extends AttachmentDatabaseFixture {
-    @Test void 同字节不同附件拥有独立标识且首页和导出仅返回UUID() {
+    @Test void 同字节不同附件拥有独立标识且首页仅返回UUID() {
         session.getConfiguration().addMapper(HomeSectionMapper.class);
-        session.getConfiguration().addMapper(ExportDatasetMapper.class);
         jdbc.execute("TRUNCATE device");
         jdbc.update("INSERT INTO storage_object(id,bucket,object_key,content_hash,file_size,content_type) VALUES(11,'fixture','objects/aa/" + "a".repeat(64) + ".png','" + "a".repeat(64) + "',68,'image/png')");
         var attachments = mapper(IAttachmentMapper.class);
@@ -41,17 +38,5 @@ class AttachmentFileKeyIntegrationTest extends AttachmentDatabaseFixture {
         var home = mapper(HomeSectionMapper.class).activeDevices(42);
         assertEquals(2, home.size());
         assertTrue(home.stream().allMatch(item -> files.stream().anyMatch(f -> f.getFileKey().equals(item.getFileId()))));
-
-        var dataset = new AttachmentDatasets(mapper(ExportDatasetMapper.class)).datasets().stream()
-                .filter(item -> item.key().equals("files_device")).findFirst().orElseThrow();
-        var first = dataset.readBatch(42, null, 1);
-        assertEquals(1, first.size());
-        String cursor = first.getFirst().get("id").toString();
-        assertEquals(4, UUID.fromString(cursor).version());
-        var second = dataset.readBatch(42, cursor, 1);
-        assertEquals(1, second.size());
-        assertNotEquals(cursor, second.getFirst().get("id").toString());
-        assertTrue(dataset.readBatch(42, second.getFirst().get("id").toString(), 1).isEmpty());
-        assertTrue(dataset.readBatch(43, null, 1).isEmpty());
     }
 }

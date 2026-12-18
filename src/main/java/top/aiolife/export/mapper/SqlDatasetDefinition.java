@@ -10,10 +10,10 @@ public record SqlDatasetDefinition(
         String title,
         String table,
         String ownerColumn,
-        String bizType,
         List<String> menus,
         List<ParentScope> parents,
-        List<ExportColumn> columns) {
+        List<ExportColumn> columns,
+        List<ExportColumn> relatedColumns) {
     public SqlDatasetDefinition {
         identifier(key);
         identifier(table);
@@ -21,6 +21,7 @@ public record SqlDatasetDefinition(
         menus = List.copyOf(menus);
         parents = List.copyOf(parents);
         columns = List.copyOf(columns);
+        relatedColumns = relatedColumns == null ? List.of() : List.copyOf(relatedColumns);
         if (ownerColumn == null && parents.isEmpty())
             throw new IllegalArgumentException("Missing ownership rule");
         if (columns.stream().noneMatch(c -> c.key().equals("id")))

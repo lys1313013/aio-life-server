@@ -207,256 +207,6 @@
     ]
   },
   {
-    "key": "user_home_card_preference",
-    "title": "首页卡片设置",
-    "table": "user_home_card_preference",
-    "ownerColumn": "user_id",
-    "menus": [],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "记录ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "用户ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "card_key",
-        "label": "卡片标识",
-        "type": "TEXT"
-      },
-      {
-        "key": "is_enabled",
-        "label": "是否启用",
-        "type": "NUMBER"
-      },
-      {
-        "key": "sort_order",
-        "label": "排序",
-        "type": "NUMBER"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
-    "key": "user_quick_nav",
-    "title": "快捷导航",
-    "table": "user_quick_nav",
-    "ownerColumn": "user_id",
-    "menus": [],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "主键ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "用户ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "menu_id",
-        "label": "关联 sys_menu.id",
-        "type": "TEXT"
-      },
-      {
-        "key": "sort_order",
-        "label": "排序号（越小越前）",
-        "type": "NUMBER"
-      },
-      {
-        "key": "is_enabled",
-        "label": "是否启用（1启用 / 0隐藏）",
-        "type": "NUMBER"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
-    "key": "user_menu_hidden",
-    "title": "隐藏菜单",
-    "table": "user_menu_hidden",
-    "ownerColumn": "user_id",
-    "menus": [],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "主键（雪花）",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "用户ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "menu_id",
-        "label": "关联 sys_menu.id",
-        "type": "TEXT"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
-    "key": "user_secondary_lock_menu",
-    "title": "菜单锁设置",
-    "table": "user_secondary_lock_menu",
-    "ownerColumn": "user_id",
-    "menus": [],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "主键（雪花）",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "用户ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "menu_id",
-        "label": "菜单ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
-    "key": "user_dict_data",
-    "title": "个人字典值",
-    "table": "user_dict_data",
-    "ownerColumn": "user_id",
-    "menus": [],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "字典主键",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "所属用户ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "template_id",
-        "label": "模板ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "dict_type",
-        "label": "字典类型",
-        "type": "TEXT"
-      },
-      {
-        "key": "sort_order",
-        "label": "字典排序",
-        "type": "NUMBER"
-      },
-      {
-        "key": "dict_label",
-        "label": "字典标签(分类名称)",
-        "type": "TEXT"
-      },
-      {
-        "key": "dict_value",
-        "label": "字典键值(分类标识)",
-        "type": "TEXT"
-      },
-      {
-        "key": "color",
-        "label": "颜色值(Hex)",
-        "type": "TEXT"
-      },
-      {
-        "key": "icon",
-        "label": "图标名称(Iconify格式)",
-        "type": "TEXT"
-      },
-      {
-        "key": "extra_data",
-        "label": "字典项的补充属性，未配置时为空",
-        "type": "TEXT"
-      },
-      {
-        "key": "is_default",
-        "label": "是否默认（1是、0否）",
-        "type": "NUMBER"
-      },
-      {
-        "key": "is_enabled",
-        "label": "是否启用（1启用、0停用）",
-        "type": "NUMBER"
-      },
-      {
-        "key": "is_readonly",
-        "label": "是否只读（1是、0否）",
-        "type": "NUMBER"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "remark",
-        "label": "备注",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
     "key": "user_third_party_account",
     "title": "第三方账号",
     "table": "user_third_party_account",
@@ -497,283 +247,13 @@
     ]
   },
   {
-    "key": "api_key",
-    "title": "API密钥元数据",
-    "table": "api_key",
-    "ownerColumn": "user_id",
-    "menus": [
-      "/mcp/api-keys"
-    ],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "主键ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "用户ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "remark",
-        "label": "备注",
-        "type": "TEXT"
-      },
-      {
-        "key": "expired_at",
-        "label": "过期时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
-    "key": "notification_channel_config",
-    "title": "通知渠道",
-    "table": "notification_channel_config",
-    "ownerColumn": "user_id",
-    "menus": [],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "AIO Life 用户 ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "channel",
-        "label": "通知渠道",
-        "type": "TEXT"
-      },
-      {
-        "key": "is_enabled",
-        "label": "是否启用",
-        "type": "NUMBER"
-      },
-      {
-        "key": "receiver_name",
-        "label": "接收用户名称",
-        "type": "TEXT"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
-    "key": "notification_preference",
-    "title": "通知偏好",
-    "table": "notification_preference",
-    "ownerColumn": "user_id",
-    "menus": [],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "channel",
-        "label": "通知渠道",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "用户ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "biz_type",
-        "label": "业务类型",
-        "type": "TEXT"
-      },
-      {
-        "key": "is_enabled",
-        "label": "是否启用",
-        "type": "NUMBER"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
-    "key": "password_vault",
-    "title": "密码库元数据",
-    "table": "password_vault",
-    "ownerColumn": "user_id",
-    "menus": [
-      "/record/password"
-    ],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "记录ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "所属用户ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "title",
-        "label": "标题",
-        "type": "TEXT"
-      },
-      {
-        "key": "website",
-        "label": "网站/应用名",
-        "type": "TEXT"
-      },
-      {
-        "key": "category",
-        "label": "分类",
-        "type": "TEXT"
-      },
-      {
-        "key": "username",
-        "label": "账号（明文存储",
-        "type": "TEXT"
-      },
-      {
-        "key": "favorite",
-        "label": "是否收藏",
-        "type": "TEXT"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
-    "key": "time_tracker_category",
-    "title": "时迹分类",
-    "table": "time_tracker_category",
-    "ownerColumn": "user_id",
-    "menus": [
-      "/time/my-categories"
-    ],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "主键ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "用户ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "name",
-        "label": "分类名称",
-        "type": "TEXT"
-      },
-      {
-        "key": "color",
-        "label": "颜色值(Hex)",
-        "type": "TEXT"
-      },
-      {
-        "key": "description",
-        "label": "描述",
-        "type": "TEXT"
-      },
-      {
-        "key": "is_track_time",
-        "label": "是否记录时间",
-        "type": "NUMBER"
-      },
-      {
-        "key": "sort_order",
-        "label": "排序权重",
-        "type": "NUMBER"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "is_enabled",
-        "label": "是否启用",
-        "type": "NUMBER"
-      },
-      {
-        "key": "template_id",
-        "label": "模板ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "parent_id",
-        "label": "上级分类ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "inherit_parent",
-        "label": "是否继承公共分类父级",
-        "type": "TEXT"
-      },
-      {
-        "key": "icon",
-        "label": "图标名称(Iconify格式)",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
     "key": "time_record",
     "title": "时迹",
     "table": "time_record",
     "ownerColumn": "user_id",
     "menus": [
-      "/time/time-tracker"
+      "/time/time-tracker",
+      "/time/my-categories"
     ],
     "parents": [],
     "columns": [
@@ -846,6 +326,13 @@
         "key": "relate_type",
         "label": "关联业务类型",
         "type": "NUMBER"
+      }
+    ],
+    "relatedColumns": [
+      {
+        "key": "category_name",
+        "label": "分类名称",
+        "type": "TEXT"
       }
     ]
   },
@@ -1150,58 +637,6 @@
     ]
   },
   {
-    "key": "honor_category",
-    "title": "荣誉分类",
-    "table": "honor_category",
-    "ownerColumn": "user_id",
-    "menus": [
-      "/my-hub/honor"
-    ],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "分类ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "用户ID（NULL表示系统预设分类）",
-        "type": "TEXT"
-      },
-      {
-        "key": "name",
-        "label": "分类名称",
-        "type": "TEXT"
-      },
-      {
-        "key": "icon",
-        "label": "分类图标",
-        "type": "TEXT"
-      },
-      {
-        "key": "color",
-        "label": "分类颜色",
-        "type": "TEXT"
-      },
-      {
-        "key": "sort_order",
-        "label": "排序顺序",
-        "type": "NUMBER"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
     "key": "honor_record",
     "title": "荣誉",
     "table": "honor_record",
@@ -1284,6 +719,13 @@
       {
         "key": "update_time",
         "label": "更新时间",
+        "type": "TEXT"
+      }
+    ],
+    "relatedColumns": [
+      {
+        "key": "category_name",
+        "label": "分类名称",
         "type": "TEXT"
       }
     ]
@@ -1573,13 +1015,20 @@
       },
       {
         "key": "income_type_id",
-        "label": "收入类型",
+        "label": "收入类型ID",
         "type": "TEXT"
       },
       {
         "key": "tax_amount",
         "label": "税额",
         "type": "DECIMAL"
+      }
+    ],
+    "relatedColumns": [
+      {
+        "key": "income_type_name",
+        "label": "收入类型",
+        "type": "TEXT"
       }
     ]
   },
@@ -1615,7 +1064,7 @@
       },
       {
         "key": "pay_type_id",
-        "label": "支付方式ID(关联user_dict_data)",
+        "label": "支付方式ID",
         "type": "TEXT"
       },
       {
@@ -1671,6 +1120,18 @@
       {
         "key": "counterparty_acct",
         "label": "对方账号",
+        "type": "TEXT"
+      }
+    ],
+    "relatedColumns": [
+      {
+        "key": "expense_type_name",
+        "label": "支出类型",
+        "type": "TEXT"
+      },
+      {
+        "key": "pay_type_name",
+        "label": "支付方式",
         "type": "TEXT"
       }
     ]
@@ -1795,59 +1256,11 @@
         "label": "更新时间",
         "type": "TEXT"
       }
-    ]
-  },
-  {
-    "key": "bank_card_tag_rel",
-    "title": "银行卡标签",
-    "table": "bank_card_tag_rel",
-    "ownerColumn": "user_id",
-    "menus": [
-      "/finance/bank-cards"
     ],
-    "parents": [
+    "relatedColumns": [
       {
-        "table": "bank_card",
-        "localColumn": "bank_card_id",
-        "targetColumn": "id",
-        "ownerColumn": "user_id"
-      },
-      {
-        "table": "user_dict_data",
-        "localColumn": "tag_id",
-        "targetColumn": "id",
-        "ownerColumn": "user_id"
-      }
-    ],
-    "columns": [
-      {
-        "key": "id",
-        "label": "记录ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "user_id",
-        "label": "与银行卡和标签的所属用户一致",
-        "type": "TEXT"
-      },
-      {
-        "key": "tag_id",
-        "label": "user_dict_data.id",
-        "type": "TEXT"
-      },
-      {
-        "key": "bank_card_id",
-        "label": "银行卡ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
+        "key": "tag_names",
+        "label": "标签",
         "type": "TEXT"
       }
     ]
@@ -1858,7 +1271,8 @@
     "table": "device",
     "ownerColumn": "user_id",
     "menus": [
-      "/my-hub/device"
+      "/my-hub/device",
+      "/finance/expense"
     ],
     "parents": [],
     "columns": [
@@ -1884,7 +1298,7 @@
       },
       {
         "key": "type",
-        "label": "设备类型",
+        "label": "设备类型ID",
         "type": "TEXT"
       },
       {
@@ -1952,60 +1366,16 @@
         "label": "更新时间",
         "type": "TEXT"
       }
-    ]
-  },
-  {
-    "key": "device_expense",
-    "title": "设备支出关联",
-    "table": "device_expense",
-    "ownerColumn": "user_id",
-    "menus": [
-      "/my-hub/device",
-      "/finance/expense"
     ],
-    "parents": [
+    "relatedColumns": [
       {
-        "table": "device",
-        "localColumn": "device_id",
-        "targetColumn": "id",
-        "ownerColumn": "user_id"
-      },
-      {
-        "table": "expense",
-        "localColumn": "expense_id",
-        "targetColumn": "id",
-        "ownerColumn": "user_id"
-      }
-    ],
-    "columns": [
-      {
-        "key": "id",
-        "label": "关联ID",
+        "key": "device_type_name",
+        "label": "设备类型",
         "type": "TEXT"
       },
       {
-        "key": "user_id",
-        "label": "所属用户ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "device_id",
-        "label": "关联设备ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "expense_id",
+        "key": "expense_ids",
         "label": "关联支出ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "create_time",
-        "label": "首次创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "最后更新时间",
         "type": "TEXT"
       }
     ]
@@ -2415,7 +1785,7 @@
       },
       {
         "key": "exercise_type_id",
-        "label": "运动类型ID(关联user_dict_data.id)",
+        "label": "运动类型ID",
         "type": "TEXT"
       },
       {
@@ -2447,6 +1817,13 @@
         "key": "exercise_count",
         "label": "运动次数",
         "type": "NUMBER"
+      }
+    ],
+    "relatedColumns": [
+      {
+        "key": "exercise_type_name",
+        "label": "运动类型",
+        "type": "TEXT"
       }
     ]
   },
@@ -2533,58 +1910,6 @@
       {
         "key": "remark",
         "label": "备注",
-        "type": "TEXT"
-      },
-      {
-        "key": "create_time",
-        "label": "创建时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "update_time",
-        "label": "更新时间",
-        "type": "TEXT"
-      }
-    ]
-  },
-  {
-    "key": "wardrobe_category",
-    "title": "衣橱分类",
-    "table": "wardrobe_category",
-    "ownerColumn": "user_id",
-    "menus": [
-      "/wardrobe"
-    ],
-    "parents": [],
-    "columns": [
-      {
-        "key": "id",
-        "label": "主键ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "name",
-        "label": "分类名称",
-        "type": "TEXT"
-      },
-      {
-        "key": "icon",
-        "label": "图标",
-        "type": "TEXT"
-      },
-      {
-        "key": "parent_id",
-        "label": "父分类ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "sort_order",
-        "label": "排序",
-        "type": "NUMBER"
-      },
-      {
-        "key": "user_id",
-        "label": "用户ID；NULL表示系统预设",
         "type": "TEXT"
       },
       {
@@ -2697,6 +2022,13 @@
       {
         "key": "update_time",
         "label": "更新时间",
+        "type": "TEXT"
+      }
+    ],
+    "relatedColumns": [
+      {
+        "key": "category_name",
+        "label": "分类名称",
         "type": "TEXT"
       }
     ]
