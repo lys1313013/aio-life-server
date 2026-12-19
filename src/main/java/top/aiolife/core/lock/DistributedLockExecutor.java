@@ -45,9 +45,15 @@ public class DistributedLockExecutor {
         }
     }
 
-    private void unlockIfOwned(RLock lock) {
-        if (lock.isHeldByCurrentThread()) {
+    /**
+     * 仅在 tryLock 成功后由持锁线程调用。Redisson 先停止本次续期，再原子校验归属并解锁。
+     * 不提前查询归属，避免查询失败时跳过 unlock，导致后台持续续期。
+     */
+    public static void unlockIfOwned(RLock lock) {
+        try {
             lock.unlock();
+        } catch (IllegalMonitorStateException lostOwnership) {
+            // 租期已过或锁已易主，Redis 没有释放其他持有者的锁。
         }
     }
 }

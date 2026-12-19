@@ -135,6 +135,22 @@ class RedissonNotificationIntegrationTest {
     }
 
     @Test
+    void tryRun_旧持有者结束时不会释放其他实例已获得的锁() {
+        var key = "test:handoff:" + UUID.randomUUID();
+        var successor = second.getLock(key);
+        try {
+            assertTrue(new DistributedLockExecutor(first).tryRun(key, () -> {
+                // 模拟服务端租期已过，第二个客户端先获得同名锁。
+                assertTrue(first.getBucket(key, StringCodec.INSTANCE).delete());
+                assertTrue(successor.tryLock());
+            }));
+            assertTrue(successor.isHeldByCurrentThread());
+        } finally {
+            if (successor.isHeldByCurrentThread()) successor.unlock();
+        }
+    }
+
+    @Test
     void retryTask_竞争失败跳过且原实例失败后可恢复() throws Exception {
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);

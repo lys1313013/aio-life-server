@@ -24,7 +24,7 @@ public class StorageObjectLock {
         RLock lock = redisson.getLock(lockKey);
         // 不指定租期，由 watchdog 续期；忙时拒绝删除，不能绕过持锁中的上传。
         if (!lock.tryLock()) throw new ResponseStatusException(HttpStatus.CONFLICT, "文件正在处理中，请稍后重试");
-        return () -> { if (lock.isHeldByCurrentThread()) lock.unlock(); };
+        return () -> DistributedLockExecutor.unlockIfOwned(lock);
     }
 
     public void holdUntilTransactionCompletion(String bucket, String key) {

@@ -19,7 +19,6 @@ class DistributedLockExecutorTest {
     private void acquired() {
         when(client.getLock("key")).thenReturn(lock);
         when(lock.tryLock()).thenReturn(true);
-        when(lock.isHeldByCurrentThread()).thenReturn(true);
     }
 
     @AfterEach
@@ -66,9 +65,20 @@ class DistributedLockExecutorTest {
     @Test
     void tryRun_失去锁所有权不能解锁其他实例() {
         acquired();
-        when(lock.isHeldByCurrentThread()).thenReturn(false);
-        executor.tryRun("key", action);
-        verify(lock, never()).unlock();
+        doThrow(new IllegalMonitorStateException("expired")).when(lock).unlock();
+        assertTrue(executor.tryRun("key", action));
+        verify(lock, never()).isHeldByCurrentThread();
+        verify(lock).unlock();
+        verify(lock, never()).forceUnlock();
+    }
+
+    @Test
+    void tryRun_解锁直接停止续期且不能吞掉通信异常() {
+        acquired();
+        var failure = new IllegalStateException("Redis unavailable");
+        doThrow(failure).when(lock).unlock();
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> executor.tryRun("key", action)));
+        verify(lock, never()).isHeldByCurrentThread();
     }
 
     @Test

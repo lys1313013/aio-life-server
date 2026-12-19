@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.export.config.ExportProperties;
 import top.aiolife.export.mapper.ExportJobMapper;
 import top.aiolife.export.pojo.entity.ExportJobEntity;
@@ -34,9 +35,7 @@ public class ExportDownloadService {
         var lock = redisson.getLock("export:download:" + userId);
         if (!lock.tryLock())
             throw new ExportException(HttpStatus.CONFLICT, "EXPORT_DOWNLOAD_ACTIVE", "已有下载正在进行");
-        return () -> {
-            if (lock.isHeldByCurrentThread()) lock.unlock();
-        };
+        return () -> DistributedLockExecutor.unlockIfOwned(lock);
     }
 
     @Transactional
