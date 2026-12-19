@@ -19,6 +19,8 @@ import top.aiolife.record.mapper.IAnniversaryRecordMapper;
 import top.aiolife.record.mapper.IGoalMapper;
 import top.aiolife.record.pojo.entity.AnniversaryRecordEntity;
 import top.aiolife.record.pojo.entity.GoalEntity;
+import top.aiolife.record.pojo.req.AnniversaryRecordUpdateReq;
+import top.aiolife.record.pojo.req.GoalUpdateReq;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -73,9 +75,20 @@ class HomePinServiceTest {
     void update_省略固定字段保留固定状态和原排序(Kind kind) {
         Fixture f = new Fixture(kind);
         f.owned = f.entity(10L, 1, -8);
-        Object edit = f.entity(10L, null, 999);
-        ReflectionTestUtils.setField(edit, "userId", 99L);
-        f.call("updateForUser", USER, edit);
+        if (f.service instanceof GoalServiceImpl goals) {
+            GoalUpdateReq request = new GoalUpdateReq();
+            request.setId(10L);
+            request.setTitle("新标题");
+            goals.updateForUser(USER, request);
+        } else {
+            AnniversaryRecordUpdateReq request = new AnniversaryRecordUpdateReq();
+            request.setId(10L);
+            request.setTitle("新标题");
+            ((AnniversaryRecordServiceImpl) f.service).updateForUser(USER, request);
+        }
+        assertEquals(1, f.updates().size());
+        Object edit = f.updates().getFirst().args()[0];
+        assertEquals("新标题", field(edit, "title"));
         assertPin(edit, 1, -8);
         assertNull(field(edit, "userId"));
         assertEquals(USER, field(edit, "updateUser"));
