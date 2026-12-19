@@ -34,6 +34,8 @@ import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
 import top.aiolife.wardrobe.mapper.WardrobeItemMapper;
 import top.aiolife.wardrobe.pojo.dto.WardrobeStatsAggregate;
 import top.aiolife.wardrobe.pojo.entity.WardrobeItemEntity;
+import top.aiolife.wardrobe.pojo.req.CategoryReq;
+import top.aiolife.wardrobe.service.impl.WardrobeCategoryServiceImpl;
 import top.aiolife.wardrobe.service.impl.WardrobeItemServiceImpl;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,6 +74,7 @@ class WardrobeStatsSqlTest {
         configuration.setEnvironment(new Environment("test", new JdbcTransactionFactory(), source));
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.addMapper(WardrobeItemMapper.class);
+        configuration.addMapper(WardrobeCategoryMapper.class);
         session = new MybatisSqlSessionFactoryBuilder().build(configuration).openSession();
     }
 
@@ -90,6 +93,61 @@ class WardrobeStatsSqlTest {
     static void 清理数据库() {
         if (session != null) session.close();
         POSTGRES.stop();
+    }
+
+    @Test
+    void 管理员仅维护公共分类且所有用户的子分类和衣物均受保护() {
+        jdbc.update("INSERT INTO wardrobe_category(id,name,user_id) VALUES(1,'上衣',NULL),(2,'个人',7)");
+        var mapper = session.getMapper(WardrobeCategoryMapper.class);
+        var presets = new WardrobeCategoryServiceImpl(session.getMapper(WardrobeItemMapper.class));
+        ReflectionTestUtils.setField(presets, "baseMapper", mapper);
+        try {
+            var req = new CategoryReq();
+            req.setName(" 通勤 ");
+            req.setParentId(2L);
+            assertThrows(IllegalArgumentException.class, () -> presets.savePreset(7L, null, req));
+            assertThrows(IllegalArgumentException.class, () -> presets.savePreset(7L, 2L, req));
+            assertThrows(IllegalArgumentException.class, () -> presets.removePreset(7L, 2L));
+            assertNull(mapper.lockVisibleCategory(2L, 8L));
+            assertEquals(2L, mapper.lockVisibleCategory(2L, 7L));
+            req.setParentId(1L);
+            req.setIcon("shirt");
+            var created = presets.savePreset(7L, null, req);
+            Long id = created.getId();
+            assertEquals("通勤", created.getName());
+            assertEquals(id, mapper.lockVisibleCategory(id, 8L));
+            assertEquals(7L, mapper.selectById(id).getCreateUser());
+            assertEquals(2, presets.listPresets().size());
+            assertEquals(id, presets.listCategories(8L).getFirst().getChildren().getFirst().getId());
+            assertThrows(IllegalArgumentException.class, () -> presets.savePreset(7L, null, req));
+            req.setParentId(id);
+            assertThrows(IllegalArgumentException.class, () -> presets.savePreset(7L, null, req));
+            req.setName("通勤装");
+            req.setParentId(null);
+            req.setIcon("");
+            req.setSortOrder(8);
+            presets.savePreset(9L, id, req);
+            var changed = mapper.selectById(id);
+            assertNull(changed.getParentId());
+            assertNull(changed.getIcon());
+            assertNull(changed.getUserId());
+            assertEquals(8, changed.getSortOrder());
+            assertEquals(9L, changed.getUpdateUser());
+            presets.removePreset(9L, id);
+            assertNull(mapper.selectById(id));
+            req.setParentId(1L);
+            presets.saveCategory(8L, req);
+            assertThrows(IllegalArgumentException.class, () -> presets.removePreset(7L, 1L));
+            var item = new WardrobeItemEntity();
+            item.setUserId(8L);
+            item.setName("其他用户的衣物");
+            item.setCategoryId(presets.savePreset(7L, null, req).getId());
+            item.fillCreateCommonField(8L);
+            session.getMapper(WardrobeItemMapper.class).insert(item);
+            assertThrows(IllegalArgumentException.class, () -> presets.removePreset(7L, item.getCategoryId()));
+        } finally {
+            session.rollback(true);
+        }
     }
 
     @Test

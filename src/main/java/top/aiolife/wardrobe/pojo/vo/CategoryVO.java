@@ -20,7 +20,7 @@ public class CategoryVO {
 
     private Integer sortOrder;
 
-    /** 是否为系统预设分类；预设不可修改或删除。 */
+    /** 是否为系统预设分类；个人接口不可修改或删除预设。 */
     private Boolean preset;
 
     private List<CategoryVO> children;

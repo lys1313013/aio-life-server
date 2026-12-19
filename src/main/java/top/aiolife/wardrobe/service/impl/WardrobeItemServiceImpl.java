@@ -175,8 +175,7 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
 
     private void validateCategory(Long categoryId, Long userId) {
         if (categoryId == null) return;
-        if (categoryMapper.selectCount(visibleCategories(userId)
-                .eq(WardrobeCategoryEntity::getId, categoryId)) == 0) {
+        if (!categoryId.equals(categoryMapper.lockVisibleCategory(categoryId, userId))) {
             throw new IllegalArgumentException("分类不存在或无权使用");
         }
     }

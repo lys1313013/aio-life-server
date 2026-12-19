@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import top.aiolife.wardrobe.pojo.entity.WardrobeCategoryEntity;
 import top.aiolife.wardrobe.pojo.req.CategoryReq;
 import top.aiolife.wardrobe.pojo.vo.CategoryVO;
+import top.aiolife.wardrobe.pojo.vo.WardrobePresetVO;
 
 import java.util.List;
 
@@ -31,4 +32,10 @@ public interface IWardrobeCategoryService extends IService<WardrobeCategoryEntit
      * 获取分类列表
      */
     List<CategoryVO> listCategories(Long userId);
+
+    List<WardrobePresetVO> listPresets();
+
+    WardrobePresetVO savePreset(Long operatorId, Long id, CategoryReq req);
+
+    void removePreset(Long operatorId, Long id);
 }

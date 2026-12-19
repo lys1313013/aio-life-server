@@ -47,6 +47,7 @@ public final class SecondaryLockPolicy {
             Map.entry("/system/user-dict", List.of("/userDictData/admin", "/userDictType")),
             Map.entry("/system/feedback", List.of("/feedback/admin")),
             Map.entry("/system/config", List.of("/system-config")),
+            Map.entry("/system/wardrobe-categories", List.of("/system/wardrobe-categories")),
             Map.entry("/system/membership-providers", List.of("/system/membership-providers")),
             Map.entry("/system/operation-log", List.of("/system/logs/operation")),
             Map.entry("/system/access-log", List.of("/system/logs/access")),

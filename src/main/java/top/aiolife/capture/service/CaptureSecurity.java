@@ -54,7 +54,7 @@ public class CaptureSecurity {
     }
 
     public void category(long user, Long id) {
-        if (id != null && categories(user).stream().noneMatch(c -> id.equals(c.getId())))
+        if (id != null && !id.equals(categories.lockVisibleCategory(id, user)))
             throw bad("衣柜分类不存在或无权使用");
     }
 

@@ -29,6 +29,8 @@
 
 **[20261219.01](migrations/V20261219_01__rebuild_task_board.sql) 会删除全部旧任务数据。** 先停用旧版任务读写和导出，确认可以丢弃历史任务。脚本在同一事务内删除 `task_detail`、`task`、`task_column`，新建空的 `task_project`、`task`、`task_step`，并替换相关图谱关系。失败时回滚，成功后切换到配套的新版本，不可手动重跑。
 
+[20261219.02](migrations/V20261219_02__wardrobe_category_admin_menu.sql) 增加系统管理下的衣橱分类菜单，仅管理员可见，Web 和移动端共用。不会改写已有分类和衣物。
+
 已有数据库按[合并前版本升级与登记](../docs/数据库初始化与验证.md#已有库升级与登记)执行。后续增量使用高于 `20261120.01` 的新版本。
 
 [20261124.01](migrations/V20261124_01__refresh_tablet_device_icon.sql) 将原平板预设替换为 `svg:ipad`，客户端需包含新资产。

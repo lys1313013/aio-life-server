@@ -51,6 +51,8 @@ class SecondaryLockBoundaryTest {
         assertEquals(Set.of("/membership"), SecondaryLockPolicy.requestMenus("/membership/123"));
         assertTrue(SecondaryLockPolicy.requestMenus("/membership/providers").isEmpty());
         assertTrue(SecondaryLockPolicy.requestMenus("/membership/provider-icons").isEmpty());
+        assertEquals(Set.of("/system/wardrobe-categories"),
+                SecondaryLockPolicy.requestMenus("/system/wardrobe-categories/123"));
         assertEquals(Set.of("/system/membership-providers"),
                 SecondaryLockPolicy.requestMenus("/system/membership-providers/123"));
     }

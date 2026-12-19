@@ -77,7 +77,22 @@ class PostgresqlMigrationIT {
                         UPDATE sys_user SET extra_data='{"usernameChange":{"year":2025,"count":1}}' WHERE id=93
                         """);
             }
-            assertEquals(pending.length, beforeCount + titleQueueCount + beforeLogCount + flyway.migrate().migrationsExecuted);
+            var beforeWardrobe = Flyway.configure().configuration(configuration).target("20261219.01").load();
+            int beforeWardrobeCount = beforeWardrobe.migrate().migrationsExecuted;
+            try (var connection = DriverManager.getConnection(url, "postgres", "isolated-fixture");
+                 var statement = connection.createStatement()) {
+                statement.execute("INSERT INTO wardrobe_category(id,name,user_id,parent_id) VALUES(901,'个人分类',91,1)");
+                assertEquals(pending.length, beforeCount + titleQueueCount + beforeLogCount
+                        + beforeWardrobeCount + flyway.migrate().migrationsExecuted);
+                assertEquals(List.of(List.of("/system", "admin", "3", "system/wardrobe-categories/index")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT p.path,m.roles,m.visible_clients,m.component
+                                FROM sys_menu m JOIN sys_menu p ON p.id=m.parent_id
+                                WHERE m.path='/system/wardrobe-categories' AND m.is_deleted=0
+                                """));
+                assertEquals("个人分类", SchemaSnapshot.rows(connection,
+                        "SELECT name FROM wardrobe_category WHERE user_id=91 AND parent_id=1").getFirst().getFirst());
+            }
             assertEquals(latestVersion, flyway.info().current().getVersion());
             assertEquals(0, flyway.migrate().migrationsExecuted);
             try (var connection = DriverManager.getConnection(url,"postgres","isolated-fixture")) {

@@ -1,14 +1,21 @@
 package top.aiolife.wardrobe.convertor;
 
-import org.mapstruct.*;
+import org.mapstruct.BeanMapping;
+import org.mapstruct.Builder;
+import org.mapstruct.Mapper;
+import org.mapstruct.ReportingPolicy;
 import org.mapstruct.factory.Mappers;
+import top.aiolife.wardrobe.pojo.entity.WardrobeCategoryEntity;
 import top.aiolife.wardrobe.pojo.req.CategoryReq;
 import top.aiolife.wardrobe.pojo.req.WardrobeCategorySaveReq;
 import top.aiolife.wardrobe.pojo.req.WardrobeItemReq;
 import top.aiolife.wardrobe.pojo.req.WardrobeItemSaveReq;
+import top.aiolife.wardrobe.pojo.vo.WardrobePresetVO;
 
 @Mapper(builder = @Builder(disableBuilder = true))
 public interface WardrobeApiConvertor {
+    WardrobePresetVO toPreset(WardrobeCategoryEntity entity);
+
     WardrobeApiConvertor INSTANCE = Mappers.getMapper(WardrobeApiConvertor.class);
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     WardrobeItemReq fromWardrobeItemSaveReq(WardrobeItemSaveReq request);
