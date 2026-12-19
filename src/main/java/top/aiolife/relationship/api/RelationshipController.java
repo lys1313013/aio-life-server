@@ -4,20 +4,14 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.relationship.convertor.RelationshipApiConvertor;
-import top.aiolife.relationship.enums.UniversityStage;
-import top.aiolife.relationship.pojo.entity.PersonCompany;
-import top.aiolife.relationship.pojo.entity.PersonRelationship;
 import top.aiolife.relationship.pojo.entity.RelatesToRelationship;
 import top.aiolife.relationship.pojo.req.PersonReq;
 import top.aiolife.relationship.pojo.req.RelationshipReq;
@@ -85,26 +79,20 @@ public class RelationshipController {
                 personService.searchPersons(IdCodec.decode(userId), keyword)));
     }
 
-    @Operation(summary = "新增人际关系人物")
+    @Operation(summary = "新增人际关系人物", description = "姓名必填")
     @PostMapping("/persons")
     public ApiResponse<PersonVO> createPerson(@CurrentUserId String userId,
                                               @Valid @RequestBody PersonReq req) {
-        PersonRelationship person = toPerson(req);
-        person.setUserId(IdCodec.decode(userId));
         return ApiResponse.success(RelationshipApiConvertor.INSTANCE.toPersonVO(
-                personService.createPerson(person, toUniversityIds(req), toCompanies(req))));
+                personService.createPerson(IdCodec.decode(userId), req)));
     }
 
-    @Operation(summary = "更新人际关系人物")
+    @Operation(summary = "更新人际关系人物", description = "省略字段保留原值，高校名称与 ID 按学段一并更新，清空公司经历传空数组")
     @PutMapping("/persons/{id}")
     public ApiResponse<PersonVO> updatePerson(@CurrentUserId String userId, @PathVariable String id,
                                               @Valid @RequestBody PersonReq req) {
-        PersonRelationship person = toPerson(req);
-        person.setId(id);
-        person.setUserId(IdCodec.decode(userId));
         return ApiResponse.success(RelationshipApiConvertor.INSTANCE.toPersonVO(
-                personService.updatePerson(IdCodec.decode(userId), person, toUniversityIds(req),
-                        req.isCompaniesProvided() ? toCompanies(req) : null)));
+                personService.updatePerson(IdCodec.decode(userId), id, req)));
     }
 
     @Operation(summary = "删除人际关系人物")
@@ -129,10 +117,8 @@ public class RelationshipController {
     @PutMapping("/{id}")
     public ApiResponse<RelationshipVO> updateRelationship(@CurrentUserId String userId, @PathVariable String id,
                                                           @Valid @RequestBody RelationshipUpdateReq req) {
-        RelatesToRelationship relationship = toRelationship(req.getRelationType(), req.getDirection(),
-                req.getDescription(), req.getTags());
         return ApiResponse.success(RelationshipApiConvertor.INSTANCE.toRelationshipVO(
-                relationshipService.updateRelationship(IdCodec.decode(userId), id, relationship)));
+                relationshipService.updateRelationship(IdCodec.decode(userId), id, req)));
     }
 
     @Operation(summary = "删除人物关系")
@@ -141,52 +127,6 @@ public class RelationshipController {
                                                 @PathVariable String id) {
         relationshipService.deleteRelationship(IdCodec.decode(userId), id);
         return ApiResponse.success();
-    }
-
-    private PersonRelationship toPerson(PersonReq req) {
-        PersonRelationship person = new PersonRelationship();
-        person.setName(req.getName());
-        person.setAvatar(req.getAvatar());
-        person.setCategory(req.getCategory());
-        person.setDescription(req.getDescription());
-        person.setTags(req.getTags());
-        person.setBirthday(req.getBirthday());
-        person.setPhone(req.getPhone());
-        person.setEmail(req.getEmail());
-        person.setPrimarySchool(optionalSchool(req.getPrimarySchool()));
-        person.setJuniorHighSchool(optionalSchool(req.getJuniorHighSchool()));
-        person.setHighSchool(optionalSchool(req.getHighSchool()));
-        person.setUndergraduateSchool(optionalSchool(req.getUndergraduateSchool()));
-        person.setMastersSchool(optionalSchool(req.getMastersSchool()));
-        person.setDoctoralSchool(optionalSchool(req.getDoctoralSchool()));
-        person.setSocialLinks(req.getSocialLinks());
-        person.setNotes(req.getNotes());
-        return person;
-    }
-
-    private Map<UniversityStage, String> toUniversityIds(PersonReq req) {
-        Map<UniversityStage, String> ids = new EnumMap<>(UniversityStage.class);
-        addUniversityId(ids, UniversityStage.UNDERGRADUATE, req.getUndergraduateSchoolId());
-        addUniversityId(ids, UniversityStage.MASTERS, req.getMastersSchoolId());
-        addUniversityId(ids, UniversityStage.DOCTORAL, req.getDoctoralSchoolId());
-        return ids;
-    }
-
-    private List<PersonCompany> toCompanies(PersonReq req) {
-        return req.getCompanies().stream()
-                .map(company -> new PersonCompany(
-                        company.name().strip(), company.startDate(), company.endDate(), company.ongoing()))
-                .toList();
-    }
-
-    private void addUniversityId(Map<UniversityStage, String> ids, UniversityStage stage, String id) {
-        if (StringUtils.hasText(id)) {
-            ids.put(stage, IdCodec.encode(IdCodec.decode(id)));
-        }
-    }
-
-    private String optionalSchool(String value) {
-        return StringUtils.hasText(value) ? value.strip() : null;
     }
 
     private RelatesToRelationship toRelationship(String relationType, String direction,

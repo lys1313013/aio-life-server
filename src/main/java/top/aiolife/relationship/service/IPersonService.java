@@ -1,9 +1,8 @@
 package top.aiolife.relationship.service;
 
-import top.aiolife.relationship.enums.UniversityStage;
-import top.aiolife.relationship.pojo.entity.PersonCompany;
 import top.aiolife.relationship.pojo.entity.PersonRelationship;
 import top.aiolife.relationship.pojo.entity.PersonWithRelationships;
+import top.aiolife.relationship.pojo.req.PersonReq;
 
 import java.util.List;
 import java.util.Map;
@@ -32,14 +31,12 @@ public interface IPersonService {
     /**
      * 创建人物
      */
-    PersonRelationship createPerson(PersonRelationship person, Map<UniversityStage, String> universityIds,
-                                    List<PersonCompany> companies);
+    PersonRelationship createPerson(Long userId, PersonReq request);
 
     /**
      * 更新人物
      */
-    PersonRelationship updatePerson(Long userId, PersonRelationship person, Map<UniversityStage, String> universityIds,
-                                    List<PersonCompany> companies);
+    PersonRelationship updatePerson(Long userId, String personId, PersonReq request);
 
     /**
      * 删除人物

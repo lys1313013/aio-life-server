@@ -1,6 +1,7 @@
 package top.aiolife.relationship.service;
 
 import top.aiolife.relationship.pojo.entity.RelatesToRelationship;
+import top.aiolife.relationship.pojo.req.RelationshipUpdateReq;
 
 /**
  * 关系 Service 接口
@@ -15,7 +16,7 @@ public interface IRelationshipService {
     /**
      * 更新关系
      */
-    RelatesToRelationship updateRelationship(Long userId, String relationshipId, RelatesToRelationship relationship);
+    RelatesToRelationship updateRelationship(Long userId, String relationshipId, RelationshipUpdateReq request);
 
     /**
      * 删除关系

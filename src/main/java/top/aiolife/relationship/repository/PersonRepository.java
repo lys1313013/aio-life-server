@@ -24,7 +24,16 @@ public interface PersonRepository extends Neo4jRepository<PersonRelationship, St
 
     @Query("""
             MATCH (p:Person {id: $id, userId: $userId})
+            SET p += $changes
+            RETURN p
+            """)
+    Optional<PersonRelationship> updateOwnedPerson(@Param("id") String id, @Param("userId") Long userId,
+                                                    @Param("changes") Map<String, Object> changes);
+
+    @Query("""
+            MATCH (p:Person {id: $id, userId: $userId})
             OPTIONAL MATCH (p)-[link:STUDIED_AT]->(:University)
+            WHERE link.stage IN $stages
             WITH p, collect(link) AS links
             FOREACH (old IN links | DELETE old)
             WITH p
@@ -34,7 +43,7 @@ public interface PersonRepository extends Neo4jRepository<PersonRelationship, St
             CREATE (p)-[:STUDIED_AT {stage: study.stage}]->(u)
             """)
     void replaceUniversityStudies(@Param("id") String id, @Param("userId") Long userId,
-                                  @Param("studies") List<Map<String, String>> studies);
+                                  @Param("stages") List<String> stages, @Param("studies") List<Map<String, String>> studies);
 
     @Query("""
             MATCH (p:Person {id: $id, userId: $userId})

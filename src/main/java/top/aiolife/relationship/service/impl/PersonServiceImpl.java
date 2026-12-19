@@ -10,6 +10,7 @@ import org.neo4j.driver.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.id.IdCodec;
@@ -17,6 +18,7 @@ import top.aiolife.relationship.enums.UniversityStage;
 import top.aiolife.relationship.pojo.entity.PersonCompany;
 import top.aiolife.relationship.pojo.entity.PersonRelationship;
 import top.aiolife.relationship.pojo.entity.PersonWithRelationships;
+import top.aiolife.relationship.pojo.req.PersonReq;
 import top.aiolife.relationship.repository.PersonRepository;
 import top.aiolife.relationship.service.IPersonService;
 import top.aiolife.system.pojo.entity.UniversityEntity;
@@ -60,26 +62,14 @@ public class PersonServiceImpl implements IPersonService {
 
     @Override
     @Transactional("neo4jTransactionManager")
-    public PersonRelationship createPerson(PersonRelationship person, Map<UniversityStage, String> universityIds,
-                                           List<PersonCompany> companies) {
-        person.setId(UUID.randomUUID().toString());
-        person.setCreatedAt(LocalDateTime.now());
-        person.setUpdatedAt(LocalDateTime.now());
-        return savePerson(person, universityIds, companies);
+    public PersonRelationship createPerson(Long userId, PersonReq request) {
+        return savePerson(userId, null, request);
     }
 
     @Override
     @Transactional("neo4jTransactionManager")
-    public PersonRelationship updatePerson(Long userId, PersonRelationship person,
-                                           Map<UniversityStage, String> universityIds, List<PersonCompany> companies) {
-        PersonRelationship existing = personRepository.findById(person.getId())
-                .orElseThrow(() -> new RuntimeException("人物不存在"));
-        if (!existing.getUserId().equals(userId)) {
-            throw new RuntimeException("无权操作该人物");
-        }
-        person.setCreatedAt(existing.getCreatedAt());
-        person.setUpdatedAt(LocalDateTime.now());
-        return savePerson(person, universityIds, companies);
+    public PersonRelationship updatePerson(Long userId, String personId, PersonReq request) {
+        return savePerson(userId, personId, request);
     }
 
     @Override
@@ -92,8 +82,58 @@ public class PersonServiceImpl implements IPersonService {
         personRepository.deleteOwnedPerson(personId, userId);
     }
 
-    private PersonRelationship savePerson(PersonRelationship person, Map<UniversityStage, String> universityIds,
-                                          List<PersonCompany> companies) {
+    private PersonRelationship toPerson(PersonReq req) {
+        PersonRelationship person = new PersonRelationship();
+        person.setName(req.getName());
+        person.setAvatar(req.getAvatar());
+        person.setCategory(req.getCategory());
+        person.setDescription(req.getDescription());
+        person.setTags(req.getTags());
+        person.setBirthday(req.getBirthday());
+        person.setPhone(req.getPhone());
+        person.setEmail(req.getEmail());
+        person.setPrimarySchool(optionalSchool(req.getPrimarySchool()));
+        person.setJuniorHighSchool(optionalSchool(req.getJuniorHighSchool()));
+        person.setHighSchool(optionalSchool(req.getHighSchool()));
+        person.setUndergraduateSchool(optionalSchool(req.getUndergraduateSchool()));
+        person.setMastersSchool(optionalSchool(req.getMastersSchool()));
+        person.setDoctoralSchool(optionalSchool(req.getDoctoralSchool()));
+        person.setSocialLinks(req.getSocialLinks());
+        person.setNotes(req.getNotes());
+        return person;
+    }
+
+    private Map<UniversityStage, String> toUniversityIds(PersonReq req) {
+        Map<UniversityStage, String> ids = new EnumMap<>(UniversityStage.class);
+        addUniversityId(ids, UniversityStage.UNDERGRADUATE, req.getUndergraduateSchoolId());
+        addUniversityId(ids, UniversityStage.MASTERS, req.getMastersSchoolId());
+        addUniversityId(ids, UniversityStage.DOCTORAL, req.getDoctoralSchoolId());
+        return ids;
+    }
+
+    private List<PersonCompany> toCompanies(PersonReq req) {
+        return req.getCompanies().stream()
+                .map(company -> new PersonCompany(
+                        company.name().strip(), company.startDate(), company.endDate(), company.ongoing()))
+                .toList();
+    }
+
+    private void addUniversityId(Map<UniversityStage, String> ids, UniversityStage stage, String id) {
+        if (StringUtils.hasText(id)) {
+            ids.put(stage, IdCodec.encode(IdCodec.decode(id)));
+        }
+    }
+
+    private String optionalSchool(String value) {
+        return StringUtils.hasText(value) ? value.strip() : null;
+    }
+
+    private PersonRelationship savePerson(Long userId, String personId, PersonReq request) {
+        if ((personId == null || request.getName() != null) && !StringUtils.hasText(request.getName())) {
+            throw new ApiException(ResponseCodeConst.PARAM_FAIL, "请输入姓名");
+        }
+        PersonRelationship person = toPerson(request);
+        var universityIds = toUniversityIds(request);
         Map<String, UniversityEntity> entries = universityService.findCatalogEntries(universityIds.values());
         Map<UniversityStage, UniversityEntity> selected = new EnumMap<>(UniversityStage.class);
         universityIds.forEach((stage, id) -> {
@@ -127,10 +167,46 @@ public class PersonServiceImpl implements IPersonService {
             }
             studies.add(Map.of("id", IdCodec.encode(university.getId()), "stage", stage.name()));
         });
-        PersonRelationship saved = personRepository.save(person);
-        personRepository.replaceUniversityStudies(saved.getId(), saved.getUserId(), studies);
-        if (companies != null) {
-            personRepository.replaceCompanies(saved.getId(), saved.getUserId(), JSON.toJSONString(companies));
+        var stages = new ArrayList<String>();
+        if (request.hasField("undergraduateSchool") || request.hasField("undergraduateSchoolId")) stages.add(UniversityStage.UNDERGRADUATE.name());
+        if (request.hasField("mastersSchool") || request.hasField("mastersSchoolId")) stages.add(UniversityStage.MASTERS.name());
+        if (request.hasField("doctoralSchool") || request.hasField("doctoralSchoolId")) stages.add(UniversityStage.DOCTORAL.name());
+
+        person.setUpdatedAt(LocalDateTime.now());
+        PersonRelationship saved;
+        if (personId == null) {
+            person.setId(UUID.randomUUID().toString());
+            person.setUserId(userId);
+            person.setCreatedAt(person.getUpdatedAt());
+            saved = personRepository.save(person);
+        } else {
+            // 只更新请求中的属性。Cypher 的 += 会移除显式传入 null 的属性。
+            var changes = new HashMap<String, Object>();
+            changes.put("updatedAt", person.getUpdatedAt());
+            if (person.getName() != null) changes.put("name", person.getName());
+            if (request.hasField("avatar")) changes.put("avatar", person.getAvatar());
+            if (request.hasField("category")) changes.put("category", person.getCategory());
+            if (request.hasField("description")) changes.put("description", person.getDescription());
+            if (request.hasField("tags")) changes.put("tags", person.getTags());
+            if (request.hasField("birthday")) changes.put("birthday", person.getBirthday());
+            if (request.hasField("phone")) changes.put("phone", person.getPhone());
+            if (request.hasField("email")) changes.put("email", person.getEmail());
+            if (request.hasField("primarySchool")) changes.put("primarySchool", person.getPrimarySchool());
+            if (request.hasField("juniorHighSchool")) changes.put("juniorHighSchool", person.getJuniorHighSchool());
+            if (request.hasField("highSchool")) changes.put("highSchool", person.getHighSchool());
+            if (request.hasField("socialLinks")) changes.put("socialLinks", person.getSocialLinks());
+            if (request.hasField("notes")) changes.put("notes", person.getNotes());
+            if (stages.contains(UniversityStage.UNDERGRADUATE.name())) changes.put("undergraduateSchool", person.getUndergraduateSchool());
+            if (stages.contains(UniversityStage.MASTERS.name())) changes.put("mastersSchool", person.getMastersSchool());
+            if (stages.contains(UniversityStage.DOCTORAL.name())) changes.put("doctoralSchool", person.getDoctoralSchool());
+            saved = personRepository.updateOwnedPerson(personId, userId, changes)
+                    .orElseThrow(() -> new IllegalArgumentException("无权操作该人物或人物不存在"));
+        }
+        if (!stages.isEmpty()) {
+            personRepository.replaceUniversityStudies(saved.getId(), userId, stages, studies);
+        }
+        if (personId == null || request.hasField("companies")) {
+            personRepository.replaceCompanies(saved.getId(), userId, JSON.toJSONString(toCompanies(request)));
         }
         return saved;
     }

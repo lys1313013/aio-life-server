@@ -6,6 +6,7 @@ import org.neo4j.driver.Session;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import top.aiolife.relationship.pojo.entity.RelatesToRelationship;
+import top.aiolife.relationship.pojo.req.RelationshipUpdateReq;
 import top.aiolife.relationship.repository.PersonRepository;
 import top.aiolife.relationship.repository.RelationshipRepository;
 import top.aiolife.relationship.service.IRelationshipService;
@@ -83,13 +84,13 @@ public class RelationshipServiceImpl implements IRelationshipService {
     }
 
     @Override
-    public RelatesToRelationship updateRelationship(Long userId, String relationshipId, RelatesToRelationship relationship) {
+    public RelatesToRelationship updateRelationship(Long userId, String relationshipId, RelationshipUpdateReq request) {
         try (Session session = driver.session()) {
             var changes = new HashMap<String, Object>();
-            if (relationship.getRelationType() != null) changes.put("relationType", relationship.getRelationType());
-            if (relationship.getDirection() != null) changes.put("direction", relationship.getDirection());
-            if (relationship.getDescription() != null) changes.put("description", relationship.getDescription());
-            if (relationship.getTags() != null) changes.put("tags", relationship.getTags());
+            if (request.getRelationType() != null) changes.put("relationType", request.getRelationType());
+            if (request.getDirection() != null) changes.put("direction", request.getDirection());
+            if (request.hasField("description")) changes.put("description", request.getDescription());
+            if (request.hasField("tags")) changes.put("tags", request.getTags());
             var result = session.run("""
                     MATCH (:Person {userId: $userId})-[r:RELATES_TO]->(:Person {userId: $userId})
                     WHERE elementId(r) = $id
@@ -102,6 +103,7 @@ public class RelationshipServiceImpl implements IRelationshipService {
                             "oneWayTypes", RelationshipDirection.ONE_WAY_TYPES));
             if (!result.hasNext()) throw new IllegalArgumentException("无权操作该关系或关系不存在");
             var stored = result.single().get("r");
+            var relationship = new RelatesToRelationship();
             relationship.setId(relationshipId);
             relationship.setRelationType(stored.get("relationType").asString(null));
             relationship.setDirection(stored.get("direction").asString(null));
