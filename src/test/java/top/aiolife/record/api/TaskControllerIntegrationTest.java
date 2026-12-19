@@ -1,5 +1,6 @@
 package top.aiolife.record.api;
 
+import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -11,13 +12,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.exception.ExceptionHandle;
@@ -36,14 +36,14 @@ class TaskControllerIntegrationTest extends BaseIntegrationTest {
     private static final String USER = "913952";
     @Autowired private TaskController api;
     @Autowired private ITaskStepMapper stepMapper;
-    @Autowired private ObjectMapper json;
+    @Autowired private JsonMapper json;
 
     @Test
     void 保存任务与步骤的响应能直接用于下一次按版本勾选() throws Exception {
         var mvc = MockMvcBuilders.standaloneSetup(api)
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
         var result = mvc.perform(post("/tasks").contentType(MediaType.APPLICATION_JSON).content("""
                         {"title":"取快递","status":0,"priority":0,"isStarred":1,
                          "plannedDate":"2026-12-19","startTime":"2026-12-19 16:00:00",
@@ -59,8 +59,8 @@ class TaskControllerIntegrationTest extends BaseIntegrationTest {
         var task = json.readTree(result).get("data");
         var change = """
                 {"version":0,"stepId":"%s","isCompleted":1}
-                """.formatted(task.at("/steps/0/id").asText());
-        mvc.perform(put("/tasks/{id}/state", task.get("id").asText())
+                """.formatted(task.at("/steps/0/id").asString());
+        mvc.perform(put("/tasks/{id}/state", task.get("id").asString())
                         .contentType(MediaType.APPLICATION_JSON).content(change))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.version").value(1))

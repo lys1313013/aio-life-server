@@ -12,7 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.query.QueryOrder;
 import top.aiolife.record.mapper.IGoalMapper;
+import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.GoalEntity;
+import top.aiolife.record.pojo.req.GoalUpdateReq;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.service.IGoalService;
 import top.aiolife.record.service.GoalProgressEvaluator;
@@ -68,6 +70,7 @@ public class GoalServiceImpl extends ServiceImpl<IGoalMapper, GoalEntity> implem
         entity.setIsDeleted(0);
         entity.setCreateTime(LocalDateTime.now());
         entity.setUpdateTime(entity.getCreateTime());
+        entity.setCompletedAt(entity.getStatus() == ProgressStatusEnum.COMPLETED ? entity.getCreateTime() : null);
         entity.setCreateUser(userId);
         entity.setUpdateUser(userId);
         int pinned = entity.getIsPinned() == null ? 0 : entity.getIsPinned();
@@ -80,19 +83,20 @@ public class GoalServiceImpl extends ServiceImpl<IGoalMapper, GoalEntity> implem
 
     @Override
     @Transactional
-    public GoalEntity updateForUser(long userId, GoalEntity entity) {
+    public GoalEntity updateForUser(long userId, GoalUpdateReq request) {
+        GoalEntity entity = RecordApiConvertor.INSTANCE.fromGoalUpdateReq(request);
         lockOwner(userId);
         GoalEntity existing = owned(userId, entity.getId());
         // 部分更新保留已保存配置；显式切回手动时清除查询，不留隐式旧配置。
         if (entity.getProgressMode() == null) entity.setProgressMode(existing.getProgressMode());
         if (entity.getTargetOperator() == null) entity.setTargetOperator(existing.getTargetOperator());
-        if (entity.getTargetValue() == null) entity.setTargetValue(existing.getTargetValue());
-        if (entity.getProgressQuery() == null) entity.setProgressQuery(existing.getProgressQuery());
-        if (entity.getProgressVariables() == null) entity.setProgressVariables(existing.getProgressVariables());
-        if (entity.getProgressVariableBindings() == null) entity.setProgressVariableBindings(existing.getProgressVariableBindings());
-        if (entity.getProgressValuePath() == null) entity.setProgressValuePath(existing.getProgressValuePath());
-        if (entity.getStartDate() == null) entity.setStartDate(existing.getStartDate());
-        if (entity.getEndDate() == null) entity.setEndDate(existing.getEndDate());
+        if (!request.hasField("targetValue")) entity.setTargetValue(existing.getTargetValue());
+        if (!request.hasField("progressQuery")) entity.setProgressQuery(existing.getProgressQuery());
+        if (!request.hasField("progressVariables")) entity.setProgressVariables(existing.getProgressVariables());
+        if (!request.hasField("progressVariableBindings")) entity.setProgressVariableBindings(existing.getProgressVariableBindings());
+        if (!request.hasField("progressValuePath")) entity.setProgressValuePath(existing.getProgressValuePath());
+        if (!request.hasField("startDate")) entity.setStartDate(existing.getStartDate());
+        if (!request.hasField("endDate")) entity.setEndDate(existing.getEndDate());
         progress.validate(entity);
         entity.setProgressVersion(existing.getProgressVersion() + 1);
         applyPin(userId, entity, existing, entity.getIsPinned());
@@ -100,8 +104,29 @@ public class GoalServiceImpl extends ServiceImpl<IGoalMapper, GoalEntity> implem
         entity.setUpdateUser(userId);
         entity.setUpdateTime(LocalDateTime.now());
         var update = ownedUpdate(userId, entity.getId()).set(GoalEntity::getProgressRefreshId, null);
+        // 非空值由实体写入，显式清空时才通过 Wrapper 写入 NULL。
+        update.set(request.hasField("type") && entity.getType() == null, GoalEntity::getType, null);
+        update.set(request.hasField("title") && entity.getTitle() == null, GoalEntity::getTitle, null);
+        update.set(request.hasField("description") && entity.getDescription() == null, GoalEntity::getDescription, null);
+        update.set(request.hasField("content") && entity.getContent() == null, GoalEntity::getContent, null);
+        update.set(request.hasField("targetValue") && entity.getTargetValue() == null, GoalEntity::getTargetValue, null);
+        update.set(request.hasField("year") && entity.getYear() == null, GoalEntity::getYear, null);
+        update.set(request.hasField("month") && entity.getMonth() == null, GoalEntity::getMonth, null);
+        update.set(request.hasField("day") && entity.getDay() == null, GoalEntity::getDay, null);
+        update.set(request.hasField("parentId") && entity.getParentId() == null, GoalEntity::getParentId, null);
+        update.set(request.hasField("startDate") && entity.getStartDate() == null, GoalEntity::getStartDate, null);
+        update.set(request.hasField("endDate") && entity.getEndDate() == null, GoalEntity::getEndDate, null);
+        update.set(request.hasField("tags") && entity.getTags() == null, GoalEntity::getTags, null);
+        // 仅状态切换产生完成时间。编辑已完成目标时保留原日期，包括历史未知日期。
+        entity.setCompletedAt(null);
+        if (entity.getStatus() != null && entity.getStatus() != existing.getStatus()) {
+            update.set(GoalEntity::getCompletedAt,
+                    entity.getStatus() == ProgressStatusEnum.COMPLETED ? entity.getUpdateTime() : null);
+        }
         if ("graphql".equals(entity.getProgressMode())) {
             entity.setCurrentValue(null);
+            update.set(request.hasField("progressVariables") && entity.getProgressVariables() == null, GoalEntity::getProgressVariables, null);
+            update.set(request.hasField("progressVariableBindings") && entity.getProgressVariableBindings() == null, GoalEntity::getProgressVariableBindings, null);
             boolean changed = !"graphql".equals(existing.getProgressMode())
                     || !Objects.equals(entity.getProgressQuery(), existing.getProgressQuery())
                     || !progress.sameJson(entity.getProgressVariables(), existing.getProgressVariables())
@@ -112,6 +137,7 @@ public class GoalServiceImpl extends ServiceImpl<IGoalMapper, GoalEntity> implem
             if (changed) update.set(GoalEntity::getCurrentValue, null).set(GoalEntity::getProgressCheckedAt, null)
                     .set(GoalEntity::getProgressError, "尚未计算");
         } else {
+            update.set(request.hasField("currentValue") && entity.getCurrentValue() == null, GoalEntity::getCurrentValue, null);
             update.set(GoalEntity::getProgressQuery, null).set(GoalEntity::getProgressVariables, null)
                     .set(GoalEntity::getProgressVariableBindings, null).set(GoalEntity::getProgressValuePath, null)
                     .set(GoalEntity::getProgressCheckedAt, null).set(GoalEntity::getProgressError, null);

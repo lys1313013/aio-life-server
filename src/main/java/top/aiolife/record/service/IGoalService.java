@@ -3,6 +3,7 @@ package top.aiolife.record.service;
 import java.util.List;
 import com.baomidou.mybatisplus.extension.service.IService;
 import top.aiolife.record.pojo.entity.GoalEntity;
+import top.aiolife.record.pojo.req.GoalUpdateReq;
 
 /**
  * 目标服务接口
@@ -15,7 +16,7 @@ public interface IGoalService extends IService<GoalEntity> {
 
     GoalEntity createForUser(long userId, GoalEntity entity);
 
-    GoalEntity updateForUser(long userId, GoalEntity entity);
+    GoalEntity updateForUser(long userId, GoalUpdateReq request);
 
     GoalEntity setPinned(long userId, long id, int isPinned);
 

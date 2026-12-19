@@ -1,7 +1,6 @@
 package top.aiolife.record.pojo.req;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -16,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Data;
 import top.aiolife.core.json.LocalDateTimeInputDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /** 任务和步骤一起保存，独立任务无需项目。 */
 @Data

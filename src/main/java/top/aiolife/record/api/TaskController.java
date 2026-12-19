@@ -69,7 +69,7 @@ public class TaskController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "更新任务和步骤")
+    @Operation(summary = "更新任务和步骤", description = "按版本完整替换任务。省略可选字段或传 null 会清空该字段。steps 必传，空数组清空步骤。")
     public ApiResponse<TaskVO> update(
             @CurrentUserId String userId,
             @PathVariable("id") String id,
@@ -78,7 +78,7 @@ public class TaskController {
     }
 
     @PutMapping("/{id}/state")
-    @Operation(summary = "更新任务阶段、关注或步骤状态")
+    @Operation(summary = "更新任务阶段、关注或步骤状态", description = "仅修改提交的状态，不能传 null。修改步骤时同时提交 stepId 和 isCompleted。")
     public ApiResponse<TaskVO> state(
             @CurrentUserId String userId,
             @PathVariable("id") String id,
@@ -113,7 +113,7 @@ public class TaskController {
     }
 
     @PutMapping("/projects/{id}")
-    @Operation(summary = "更新任务项目")
+    @Operation(summary = "更新任务项目", description = "按版本完整替换项目设置。省略 coverKey 或传 null 会清空封面。")
     public ApiResponse<TaskProjectVO> updateProject(
             @CurrentUserId String userId,
             @PathVariable("id") String id,

@@ -1,5 +1,7 @@
 package top.aiolife.record.pojo.req;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -11,6 +13,8 @@ import java.time.LocalDateTime;
 import java.math.BigDecimal;
 import java.util.List;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import top.aiolife.core.web.UpdateFields;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -19,11 +23,13 @@ import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 
 /** GoalUpdateReq：仅包含接口允许写入的字段。 */
 @Data
+@EqualsAndHashCode(callSuper = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public class GoalUpdateReq {
+public class GoalUpdateReq extends UpdateFields {
 
     /** 进度来源：manual 手动，graphql 自定义只读查询。 */
     @Size(max = 16)
+    @JsonSetter(nulls = Nulls.FAIL)
     private String progressMode;
     /** 自定义 GraphQL 查询文本。 */
     @Size(max = 32768)
@@ -39,11 +45,13 @@ public class GoalUpdateReq {
     private String progressValuePath;
     /** 达标比较：gte 达到，gt 超过。 */
     @Size(max = 8)
+    @JsonSetter(nulls = Nulls.FAIL)
     private String targetOperator;
 
     /** 是否固定到首页：0=否，1=是。 */
     @Min(0)
     @Max(1)
+    @JsonSetter(nulls = Nulls.FAIL)
     private Integer isPinned;
 
 
@@ -78,6 +86,7 @@ public class GoalUpdateReq {
      *
      * @see ProgressStatusEnum
      */
+    @JsonSetter(nulls = Nulls.FAIL)
     private ProgressStatusEnum status;
 
     /**
@@ -131,4 +140,72 @@ public class GoalUpdateReq {
      * 目标标签数组
      */
     private List<String> tags;
+
+    public void setProgressQuery(String progressQuery) {
+        this.progressQuery = provided("progressQuery", progressQuery);
+    }
+
+    public void setProgressVariables(String progressVariables) {
+        this.progressVariables = provided("progressVariables", progressVariables);
+    }
+
+    public void setProgressVariableBindings(String progressVariableBindings) {
+        this.progressVariableBindings = provided("progressVariableBindings", progressVariableBindings);
+    }
+
+    public void setProgressValuePath(String progressValuePath) {
+        this.progressValuePath = provided("progressValuePath", progressValuePath);
+    }
+
+    public void setType(Integer type) {
+        this.type = provided("type", type);
+    }
+
+    public void setTitle(String title) {
+        this.title = provided("title", title);
+    }
+
+    public void setDescription(String description) {
+        this.description = provided("description", description);
+    }
+
+    public void setContent(String content) {
+        this.content = provided("content", content);
+    }
+
+    public void setTargetValue(BigDecimal targetValue) {
+        this.targetValue = provided("targetValue", targetValue);
+    }
+
+    public void setCurrentValue(BigDecimal currentValue) {
+        this.currentValue = provided("currentValue", currentValue);
+    }
+
+    public void setYear(Integer year) {
+        this.year = provided("year", year);
+    }
+
+    public void setMonth(Integer month) {
+        this.month = provided("month", month);
+    }
+
+    public void setDay(Integer day) {
+        this.day = provided("day", day);
+    }
+
+    public void setParentId(Long parentId) {
+        this.parentId = provided("parentId", parentId);
+    }
+
+    public void setStartDate(LocalDateTime startDate) {
+        this.startDate = provided("startDate", startDate);
+    }
+
+    public void setEndDate(LocalDateTime endDate) {
+        this.endDate = provided("endDate", endDate);
+    }
+
+    public void setTags(List<String> tags) {
+        this.tags = provided("tags", tags);
+    }
 }

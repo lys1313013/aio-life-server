@@ -70,11 +70,10 @@ public class GoalController {
     }
 
     @PutMapping
-    @Operation(summary = "更新目标", description = "请求体携带目标 id，只更新当前用户拥有的目标；用户归属不可修改。")
+    @Operation(summary = "更新目标", description = "按 id 局部更新。省略保留，显式 null 清空可空字段。自动模式的当前值由系统计算，切回手动会移除查询配置。")
     public ApiResponse<GoalVO> updateGoal(@CurrentUserId String userId,
                                           @Valid @RequestBody GoalUpdateReq goalEntityReq) {
-        GoalEntity goalEntity = RecordApiConvertor.INSTANCE.fromGoalUpdateReq(goalEntityReq);
-        goalEntity = goalService.updateForUser(IdCodec.decode(userId), goalEntity);
+        GoalEntity goalEntity = goalService.updateForUser(IdCodec.decode(userId), goalEntityReq);
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toGoalVO(goalEntity));
     }
 

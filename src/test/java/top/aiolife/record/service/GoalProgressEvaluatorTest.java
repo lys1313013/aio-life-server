@@ -1,6 +1,6 @@
 package top.aiolife.record.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
@@ -11,7 +11,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class GoalProgressEvaluatorTest {
-    private final ObjectMapper json = new ObjectMapper();
+    private final JsonMapper json = JsonMapper.builderWithJackson2Defaults().build();
     private final GoalQueryClient client = mock(GoalQueryClient.class);
     private final GoalProgressEvaluator evaluator = new GoalProgressEvaluator(json, client);
     private GoalEntity goal() {
@@ -25,9 +25,9 @@ class GoalProgressEvaluatorTest {
         var goal = goal(); goal.setProgressVariables("{\"type\":\"9007199254740993123\"}");
         goal.setProgressVariableBindings("{\"start\":\"goal.startDate\",\"end\":\"goal.endDateExclusive\",\"monthStart\":\"goal.startMonth\",\"monthEnd\":\"goal.endMonthExclusive\"}");
         var vars = evaluator.variables(goal);
-        assertEquals("2024-02-15", vars.path("start").asText()); assertEquals("2024-03-01", vars.path("end").asText());
-        assertEquals("2024-02-01", vars.path("monthStart").asText()); assertEquals("2024-03-01", vars.path("monthEnd").asText());
-        assertEquals("9007199254740993123", vars.path("type").asText());
+        assertEquals("2024-02-15", vars.path("start").asString()); assertEquals("2024-03-01", vars.path("end").asString());
+        assertEquals("2024-02-01", vars.path("monthStart").asString()); assertEquals("2024-03-01", vars.path("monthEnd").asString());
+        assertEquals("9007199254740993123", vars.path("type").asString());
     }
     @Test void 绑定不允许覆盖固定变量或注入用户身份上下文() {
         var goal = goal(); goal.setProgressVariables("{\"start\":\"2026-01-01\"}"); goal.setProgressVariableBindings("{\"start\":\"goal.startDate\"}");

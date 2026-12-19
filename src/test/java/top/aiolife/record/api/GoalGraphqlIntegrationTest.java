@@ -1,8 +1,8 @@
 package top.aiolife.record.api;
 
+import tools.jackson.databind.json.JsonMapper;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.file.Files;
@@ -43,7 +43,7 @@ import static org.mockito.Mockito.mockStatic;
 @EnabledIfEnvironmentVariable(named = "AIO_GOAL_TEST_JDBC_URL", matches = "jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/aio_life.*")
 class GoalGraphqlIntegrationTest {
     @Autowired GoalController controller;
-    @Autowired ObjectMapper json;
+    @Autowired JsonMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired GoalProgressProperties properties;
     @Autowired IGoalMapper goals;
@@ -153,7 +153,7 @@ class GoalGraphqlIntegrationTest {
     @EnableTransactionManagement
     @Import({GoalController.class, GoalServiceImpl.class, GoalProgressService.class, GoalProgressEvaluator.class, GoalQueryClient.class})
     static class Config {
-        @Bean ObjectMapper json() { return new ObjectMapper().findAndRegisterModules(); }
+        @Bean JsonMapper json() { return JsonMapper.builderWithJackson2Defaults().build(); }
         @Bean DataSource dataSource() { return new DriverManagerDataSource(System.getenv("AIO_GOAL_TEST_JDBC_URL"), "postgres", "fixture-root"); }
         @Bean JdbcTemplate jdbc(DataSource ds) { return new JdbcTemplate(ds); }
         @Bean DataSourceTransactionManager transactionManager(DataSource ds) { return new DataSourceTransactionManager(ds); }

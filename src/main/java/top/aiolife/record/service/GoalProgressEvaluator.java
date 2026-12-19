@@ -1,11 +1,6 @@
 package top.aiolife.record.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Objects;
 import java.util.Set;
@@ -14,6 +9,10 @@ import org.springframework.stereotype.Component;
 import top.aiolife.record.client.GoalQueryClient;
 import top.aiolife.record.pojo.entity.GoalEntity;
 import top.aiolife.record.pojo.vo.GoalProgressPreviewVO;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 只做变量绑定、标量提取与目标比较；统计口径由用户 GraphQL 表达。 */
 @Component
@@ -53,8 +52,8 @@ public class GoalProgressEvaluator {
         ObjectNode values = object(goal.getProgressVariables());
         ObjectNode bindings = object(goal.getProgressVariableBindings());
         bindings.properties().forEach(entry -> {
-            String key = entry.getKey(), binding = entry.getValue().asText();
-            if (!key.matches("[A-Za-z_][A-Za-z0-9_]*") || values.has(key) || !entry.getValue().isTextual() || !BINDINGS.contains(binding))
+            String key = entry.getKey(), binding = entry.getValue().stringValue("");
+            if (!key.matches("[A-Za-z_][A-Za-z0-9_]*") || values.has(key) || !BINDINGS.contains(binding))
                 throw new IllegalArgumentException("变量绑定无效或与固定变量重复");
             if (goal.getStartDate() == null || goal.getEndDate() == null || goal.getEndDate().isBefore(goal.getStartDate()))
                 throw new IllegalArgumentException("日期绑定需要有效的目标开始和结束时间");
@@ -84,17 +83,15 @@ public class GoalProgressEvaluator {
         try {
             // 已存在聚合字段的 NULL 表示空集合；缺失路径、布尔和对象均拒绝。
             if (value.isNull()) current = BigDecimal.ZERO;
-            else if (value.isNumber() || (value.isTextual() && value.asText().matches("-?[0-9]+(\\.[0-9]+)?"))) current = new BigDecimal(value.asText());
+            else if (value.isNumber() || (value.isString() && value.asString().matches("-?[0-9]+(\\.[0-9]+)?"))) current = new BigDecimal(value.asString());
             else throw new IllegalArgumentException("查询结果必须是数值");
             validateNumber(current);
         } catch (NumberFormatException error) { throw new IllegalArgumentException("查询结果必须是有限数值"); }
         var result = new GoalProgressPreviewVO();
         result.setCurrentValue(current); result.setVariables(variables);
-        int comparison = current.compareTo(goal.getTargetValue());
-        boolean achieved = "gt".equals(goal.getTargetOperator()) ? comparison > 0 : comparison >= 0;
-        result.setAchieved(achieved);
-        int percent = current.multiply(BigDecimal.valueOf(100)).divide(goal.getTargetValue(), 0, RoundingMode.HALF_UP).min(BigDecimal.valueOf(100)).intValue();
-        result.setProgressPercent(achieved ? 100 : Math.min(99, Math.max(0, percent)));
+        var measure = new ProgressMeasure(current, goal.getTargetValue(), "gt".equals(goal.getTargetOperator()));
+        result.setAchieved(measure.achieved());
+        result.setProgressPercent(measure.percent());
         return result;
     }
 
