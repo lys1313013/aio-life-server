@@ -4,24 +4,22 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.McpJsonMapperSupplier;
 import io.modelcontextprotocol.json.TypeRef;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 
 /**
- * MCP JSON Mapper 配置
- * 使用Spring配置的ObjectMapper以支持Java 8日期/时间类型
- *
- * @author Lys
- * @date 2026/04/26
+ * JSON-RPC 信封保留参数原始类型，避免数字 ID 在工具校验前就被 Long 序列化器转为字符串。
+ * 工具结果仍由 McpToolInvoker 使用业务 ObjectMapper 输出。
  */
 @Component
 public class McpJsonConfig implements McpJsonMapperSupplier {
 
     private final ObjectMapper objectMapper;
 
-    public McpJsonConfig(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
+    public McpJsonConfig(Jackson2ObjectMapperBuilder builder) {
+        this.objectMapper = builder.createXmlMapper(false).build();
     }
 
     @Override
