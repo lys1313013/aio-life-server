@@ -1,17 +1,21 @@
 package top.aiolife.record.pojo.req;
 
+import top.aiolife.core.web.UpdateFields;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.NotNull;
-import lombok.AccessLevel;
-import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
 
 /** TimeTrackerCategoryUpdateReq：仅包含接口允许写入的字段。 */
-@Data
+@Getter
+@EqualsAndHashCode(callSuper = true)
+@Setter
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public class TimeTrackerCategoryUpdateReq {
+public class TimeTrackerCategoryUpdateReq extends UpdateFields {
 
     @NotNull
     private Long id;
@@ -20,6 +24,7 @@ public class TimeTrackerCategoryUpdateReq {
     private Long parentId;
 
     /** 覆盖记录是否继承公共分类的父级；仅编辑公共分类覆盖时有效。 */
+    @JsonSetter(nulls = Nulls.FAIL)
     private Boolean inheritParent;
 
     /**
@@ -45,16 +50,19 @@ public class TimeTrackerCategoryUpdateReq {
     /**
      * 是否记录时间
      */
+    @JsonSetter(nulls = Nulls.FAIL)
     private Integer isTrackTime;
 
     /**
      * 排序权重
      */
+    @JsonSetter(nulls = Nulls.FAIL)
     private Integer sortOrder;
 
     /**
      * 是否启用：1-启用，0-禁用
      */
+    @JsonSetter(nulls = Nulls.FAIL)
     private Integer isEnabled;
 
     /**
@@ -63,15 +71,11 @@ public class TimeTrackerCategoryUpdateReq {
     private Long templateId;
 
     @JsonIgnore
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    private boolean parentIdSpecified;
+    public boolean isParentIdSpecified() { return hasField("parentId"); }
 
-    public void setParentId(Long parentId) {
-        this.parentId = parentId;
-        this.parentIdSpecified = true;
-    }
-
-    @JsonIgnore
-    public boolean isParentIdSpecified() { return parentIdSpecified; }
+    public void setParentId(Long value) { this.parentId = provided("parentId", value); }
+    public void setName(String value) { this.name = provided("name", value); }
+    public void setColor(String value) { this.color = provided("color", value); }
+    public void setIcon(String value) { this.icon = provided("icon", value); }
+    public void setDescription(String value) { this.description = provided("description", value); }
 }

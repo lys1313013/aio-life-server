@@ -1,8 +1,8 @@
 package top.aiolife.record.api;
 
+import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -32,7 +32,7 @@ class ExerciseRecordControllerIntegrationTest extends BaseIntegrationTest {
     private IExerciseRecordMapper exerciseRecordMapper;
 
     @Autowired
-    private ObjectMapper objectMapper;
+    private JsonMapper objectMapper;
 
     @Test
     void testQuery_查询运动记录() {
@@ -104,7 +104,7 @@ class ExerciseRecordControllerIntegrationTest extends BaseIntegrationTest {
         assertEquals(1005, points.getFirst().getRecordCount());
         assertEquals(0, new BigDecimal("2008").compareTo(points.getFirst().getExerciseCount()));
         var json = objectMapper.readTree(objectMapper.writeValueAsString(points.getFirst()));
-        assertEquals(String.valueOf(typeId), json.get("exerciseTypeId").textValue());
+        assertEquals(String.valueOf(typeId), json.get("exerciseTypeId").stringValue());
         assertTrue(json.get("recordCount").isIntegralNumber());
         assertTrue(json.get("exerciseCount").isNumber());
         // 不传日期也包含一年以前的记录。

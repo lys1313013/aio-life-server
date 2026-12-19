@@ -62,9 +62,8 @@ public class ExerciseRecordController {
     @PutMapping("/{id}")
     public ApiResponse<Boolean> update(@CurrentUserId String userId, @PathVariable String id,
                                        @Valid @RequestBody ExerciseRecordUpdateReq exerciseRecordReq) {
-        ExerciseRecordEntity entity = RecordApiConvertor.INSTANCE.fromExerciseRecordUpdateReq(exerciseRecordReq);
         return ApiResponse.success(exerciseRecordService.updateForUser(
-                IdCodec.decode(userId), IdCodec.decode(id), entity));
+                IdCodec.decode(userId), IdCodec.decode(id), exerciseRecordReq));
     }
 
     @Operation(summary = "批量删除运动记录")

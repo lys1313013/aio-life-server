@@ -1,16 +1,20 @@
 package top.aiolife.record.pojo.req;
 
+import top.aiolife.core.web.UpdateFields;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import lombok.AccessLevel;
-import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
 
 /** TimeTrackerCategoryAdminUpdateReq：仅包含接口允许写入的字段。 */
-@Data
+@Getter
+@EqualsAndHashCode(callSuper = true)
+@Setter
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public class TimeTrackerCategoryAdminUpdateReq {
+public class TimeTrackerCategoryAdminUpdateReq extends UpdateFields {
 
     /** 上级分类ID；null 表示根分类。 */
     private Long parentId;
@@ -38,28 +42,27 @@ public class TimeTrackerCategoryAdminUpdateReq {
     /**
      * 是否记录时间
      */
+    @JsonSetter(nulls = Nulls.FAIL)
     private Integer isTrackTime;
 
     /**
      * 排序权重
      */
+    @JsonSetter(nulls = Nulls.FAIL)
     private Integer sortOrder;
 
     /**
      * 是否启用：1-启用，0-禁用
      */
+    @JsonSetter(nulls = Nulls.FAIL)
     private Integer isEnabled;
 
     @JsonIgnore
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    private boolean parentIdSpecified;
+    public boolean isParentIdSpecified() { return hasField("parentId"); }
 
-    public void setParentId(Long parentId) {
-        this.parentId = parentId;
-        this.parentIdSpecified = true;
-    }
-
-    @JsonIgnore
-    public boolean isParentIdSpecified() { return parentIdSpecified; }
+    public void setParentId(Long value) { this.parentId = provided("parentId", value); }
+    public void setName(String value) { this.name = provided("name", value); }
+    public void setColor(String value) { this.color = provided("color", value); }
+    public void setIcon(String value) { this.icon = provided("icon", value); }
+    public void setDescription(String value) { this.description = provided("description", value); }
 }

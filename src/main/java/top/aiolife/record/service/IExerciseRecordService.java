@@ -6,6 +6,7 @@ import java.util.List;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.dto.ExerciseStatisticsDTO;
 import top.aiolife.record.pojo.entity.ExerciseRecordEntity;
+import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
 import top.aiolife.record.pojo.query.ExerciseRecordQuery;
 import top.aiolife.record.pojo.query.ExerciseStatisticsQuery;
 import top.aiolife.record.pojo.vo.ExerciseDashboardSummaryVO;
@@ -52,7 +53,7 @@ public interface IExerciseRecordService extends IService<ExerciseRecordEntity> {
     boolean createForUser(long userId, ExerciseRecordEntity entity);
 
     /** 仅更新当前用户拥有的运动记录。 */
-    boolean updateForUser(long userId, long id, ExerciseRecordEntity entity);
+    boolean updateForUser(long userId, long id, ExerciseRecordUpdateReq request);
 
     /** 仅逻辑删除当前用户拥有的运动记录。 */
     void deleteForUser(long userId, List<Long> ids);

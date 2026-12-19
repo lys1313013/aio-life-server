@@ -85,7 +85,7 @@ public class TimeTrackerCategoryController {
     public ApiResponse<Boolean> update(@CurrentUserId String userId,
                                        @Valid @RequestBody TimeTrackerCategoryUpdateReq entityReq) {
         TimeTrackerCategoryEntity entity = RecordApiConvertor.INSTANCE.fromTimeTrackerCategoryUpdateReq(entityReq);
-        categoryService.updateCategory(entity.getId(), entity, IdCodec.decode(userId));
+        categoryService.updateCategory(entity.getId(), entity, IdCodec.decode(userId), entityReq);
         return ApiResponse.success(true);
     }
 

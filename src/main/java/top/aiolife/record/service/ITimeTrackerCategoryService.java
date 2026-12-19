@@ -1,6 +1,7 @@
 package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import top.aiolife.core.web.UpdateFields;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.pojo.vo.TimeTrackerCategoryOrderVO;
 
@@ -46,6 +47,9 @@ public interface ITimeTrackerCategoryService extends IService<TimeTrackerCategor
      */
     void updateCategory(Long categoryId, TimeTrackerCategoryEntity updates, Long userId);
 
+    /** REST 更新保留字段是否显式清空的信息。 */
+    void updateCategory(Long categoryId, TimeTrackerCategoryEntity updates, Long userId, UpdateFields fields);
+
     /**
      * 用户删除/隐藏分类
      * @param categoryId 分类ID
@@ -81,6 +85,9 @@ public interface ITimeTrackerCategoryService extends IService<TimeTrackerCategor
      * @param updates 更新信息
      */
     void adminUpdateCategory(Long categoryId, TimeTrackerCategoryEntity updates);
+
+    /** REST 更新保留字段是否显式清空的信息。 */
+    void adminUpdateCategory(Long categoryId, TimeTrackerCategoryEntity updates, UpdateFields fields);
 
     /**
      * 管理员物理删除公共分类

@@ -25,7 +25,6 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -122,7 +121,7 @@ class TimeRecordDayQueryTest {
     void testUpdate_事务提交后清理新旧两天且不影响其他用户() {
         warm(1L, date); warm(1L, date.plusDays(1)); warm(2L, date);
         when(mapper.lockOwned(7L, 1L)).thenReturn(record(7L, date));
-        doReturn(true).when(service).updateById(any(TimeRecordEntity.class));
+        doReturn(true).when(service).update(any(TimeRecordEntity.class), anyWrapper());
         TransactionSynchronizationManager.initSynchronization();
         service.updateTimeRecord(1L, request("7", date.plusDays(1)));
         assertCached(1L, date, true);
@@ -157,13 +156,13 @@ class TimeRecordDayQueryTest {
     @Test
     void testDelete_单条和整日删除清理对应日期() {
         warm(1L, date);
-        doReturn(record(7L, date)).when(service).getOne(anyWrapper());
+        when(mapper.lockOwned(7L, 1L)).thenReturn(record(7L, date));
         doReturn(true).when(service).remove(anyWrapper());
         service.removeById(7L, 1L);
         assertCached(1L, date, false);
         warm(1L, date);
-        when(mapper.selectList(anyWrapper())).thenReturn(List.of(record(7L, date)));
-        doReturn(true).when(service).removeByIds(anyCollection());
+        when(mapper.lockDayIds(1L, date)).thenReturn(List.of(7L));
+        when(mapper.delete(anyWrapper())).thenReturn(1);
         service.removeByDate(date, 1L);
         assertCached(1L, date, false);
     }
@@ -182,8 +181,7 @@ class TimeRecordDayQueryTest {
 
     @Test
     void testRedisConfiguration_一小时过期且日期大整数往返一致() {
-        var json = new JsonConfig().jacksonObjectMapper(
-                Jackson2ObjectMapperBuilder.json());
+        var json = JsonConfig.apiMapper();
         var manager = new RedisConfig().cacheManager(
                 mock(RedisConnectionFactory.class), json);
         manager.afterPropertiesSet();

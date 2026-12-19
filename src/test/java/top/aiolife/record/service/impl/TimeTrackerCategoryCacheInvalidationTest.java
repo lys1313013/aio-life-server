@@ -200,7 +200,7 @@ class TimeTrackerCategoryCacheInvalidationTest {
 
         clearInvocations(cache);
         doReturn(category(5L, null)).when(service).getById(5L);
-        doReturn(true).when(service).updateById(any(TimeTrackerCategoryEntity.class));
+        doReturn(true).when(service).update(any(TimeTrackerCategoryEntity.class), anyWrapper());
         var updates = new TimeTrackerCategoryEntity();
         updates.setSortOrder(30);
         service.adminUpdateCategory(5L, updates);

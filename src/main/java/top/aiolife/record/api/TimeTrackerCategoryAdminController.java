@@ -67,7 +67,7 @@ public class TimeTrackerCategoryAdminController {
     public ApiResponse<Boolean> adminUpdate(@PathVariable String id,
                                             @Valid @RequestBody TimeTrackerCategoryAdminUpdateReq entityReq) {
         TimeTrackerCategoryEntity entity = RecordApiConvertor.INSTANCE.fromTimeTrackerCategoryAdminUpdateReq(entityReq);
-        categoryService.adminUpdateCategory(IdCodec.decode(id), entity);
+        categoryService.adminUpdateCategory(IdCodec.decode(id), entity, entityReq);
         return ApiResponse.success(true);
     }
 

@@ -5,8 +5,6 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,7 +35,6 @@ import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
@@ -45,6 +42,8 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.config.RedisConfig;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
@@ -75,8 +74,8 @@ class TimeTrackerCategoryCacheRedisTest {
         }
 
         @Bean
-        ObjectMapper objectMapper() {
-            return new JsonConfig().jacksonObjectMapper(Jackson2ObjectMapperBuilder.json());
+        JsonMapper objectMapper() {
+            return JsonConfig.apiMapper();
         }
 
         @Bean
@@ -85,7 +84,7 @@ class TimeTrackerCategoryCacheRedisTest {
         }
 
         @Bean
-        RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory, ObjectMapper objectMapper) {
+        RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory, JsonMapper objectMapper) {
             return spy(new RedisConfig().cacheManager(connectionFactory, objectMapper));
         }
 
@@ -217,7 +216,7 @@ class TimeTrackerCategoryCacheRedisTest {
         rows.put(ownerB, List.of(privateB));
         Map<Long, AtomicInteger> loads = new HashMap<>();
         rows.keySet().forEach(owner -> loads.put(owner, new AtomicInteger()));
-        var json = new JsonConfig().jacksonObjectMapper(Jackson2ObjectMapperBuilder.json());
+        var json = JsonConfig.apiMapper();
         doAnswer(invocation -> {
             LambdaQueryWrapper<?> query = invocation.getArgument(0);
             query.getSqlSegment();

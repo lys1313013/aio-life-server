@@ -1,9 +1,14 @@
 package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import top.aiolife.record.convertor.RecordApiConvertor;
+import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.resq.PageResp;
@@ -205,14 +210,18 @@ public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper
 
     @Override
     @Transactional
-    public boolean updateForUser(long userId, long id, ExerciseRecordEntity entity) {
-        entity.setId(id);
-        entity.setUserId(null);
+    public boolean updateForUser(long userId, long id, ExerciseRecordUpdateReq request) {
+        var entity = RecordApiConvertor.INSTANCE.fromExerciseRecordUpdateReq(request);
         entity.fillUpdateCommonField(userId);
-        LambdaQueryWrapper<ExerciseRecordEntity> wrapper = new LambdaQueryWrapper<>();
+        var wrapper = new LambdaUpdateWrapper<ExerciseRecordEntity>();
+        wrapper.set(request.hasField("description") && request.getDescription() == null,
+                ExerciseRecordEntity::getDescription, null);
         wrapper.eq(ExerciseRecordEntity::getId, id);
         wrapper.eq(ExerciseRecordEntity::getUserId, userId);
-        return baseMapper.update(entity, wrapper) > 0;
+        if (baseMapper.update(entity, wrapper) != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "运动记录不存在或已删除");
+        }
+        return true;
     }
 
     @Override

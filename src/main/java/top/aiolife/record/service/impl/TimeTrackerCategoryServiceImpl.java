@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.record.mapper.ITimeRecordMapper;
 import top.aiolife.record.mapper.ITimeTrackerCategoryMapper;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
+import top.aiolife.core.web.UpdateFields;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.pojo.vo.TimeTrackerCategoryOrderVO;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
@@ -221,7 +222,11 @@ public class TimeTrackerCategoryServiceImpl extends ServiceImpl<ITimeTrackerCate
 
     @Override
     public void updateCategory(Long categoryId, TimeTrackerCategoryEntity updates, Long userId) {
-        updates.fillUpdateCommonField(userId);
+        updateCategory(categoryId, updates, userId, null);
+    }
+
+    @Override
+    public void updateCategory(Long categoryId, TimeTrackerCategoryEntity updates, Long userId, UpdateFields fields) {
         // 覆盖记录的首次创建也参与串行化，避免并发插入同一模板的两条覆盖记录。
         lockHierarchy();
         TimeTrackerCategoryEntity target = this.getById(categoryId);
@@ -254,33 +259,48 @@ public class TimeTrackerCategoryServiceImpl extends ServiceImpl<ITimeTrackerCate
                     .eq(TimeTrackerCategoryEntity::getTemplateId, categoryId)
                     .last("LIMIT 1"));
 
+            if (existingOverride == null && !updates.isParentIdSpecified() && updates.getInheritParent() == null
+                    && updates.getName() == null && updates.getColor() == null && updates.getIcon() == null
+                    && updates.getDescription() == null && updates.getIsTrackTime() == null
+                    && updates.getSortOrder() == null && updates.getIsEnabled() == null) {
+                // 未修改公共模板时无需新增覆盖，避免把当前排序和开关固化为个人值。
+                return;
+            }
             if (existingOverride != null) {
-                changed = updateOverrideRecord(existingOverride.getId(), target, updates, userId);
+                changed = updateOverrideRecord(existingOverride, target, updates, userId, fields);
             } else {
                 changed = this.save(buildOverrideRecord(target, updates, userId));
             }
         } else if (target.getUserId().equals(userId)) {
-            // 目标是当前用户的记录（私有分类或已有的覆盖记录），直接更新
-            updates.setId(categoryId);
-            updates.setUserId(userId);
-            updates.setTemplateId(target.getTemplateId());
-            updates.setInheritParent(false);
-            updates.setCreateUser(target.getCreateUser());
-            updates.setCreateTime(target.getCreateTime());
-            updates.setIsDeleted(target.getIsDeleted());
-            updates.fillUpdateCommonField(userId);
-            changed = this.update(updates, new LambdaQueryWrapper<TimeTrackerCategoryEntity>()
-                    .eq(TimeTrackerCategoryEntity::getId, categoryId)
-                    .eq(TimeTrackerCategoryEntity::getUserId, userId));
-            if (updates.isParentIdSpecified()) {
-                changed = this.update(new LambdaUpdateWrapper<TimeTrackerCategoryEntity>()
-                        .eq(TimeTrackerCategoryEntity::getId, categoryId)
-                        .set(TimeTrackerCategoryEntity::getParentId, updates.getParentId())) || changed;
-            }
+            changed = updateBaseCategory(categoryId, userId, updates, fields);
         } else {
             throw new RuntimeException("无权修改此分类");
         }
+        if (!changed && fields != null) throw new IllegalStateException("更新分类失败");
         if (changed) categoryCache.evictAfterCommit(userId);
+    }
+
+    /** 私有分类和管理员维护的公共分类都只更新提交项，显式 null 由 wrapper 清空。 */
+    private boolean updateBaseCategory(Long id, Long owner, TimeTrackerCategoryEntity updates, UpdateFields fields) {
+        var wrapper = new LambdaUpdateWrapper<TimeTrackerCategoryEntity>()
+                .eq(TimeTrackerCategoryEntity::getId, id)
+                .eq(owner != null, TimeTrackerCategoryEntity::getUserId, owner)
+                .isNull(owner == null, TimeTrackerCategoryEntity::getUserId)
+                .set(updates.isParentIdSpecified() && updates.getParentId() == null,
+                        TimeTrackerCategoryEntity::getParentId, null);
+        if (fields != null) {
+            wrapper.set(fields.hasField("name") && updates.getName() == null, TimeTrackerCategoryEntity::getName, null)
+                    .set(fields.hasField("color") && updates.getColor() == null, TimeTrackerCategoryEntity::getColor, null)
+                    .set(fields.hasField("icon") && updates.getIcon() == null, TimeTrackerCategoryEntity::getIcon, null)
+                    .set(fields.hasField("description") && updates.getDescription() == null,
+                            TimeTrackerCategoryEntity::getDescription, null);
+        }
+        updates.setId(null);
+        updates.setUserId(owner);
+        updates.setTemplateId(null);
+        updates.setInheritParent(false);
+        updates.fillUpdateCommonField(owner);
+        return this.update(updates, wrapper);
     }
 
     /**
@@ -295,7 +315,8 @@ public class TimeTrackerCategoryServiceImpl extends ServiceImpl<ITimeTrackerCate
         boolean inherit = Boolean.TRUE.equals(updates.getInheritParent())
                 || (!updates.isParentIdSpecified() && updates.getInheritParent() == null);
         override.setInheritParent(inherit);
-        override.setParentId(inherit ? null : updates.getParentId());
+        override.setParentId(inherit ? null : updates.isParentIdSpecified()
+                ? updates.getParentId() : template.getParentId());
         override.setName(changedValue(updates.getName(), template.getName()));
         override.setColor(changedValue(updates.getColor(), template.getColor()));
         override.setIcon(changedValue(updates.getIcon(), template.getIcon()));
@@ -312,12 +333,13 @@ public class TimeTrackerCategoryServiceImpl extends ServiceImpl<ITimeTrackerCate
     /**
      * 只更新请求中出现的字段。非空业务字段直接保存有效值。
      */
-    private boolean updateOverrideRecord(Long overrideId,
+    private boolean updateOverrideRecord(TimeTrackerCategoryEntity existing,
                                       TimeTrackerCategoryEntity template,
                                       TimeTrackerCategoryEntity updates,
-                                      Long userId) {
+                                      Long userId, UpdateFields fields) {
         LambdaUpdateWrapper<TimeTrackerCategoryEntity> wrapper = new LambdaUpdateWrapper<>();
-        wrapper.eq(TimeTrackerCategoryEntity::getId, overrideId);
+        wrapper.eq(TimeTrackerCategoryEntity::getId, existing.getId())
+                .eq(TimeTrackerCategoryEntity::getUserId, userId);
 
         if (Boolean.TRUE.equals(updates.getInheritParent())) {
             wrapper.set(TimeTrackerCategoryEntity::getInheritParent, true);
@@ -327,18 +349,18 @@ public class TimeTrackerCategoryServiceImpl extends ServiceImpl<ITimeTrackerCate
             wrapper.set(TimeTrackerCategoryEntity::getParentId, updates.getParentId());
         } else if (Boolean.FALSE.equals(updates.getInheritParent())) {
             wrapper.set(TimeTrackerCategoryEntity::getInheritParent, false);
-            wrapper.set(TimeTrackerCategoryEntity::getParentId, null);
+            wrapper.set(TimeTrackerCategoryEntity::getParentId, effectiveParentId(existing, template));
         }
-        if (updates.getName() != null) {
+        if (updates.getName() != null || (fields != null && fields.hasField("name"))) {
             wrapper.set(TimeTrackerCategoryEntity::getName, changedValue(updates.getName(), template.getName()));
         }
-        if (updates.getColor() != null) {
+        if (updates.getColor() != null || (fields != null && fields.hasField("color"))) {
             wrapper.set(TimeTrackerCategoryEntity::getColor, changedValue(updates.getColor(), template.getColor()));
         }
-        if (updates.getIcon() != null) {
+        if (updates.getIcon() != null || (fields != null && fields.hasField("icon"))) {
             wrapper.set(TimeTrackerCategoryEntity::getIcon, changedValue(updates.getIcon(), template.getIcon()));
         }
-        if (updates.getDescription() != null) {
+        if (updates.getDescription() != null || (fields != null && fields.hasField("description"))) {
             wrapper.set(TimeTrackerCategoryEntity::getDescription, changedValue(updates.getDescription(), template.getDescription()));
         }
         if (updates.getIsTrackTime() != null) {
@@ -541,6 +563,11 @@ public class TimeTrackerCategoryServiceImpl extends ServiceImpl<ITimeTrackerCate
 
     @Override
     public void adminUpdateCategory(Long categoryId, TimeTrackerCategoryEntity updates) {
+        adminUpdateCategory(categoryId, updates, null);
+    }
+
+    @Override
+    public void adminUpdateCategory(Long categoryId, TimeTrackerCategoryEntity updates, UpdateFields fields) {
         if (updates.isParentIdSpecified()) lockHierarchy();
         TimeTrackerCategoryEntity target = this.getById(categoryId);
         if (target == null || target.getUserId() != null) {
@@ -550,17 +577,8 @@ public class TimeTrackerCategoryServiceImpl extends ServiceImpl<ITimeTrackerCate
             validateParent(categoryId, updates.getParentId(), listAllCategories());
             validatePublicParentChange(categoryId, updates.getParentId());
         }
-        updates.setId(categoryId);
-        updates.setUserId(null);
-        updates.setTemplateId(null);
-        updates.setInheritParent(false);
-        updates.fillUpdateCommonField(null);
-        boolean changed = this.updateById(updates);
-        if (updates.isParentIdSpecified() && updates.getParentId() == null) {
-            changed = this.update(new LambdaUpdateWrapper<TimeTrackerCategoryEntity>()
-                    .eq(TimeTrackerCategoryEntity::getId, categoryId)
-                    .set(TimeTrackerCategoryEntity::getParentId, null)) || changed;
-        }
+        boolean changed = updateBaseCategory(categoryId, null, updates, fields);
+        if (!changed && fields != null) throw new IllegalStateException("更新公共分类失败");
         if (changed) categoryCache.evictAfterCommit(null);
     }
 

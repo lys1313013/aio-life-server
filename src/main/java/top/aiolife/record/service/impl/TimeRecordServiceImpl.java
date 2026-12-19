@@ -308,7 +308,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         entity.setId(null);
         validateRelate(entity);
         if (entity.getDate() == null) entity.setDate(LocalDate.now());
-        List<ExerciseRecordReq> exerciseRecordReqs = timeRecordReq.getExercises();
+        List<ExerciseRecordReq> exerciseRecordReqs = validatedExercises(timeRecordReq.getExercises());
 
         validateCategory(entity.getCategoryId(), userId, false);
         entity.setUserId(userId);
@@ -325,24 +325,21 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         }
         updateRelateStatusIfNecessary(entity, userId);
 
-        if (exerciseRecordReqs != null && !exerciseRecordReqs.isEmpty()) {
+        if (!exerciseRecordReqs.isEmpty()) {
             List<ExerciseRecordEntity> validExercises = new ArrayList<>();
             for (ExerciseRecordReq exerciseReq : exerciseRecordReqs) {
-                if (exerciseReq.getExerciseTypeId() == null) {
-                    continue;
-                }
                 ExerciseRecordEntity exercise = new ExerciseRecordEntity();
                 exercise.setUserId(userId);
                 exercise.setTimeRecordId(entity.getId());
                 exercise.fillCreateCommonField(userId);
                 exercise.setExerciseDate(entity.getDate());
                 exercise.setExerciseTypeId(exerciseReq.getExerciseTypeId());
-                exercise.setExerciseCount(exerciseReq.getExerciseCount());
+                exercise.setExerciseCount(Objects.requireNonNullElse(exerciseReq.getExerciseCount(), 0));
                 exercise.setDescription(exerciseReq.getDescription());
                 validExercises.add(exercise);
             }
-            if (!validExercises.isEmpty()) {
-                exerciseRecordService.saveBatch(validExercises);
+            if (!exerciseRecordService.saveBatch(validExercises)) {
+                throw new IllegalStateException("新增运动记录失败");
             }
         }
         invalidateDayCache(userId, entity.getDate());
@@ -361,10 +358,16 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         updateTimeRecord(userId, timeRecordReq, false);
     }
 
-    private void updateTimeRecord(long userId, TimeRecordReq timeRecordReq, boolean replaceExercises) {
+    private void updateTimeRecord(long userId, TimeRecordReq timeRecordReq, boolean restUpdate) {
+        if (restUpdate && timeRecordReq.hasField("relateType") != timeRecordReq.hasField("relateId")) {
+            throw new IllegalArgumentException("关联业务类型和关联业务ID必须同时提交");
+        }
+        boolean replaceExercises = restUpdate && timeRecordReq.hasField("exercises");
         TimeRecordEntity entity = TimeRecordConvertor.INSTANCE.Req2Entity(timeRecordReq);
         entity.setId(IdCodec.decode(timeRecordReq.getId()));
+        if (timeRecordReq.getCategoryId() != null) entity.setCategoryId(IdCodec.decode(timeRecordReq.getCategoryId()));
         validateRelate(entity);
+        var exercises = replaceExercises ? validatedExercises(timeRecordReq.getExercises()) : null;
 
         TimeRecordEntity existing = timeRecordMapper.lockOwned(entity.getId(), userId);
         if (existing == null) {
@@ -381,13 +384,26 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         if (entity.getEndMinute() == null) entity.setEndMinute(existing.getEndMinute());
         calculateDuration(entity);
 
-        if (!this.updateById(entity)) throw new IllegalStateException("更新时间记录失败");
+        var wrapper = new LambdaUpdateWrapper<TimeRecordEntity>()
+                .eq(TimeRecordEntity::getId, existing.getId())
+                .eq(TimeRecordEntity::getUserId, userId);
+        // REST 显式 null 清空可空字段；MCP 仍沿用仅写非空字段的工具契约。
+        if (restUpdate) {
+            wrapper.set(timeRecordReq.hasField("categoryId") && entity.getCategoryId() == null,
+                    TimeRecordEntity::getCategoryId, null);
+            wrapper.set(timeRecordReq.hasField("title") && entity.getTitle() == null, TimeRecordEntity::getTitle, null);
+            wrapper.set(timeRecordReq.hasField("description") && entity.getDescription() == null,
+                    TimeRecordEntity::getDescription, null);
+            if (timeRecordReq.hasField("relateId") && entity.getRelateId() == null) {
+                wrapper.set(TimeRecordEntity::getRelateType, null).set(TimeRecordEntity::getRelateId, null);
+            }
+        }
+        if (!this.update(entity, wrapper)) throw new IllegalStateException("更新时间记录失败");
         updateRelateStatusIfNecessary(entity, userId);
 
         LocalDate newDate = entity.getDate();
         if (replaceExercises) {
-            syncExercises(userId, entity.getId(), newDate == null ? existing.getDate() : newDate,
-                    timeRecordReq.getExercises());
+            syncExercises(userId, entity.getId(), newDate == null ? existing.getDate() : newDate, exercises);
         } else if (newDate != null && !newDate.equals(existing.getDate())) {
             moveExercisesToDate(userId, entity.getId(), newDate);
         }
@@ -400,7 +416,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                 .eq(ExerciseRecordEntity::getTimeRecordId, timeRecordId))) {
             return;
         }
-        // 部分字段更新目前仅供普通业务 MCP，保留工具编辑运动明细的检查。
+        // 时迹改期会同步写入已有运动明细，沿用运动菜单锁检查。
         secondaryLockGuard.checkMenus(userId, "/record/exercise");
         boolean updated = exerciseRecordService.update(new LambdaUpdateWrapper<ExerciseRecordEntity>()
                 .eq(ExerciseRecordEntity::getUserId, userId)
@@ -434,14 +450,24 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         entity.setDurationMinutes(end - start + 1);
     }
 
+    /** 全量替换时跳过无效项会误删对应旧明细，必须在写入前拒绝整次请求。 */
+    private List<ExerciseRecordReq> validatedExercises(List<ExerciseRecordReq> requests) {
+        if (requests == null) return List.of();
+        for (var request : requests) {
+            if (request == null || request.getExerciseTypeId() == null || request.getExerciseTypeId() <= 0) {
+                throw new IllegalArgumentException("请选择有效的运动类型");
+            }
+        }
+        return requests;
+    }
+
     /** 按完整明细列表同步：已有 ID 原位更新，无 ID 新增，未提交的旧明细逻辑删除。 */
-    private void syncExercises(long userId, Long timeRecordId, LocalDate date, List<ExerciseRecordReq> requests) {
+    private void syncExercises(long userId, Long timeRecordId, LocalDate date, List<ExerciseRecordReq> exercises) {
         Map<Long, ExerciseRecordEntity> remaining = exerciseRecordService.list(
                         new LambdaQueryWrapper<ExerciseRecordEntity>()
                                 .eq(ExerciseRecordEntity::getTimeRecordId, timeRecordId)
                                 .eq(ExerciseRecordEntity::getUserId, userId))
                 .stream().collect(Collectors.toMap(ExerciseRecordEntity::getId, exercise -> exercise));
-        List<ExerciseRecordReq> exercises = requests == null ? List.of() : requests;
         Set<Long> submittedIds = new HashSet<>();
         for (ExerciseRecordReq request : exercises) {
             if (request.getId() == null) continue;
@@ -456,7 +482,8 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
 
         List<ExerciseRecordEntity> additions = new ArrayList<>();
         for (ExerciseRecordReq request : exercises) {
-            if (request.getExerciseTypeId() == null) continue;
+            // 与 exercise_count 的非空约束及默认值一致，清空次数表示未记录有效次数。
+            int count = Objects.requireNonNullElse(request.getExerciseCount(), 0);
             if (request.getId() == null) {
                 ExerciseRecordEntity exercise = new ExerciseRecordEntity();
                 exercise.setUserId(userId);
@@ -464,7 +491,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                 exercise.fillCreateCommonField(userId);
                 exercise.setExerciseDate(date);
                 exercise.setExerciseTypeId(request.getExerciseTypeId());
-                exercise.setExerciseCount(request.getExerciseCount());
+                exercise.setExerciseCount(count);
                 exercise.setDescription(request.getDescription());
                 additions.add(exercise);
                 continue;
@@ -473,18 +500,18 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
             ExerciseRecordEntity existing = remaining.remove(parseExerciseId(request.getId()));
             if (Objects.equals(existing.getExerciseDate(), date)
                     && Objects.equals(existing.getExerciseTypeId(), request.getExerciseTypeId())
-                    && Objects.equals(existing.getExerciseCount(), request.getExerciseCount())
+                    && Objects.equals(existing.getExerciseCount(), count)
                     && Objects.equals(existing.getDescription(), request.getDescription())) {
                 continue;
             }
-            // 显式 set 保留次数、描述清空为 null 的语义，不覆盖创建审计信息。
+            // 显式 set 允许清空描述，不覆盖创建审计信息。
             boolean updated = exerciseRecordService.update(new LambdaUpdateWrapper<ExerciseRecordEntity>()
                     .eq(ExerciseRecordEntity::getId, existing.getId())
                     .eq(ExerciseRecordEntity::getTimeRecordId, timeRecordId)
                     .eq(ExerciseRecordEntity::getUserId, userId)
                     .set(ExerciseRecordEntity::getExerciseDate, date)
                     .set(ExerciseRecordEntity::getExerciseTypeId, request.getExerciseTypeId())
-                    .set(ExerciseRecordEntity::getExerciseCount, request.getExerciseCount())
+                    .set(ExerciseRecordEntity::getExerciseCount, count)
                     .set(ExerciseRecordEntity::getDescription, request.getDescription())
                     .set(ExerciseRecordEntity::getUpdateUser, userId)
                     .set(ExerciseRecordEntity::getUpdateTime, LocalDateTime.now()));
@@ -512,8 +539,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void removeById(Long id, long userId) {
-        TimeRecordEntity existing = this.getOne(new LambdaQueryWrapper<TimeRecordEntity>()
-                .eq(TimeRecordEntity::getId, id).eq(TimeRecordEntity::getUserId, userId));
+        TimeRecordEntity existing = timeRecordMapper.lockOwned(id, userId);
         if (existing == null) return;
         LambdaQueryWrapper<TimeRecordEntity> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(TimeRecordEntity::getId, id);
@@ -530,26 +556,17 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void removeByDate(LocalDate date, long userId) {
-        // 1. 查询该日期下的所有时间记录ID
-        List<TimeRecordEntity> list = this.lambdaQuery()
-                .select(TimeRecordEntity::getId)
-                .eq(TimeRecordEntity::getDate, date)
-                .eq(TimeRecordEntity::getUserId, userId)
-                .list();
-
-        if (list.isEmpty()) {
-            return;
-        }
-
-        List<Long> ids = list.stream().map(TimeRecordEntity::getId).toList();
-
-        // 2. 删除关联的运动记录
+        // 和编辑共用主记录 → 运动明细的加锁顺序，仅处理本次锁定的记录。
+        List<Long> ids = timeRecordMapper.lockDayIds(userId, date);
+        if (ids.isEmpty()) return;
         exerciseRecordService.remove(new LambdaQueryWrapper<ExerciseRecordEntity>()
                 .in(ExerciseRecordEntity::getTimeRecordId, ids)
                 .eq(ExerciseRecordEntity::getUserId, userId));
-
-        // 3. 删除时间记录
-        this.removeByIds(ids);
+        int removed = timeRecordMapper.delete(new LambdaQueryWrapper<TimeRecordEntity>()
+                .eq(TimeRecordEntity::getUserId, userId)
+                .eq(TimeRecordEntity::getDate, date)
+                .in(TimeRecordEntity::getId, ids));
+        if (removed != ids.size()) throw new IllegalStateException("删除时迹失败");
         invalidateDayCache(userId, date);
     }
 

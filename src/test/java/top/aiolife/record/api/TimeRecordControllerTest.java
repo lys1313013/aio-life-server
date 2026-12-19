@@ -1,13 +1,13 @@
 package top.aiolife.record.api;
 
+import top.aiolife.config.JsonConfig;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
 import java.lang.reflect.Proxy;
 import java.time.LocalDate;
 import java.util.List;
@@ -127,7 +127,8 @@ class TimeRecordControllerTest {
         assertEquals("俯卧撑", result.getFirst().getExercises().getFirst().getExerciseName());
         assertEquals(30, result.getFirst().getExercises().getFirst().getExerciseCount());
 
-        JsonNode exerciseJson = new ObjectMapper().valueToTree(
+        var json = JsonConfig.apiMapper();
+        JsonNode exerciseJson = json.valueToTree(
                 result.getFirst().getExercises().getFirst());
         assertEquals(2, exerciseJson.size());
         assertTrue(exerciseJson.has("exerciseName"));
@@ -135,9 +136,7 @@ class TimeRecordControllerTest {
         assertFalse(exerciseJson.has("exerciseTypeId"));
         assertFalse(exerciseJson.has("description"));
 
-        JsonNode recordWithoutExerciseJson = new ObjectMapper()
-                .findAndRegisterModules()
-                .valueToTree(result.getLast());
+        JsonNode recordWithoutExerciseJson = json.valueToTree(result.getLast());
         assertFalse(recordWithoutExerciseJson.has("exercises"));
     }
 

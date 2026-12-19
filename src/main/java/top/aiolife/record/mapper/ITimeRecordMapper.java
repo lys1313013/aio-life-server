@@ -29,6 +29,15 @@ public interface ITimeRecordMapper extends BaseMapper<TimeRecordEntity> {
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     TimeRecordEntity lockOwned(@Param("id") Long id, @Param("userId") long userId);
 
+    /** 整日删除先按 ID 顺序锁定主记录。若等锁期间记录已移走，原日期条件会排除它。 */
+    @Select("""
+        SELECT id FROM time_record
+        WHERE user_id = #{userId} AND date = #{date} AND is_deleted = 0
+        ORDER BY id FOR UPDATE
+        """)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    List<Long> lockDayIds(@Param("userId") long userId, @Param("date") LocalDate date);
+
     /**
      * 查询参考日覆盖目标分钟、且在指定截止分钟前结束的记录。
      * 返回列表以识别重叠；分类可见性由服务层统一判断。

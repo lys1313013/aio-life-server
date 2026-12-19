@@ -1,11 +1,11 @@
 package top.aiolife.record.service.impl;
 
+import top.aiolife.config.JsonConfig;
 import static top.aiolife.support.MockMatchers.anyWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -104,7 +104,7 @@ class TimeCategoryHierarchyTest {
 
     @Test
     void 接口区分省略父级和显式空值且不接受标志注入() throws Exception {
-        var mapper = new ObjectMapper();
+        var mapper = JsonConfig.apiMapper();
         assertFalse(mapper.readValue("{\"name\":\"改名\"}", TimeTrackerCategoryEntity.class).isParentIdSpecified());
         var reset = mapper.readValue("{\"parentId\":null}", TimeTrackerCategoryEntity.class);
         assertTrue(reset.isParentIdSpecified()); assertNull(reset.getParentId());

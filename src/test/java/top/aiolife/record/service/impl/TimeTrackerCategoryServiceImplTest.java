@@ -10,20 +10,26 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import top.aiolife.record.api.TimeTrackerCategoryAdminController;
+import top.aiolife.record.api.TimeTrackerCategoryController;
 import top.aiolife.record.mapper.ITimeTrackerCategoryMapper;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
+import top.aiolife.record.pojo.req.TimeTrackerCategoryAdminUpdateReq;
+import top.aiolife.record.pojo.req.TimeTrackerCategoryUpdateReq;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 
 import java.util.List;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -148,6 +154,61 @@ class TimeTrackerCategoryServiceImplTest {
         String sqlSet = wrapper.getSqlSet();
         assertTrue(sqlSet.contains("sort_order="));
         assertTrue(wrapper.getParamNameValuePairs().containsValue(template.getSortOrder()));
+    }
+
+    @Test
+    void 未编辑公共分类不会新增个人覆盖() {
+        var service = spy(newService());
+        doReturn(createPublicCategory()).when(service).getById(5L);
+        doReturn(null).when(service).getOne(anyWrapper());
+        var request = new TimeTrackerCategoryUpdateReq();
+        request.setId(5L);
+        new TimeTrackerCategoryController(service).update("13", request);
+        verify(service, never()).save(any(TimeTrackerCategoryEntity.class));
+    }
+
+    @Test
+    void 个人覆盖清空描述继承公共值且关闭跟随后保留原父级() {
+        var service = spy(newService());
+        var template = createPublicCategory();
+        template.setParentId(8L);
+        var override = new TimeTrackerCategoryEntity();
+        override.setId(99L);
+        override.setInheritParent(true);
+        doReturn(template).when(service).getById(5L);
+        doReturn(override).when(service).getOne(anyWrapper());
+        doReturn(true).when(service).update(anyWrapper());
+        var request = new TimeTrackerCategoryUpdateReq();
+        request.setId(5L);
+        request.setDescription(null);
+        request.setInheritParent(false);
+        request.setIsEnabled(0);
+        new TimeTrackerCategoryController(service).update("13", request);
+        ArgumentCaptor<Wrapper<TimeTrackerCategoryEntity>> captor = ArgumentCaptor.captor();
+        verify(service).update(captor.capture());
+        var wrapper = (LambdaUpdateWrapper<TimeTrackerCategoryEntity>) captor.getValue();
+        assertTrue(wrapper.getSqlSet().contains("description="));
+        assertFalse(wrapper.getSqlSet().contains("icon="));
+        assertTrue(wrapper.getParamNameValuePairs().containsValue(8L));
+        assertTrue(wrapper.getParamNameValuePairs().containsValue(false));
+        assertTrue(wrapper.getParamNameValuePairs().containsValue(0));
+    }
+
+    @Test
+    void 管理员清空父级和图标不修改描述() {
+        var service = spy(newService());
+        doReturn(createPublicCategory()).when(service).getById(5L);
+        doReturn(true).when(service).update(any(TimeTrackerCategoryEntity.class), anyWrapper());
+        var request = new TimeTrackerCategoryAdminUpdateReq();
+        request.setParentId(null);
+        request.setIcon(null);
+        new TimeTrackerCategoryAdminController(service).adminUpdate("5", request);
+        ArgumentCaptor<Wrapper<TimeTrackerCategoryEntity>> captor = ArgumentCaptor.captor();
+        verify(service).update(any(TimeTrackerCategoryEntity.class), captor.capture());
+        var wrapper = (LambdaUpdateWrapper<TimeTrackerCategoryEntity>) captor.getValue();
+        assertTrue(wrapper.getSqlSet().contains("parent_id="));
+        assertTrue(wrapper.getSqlSet().contains("icon="));
+        assertFalse(wrapper.getSqlSet().contains("description="));
     }
 
     private TimeTrackerCategoryEntity createPublicCategory() {

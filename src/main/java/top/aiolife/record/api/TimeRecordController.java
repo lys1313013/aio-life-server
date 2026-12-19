@@ -107,6 +107,7 @@ public class TimeRecordController {
     public ApiResponse<Boolean> update(@CurrentUserId String userId, @PathVariable("id") String id,
                                        @Valid @RequestBody TimeRecordUpdateReq request) {
         TimeRecordReq timeRecordReq = RecordApiConvertor.INSTANCE.fromTimeRecordUpdateReq(request);
+        timeRecordReq.copyProvidedFieldsFrom(request);
         timeRecordReq.setId(id);
         timeRecordService.updateTimeRecord(IdCodec.decode(userId), timeRecordReq);
         return ApiResponse.success();
