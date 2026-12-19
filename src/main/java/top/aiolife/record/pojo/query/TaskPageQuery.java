@@ -15,7 +15,6 @@ public class TaskPageQuery implements PaginationRequest {
     @NotNull @Min(1) @Max(200)
     @Schema(description = "每页条数，最多 200", defaultValue = "100")
     private Integer pageSize = 100;
-    private Long taskId;
 
     @Override
     public int maximumPageSize() { return 200; }

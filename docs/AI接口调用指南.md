@@ -90,7 +90,8 @@ curl --fail-with-body --silent --show-error --get \
 以下是当前接口的最小请求形态；ID 必须先查询真实对象，省略可选字段不代表提交 null。
 
 - 新增闪念：`POST /thought`，`{"content":"记录想法"}`。
-- 新增待办明细：`POST /taskDetails`，`{"taskId":"真实主任务ID","content":"待办内容"}`。
+- 使用 `POST /tasks` 新增独立任务，最小请求为 `{"title":"任务名称","status":0,"priority":0,"isStarred":0,"steps":[]}`。加入项目时另传 `projectId`，从 `GET /tasks/projects?page=1&pageSize=10` 获取字符串 ID。
+- 更新前用 `GET /tasks/{id}` 读取当前任务。通过 `PUT /tasks/{id}` 提交完整编辑内容和数字 `version`，原步骤保留其字符串 ID。仅切换阶段时可用 `PUT /tasks/{id}/state` 提交 `version` 与目标 `status`。版本冲突后先重新读取任务。
 - 新增时迹：`POST /timeRecord`，`{"startMinute":600,"endMinute":659}`；日期省略为服务端今天，区间包含两个端点，时长为 60 分钟。
 - 更新时迹：`PUT /timeRecord/{id}`，可仅提交 `{"title":"更新标题"}`，起止分钟省略时保留原值。
 - 查询在读记录：`GET /read-record/page?statuses=in_progress`；默认分页可省略，多状态用重复 `statuses` 键。阅读／观影不再接受 `status/activeOnly` 查询参数。

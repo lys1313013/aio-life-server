@@ -337,9 +337,9 @@
     ]
   },
   {
-    "key": "task_column",
-    "title": "待办列表",
-    "table": "task_column",
+    "key": "task_project",
+    "title": "任务项目",
+    "table": "task_project",
     "ownerColumn": "user_id",
     "menus": [
       "/task/todo"
@@ -348,23 +348,33 @@
     "columns": [
       {
         "key": "id",
-        "label": "列ID",
+        "label": "任务项目ID",
         "type": "TEXT"
       },
       {
         "key": "user_id",
-        "label": "用户ID",
+        "label": "所属用户ID",
         "type": "TEXT"
       },
       {
-        "key": "title",
-        "label": "列标题",
+        "key": "name",
+        "label": "项目名称",
         "type": "TEXT"
       },
       {
-        "key": "sort_order",
-        "label": "排序",
-        "type": "NUMBER"
+        "key": "icon",
+        "label": "项目图标键",
+        "type": "TEXT"
+      },
+      {
+        "key": "color",
+        "label": "项目标识色",
+        "type": "TEXT"
+      },
+      {
+        "key": "cover_key",
+        "label": "项目封面插画键",
+        "type": "TEXT"
       },
       {
         "key": "create_time",
@@ -374,11 +384,6 @@
       {
         "key": "update_time",
         "label": "更新时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "bg_color",
-        "label": "背景颜色",
         "type": "TEXT"
       }
     ]
@@ -395,23 +400,73 @@
     "columns": [
       {
         "key": "id",
-        "label": "主键ID",
+        "label": "待办任务ID",
         "type": "TEXT"
       },
       {
         "key": "user_id",
-        "label": "用户ID",
+        "label": "所属用户ID",
+        "type": "TEXT"
+      },
+      {
+        "key": "project_id",
+        "label": "所属项目ID（留空为独立任务）",
+        "type": "TEXT"
+      },
+      {
+        "key": "title",
+        "label": "任务标题",
+        "type": "TEXT"
+      },
+      {
+        "key": "remark",
+        "label": "任务备注",
+        "type": "TEXT"
+      },
+      {
+        "key": "status",
+        "label": "阶段（0 待开始，1 进行中，2 已完成）",
+        "type": "NUMBER"
+      },
+      {
+        "key": "priority",
+        "label": "优先级（0 普通，1 中，2 高）",
+        "type": "NUMBER"
+      },
+      {
+        "key": "is_starred",
+        "label": "关注（0 否，1 是）",
+        "type": "NUMBER"
+      },
+      {
+        "key": "planned_date",
+        "label": "计划日期",
+        "type": "TEXT"
+      },
+      {
+        "key": "start_time",
+        "label": "计划开始时间",
+        "type": "TEXT"
+      },
+      {
+        "key": "end_time",
+        "label": "计划结束时间",
         "type": "TEXT"
       },
       {
         "key": "due_date",
-        "label": "最后时间",
+        "label": "截止日期",
         "type": "TEXT"
       },
       {
-        "key": "sort_order",
-        "label": "排序字段",
-        "type": "NUMBER"
+        "key": "completed_at",
+        "label": "完成时间",
+        "type": "TEXT"
+      },
+      {
+        "key": "cover_key",
+        "label": "任务封面插画键",
+        "type": "TEXT"
       },
       {
         "key": "create_time",
@@ -422,28 +477,13 @@
         "key": "update_time",
         "label": "更新时间",
         "type": "TEXT"
-      },
-      {
-        "key": "content",
-        "label": "内容",
-        "type": "TEXT"
-      },
-      {
-        "key": "detail",
-        "label": "详情",
-        "type": "TEXT"
-      },
-      {
-        "key": "column_id",
-        "label": "列表ID",
-        "type": "TEXT"
       }
     ]
   },
   {
-    "key": "task_detail",
-    "title": "任务明细",
-    "table": "task_detail",
+    "key": "task_step",
+    "title": "任务步骤",
+    "table": "task_step",
     "ownerColumn": "user_id",
     "menus": [
       "/task/todo"
@@ -459,38 +499,33 @@
     "columns": [
       {
         "key": "id",
-        "label": "主键ID",
+        "label": "任务步骤ID",
         "type": "TEXT"
-      },
-      {
-        "key": "task_id",
-        "label": "关联任务ID",
-        "type": "TEXT"
-      },
-      {
-        "key": "content",
-        "label": "明细任务内容",
-        "type": "TEXT"
-      },
-      {
-        "key": "is_completed",
-        "label": "是否完成 0-未完成 1-已完成",
-        "type": "NUMBER"
-      },
-      {
-        "key": "sort_order",
-        "label": "排序权重",
-        "type": "NUMBER"
-      },
-      {
-        "key": "priority",
-        "label": "优先级: 1-高, 10-中, 20-低",
-        "type": "NUMBER"
       },
       {
         "key": "user_id",
         "label": "所属用户ID",
         "type": "TEXT"
+      },
+      {
+        "key": "task_id",
+        "label": "所属任务ID",
+        "type": "TEXT"
+      },
+      {
+        "key": "title",
+        "label": "步骤标题",
+        "type": "TEXT"
+      },
+      {
+        "key": "is_completed",
+        "label": "已完成（0 否，1 是）",
+        "type": "NUMBER"
+      },
+      {
+        "key": "sort_order",
+        "label": "步骤顺序",
+        "type": "NUMBER"
       },
       {
         "key": "create_time",
@@ -500,21 +535,6 @@
       {
         "key": "update_time",
         "label": "更新时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "is_starred",
-        "label": "是否关注: 0-未关注, 1-已关注",
-        "type": "NUMBER"
-      },
-      {
-        "key": "start_time",
-        "label": "开始时间",
-        "type": "TEXT"
-      },
-      {
-        "key": "end_time",
-        "label": "结束时间",
         "type": "TEXT"
       }
     ]

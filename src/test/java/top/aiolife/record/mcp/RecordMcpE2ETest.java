@@ -44,13 +44,15 @@ import top.aiolife.record.mcp.req.TimeRecordDateRangeMcpReq;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.req.TimeRecordReq;
 import top.aiolife.record.pojo.req.TimeRecordSaveReq;
-import top.aiolife.record.pojo.req.TaskDetailUpdateReq;
+import top.aiolife.record.pojo.req.TaskStateReq;
+import top.aiolife.record.pojo.vo.TaskVO;
+import top.aiolife.config.JsonConfig;
+import org.springframework.context.annotation.Import;
 import top.aiolife.record.pojo.vo.TimeRecordDateRangeVO;
 import top.aiolife.record.service.IAnniversaryRecordService;
 import top.aiolife.record.service.IGoalService;
 import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.IReadRecordService;
-import top.aiolife.record.service.ITaskDetail;
 import top.aiolife.record.service.ITaskService;
 import top.aiolife.record.service.ITimeRecordService;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
@@ -76,7 +78,7 @@ public class RecordMcpE2ETest {
     private int port;
 
     @Autowired
-    private ITaskDetail taskDetailService;
+    private ITaskService taskService;
 
     @Autowired
     private ITimeRecordService timeRecordService;
@@ -104,6 +106,7 @@ public class RecordMcpE2ETest {
             }),
             @ComponentScan.Filter(type = FilterType.REGEX, pattern = "top\\.aiolife\\.sso\\..*")
     })
+    @Import(JsonConfig.class)
     static class MinimalTestApp {
         @Bean
         public SecondaryLockGuard secondaryLockGuard() {
@@ -141,15 +144,10 @@ public class RecordMcpE2ETest {
             return Mockito.mock(ITimeTrackerCategoryService.class);
         }
 
-        @Bean @Primary public ITaskDetail taskDetailService() {
-            return Mockito.mock(ITaskDetail.class);
-        }
-
         @Bean @Primary public MovieController movieController() { return new MovieController(null, null); }
         @Bean @Primary public ReadRecordController readRecordController() { return new ReadRecordController(null); }
         @Bean @Primary public ITaskService taskService() {
-            return (ITaskService) Proxy.newProxyInstance(
-                ITaskService.class.getClassLoader(), new Class[]{ITaskService.class}, (p, m, a) -> null);
+            return Mockito.mock(ITaskService.class);
         }
 
         @Bean @Primary public IMovieService movieService() {
@@ -183,7 +181,7 @@ public class RecordMcpE2ETest {
 
     @BeforeEach
     void setUp() {
-        Mockito.reset(taskDetailService, secondaryLockGuard);
+        Mockito.reset(taskService, secondaryLockGuard);
         originalStpLogic = StpUtil.getStpLogic();
         // Spring 可能复用测试上下文，但 SaManager 的全局状态会被其他测试替换。
         originalSaTokenContext = SaManager.getSaTokenContext();
@@ -241,20 +239,23 @@ public class RecordMcpE2ETest {
         assertNotNull(toolsResult);
         assertTrue(toolsResult.tools().size() > 0, "MCP Server 应该注册了工具");
         McpSchema.Tool updateTool = toolsResult.tools().stream()
-                .filter(tool -> tool.name().equals("task_detail_update"))
+                .filter(tool -> tool.name().equals("task_update"))
                 .findFirst().orElseThrow();
         Map<?, ?> idSchema = (Map<?, ?>) ((Map<?, ?>) updateTool.inputSchema().get("properties")).get("id");
-        assertEquals("string", idSchema.get("type"), "明细ID必须使用字符串传输");
+        assertEquals("string", idSchema.get("type"), "任务ID必须使用字符串传输");
     }
 
     @Test
     void toolSchemaAndValidationRejectMissingContentAndInvalidPriority() {
         mcpClient.initialize();
         var tools = mcpClient.listTools().tools();
-        for (String name : List.of("goal_progress_update", "task_detail_save", "task_detail_update")) {
+        for (String name : List.of("goal_progress_update", "task_save", "task_update")) {
             var tool = tools.stream().filter(value -> value.name().equals(name)).findFirst().orElseThrow();
-            String id = name.equals("goal_progress_update") ? "goalId" : name.equals("task_detail_save") ? "taskId" : "id";
-            assertTrue(((List<?>) tool.inputSchema().get("required")).contains(id));
+            String id = name.equals("goal_progress_update") ? "goalId" : name.equals("task_save") ? "projectId" : "id";
+            var required = (List<?>) tool.inputSchema().get("required");
+            assertEquals(!name.equals("task_save"), required.contains(id));
+            if (name.equals("task_save")) assertTrue(required.contains("title"));
+            if (name.equals("task_update")) assertTrue(required.contains("version"));
             Map<?, ?> schema = (Map<?, ?>) ((Map<?, ?>) tool.inputSchema().get("properties")).get(id);
             assertEquals("string", schema.get("type"));
             assertEquals("^[1-9][0-9]*$", schema.get("pattern"));
@@ -262,44 +263,52 @@ public class RecordMcpE2ETest {
         var thought = mcpClient.callTool(new McpSchema.CallToolRequest("thought_save", Map.of()));
         assertTrue(thought.isError());
         assertTrue(((McpSchema.TextContent) thought.content().getFirst()).text().contains("content"));
-        var priority = mcpClient.callTool(new McpSchema.CallToolRequest("task_detail_save",
-                Map.of("taskId", "9007199254740993", "content", "模拟待办", "priority", 2)));
+        var priority = mcpClient.callTool(new McpSchema.CallToolRequest("task_save",
+                Map.of("projectId", "9007199254740993", "title", "模拟待办", "priority", 3)));
         assertTrue(priority.isError());
         assertTrue(((McpSchema.TextContent) priority.content().getFirst()).text().contains("priority"));
-        var numericId = mcpClient.callTool(new McpSchema.CallToolRequest("task_detail_update",
-                Map.of("id", 9007199254740993L, "isCompleted", 1)));
+        var numericId = mcpClient.callTool(new McpSchema.CallToolRequest("task_update",
+                Map.of("id", 9007199254740993L, "version", 0, "status", 2)));
         assertTrue(numericId.isError());
-        Mockito.verifyNoInteractions(taskDetailService);
+        for (var args : List.of(Map.<String, Object>of("id", "1", "version", 0),
+                Map.<String, Object>of("id", "1", "priority", 0),
+                Map.<String, Object>of("id", "1", "version", 0, "status", 3),
+                Map.<String, Object>of("id", "1", "version", 0, "isStarred", 2))) {
+            assertTrue(mcpClient.callTool(new McpSchema.CallToolRequest("task_update", args)).isError());
+        }
+        Mockito.verifyNoInteractions(taskService);
     }
 
     @Test
-    void testTaskDetailUpdate_协议调用保留大整数和零值() {
-        Mockito.when(taskDetailService.updateForUser(Mockito.anyLong(), Mockito.any())).thenReturn(true);
+    void testTaskUpdate_协议调用保留大整数和零值() {
+        TaskVO task = new TaskVO();
+        task.setId(2112457917496135682L);
+        task.setVersion(1);
+        Mockito.when(taskService.state(Mockito.eq(1L), Mockito.eq(task.getId()), Mockito.any())).thenReturn(task);
         mcpClient.initialize();
-        McpSchema.CallToolResult result = mcpClient.callTool(new McpSchema.CallToolRequest(
-                "task_detail_update",
-                Map.of("id", "2112457917496135682", "isStarred", 0, "isCompleted", 0, "priority", 20)));
+        var result = mcpClient.callTool(new McpSchema.CallToolRequest("task_update",
+                Map.of("id", "2112457917496135682", "version", 0, "isStarred", 0, "status", 0)));
 
         assertFalse(result.isError());
-        assertEquals("true", ((McpSchema.TextContent) result.content().get(0)).text());
-        ArgumentCaptor<top.aiolife.record.pojo.entity.TaskDetailEntity> captured =
-                ArgumentCaptor.forClass(top.aiolife.record.pojo.entity.TaskDetailEntity.class);
-        Mockito.verify(taskDetailService).updateForUser(Mockito.anyLong(), captured.capture());
-        assertEquals(2112457917496135682L, captured.getValue().getId());
+        String content = ((McpSchema.TextContent) result.content().getFirst()).text();
+        assertTrue(content.contains("\"2112457917496135682\""), content);
+        var captured = ArgumentCaptor.forClass(TaskStateReq.class);
+        Mockito.verify(taskService).state(Mockito.eq(1L), Mockito.eq(task.getId()), captured.capture());
+        assertEquals(0, captured.getValue().getVersion());
         assertEquals(0, captured.getValue().getIsStarred());
-        assertEquals(0, captured.getValue().getIsCompleted());
-        assertEquals(20, captured.getValue().getPriority());
+        assertEquals(0, captured.getValue().getStatus());
     }
 
     @Test
-    void testTaskDetailUpdate_更新失败返回协议错误() {
-        Mockito.when(taskDetailService.updateForUser(Mockito.anyLong(), Mockito.any())).thenReturn(false);
+    void testTaskUpdate_更新失败返回协议错误() {
+        Mockito.when(taskService.state(Mockito.anyLong(), Mockito.anyLong(), Mockito.any()))
+                .thenThrow(new IllegalArgumentException("任务不存在或无权限"));
         mcpClient.initialize();
-        McpSchema.CallToolResult result = mcpClient.callTool(new McpSchema.CallToolRequest(
-                "task_detail_update", Map.of("id", "2112457917496135682", "isStarred", 1)));
+        var result = mcpClient.callTool(new McpSchema.CallToolRequest(
+                "task_update", Map.of("id", "2112457917496135682", "version", 0, "isStarred", 1)));
 
         assertTrue(result.isError());
-        assertTrue(((McpSchema.TextContent) result.content().get(0)).text().contains("无权限"));
+        assertTrue(((McpSchema.TextContent) result.content().getFirst()).text().contains("无权限"));
     }
 
     @Test

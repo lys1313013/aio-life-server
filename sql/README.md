@@ -27,6 +27,8 @@
 
 [20261218.02](migrations/V20261218_02__refresh_exercise_menu_icon.sql) 在 Web 和移动端包含 `tabler:run` 后执行。运动记录菜单的原图标 `mdi:run-fast` 更新为 `tabler:run`，空颜色补为 `#4D9470`，保留自定义图标和颜色。
 
+**[20261219.01](migrations/V20261219_01__rebuild_task_board.sql) 会删除全部旧任务数据。** 先停用旧版任务读写和导出，确认可以丢弃历史任务。脚本在同一事务内删除 `task_detail`、`task`、`task_column`，新建空的 `task_project`、`task`、`task_step`，并替换相关图谱关系。失败时回滚，成功后切换到配套的新版本，不可手动重跑。
+
 已有数据库按[合并前版本升级与登记](../docs/数据库初始化与验证.md#已有库升级与登记)执行。后续增量使用高于 `20261120.01` 的新版本。
 
 [20261124.01](migrations/V20261124_01__refresh_tablet_device_icon.sql) 将原平板预设替换为 `svg:ipad`，客户端需包含新资产。

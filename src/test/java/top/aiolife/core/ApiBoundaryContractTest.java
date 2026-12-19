@@ -32,7 +32,7 @@ import top.aiolife.record.api.MovieController;
 import top.aiolife.record.api.ReadRecordController;
 import top.aiolife.record.api.TaskController;
 import top.aiolife.record.convertor.RecordApiConvertor;
-import top.aiolife.record.mapper.ITaskMapper;
+import top.aiolife.record.pojo.vo.TaskVO;
 import top.aiolife.record.pojo.entity.*;
 import top.aiolife.record.pojo.query.MovieQuery;
 import top.aiolife.record.pojo.query.ReadRecordQuery;
@@ -43,7 +43,6 @@ import top.aiolife.record.service.ICbtiService;
 import top.aiolife.record.service.IDoubanMovieImportService;
 import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.IReadRecordService;
-import top.aiolife.record.service.ITaskDetail;
 import top.aiolife.record.service.ITaskService;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -98,59 +97,55 @@ class ApiBoundaryContractTest {
 
     @Test
     void HTTP更新忽略所属用户审计逻辑删除及只读字段() throws Exception {
-        var mapper = mock(ITaskMapper.class);
-        var service = new top.aiolife.record.service.impl.TaskServiceImpl(mock(ITaskDetail.class));
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "baseMapper", mapper);
+        var service = mock(ITaskService.class);
         var controller = new TaskController(service);
         var mvc = MockMvcBuilders.standaloneSetup(controller)
-                .setCustomArgumentResolvers(new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
-                        new top.aiolife.core.web.CurrentTokenArgumentResolver())
+                .setCustomArgumentResolvers(new top.aiolife.core.web.CurrentUserIdArgumentResolver())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsString).thenReturn("11");
             mvc.perform(put("/tasks/9007199254740993").contentType(MediaType.APPLICATION_JSON).content("""
                     {"id":"2","userId":"22","createUser":"22","createTime":"2000-01-01 00:00:00",
-                     "isDeleted":1,"unCompletedCount":999,"content":"允许修改的内容"}
+                     "isDeleted":1,"completedAt":"2000-01-01 00:00:00","title":"允许修改的内容",
+                     "priority":0,"isStarred":0,"status":0,"steps":[],"version":0}
                     """)).andExpect(status().isOk());
-            var saved = ArgumentCaptor.forClass(TaskEntity.class);
-            verify(mapper).update(saved.capture(), any());
-            assertEquals(9007199254740993L, saved.getValue().getId());
-            assertEquals("允许修改的内容", saved.getValue().getContent());
-            assertNull(saved.getValue().getUserId());
-            assertNull(saved.getValue().getCreateUser());
-            assertNull(saved.getValue().getCreateTime());
-            assertNull(saved.getValue().getIsDeleted());
-            assertNull(saved.getValue().getUnCompletedCount());
-            assertEquals(11L, saved.getValue().getUpdateUser());
+            var saved = ArgumentCaptor.forClass(TaskUpdateReq.class);
+            verify(service).update(eq(11L), eq(9007199254740993L), saved.capture());
+            assertEquals("允许修改的内容", saved.getValue().getTitle());
+            JsonNode dto = json.valueToTree(saved.getValue());
+            for (String field : List.of("id", "userId", "createUser", "createTime", "isDeleted", "completedAt", "updateUser")) {
+                assertFalse(dto.has(field), field);
+            }
         }
     }
 
     @Test
     void HTTP新增返回业务字段且大ID为字符串() throws Exception {
-        var mapper = mock(ITaskMapper.class);
-        when(mapper.insert(any(TaskEntity.class))).thenAnswer(call -> {
-            call.<TaskEntity>getArgument(0).setId(9007199254740993L);
-            return 1;
-        });
-        var service = new top.aiolife.record.service.impl.TaskServiceImpl(mock(ITaskDetail.class));
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "baseMapper", mapper);
-        var controller = new TaskController(service);
-        var mvc = MockMvcBuilders.standaloneSetup(controller)
-                .setCustomArgumentResolvers(new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
-                        new top.aiolife.core.web.CurrentTokenArgumentResolver())
+        var service = mock(ITaskService.class);
+        var task = new TaskVO();
+        task.setId(9007199254740993L);
+        task.setProjectId(9007199254740995L);
+        task.setCreateTime(LocalDateTime.of(2026, 12, 19, 10, 0));
+        when(service.create(eq(11L), any())).thenReturn(task);
+        var mvc = MockMvcBuilders.standaloneSetup(new TaskController(service))
+                .setCustomArgumentResolvers(new top.aiolife.core.web.CurrentUserIdArgumentResolver())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsString).thenReturn("11");
             JsonNode response = json.readTree(mvc.perform(post("/tasks").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"content\":\"测试任务\",\"columnId\":\"9007199254740995\",\"userId\":\"22\",\"id\":\"3\"}"))
-                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+                    .content("""
+                            {"title":"测试任务","projectId":"9007199254740995","userId":"22","id":"3",
+                             "priority":0,"isStarred":0,"status":0,"steps":[]}
+                            """)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
+            verify(service).create(eq(11L), argThat(req -> task.getProjectId().equals(req.getProjectId())));
             assertEquals(0, response.path("code").intValue());
             JsonNode data = response.path("data");
             assertEquals("9007199254740993", data.path("id").asText());
             assertTrue(data.path("id").isTextual());
-            assertEquals("9007199254740995", data.path("columnId").asText());
-            assertTrue(data.path("columnId").isTextual());
-            for (String field : List.of("userId", "createUser", "updateUser", "createTime", "updateTime", "isDeleted")) {
+            assertEquals("9007199254740995", data.path("projectId").asText());
+            assertTrue(data.path("projectId").isTextual());
+            assertEquals("2026-12-19 10:00:00", data.path("createTime").asText());
+            for (String field : List.of("userId", "createUser", "updateUser", "updateTime", "isDeleted")) {
                 assertFalse(data.has(field), field);
             }
         }

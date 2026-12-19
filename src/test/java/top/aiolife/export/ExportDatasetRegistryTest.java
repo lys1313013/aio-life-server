@@ -97,7 +97,7 @@ class ExportDatasetRegistryTest extends AttachmentDatabaseFixture {
                     "user", "user_third_party_account", "memo", "income", "expense", "exercise_record",
                     "wardrobe_item", "movie", "honor_record", "read_record", "event_record",
                     "device", "bank_card", "b_video", "relationship_nodes",
-                    "time_record", "task_column", "task", "task_detail")));
+                    "time_record", "task_project", "task", "task_step")));
             for (var dataset : registry.all()) {
                 if (dataset.source().equals("POSTGRESQL"))
                     assertDoesNotThrow(() -> dataset.readBatch(42L, "1", 1), dataset.key());

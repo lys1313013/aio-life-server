@@ -71,7 +71,7 @@ class QueryHttpContractTest {
                 Arguments.of(IncomeController.class, "/income/query"),
                 Arguments.of(IncomeController.class, "/income/statisticsByYear"),
                 Arguments.of(IncomeController.class, "/income/statisticsByMonth"),
-                Arguments.of(TaskColumnController.class, "/taskColumn/query"),
+                Arguments.of(TaskController.class, "/tasks/watched"),
                 Arguments.of(TimeRecordController.class, "/timeRecord/query"),
                 Arguments.of(TimeRecordController.class, "/timeRecord/queryByDateRange"),
                 Arguments.of(TimeRecordController.class, "/timeRecord/queryByDateRangeForAI"),

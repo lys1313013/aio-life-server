@@ -1,11 +1,13 @@
 package top.aiolife.record.api;
 
+import cn.dev33.satoken.stp.StpUtil;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import top.aiolife.record.pojo.req.TimeRecordReq;
+import top.aiolife.record.service.ITaskService;
 import top.aiolife.record.service.ITimeRecordService;
 import top.aiolife.record.service.IReadRecordService;
 
@@ -73,12 +75,18 @@ class AiRequestContractTest {
     }
     @Test
     void 待办优先级拒绝枚举之外的数字() throws Exception {
-        var mvc = MockMvcBuilders.standaloneSetup(new TaskDetailController(mock(top.aiolife.record.service.ITaskDetail.class))).build();
-        mvc.perform(post("/taskDetails").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"taskId\":\"9007199254740993\",\"content\":\"待办\",\"priority\":2}"))
-                .andExpect(status().isBadRequest());
-        mvc.perform(put("/taskDetails").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":\"9007199254740993\",\"priority\":2}"))
-                .andExpect(status().isBadRequest());
+        var service = mock(ITaskService.class);
+        var mvc = mvc(new TaskController(service));
+        try (var login = mockStatic(StpUtil.class)) {
+            login.when(StpUtil::getLoginIdAsString).thenReturn("1");
+            String body = """
+                    {"title":"待办","priority":3,"status":0,"isStarred":0,"steps":[],"version":0}
+                    """;
+            mvc.perform(post("/tasks").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(put("/tasks/9007199254740993").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+            verifyNoInteractions(service);
+        }
     }
 }

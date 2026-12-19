@@ -1,30 +1,40 @@
 package top.aiolife.record.service;
 
-import com.baomidou.mybatisplus.extension.service.IService;
 import java.util.List;
 import top.aiolife.core.resq.PageResp;
-import top.aiolife.record.pojo.entity.TaskEntity;
+import top.aiolife.record.pojo.query.TaskPageQuery;
+import top.aiolife.record.pojo.query.TaskProjectPageQuery;
+import top.aiolife.record.pojo.req.TaskCreateReq;
+import top.aiolife.record.pojo.req.TaskDeleteReq;
+import top.aiolife.record.pojo.req.TaskProjectCreateReq;
+import top.aiolife.record.pojo.req.TaskProjectUpdateReq;
+import top.aiolife.record.pojo.req.TaskStateReq;
+import top.aiolife.record.pojo.req.TaskUpdateReq;
+import top.aiolife.record.pojo.vo.TaskProjectVO;
+import top.aiolife.record.pojo.vo.TaskVO;
 
-/**
- * 类功能描述
- *
- * @author Lys
- * @date 2025/04/12 21:01
- */
-public interface ITaskService extends IService<TaskEntity> {
-    void updateBatchById(List<TaskEntity> list);
+/** 任务及其项目和步骤共享版本和事务边界。 */
+public interface ITaskService {
 
-    /** 分页查询当前用户的主任务，并填充未完成子任务数。 */
-    PageResp<TaskEntity> pageForUser(long userId, Long taskId, int page, int pageSize);
+    PageResp<TaskVO> tasks(Long userId, TaskPageQuery query);
 
-    TaskEntity createForUser(long userId, TaskEntity entity);
+    List<TaskVO> watched(Long userId);
 
-    void updateForUser(long userId, long id, TaskEntity entity);
+    TaskVO get(Long userId, Long id);
 
-    void deleteForUser(long userId, long id);
+    TaskVO create(Long userId, TaskCreateReq req);
 
-    void reSort(long userId, List<TaskEntity> list);
+    TaskVO update(Long userId, Long id, TaskUpdateReq req);
 
-    /** 获取当前用户拥有的主任务，不存在或无权限时抛出业务异常。 */
-    TaskEntity getOwned(long userId, long id);
+    TaskVO state(Long userId, Long id, TaskStateReq req);
+
+    void delete(Long userId, Long id, TaskDeleteReq req);
+
+    PageResp<TaskProjectVO> projects(Long userId, TaskProjectPageQuery query);
+
+    TaskProjectVO createProject(Long userId, TaskProjectCreateReq req);
+
+    TaskProjectVO updateProject(Long userId, Long id, TaskProjectUpdateReq req);
+
+    void deleteProject(Long userId, Long id, TaskDeleteReq req);
 }

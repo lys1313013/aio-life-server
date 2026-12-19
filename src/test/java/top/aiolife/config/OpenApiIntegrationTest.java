@@ -522,7 +522,7 @@ class OpenApiIntegrationTest {
         assertFalse(schemas.path("TimeRecordUpdateReq").path("required").toString().contains("startMinute"));
         assertEquals(1439, schemas.at("/TimeRecordSaveReq/properties/endMinute/maximum").asInt());
         assertTrue(schemas.at("/ReadRecordCreateReq/properties/totalProgress/description").asText().contains("单位"));
-        assertTrue(schemas.at("/TaskDetailCreateReq/properties/taskId/description").asText().contains("/tasks"));
+        assertTrue(schemas.at("/TaskCreateReq/properties/projectId/description").asText().contains("/tasks/projects"));
         assertTrue(schemas.path("ReadRecordCreateReq").path("required").toString().contains("title"));
     }
 

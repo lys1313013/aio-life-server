@@ -2,6 +2,10 @@
 
 查询使用 GET，分页和筛选字段通过 URL 参数传递，不发送 GET 请求体。有副作用的操作使用 POST / PUT / DELETE。
 
+## 任务看板（2026-12-19）
+
+项目、任务和步骤以 [TaskController](../src/main/java/top/aiolife/record/api/TaskController.java) 为准。列表与项目分别分页，步骤按任务批量返回，独立任务的项目 ID 可空。写入沿用[任务版本与删除契约](../../docs/API参数规范.md#分页与筛选)。下方历史调整中的旧任务列已随本次重构移除。
+
 ## 微信编程页面数据（2026-10-21）
 
 微信端仅请求 AIO API，由后端访问第三方，避免真机合法域名限制。以下接口要求登录并沿用 GitHub / LeetCode 菜单锁；平台账号和 Token 只从当前用户绑定读取，不接受客户端账号、Token、URL 或 GraphQL 文本：

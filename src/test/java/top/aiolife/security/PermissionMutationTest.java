@@ -14,16 +14,17 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import top.aiolife.core.ApiRequestFixtures;
+import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.record.api.*;
 import top.aiolife.record.mapper.*;
 import top.aiolife.record.pojo.entity.*;
 import top.aiolife.record.pojo.req.HonorRecordUpdateReq;
 import top.aiolife.record.pojo.req.EventRecordUpdateReq;
-import top.aiolife.record.pojo.req.TaskColumnSortReq;
-import top.aiolife.record.pojo.req.TaskDetailSortReq;
-import top.aiolife.record.pojo.req.TaskDetailUpdateReq;
-import top.aiolife.record.pojo.req.TaskSortReq;
+import top.aiolife.record.pojo.req.TaskCreateReq;
+import top.aiolife.record.pojo.req.TaskDeleteReq;
+import top.aiolife.record.pojo.req.TaskStateReq;
+import top.aiolife.record.service.impl.TaskServiceImpl;
 import top.aiolife.record.pojo.req.ThoughtUpdateReq;
 import top.aiolife.record.service.*;
 import top.aiolife.record.service.impl.TimeTrackerCategoryServiceImpl;
@@ -41,7 +42,7 @@ class PermissionMutationTest {
 
     @BeforeAll
     static void tables() {
-        for (Class<?> type : List.of(TaskEntity.class, TaskColumnEntity.class, TaskDetailEntity.class,
+        for (Class<?> type : List.of(TaskEntity.class, TaskProjectEntity.class, TaskStepEntity.class,
                 ThoughtEntity.class, EventRecordEntity.class, AttachmentEntity.class,
                 HonorRecordEntity.class, TimeTrackerCategoryEntity.class, UserDictDataEntity.class)) {
             TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), type.getName()), type);
@@ -94,69 +95,50 @@ class PermissionMutationTest {
     }
 
     @Test
-    void sorting_doesNotWriteInjectedOwnerOrContent() {
-        try (var login = mockStatic(StpUtil.class)) {
-            login.when(StpUtil::getLoginIdAsLong).thenReturn(11L);
-            var mapper = mock(ITaskMapper.class);
-            var taskService = new top.aiolife.record.service.impl.TaskServiceImpl(mock(ITaskDetail.class));
-            org.springframework.test.util.ReflectionTestUtils.setField(taskService, "baseMapper", mapper);
-            var controller = new TaskController(taskService);
-            var input = new TaskEntity(); input.setId(7L); input.setUserId(22L);
-            input.setContent("不要写入"); input.setCreateUser(22L); input.setSortOrder(3);
-            controller.reSort("11", ApiRequestFixtures.requests(List.of(input), TaskSortReq.class));
-            var saved = ArgumentCaptor.forClass(TaskEntity.class);
-            ArgumentCaptor<Wrapper<TaskEntity>> query = ArgumentCaptor.captor();
-            verify(mapper).update(saved.capture(), query.capture());
-            assertNull(saved.getValue().getUserId()); assertNull(saved.getValue().getCreateUser());
-            assertNull(saved.getValue().getContent()); assertEquals(3, saved.getValue().getSortOrder());
-            assertTrue(query.getValue().getSqlSegment().contains("user_id"));
-        }
+    void 他人任务不能改阶段或勾选步骤() {
+        var tasks = mock(ITaskMapper.class);
+        var steps = mock(ITaskStepMapper.class);
+        var controller = new TaskController(new TaskServiceImpl(tasks, mock(ITaskProjectMapper.class), steps));
+        var request = new TaskStateReq();
+        request.setVersion(0);
+        request.setStepId(8L);
+        request.setIsCompleted(1);
+        assertThrows(ApiException.class, () -> controller.state("11", "7", request));
+        verify(tasks).lock(11L, 7L);
+        verifyNoMoreInteractions(tasks);
+        verifyNoInteractions(steps);
     }
 
     @Test
-    void columnAndDetailSorting_onlyWriteSortFields() {
-        try (var login = mockStatic(StpUtil.class)) {
-            login.when(StpUtil::getLoginIdAsLong).thenReturn(11L);
-            var columns = mock(ITaskColumnMapper.class);
-            var columnService = new top.aiolife.record.service.impl.TaskColumnServiceImpl();
-            org.springframework.test.util.ReflectionTestUtils.setField(columnService, "baseMapper", columns);
-            var column = new TaskColumnEntity(); column.setId(7L); column.setUserId(22L); column.setSortOrder(4);
-            new TaskColumnController(columnService).reSort("11", ApiRequestFixtures.requests(List.of(column), TaskColumnSortReq.class));
-            var savedColumn = ArgumentCaptor.forClass(TaskColumnEntity.class);
-            verify(columns).update(savedColumn.capture(), anyWrapper());
-            assertNull(savedColumn.getValue().getUserId());
-            assertEquals(4, savedColumn.getValue().getSortOrder());
-
-            var details = mock(ITaskDetailMapper.class);
-            var detailService = new top.aiolife.record.service.impl.TaskDetailImpl(mock(ITaskMapper.class));
-            org.springframework.test.util.ReflectionTestUtils.setField(detailService, "baseMapper", details);
-            var detail = new TaskDetailEntity(); detail.setId(8L); detail.setUserId(22L);
-            detail.setTaskId(99L); detail.setContent("不要写入"); detail.setSortOrder(5);
-            new TaskDetailController(detailService).reSort("11", ApiRequestFixtures.requests(List.of(detail), TaskDetailSortReq.class));
-            var savedDetail = ArgumentCaptor.forClass(TaskDetailEntity.class);
-            verify(details).update(savedDetail.capture(), anyWrapper());
-            assertNull(savedDetail.getValue().getUserId()); assertNull(savedDetail.getValue().getTaskId());
-            assertNull(savedDetail.getValue().getContent()); assertEquals(5, savedDetail.getValue().getSortOrder());
-        }
+    void 无权访问的项目不能接收任务() {
+        var tasks = mock(ITaskMapper.class);
+        var projects = mock(ITaskProjectMapper.class);
+        var steps = mock(ITaskStepMapper.class);
+        var controller = new TaskController(new TaskServiceImpl(tasks, projects, steps));
+        var request = new TaskCreateReq();
+        request.setTitle("独立任务");
+        request.setProjectId(7L);
+        request.setPriority(0);
+        request.setStatus(0);
+        request.setIsStarred(0);
+        request.setSteps(List.of());
+        assertThrows(ApiException.class, () -> controller.create("11", request));
+        verify(projects).lock(11L, 7L);
+        verifyNoInteractions(tasks, steps);
     }
 
     @Test
-    void detailUpdate_keepsAuthenticatedOwner() {
-        try (var login = mockStatic(StpUtil.class)) {
-            login.when(StpUtil::getLoginIdAsLong).thenReturn(11L);
-            var detailMapper = mock(ITaskDetailMapper.class);
-            var service = new top.aiolife.record.service.impl.TaskDetailImpl(mock(ITaskMapper.class));
-            ReflectionTestUtils.setField(service, "baseMapper", detailMapper);
-            var controller = new TaskDetailController(service);
-            var input = new TaskDetailEntity(); input.setId(7L); input.setUserId(22L);
-            controller.update("11", ApiRequestFixtures.request(input, TaskDetailUpdateReq.class));
-            var saved = ArgumentCaptor.forClass(TaskDetailEntity.class);
-            ArgumentCaptor<Wrapper<TaskDetailEntity>> query = ArgumentCaptor.captor();
-            verify(detailMapper).update(saved.capture(), query.capture());
-            assertEquals(11L, saved.getValue().getUserId());
-            assertEquals(7L, saved.getValue().getId());
-            assertTrue(query.getValue().getSqlSegment().contains("user_id"));
-        }
+    void 无权删除的项目不会解除任务归属() {
+        var tasks = mock(ITaskMapper.class);
+        var projects = mock(ITaskProjectMapper.class);
+        var steps = mock(ITaskStepMapper.class);
+        var controller = new TaskController(new TaskServiceImpl(tasks, projects, steps));
+        var request = new TaskDeleteReq();
+        request.setVersion(0);
+        assertThrows(ApiException.class, () -> controller.deleteProject("11", "7", request));
+        verify(projects).lock(11L, 7L);
+        verifyNoMoreInteractions(projects);
+        verifyNoInteractions(tasks, steps);
     }
 
     @Test

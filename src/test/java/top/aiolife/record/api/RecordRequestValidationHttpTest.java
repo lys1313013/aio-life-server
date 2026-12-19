@@ -1,9 +1,9 @@
 package top.aiolife.record.api;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Validation;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -20,24 +20,14 @@ import top.aiolife.config.JsonConfig;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ExceptionHandle;
 import top.aiolife.record.mapper.IExerciseRecordMapper;
-import top.aiolife.record.mapper.ITaskColumnMapper;
-import top.aiolife.record.mapper.ITaskMapper;
-import top.aiolife.record.pojo.entity.TaskDetailEntity;
-import top.aiolife.record.pojo.entity.TaskEntity;
 import top.aiolife.record.pojo.req.ExerciseRecordCreateReq;
 import top.aiolife.record.pojo.req.TaskCreateReq;
-import top.aiolife.record.pojo.req.TaskDetailCreateReq;
+import top.aiolife.record.pojo.req.TaskProjectCreateReq;
 import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
-import top.aiolife.record.pojo.req.TaskDetailUpdateReq;
 import top.aiolife.record.pojo.req.TaskUpdateReq;
 import top.aiolife.record.service.IExerciseRecordService;
-import top.aiolife.record.service.ITaskColumnService;
-import top.aiolife.record.service.ITaskDetail;
 import top.aiolife.record.service.ITaskService;
 import top.aiolife.record.service.ITimeRecordService;
-import top.aiolife.record.service.ITimeTrackerCategoryService;
-import top.aiolife.record.service.UserDictDataService;
-import top.aiolife.sso.service.SecondaryLockGuard;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -56,10 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** 通过真实控制器、JSON 配置和 Bean Validation 验证请求边界；持久化层用 mock 隔离。 */
 class RecordRequestValidationHttpTest {
-    private final ITaskMapper tasks = mock(ITaskMapper.class);
-    private final ITaskDetail details = mock(ITaskDetail.class);
     private final IExerciseRecordMapper exercises = mock(IExerciseRecordMapper.class);
-    private final ITaskColumnMapper columns = mock(ITaskColumnMapper.class);
     private final ITimeRecordService timeRecords = mock(ITimeRecordService.class);
     private final ObjectMapper json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
     private MockMvc mvc;
@@ -74,8 +61,6 @@ class RecordRequestValidationHttpTest {
         stpUtil.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
         mvc = MockMvcBuilders.standaloneSetup(
                         new TaskController(taskService),
-                        new TaskDetailController(details),
-                        new TaskColumnController(mock(ITaskColumnService.class)),
                         new ExerciseRecordController(mock(IExerciseRecordService.class)),
                         new TimeRecordController(timeRecords))
                 .setCustomArgumentResolvers(new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
@@ -92,12 +77,12 @@ class RecordRequestValidationHttpTest {
 
     @Test
     void testCreate_缺少必填字段不能进入持久化层() throws Exception {
-        for (String path : List.of("/tasks", "/taskDetails", "/taskColumn", "/exerciseRecord")) {
+        for (String path : List.of("/tasks", "/tasks/projects", "/exerciseRecord")) {
             mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         }
-        verifyNoInteractions(tasks, details, columns, exercises);
+        verifyNoInteractions(taskService, exercises);
     }
 
     @Test
@@ -117,52 +102,78 @@ class RecordRequestValidationHttpTest {
     }
 
     @Test
-    void testTaskDates_严格使用空格格式() throws Exception {
-            mvc.perform(put("/tasks/9007199254740993").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"dueDate\":\"2026-10-22 10:30:00\"}"))
-                    .andExpect(jsonPath("$.code").value(0));
-            var task = ArgumentCaptor.forClass(TaskEntity.class);
-            verify(taskService).updateForUser(eq(7L), eq(9007199254740993L), task.capture());
-            assertEquals(LocalDateTime.of(2026, 10, 22, 10, 30), task.getValue().getDueDate());
+    void 任务与项目共用封面目录且拒绝任意地址() {
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            for (var type : List.of(TaskCreateReq.class, TaskProjectCreateReq.class)) {
+                assertTrue(validator.validateValue(type, "coverKey", null).isEmpty());
+                for (String key : List.of("design", "reading", "camping", "cycling", "zen",
+                        "photography", "gradient-polar", "solid-lilac")) {
+                    assertTrue(validator.validateValue(type, "coverKey", key).isEmpty(), key);
+                }
+                for (String key : List.of("", "unlisted", "solid-red", "https://example.com/a.svg")) {
+                    assertEquals(1, validator.validateValue(type, "coverKey", key).size(), key);
+                }
+            }
+        }
+    }
 
-            mvc.perform(put("/taskDetails").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"id\":\"9007199254740993\",\"startTime\":\"2026-10-22 10:30:00\",\"endTime\":\"2026-10-22 10:30:00\"}"))
-                    .andExpect(jsonPath("$.code").value(0));
-            var detail = ArgumentCaptor.forClass(TaskDetailEntity.class);
-            verify(details).updateForUser(eq(7L), detail.capture());
-            assertEquals(detail.getValue().getStartTime(), detail.getValue().getEndTime());
+    @Test
+    void testTaskDates_区分本地日期和严格空格日期时间() throws Exception {
+        mvc.perform(put("/tasks/9007199254740993").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"任务","priority":0,"status":1,"isStarred":1,"version":0,"steps":[],
+                                 "dueDate":"2026-10-23","plannedDate":"2026-10-22",
+                                 "startTime":"2026-10-22 10:30:00","endTime":"2026-10-22 11:30:00"}
+                                """))
+                .andExpect(jsonPath("$.code").value(0));
+        var task = ArgumentCaptor.forClass(TaskUpdateReq.class);
+        verify(taskService).update(eq(7L), eq(9007199254740993L), task.capture());
+        assertEquals(LocalDate.of(2026, 10, 23), task.getValue().getDueDate());
+        assertEquals(LocalDate.of(2026, 10, 22), task.getValue().getPlannedDate());
+        assertEquals(LocalDateTime.of(2026, 10, 22, 10, 30), task.getValue().getStartTime());
+        assertEquals(LocalDateTime.of(2026, 10, 22, 11, 30), task.getValue().getEndTime());
     }
 
     @Test
     void testMalformedInput_无效日期和类型以及缺少参数返回统一参数错误() throws Exception {
-        for (String payload : List.of("{", "{\"dueDate\":\"2026-02-30 10:30:00\"}",
-                "{\"dueDate\":\"2026-10-22T10:30:00\"}", "{\"dueDate\":\"2026-10-22T10:30:00Z\"}", "{\"dueDate\":123}")) {
-            mvc.perform(put("/tasks/1").contentType(MediaType.APPLICATION_JSON).content(payload))
+        String task = """
+                {"title":"任务","priority":0,"status":1,"isStarred":1,"version":0,"steps":[],%s}
+                """;
+        for (String field : List.of("{", "\"startTime\":\"2026-02-30 10:30:00\"",
+                "\"startTime\":\"2026-10-22T10:30:00\"", "\"startTime\":\"2026-10-22T10:30:00Z\"",
+                "\"startTime\":123", "\"dueDate\":\"2026-10-22 10:30:00\"")) {
+            mvc.perform(put("/tasks/1").contentType(MediaType.APPLICATION_JSON).content(task.formatted(field)))
                     .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         }
-        mvc.perform(get("/taskDetails"))
+        mvc.perform(get("/tasks/undefined"))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
-        mvc.perform(get("/taskDetails").param("taskId", "undefined"))
+        mvc.perform(put("/tasks/1/state").contentType(MediaType.APPLICATION_JSON).content("{\"status\":1}"))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
-        verifyNoInteractions(tasks, details);
+        verifyNoInteractions(taskService);
     }
 
     @Test
     void testUpdate_保留可选字段与日期空值且拒绝空白标题和非法状态() throws Exception {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
-            assertTrue(validator.validate(new TaskUpdateReq()).isEmpty());
             assertTrue(validator.validate(new ExerciseRecordUpdateReq()).isEmpty());
-            var update = json.readValue("{\"id\":\"1\",\"startTime\":null,\"endTime\":null}", TaskDetailUpdateReq.class);
+            var update = json.readValue("""
+                    {"title":"任务","status":1,"priority":0,"isStarred":0,"steps":[],"version":0,
+                     "startTime":null,"endTime":null}
+                    """, TaskUpdateReq.class);
             assertTrue(validator.validate(update).isEmpty());
             assertNull(update.getStartTime());
             assertNull(update.getEndTime());
         }
-        mvc.perform(put("/tasks/1").contentType(MediaType.APPLICATION_JSON).content("{\"content\":\" \\n\"}"))
+        mvc.perform(put("/tasks/1").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"title":" ","status":1,"priority":0,"isStarred":0,"steps":[],"version":0}
+                        """))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
-        mvc.perform(put("/taskDetails").contentType(MediaType.APPLICATION_JSON).content("{\"id\":\"1\",\"isCompleted\":2}"))
+        mvc.perform(put("/tasks/1/state").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":0,\"stepId\":\"1\",\"isCompleted\":2}"))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
-        verifyNoInteractions(tasks, details);
+        verifyNoInteractions(taskService);
     }
 
     @Test
@@ -174,23 +185,26 @@ class RecordRequestValidationHttpTest {
             exercise.setExerciseCount(null);
             assertTrue(validator.validate(exercise).isEmpty());
 
-            var task = json.readValue("{\"columnId\":\"1\",\"content\":\"任务\",\"dueDate\":\"2026-10-22 10:30:00\"}", TaskCreateReq.class);
+            var task = json.readValue("""
+                    {"title":"任务","status":0,"priority":0,"isStarred":0,"dueDate":"2026-10-22",
+                     "steps":[{"title":"明细","isCompleted":0}]}
+                    """, TaskCreateReq.class);
             assertTrue(validator.validate(task).isEmpty());
-            var detail = json.readValue("{\"taskId\":\"1\",\"content\":\"明细\",\"startTime\":\"2026-10-22 10:30:00\",\"endTime\":\"2026-10-22 10:30:00\"}", TaskDetailCreateReq.class);
-            assertTrue(validator.validate(detail).isEmpty());
-            assertEquals(task.getDueDate(), detail.getStartTime());
-            assertEquals(detail.getStartTime(), detail.getEndTime());
+            assertNull(task.getProjectId());
+            assertEquals(LocalDate.of(2026, 10, 22), task.getDueDate());
+            assertEquals(0, task.getSteps().getFirst().getIsCompleted());
         }
     }
 
     @Test
-    void testSort_列表元素字段约束必须生效() throws Exception {
-        for (String path : List.of("/tasks/reSort", "/taskDetails/reSort", "/taskColumn/reSort")) {
-            for (String payload : List.of("[{}]", "[null]", "[]")) {
-                mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(payload))
-                        .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
-            }
+    void testSteps_步骤列表元素字段约束必须生效() throws Exception {
+        String body = """
+                {"title":"任务","priority":0,"status":0,"isStarred":0,"steps":%s}
+                """;
+        for (String steps : List.of("[{}]", "[null]", "null", "[{\"title\":\"\",\"isCompleted\":0}]")) {
+            mvc.perform(post("/tasks").contentType(MediaType.APPLICATION_JSON).content(body.formatted(steps)))
+                    .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         }
-        verifyNoInteractions(tasks, details, columns);
+        verifyNoInteractions(taskService);
     }
 }

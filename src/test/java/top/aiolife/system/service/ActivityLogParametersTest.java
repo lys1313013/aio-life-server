@@ -38,10 +38,10 @@ class ActivityLogParametersTest {
         var request = new MockHttpServletRequest("POST", "/tasks/9223372036854775806");
         request.addParameter("page", "1", "2"); request.addParameter("password", "secret");
         request.setAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, Map.of("id", "9223372036854775806"));
-        var value = collector.capture(request, point(Map.of("columnId", 9223372036854775806L, "content", "private notes")), "/tasks/{id}");
+        var value = collector.capture(request, point(Map.of("projectId", 9223372036854775806L, "content", "private notes")), "/tasks/{id}");
         // 默认规则明确允许分页、路径 ID 和列 ID，不采集自由文本。
         var tree = json.readTree(value);
-        assertEquals("9223372036854775806", tree.at("/body/columnId").asText());
+        assertEquals("9223372036854775806", tree.at("/body/projectId").asText());
         assertEquals("9223372036854775806", tree.at("/path/id").asText());
         assertEquals(2, tree.at("/query/page").size());
         assertFalse(value.contains("secret")); assertFalse(value.contains("private notes"));
@@ -87,18 +87,18 @@ class ActivityLogParametersTest {
     @Test void 表单正文与同名查询参数分组且重复值不丢失() throws Exception {
         var request = new MockHttpServletRequest("POST", "/tasks");
         request.setContentType("application/x-www-form-urlencoded");
-        request.setQueryString("columnId=7&columnId=8");
-        request.addParameter("columnId", "7", "8", "9", "10");
+        request.setQueryString("projectId=7&projectId=8");
+        request.addParameter("projectId", "7", "8", "9", "10");
         var tree = json.readTree(collector.capture(request, point(null), "/tasks"));
-        assertEquals("7",tree.at("/query/columnId/0").asText());
-        assertEquals("8",tree.at("/query/columnId/1").asText());
-        assertEquals("9",tree.at("/body/columnId/0").asText());
-        assertEquals("10",tree.at("/body/columnId/1").asText());
+        assertEquals("7",tree.at("/query/projectId/0").asText());
+        assertEquals("8",tree.at("/query/projectId/1").asText());
+        assertEquals("9",tree.at("/body/projectId/0").asText());
+        assertEquals("10",tree.at("/body/projectId/1").asText());
     }
 
     @Test void 早期过滤器保留原请求并将时刻截断到毫秒避免数据库跨日舍入() throws Exception {
         var request = new MockHttpServletRequest("POST", "/tasks");
-        byte[] original = "{\"columnId\":\"13\"}".getBytes(StandardCharsets.UTF_8);
+        byte[] original = "{\"projectId\":\"13\"}".getBytes(StandardCharsets.UTF_8);
         request.setContent(original);
         new ActivityLogTimingFilter().doFilter(request,
                 new MockHttpServletResponse(), (req,res) -> {

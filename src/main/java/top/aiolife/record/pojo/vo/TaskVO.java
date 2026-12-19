@@ -1,40 +1,51 @@
 package top.aiolife.record.pojo.vo;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.Data;
 
-/** TaskVO：仅包含接口需要返回的字段。 */
+/** 任务卡片，含当前项目名和有序步骤。 */
 @Data
-@JsonInclude(JsonInclude.Include.NON_NULL)
 public class TaskVO {
-
     private Long id;
 
-    /**
-     * 任务内容
-     */
-    private String content;
+    private Long projectId;
 
-    /**
-     * 任务明细
-     */
-    private String detail;
+    private String title;
 
-    /**
-     * 列ID
-     */
-    private Long columnId;
+    private String remark;
 
-    /**
-     * 目标完成时间
-     */
-    private LocalDateTime dueDate;
+    private Integer status;
 
-    /**
-     * 排序
-     */
-    private Integer sortOrder;
+    private Integer priority;
 
-    private Integer unCompletedCount;
+    private Integer isStarred;
+
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate plannedDate;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime startTime;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime endTime;
+
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate dueDate;
+
+    private String coverKey;
+
+    private String projectName;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime completedAt;
+
+    private Integer version;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime createTime;
+
+    private List<TaskStepVO> steps;
 }

@@ -42,15 +42,14 @@ import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.mapper.IMemoMapper;
 import top.aiolife.record.mapper.ISysDictDataMapper;
 import top.aiolife.record.mapper.ISysDictTypeMapper;
-import top.aiolife.record.mapper.ITaskColumnMapper;
+import top.aiolife.record.mapper.ITaskProjectMapper;
+import top.aiolife.record.mapper.ITaskStepMapper;
 import top.aiolife.record.mapper.ITaskMapper;
 import top.aiolife.record.mapper.UserDictDataMapper;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.service.DeviceExpenseService;
 import top.aiolife.record.service.IMemoService;
-import top.aiolife.record.service.ITaskColumnService;
-import top.aiolife.record.service.ITaskDetail;
-import top.aiolife.record.service.ITaskService;
+import top.aiolife.record.service.impl.TaskServiceImpl;
 import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.service.UserDictDataService;
 import top.aiolife.record.service.UserDictDataCache;
@@ -91,7 +90,7 @@ class PaginationOrderingSqlTest {
         configuration.setEnvironment(new Environment("test", new JdbcTransactionFactory(), source));
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.addInterceptor(new MybatisPlusConfig().mybatisPlusInterceptor());
-        for (Class<?> mapper : List.of(ITaskMapper.class, ITaskColumnMapper.class, IMemoMapper.class,
+        for (Class<?> mapper : List.of(ITaskMapper.class, ITaskProjectMapper.class, ITaskStepMapper.class, IMemoMapper.class,
                 IDeviceMapper.class, IBVideoMapper.class,
                 ISysDictDataMapper.class, ISysDictTypeMapper.class)) configuration.addMapper(mapper);
         String videoMapperPath = "mapper/IBVideoMapper.xml";
@@ -111,8 +110,8 @@ class PaginationOrderingSqlTest {
     @BeforeEach
     void 插入夹具() {
         for (int id : List.of(5, 3, 1, 4, 2)) {
-            jdbc.update("INSERT INTO task(id,user_id,content,column_id,sort_order) VALUES (?,7,'任务',?,0)", id, id % 2);
-            jdbc.update("INSERT INTO task_column(id,user_id,title,sort_order) VALUES (?,7,'任务栏',0)", id);
+            jdbc.update("INSERT INTO task_project(id,user_id,name,icon,color,create_time) VALUES (?,7,'项目','book-open','#336699','2026-10-22 10:00:00')", id);
+            jdbc.update("INSERT INTO task(id,user_id,title,project_id,create_time) VALUES (?,7,'任务',?,'2026-10-22 10:00:00')", id, id % 2 == 0 ? null : id);
             jdbc.update("INSERT INTO memo(id,user_id,title,update_time) VALUES (?,7,'笔记','2026-10-22 10:00:00')", id);
             jdbc.update("INSERT INTO sys_dict_type(id,dict_name,dict_type) VALUES (?,'分类',?)", id, "type-" + id);
             jdbc.update("INSERT INTO sys_dict_data(id,dict_type_id,sort_order,dict_label,dict_value) VALUES (?,1,0,'字典',?)", id, "value-" + id);
@@ -121,7 +120,7 @@ class PaginationOrderingSqlTest {
 
     @AfterEach
     void 清空夹具() {
-        jdbc.execute("TRUNCATE task, task_column, memo, sys_dict_type, sys_dict_data, device, b_video");
+        jdbc.execute("TRUNCATE task, task_step, task_project, memo, sys_dict_type, sys_dict_data, device, b_video");
     }
 
     private MockMvc mvc(Object controller) {
@@ -153,17 +152,12 @@ class PaginationOrderingSqlTest {
     }
 
     @Test
-    void testTaskAndColumns_同排序值不同列也按ID稳定跨页() throws Exception {
-        var detail = mock(ITaskDetail.class);
-        when(detail.getUnCompletedCount(any(), anyLong())).thenReturn(java.util.Map.of());
-        var taskService = new top.aiolife.record.service.impl.TaskServiceImpl(detail);
-        org.springframework.test.util.ReflectionTestUtils.setField(taskService, "baseMapper", session.getMapper(ITaskMapper.class));
-        var tasks = new TaskController(taskService);
-        var columnService = new top.aiolife.record.service.impl.TaskColumnServiceImpl();
-        org.springframework.test.util.ReflectionTestUtils.setField(columnService, "baseMapper", session.getMapper(ITaskColumnMapper.class));
-        var columns = new TaskColumnController(columnService);
-        assertPages(tasks, "/tasks", "id", List.of("1", "2", "3", "4", "5"));
-        assertPages(columns, "/taskColumn/query", "id", List.of("1", "2", "3", "4", "5"));
+    void testTaskAndProject_同一创建时间的独立任务和项目任务按ID稳定跨页() throws Exception {
+        var service = new TaskServiceImpl(session.getMapper(ITaskMapper.class),
+                session.getMapper(ITaskProjectMapper.class), session.getMapper(ITaskStepMapper.class));
+        var controller = new TaskController(service);
+        assertPages(controller, "/tasks", "id", List.of("5", "4", "3", "2", "1"));
+        assertPages(controller, "/tasks/projects", "id", List.of("5", "4", "3", "2", "1"));
     }
 
     @Test

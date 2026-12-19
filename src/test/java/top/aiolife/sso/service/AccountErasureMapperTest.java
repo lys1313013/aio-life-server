@@ -1,5 +1,7 @@
 package top.aiolife.sso.service;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,9 +27,12 @@ class AccountErasureMapperTest {
         var tablePattern = Pattern.compile("(?ms)^CREATE TABLE \"([^\"]+)\" \\(\\n(.*?)^\\);");
         var columnPattern = Pattern.compile("(?m)^  \"([^\"]+)\"");
         var tables = new LinkedHashMap<String, List<String>>();
-        var matcher = tablePattern.matcher(CurrentSchema.baselineDdl());
+        var board = Files.readString(Path.of("sql/migrations/V20261219_01__rebuild_task_board.sql"));
+        var matcher = tablePattern.matcher(CurrentSchema.baselineDdl() + "\n" + board);
         while (matcher.find()) {
             String table = matcher.group(1);
+            if (table.equals("task_column") || table.equals("task_detail")
+                    || (table.equals("task") && matcher.group(2).contains("\"column_id\""))) continue;
             var columns = columnPattern.matcher(matcher.group(2)).results().map(m -> m.group(1)).toList();
             var definitions = columns.stream().map(column -> "\"" + column + "\" " +
                     (column.endsWith("_at") || column.endsWith("_time") ? "TIMESTAMP" :
@@ -38,6 +43,10 @@ class AccountErasureMapperTest {
                 jdbc.update("INSERT INTO \"" + table + "\" (id,user_id) VALUES(1,7),(2,8),(3,NULL)");
                 if (columns.contains("is_deleted")) jdbc.update("UPDATE \"" + table + "\" SET is_deleted=1 WHERE user_id=7");
             }
+        }
+        for (String table : List.of("task_project", "task", "task_step")) {
+            assertTrue(tables.containsKey(table), table);
+            jdbc.update("INSERT INTO " + table + "(id,user_id,is_deleted) VALUES(4,7,0)");
         }
         jdbc.execute("CREATE TABLE username_change_log (id BIGINT, user_id BIGINT, create_user BIGINT)");
         jdbc.update("INSERT INTO username_change_log VALUES (1,7,7),(2,7,8),(3,8,7)");

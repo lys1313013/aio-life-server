@@ -110,11 +110,11 @@ public interface AccountErasureMapper {
     @Delete("DELETE FROM \"task\" WHERE user_id = #{userId}")
     int purgeTask(@Param("userId") long userId, @Param("email") String email);
 
-    @Delete("DELETE FROM \"task_column\" WHERE user_id = #{userId}")
-    int purgeTaskColumn(@Param("userId") long userId, @Param("email") String email);
+    @Delete("DELETE FROM \"task_project\" WHERE user_id = #{userId}")
+    int purgeTaskProject(@Param("userId") long userId, @Param("email") String email);
 
-    @Delete("DELETE FROM \"task_detail\" WHERE user_id = #{userId}")
-    int purgeTaskDetail(@Param("userId") long userId, @Param("email") String email);
+    @Delete("DELETE FROM \"task_step\" WHERE user_id = #{userId}")
+    int purgeTaskStep(@Param("userId") long userId, @Param("email") String email);
 
     @Delete("DELETE FROM \"goal\" WHERE user_id = #{userId}")
     int purgeGoal(@Param("userId") long userId, @Param("email") String email);
@@ -232,9 +232,9 @@ public interface AccountErasureMapper {
         purgeFeedback(userId, email);
         purgeTimeTrackerCategory(userId, email);
         purgeTimeRecord(userId, email);
+        purgeTaskStep(userId, email);
         purgeTask(userId, email);
-        purgeTaskColumn(userId, email);
-        purgeTaskDetail(userId, email);
+        purgeTaskProject(userId, email);
         purgeGoal(userId, email);
         purgeHonorCategory(userId, email);
         purgeHonorRecord(userId, email);

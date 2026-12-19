@@ -1,54 +1,52 @@
 package top.aiolife.record.pojo.entity;
 
-import com.baomidou.mybatisplus.annotation.*;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
-import lombok.ToString;
 import top.aiolife.core.pojo.entity.BaseEntity;
 
-/**
- * 任务实体类
- *
- * @author Lys
- * @date 2025/04/10 22:45
- */
+/** 可独立存在的任务。 */
 @Getter
 @Setter
-@ToString
 @TableName("task")
 public class TaskEntity extends BaseEntity {
-
-    /**
-     * 用户ID
-     */
     private Long userId;
 
-    /**
-     * 任务内容
-     */
-    private String content;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long projectId;
 
-    /**
-     * 任务明细
-     */
-    private String detail;
+    private String title;
 
-    /**
-     * 列ID
-     */
-    private Long columnId;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String remark;
 
-    /**
-     * 目标完成时间
-     */
-    private LocalDateTime dueDate;
+    private Integer status;
 
-    /**
-     * 排序
-     */
-    private Integer sortOrder;
+    private Integer priority;
 
-    @TableField(exist = false)
-    private Integer unCompletedCount;
+    private Integer isStarred;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private LocalDate plannedDate;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private LocalDateTime startTime;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private LocalDateTime endTime;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private LocalDate dueDate;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String coverKey;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private LocalDateTime completedAt;
+
+    private Integer version;
 }

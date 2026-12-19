@@ -1,17 +1,21 @@
 package top.aiolife.record.mcp.req;
 
-import lombok.Data;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Max;
+import dev.langchain4j.model.output.structured.Description;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import lombok.Data;
 
-/** 分页读取待办主任务及其明细；根据 total 继续翻页。 */
+/** 项目和任务共用的分页参数。 */
 @Data
 public class TaskListMcpReq {
     @Min(1)
-    @Schema(description = "页码，从 1 开始", defaultValue = "1")
+    @Description("页码，从 1 开始")
+    @Schema(defaultValue = "1")
     private Integer page;
+
     @Min(1) @Max(100)
-    @Schema(description = "每页主任务数，最多 100", defaultValue = "10")
+    @Description("每页条数，最多 100")
+    @Schema(defaultValue = "10")
     private Integer pageSize;
 }

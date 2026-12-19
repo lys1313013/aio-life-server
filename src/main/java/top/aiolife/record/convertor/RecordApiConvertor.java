@@ -20,9 +20,6 @@ import top.aiolife.record.pojo.entity.PasswordVaultEntity;
 import top.aiolife.record.pojo.entity.EventRecordEntity;
 import top.aiolife.record.pojo.entity.SysDictDataEntity;
 import top.aiolife.record.pojo.entity.SysDictTypeEntity;
-import top.aiolife.record.pojo.entity.TaskColumnEntity;
-import top.aiolife.record.pojo.entity.TaskDetailEntity;
-import top.aiolife.record.pojo.entity.TaskEntity;
 import top.aiolife.record.pojo.entity.ThoughtEntity;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
@@ -31,7 +28,6 @@ import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.query.DeviceQuery;
 import top.aiolife.record.pojo.query.ExerciseRecordQuery;
 import top.aiolife.record.pojo.query.MemoQuery;
-import top.aiolife.record.pojo.query.TaskColumnQuery;
 import top.aiolife.record.pojo.query.ThoughtQuery;
 import top.aiolife.record.pojo.query.TimeRecordQuery;
 import top.aiolife.record.pojo.query.UserDictDataQuery;
@@ -69,15 +65,6 @@ import top.aiolife.record.pojo.req.SysDictDataCreateReq;
 import top.aiolife.record.pojo.req.SysDictDataUpdateReq;
 import top.aiolife.record.pojo.req.SysDictTypeCreateReq;
 import top.aiolife.record.pojo.req.SysDictTypeUpdateReq;
-import top.aiolife.record.pojo.req.TaskColumnCreateReq;
-import top.aiolife.record.pojo.req.TaskColumnSortReq;
-import top.aiolife.record.pojo.req.TaskColumnUpdateReq;
-import top.aiolife.record.pojo.req.TaskCreateReq;
-import top.aiolife.record.pojo.req.TaskDetailCreateReq;
-import top.aiolife.record.pojo.req.TaskDetailSortReq;
-import top.aiolife.record.pojo.req.TaskDetailUpdateReq;
-import top.aiolife.record.pojo.req.TaskSortReq;
-import top.aiolife.record.pojo.req.TaskUpdateReq;
 import top.aiolife.record.pojo.req.ThoughtUpdateReq;
 import top.aiolife.record.pojo.req.TimeRecordDeleteByDateReq;
 import top.aiolife.record.pojo.req.TimeRecordExerciseReq;
@@ -114,9 +101,6 @@ import top.aiolife.record.pojo.vo.ReadRecordParseVO;
 import top.aiolife.record.pojo.vo.RecommendNextVO;
 import top.aiolife.record.pojo.vo.SysDictDataRecordVO;
 import top.aiolife.record.pojo.vo.SysDictTypeVO;
-import top.aiolife.record.pojo.vo.TaskColumnVO;
-import top.aiolife.record.pojo.vo.TaskDetailVO;
-import top.aiolife.record.pojo.vo.TaskVO;
 import top.aiolife.record.pojo.vo.ThoughtRecordVO;
 import top.aiolife.record.pojo.vo.TimeRecordListVO;
 import top.aiolife.record.pojo.vo.TimeRecordRecommendationVO;
@@ -177,13 +161,6 @@ public interface RecordApiConvertor {
     ExpenseVO toExpenseVO(ExpenseEntity entity);
     List<ExpenseVO> toExpenseVOList(List<ExpenseEntity> entities);
 
-    TaskVO toTaskVO(TaskEntity entity);
-    List<TaskVO> toTaskVOList(List<TaskEntity> entities);
-
-    default PageResp<TaskVO> toTaskVOPage(PageResp<TaskEntity> page) {
-        return page == null ? null : page.map(this::toTaskVO);
-    }
-
     IncomeVO toIncomeVO(IncomeEntity entity);
     List<IncomeVO> toIncomeVOList(List<IncomeEntity> entities);
 
@@ -192,13 +169,6 @@ public interface RecordApiConvertor {
 
     default PageResp<MbtiResultVO> toMbtiResultVOPage(PageResp<MbtiResultEntity> page) {
         return page == null ? null : page.map(this::toMbtiResultVO);
-    }
-
-    TaskColumnVO toTaskColumnVO(TaskColumnEntity entity);
-    List<TaskColumnVO> toTaskColumnVOList(List<TaskColumnEntity> entities);
-
-    default PageResp<TaskColumnVO> toTaskColumnVOPage(PageResp<TaskColumnEntity> page) {
-        return page == null ? null : page.map(this::toTaskColumnVO);
     }
 
     PasswordVaultVO toPasswordVaultVO(PasswordVaultEntity entity);
@@ -241,13 +211,6 @@ public interface RecordApiConvertor {
 
     default PageResp<SysDictDataRecordVO> toSysDictDataRecordVOPage(PageResp<SysDictDataEntity> page) {
         return page == null ? null : page.map(this::toSysDictDataRecordVO);
-    }
-
-    TaskDetailVO toTaskDetailVO(TaskDetailEntity entity);
-    List<TaskDetailVO> toTaskDetailVOList(List<TaskDetailEntity> entities);
-
-    default PageResp<TaskDetailVO> toTaskDetailVOPage(PageResp<TaskDetailEntity> page) {
-        return page == null ? null : page.map(this::toTaskDetailVO);
     }
 
     GoalVO toGoalVO(GoalEntity entity);
@@ -352,31 +315,10 @@ public interface RecordApiConvertor {
     ExpenseEntity fromExpenseUpdateReq(ExpenseUpdateReq request);
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    TaskEntity fromTaskCreateReq(TaskCreateReq request);
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    TaskEntity fromTaskUpdateReq(TaskUpdateReq request);
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    TaskEntity fromTaskSortReq(TaskSortReq request);
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     IncomeEntity fromIncomeCreateReq(IncomeCreateReq request);
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     IncomeEntity fromIncomeUpdateReq(IncomeUpdateReq request);
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    TaskColumnEntity fromTaskColumnQuery(TaskColumnQuery request);
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    TaskColumnEntity fromTaskColumnCreateReq(TaskColumnCreateReq request);
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    TaskColumnEntity fromTaskColumnUpdateReq(TaskColumnUpdateReq request);
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    TaskColumnEntity fromTaskColumnSortReq(TaskColumnSortReq request);
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     PasswordVaultEntity fromPasswordVaultCreateReq(PasswordVaultCreateReq request);
@@ -407,15 +349,6 @@ public interface RecordApiConvertor {
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     SysDictDataEntity fromSysDictDataUpdateReq(SysDictDataUpdateReq request);
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    TaskDetailEntity fromTaskDetailSortReq(TaskDetailSortReq request);
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    TaskDetailEntity fromTaskDetailCreateReq(TaskDetailCreateReq request);
-
-    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
-    TaskDetailEntity fromTaskDetailUpdateReq(TaskDetailUpdateReq request);
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     GoalEntity fromGoalCreateReq(GoalCreateReq request);

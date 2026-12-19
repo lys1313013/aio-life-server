@@ -1,47 +1,61 @@
 package top.aiolife.record.pojo.req;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import top.aiolife.core.json.LocalDateTimeInputDeserializer;
-import java.time.LocalDateTime;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.Valid;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 import lombok.Data;
+import top.aiolife.core.json.LocalDateTimeInputDeserializer;
 
-/** TaskCreateReq：仅包含接口允许写入的字段。 */
+/** 任务和步骤一起保存，独立任务无需项目。 */
 @Data
-@JsonInclude(JsonInclude.Include.NON_NULL)
 public class TaskCreateReq {
+    @Schema(description = "可选项目 ID，取自 /tasks/projects，空值表示独立任务")
+    @Positive
+    private Long projectId;
 
-    /**
-     * 任务内容
-     */
-    @NotBlank(message = "任务内容不能为空")
-    private String content;
+    @NotBlank @Size(max = 100)
+    private String title;
 
-    /**
-     * 任务明细
-     */
-    private String detail;
+    @Size(max = 1000)
+    private String remark;
 
-    /**
-     * 列ID
-     */
-    @NotNull(message = "任务列不能为空")
-    @Positive(message = "任务列ID必须为正数")
-    private Long columnId;
+    @NotNull @Min(0) @Max(2)
+    private Integer status;
 
-    /**
-     * 目标完成时间
-     */
+    @NotNull @Min(0) @Max(2)
+    private Integer priority;
+
+    @NotNull @Min(0) @Max(1)
+    private Integer isStarred;
+
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate plannedDate;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     @JsonDeserialize(using = LocalDateTimeInputDeserializer.class)
-    private LocalDateTime dueDate;
+    private LocalDateTime startTime;
 
-    /**
-     * 排序
-     */
-    private Integer sortOrder;
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonDeserialize(using = LocalDateTimeInputDeserializer.class)
+    private LocalDateTime endTime;
+
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate dueDate;
+
+    @Pattern(regexp = TaskCoverKeys.PATTERN, message = "请选择有效的内置封面")
+    private String coverKey;
+
+    @NotNull @Valid
+    private List<@NotNull TaskStepReq> steps;
 }

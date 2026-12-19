@@ -123,8 +123,8 @@ class PersonalDataExportIntegrationTest {
         sql.update("DELETE FROM data_export_audit_event WHERE user_id=?", USER);
         sql.update("DELETE FROM data_export_job WHERE user_id=?", USER);
         sql.update("DELETE FROM sys_user WHERE id=?", USER);
-        sql.update("DELETE FROM task_detail WHERE id IN (880000000000000201,880000000000000202)");
-        sql.update("DELETE FROM task WHERE id IN (880000000000000301,880000000000000302)");
+        sql.update("DELETE FROM task_step WHERE id BETWEEN 880000000000000201 AND 880000000000000204");
+        sql.update("DELETE FROM task WHERE id BETWEEN 880000000000000301 AND 880000000000000303");
     }
 
     @Test
@@ -207,23 +207,27 @@ class PersonalDataExportIntegrationTest {
         var row = datasets.read(profile, USER, null, 2).getFirst();
         assertFalse(row.containsKey("password"));
         assertFalse(row.containsValue("never-export-this"));
-        sql.update(
-                "INSERT INTO task (id,user_id,content) VALUES"
-                        + " (880000000000000301,?,'owned'),(880000000000000302,2,'foreign')",
-                USER);
-        sql.update(
-                "INSERT INTO task_detail (id,task_id,user_id,content) VALUES"
-                    + " (880000000000000201,880000000000000301,?,'visible'),(880000000000000202,880000000000000302,?,'must-not-export')",
-                USER,
-                USER);
-        var detail =
-                definitions.stream()
-                        .filter(d -> d.key().equals("task_detail"))
-                        .findFirst()
-                        .orElseThrow();
-        var rows = datasets.read(detail, USER, null, 2);
+        sql.update("""
+                INSERT INTO task(id,user_id,title,is_deleted) VALUES
+                  (880000000000000301,?,'standalone',0),
+                  (880000000000000302,2,'foreign',0),
+                  (880000000000000303,?,'deleted',1)
+                """, USER, USER);
+        sql.update("""
+                INSERT INTO task_step(id,task_id,user_id,title) VALUES
+                  (880000000000000201,880000000000000301,?,'visible'),
+                  (880000000000000202,880000000000000302,?,'foreign-parent'),
+                  (880000000000000203,880000000000000303,?,'deleted-parent'),
+                  (880000000000000204,880000000000000301,2,'foreign-step')
+                """, USER, USER, USER);
+        var task = definitions.stream().filter(d -> d.key().equals("task")).findFirst().orElseThrow();
+        var tasks = datasets.read(task, USER, null, 10);
+        assertEquals(1, tasks.size());
+        assertEquals("standalone", tasks.getFirst().get("title"));
+        var step = definitions.stream().filter(d -> d.key().equals("task_step")).findFirst().orElseThrow();
+        var rows = datasets.read(step, USER, null, 10);
         assertEquals(1, rows.size());
-        assertEquals("visible", rows.getFirst().get("content"));
+        assertEquals("visible", rows.getFirst().get("title"));
     }
 
     private ExportJobEntity create(String key) {

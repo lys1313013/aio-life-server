@@ -7,7 +7,7 @@ public final class SecondaryLockPolicy {
     private SecondaryLockPolicy() {}
 
     private static final Map<String, List<String>> ROUTES = Map.ofEntries(
-            Map.entry("/task/todo", List.of("/tasks", "/taskColumn", "/taskDetails")),
+            Map.entry("/task/todo", List.of("/tasks")),
             Map.entry("/task/goal", List.of("/goals")),
             Map.entry("/time/time-tracker", List.of("/timeRecord")),
             Map.entry("/time/dashboard", List.of("/timeRecord")),
@@ -99,7 +99,7 @@ public final class SecondaryLockPolicy {
 
     public static Set<String> toolMenus(String name) {
         Set<String> menus = new HashSet<>(switch (name) {
-            case "task_list", "task_detail_save", "task_detail_update" -> Set.of("/task/todo");
+            case "task_list", "task_project_list", "task_save", "task_update" -> Set.of("/task/todo");
             case "goal_query", "goal_progress_update" -> Set.of("/task/goal");
             case "time_record_save", "time_record_update", "time_record_queryByDateRange" -> Set.of("/time/time-tracker", "/time/dashboard");
             case "time_tracker_category_list" -> Set.of("/time/my-categories");

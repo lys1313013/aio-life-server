@@ -55,6 +55,7 @@ class PaginationHttpContractTest {
                 Arguments.of(GitHubController.class, "/github/recent-commits", 100),
                 Arguments.of(ReadRecordController.class, "/read-record/page", 200),
                 Arguments.of(TaskController.class, "/tasks", 200),
+                Arguments.of(TaskController.class, "/tasks/projects", 200),
                 Arguments.of(MessageController.class, "/message/page", 50),
                 Arguments.of(MessageAdminController.class, "/message/admin/list", 200),
                 Arguments.of(BankCardCoverTemplateAdminController.class, "/system/bank-card-covers/page", 100));
@@ -101,7 +102,7 @@ class PaginationHttpContractTest {
             mvc(controller).perform(get("/tasks").param("page", "3")).andExpect(status().isOk());
         }
         ArgumentCaptor<TaskPageQuery> query = ArgumentCaptor.forClass(TaskPageQuery.class);
-        verify(controller).queryPage(eq("1"), query.capture());
+        verify(controller).tasks(eq("1"), query.capture());
         assertEquals(3, query.getValue().getPage());
         assertEquals(100, query.getValue().getPageSize());
     }

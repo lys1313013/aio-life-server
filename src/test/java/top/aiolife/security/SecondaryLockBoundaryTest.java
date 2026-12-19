@@ -59,15 +59,17 @@ class SecondaryLockBoundaryTest {
     void menuMapping_coversRestAliasesAndAllRegisteredTools() {
         assertEquals(Set.of("/record/body-profile"), SecondaryLockPolicy.requestMenus("/body-profile"));
         assertFalse(SecondaryLockPolicy.requestMenus("/body-profile-other").contains("/record/body-profile"));
-        assertTrue(SecondaryLockPolicy.requestMenus("/tasks").contains("/task/todo"));
+        for (String path : List.of("/tasks", "/tasks/projects", "/tasks/watched", "/tasks/3/state", "/tasks/projects/3/delete")) {
+            assertTrue(SecondaryLockPolicy.requestMenus(path).contains("/task/todo"));
+        }
         assertTrue(SecondaryLockPolicy.requestMenus("/password/list").contains("/record/password"));
         assertTrue(SecondaryLockPolicy.requestMenus("/dashboard/card/READ").contains("/record/weread"));
         assertFalse(SecondaryLockPolicy.requestMenus("/tasks-other").contains("/task/todo"));
         assertFalse(SecondaryLockPolicy.requestMenus("/timeTrackerCategory/admin/1").contains("/time/my-categories"));
-        assertEquals(Set.of("/task/todo", "/mcp/tools"), SecondaryLockPolicy.toolMenus("task_detail_update"));
+        assertEquals(Set.of("/task/todo", "/mcp/tools"), SecondaryLockPolicy.toolMenus("task_update"));
         assertEquals(Set.of("/time/time-tracker", "/time/dashboard", "/mcp/tools"),
                 SecondaryLockPolicy.toolMenus("time_record_update"));
-        for (String tool : List.of("task_list", "task_detail_save", "task_detail_update", "goal_query", "goal_progress_update",
+        for (String tool : List.of("task_list", "task_project_list", "task_save", "task_update", "goal_query", "goal_progress_update",
                 "time_record_save", "time_record_queryByDateRange", "time_tracker_category_list", "thought_save",
                 "b_video_query", "b_video_statistics", "movie_query", "read_record_query", "anniversary_query",
                 "dashboard_cards", "douban_wishlist_add")) {

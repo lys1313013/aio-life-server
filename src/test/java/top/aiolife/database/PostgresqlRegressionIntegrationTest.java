@@ -53,9 +53,19 @@ import top.aiolife.record.api.ExpController;
 import top.aiolife.record.api.IncomeController;
 import top.aiolife.record.api.MemoController;
 import top.aiolife.record.api.MilestoneController;
-import top.aiolife.record.api.TaskDetailController;
-import top.aiolife.record.mapper.ITaskDetailMapper;
-import top.aiolife.record.service.impl.TaskDetailImpl;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import top.aiolife.core.exception.ApiException;
+import top.aiolife.record.pojo.req.TaskDeleteReq;
+import top.aiolife.record.pojo.req.TaskStateReq;
+import top.aiolife.record.pojo.req.TaskUpdateReq;
+import top.aiolife.record.pojo.query.TaskPageQuery;
+import top.aiolife.record.mapper.ITaskProjectMapper;
+import top.aiolife.record.mapper.ITaskStepMapper;
+import top.aiolife.record.service.impl.TaskServiceImpl;
 import top.aiolife.record.mapper.AttachmentBusinessMapper;
 import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.mapper.IDeviceMapper;
@@ -156,7 +166,7 @@ class PostgresqlRegressionIntegrationTest {
                 UserThirdPartyAccountMapper.class, UserMapper.class, IDeviceMapper.class, IIncomeMapper.class, IExpenseMapper.class,
                 IMemoMapper.class, IMilestoneMapper.class, IGoalMapper.class, IHonorRecordMapper.class, ITaskMapper.class,
                 top.aiolife.system.mapper.StorageObjectMapper.class, IBVideoMapper.class, IAttachmentMapper.class, RecordImageMapper.class, ImageImportTaskMapper.class, ITimeTrackerCategoryMapper.class,
-                ScheduledJobMapper.class, MessageMapper.class, AttachmentBusinessMapper.class, ITaskDetailMapper.class)) configuration.addMapper(mapper);
+                ScheduledJobMapper.class, MessageMapper.class, AttachmentBusinessMapper.class, ITaskProjectMapper.class, ITaskStepMapper.class)) configuration.addMapper(mapper);
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(source); factory.setConfiguration(configuration);
         factory.setPlugins(new MybatisPlusConfig().mybatisPlusInterceptor());
@@ -217,15 +227,102 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(0, bindings.countReadableFeedbackComment(72, 43, 42, false));
     }
 
-    @Test void 批量待办只读取当前用户的清单明细() {
+    @Test void 删项目和移入并发时任务不能残留在已删除项目() throws Exception {
+        var service = taskService();
+        var move = new TaskUpdateReq();
+        move.setTitle("整理资料");
+        move.setPriority(0);
+        move.setIsStarred(0);
+        move.setStatus(0);
+        move.setSteps(List.of());
+        move.setVersion(0);
+        move.setProjectId(801L);
+        var delete = new TaskDeleteReq();
+        delete.setVersion(0);
+        var tx = new TransactionTemplate(transactions);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        tx.executeWithoutResult(status -> {
+            jdbc.update("INSERT INTO task_project(id,user_id,name,icon,color) VALUES (801,81,'项目','plane','#123456')");
+            jdbc.update("INSERT INTO task(id,user_id,title) VALUES (802,81,'独立任务')");
+        });
+        try {
+            var result = race(tx, () -> service.deleteProject(81L, 801L, delete), () -> service.update(81L, 802L, move));
+            assertTrue(result.getFirst());
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM task_project WHERE id=801 AND is_deleted=0", Integer.class));
+            var row = service.get(81L, 802L);
+            assertNull(row.getProjectId());
+            assertEquals(result.getLast() ? 2 : 0, row.getVersion());
+        } finally {
+            tx.executeWithoutResult(status -> {
+                jdbc.update("DELETE FROM task WHERE id=802");
+                jdbc.update("DELETE FROM task_project WHERE id=801");
+            });
+        }
+    }
+
+    @Test void 删任务和勾选步骤并发只允许一个版本提交() throws Exception {
+        var service = taskService();
+        var delete = new TaskDeleteReq();
+        delete.setVersion(0);
+        var check = new TaskStateReq();
+        check.setVersion(0);
+        check.setStepId(812L);
+        check.setIsCompleted(1);
+        var tx = new TransactionTemplate(transactions);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        tx.executeWithoutResult(status -> {
+            jdbc.update("INSERT INTO task(id,user_id,title) VALUES (811,81,'独立任务')");
+            jdbc.update("INSERT INTO task_step(id,user_id,task_id,title) VALUES (812,81,811,'步骤')");
+        });
+        try {
+            var result = race(tx, () -> service.delete(81L, 811L, delete), () -> service.state(81L, 811L, check));
+            assertNotEquals(result.getFirst(), result.getLast());
+            int deleted = result.getFirst() ? 1 : 0;
+            assertEquals(deleted, jdbc.queryForObject("SELECT is_deleted FROM task WHERE id=811", Integer.class));
+            assertEquals(deleted, jdbc.queryForObject("SELECT is_deleted FROM task_step WHERE id=812", Integer.class));
+            assertEquals(1 - deleted, jdbc.queryForObject("SELECT is_completed FROM task_step WHERE id=812", Integer.class));
+        } finally {
+            tx.executeWithoutResult(status -> {
+                jdbc.update("DELETE FROM task_step WHERE id=812");
+                jdbc.update("DELETE FROM task WHERE id=811");
+            });
+        }
+    }
+
+    private TaskServiceImpl taskService() {
+        return new TaskServiceImpl(mapper(ITaskMapper.class), mapper(ITaskProjectMapper.class),
+                mapper(ITaskStepMapper.class));
+    }
+
+    private List<Boolean> race(TransactionTemplate tx, Runnable first, Runnable second) throws Exception {
+        var start = new CyclicBarrier(2);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var results = List.of(first, second).stream().map(action -> workers.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                try {
+                    tx.executeWithoutResult(status -> action.run());
+                    return true;
+                } catch (ApiException expected) {
+                    assertTrue(expected.getMessage().contains("重新加载"), expected::getMessage);
+                    return false;
+                }
+            })).toList();
+            return List.of(results.getFirst().get(15, TimeUnit.SECONDS), results.getLast().get(15, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test void 任务卡片只读取本人项目及本人步骤() {
+        jdbc.update("INSERT INTO task_project(id,user_id,name,icon,color) VALUES (91,43,'他人项目','plane','#000000')");
+        jdbc.update("INSERT INTO task(id,user_id,title,project_id) VALUES (101,42,'本人任务',91),(102,43,'他人任务',91)");
         jdbc.update("""
-                INSERT INTO task_detail(id, task_id, user_id, content)
-                VALUES (601, 101, 42, '第一组'), (602, 102, 42, '第二组'), (603, 102, 43, '其他用户')
+                INSERT INTO task_step(id,task_id,user_id,title)
+                VALUES (601,101,42,'本人步骤'),(602,102,42,'其他任务'),(603,101,43,'其他用户')
                 """);
-        var service = new TaskDetailImpl(mapper(ITaskMapper.class));
-        ReflectionTestUtils.setField(service, "baseMapper", mapper(ITaskDetailMapper.class));
-        var rows = new TaskDetailController(service).batch("42", List.of("102", "101", "999")).getData();
-        assertEquals(List.of(601L, 602L), rows.stream().map(row -> row.getId()).toList());
+        var service = taskService();
+        var rows = service.tasks(42L, new TaskPageQuery()).getItems();
+        assertEquals(1, rows.size());
+        assertNull(rows.getFirst().getProjectName());
+        assertEquals(List.of(601L), rows.getFirst().getSteps().stream().map(row -> row.getId()).toList());
     }
 
     @Test void 里程碑日期读写更新与清空保持DATE映射() {
@@ -638,7 +735,7 @@ class PostgresqlRegressionIntegrationTest {
     }
 
     @Test void 正序可空排序值在前且查询保留筛选条件() {
-        jdbc.update("INSERT INTO task(id,user_id,content,due_date) VALUES (1,42,'empty',NULL),(2,42,'dated','2026-11-16 00:00:00'),(3,43,'foreign',NULL)");
+        jdbc.update("INSERT INTO task(id,user_id,title,due_date) VALUES (1,42,'empty',NULL),(2,42,'dated','2026-11-16 00:00:00'),(3,43,'foreign',NULL)");
         var query = new LambdaQueryWrapper<TaskEntity>().eq(TaskEntity::getUserId, 42L);
         QueryOrder.ascNullsFirst(query, TaskEntity::getDueDate, TaskEntity::getId);
         assertEquals(List.of(1L, 2L), mapper(ITaskMapper.class).selectList(query).stream().map(TaskEntity::getId).toList());
