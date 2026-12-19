@@ -4,6 +4,8 @@
 
 ## 工作范围
 
+- 遵循主仓库[测试时机](../AGENTS.md#测试时机)。日常开发、交付和 Git 提交前默认只审阅代码与差异，不主动跑测试、构建、全量静态检查、E2E 或浏览器验收。对具体功能有疑问或排查故障时，只验证相关用例或场景。用户明确指定时按其要求执行。
+- 常规自动化测试、Flyway 隔离验证和构建交给推送后的 [GitHub Actions](.github/workflows/docker-publish.yml)。实际迁移仍遵循[目标库迁移](#目标库迁移)的授权与预检要求。
 - 默认中文沟通。系统尚未正式上线，只维护当前结构和接口契约，不保留旧数据格式、旧客户端、旧参数或旧缓存的兼容分支。结构变更必须提供已有库可执行的增量，同步实体及 Web、移动端调用方。
 - 保留未提交修改。用户要求提交或推送且未指定分支时，默认目标为 `main`。只要求提交时不推送。仅在明确要求时创建分支或 Pull Request。
 - 多仓库推送必须使用[统一推送与联合检查](../docs/API参数规范.md#本地统一推送与联合检查)，不得分别手推。凭据、Token、证书及签名文件不得提交。
@@ -38,8 +40,8 @@
 
 ### MCP 工具
 
-- `/api/mcp` 使用 `streamable-http`，复用现有认证。`@McpToolProvider` 下的 `@Tool` 方法只接受零参数或一个 DTO，整个 `arguments` 对象映射为 DTO，不能用单个标量承接字段。
-- DTO 字段用 `@Description` 说明，并声明实际需要的 Bean Validation 约束。业务工具复用 Service，登记相应二级锁策略。
+- `/api/mcp` 使用 `streamable-http`，复用现有认证。`@McpToolProvider` 下的 `@McpTool` 方法只接受零参数或一个 DTO，整个 `arguments` 对象映射为 DTO，不能用单个标量承接字段。
+- DTO 字段用 `@McpDescription` 说明，并声明实际需要的 Bean Validation 约束。业务工具复用 Service，登记相应二级锁策略。
 - 实现参考 [GoalMcpTools](src/main/java/top/aiolife/record/mcp/GoalMcpTools.java)，协议、分页与工具边界见 [MCP 接口范围](../docs/需求/MCP接口需求方案.md)。
 
 ## 持久化与对象映射
@@ -112,12 +114,12 @@ mvn -f tools/flyway/pom.xml compile flyway:migrate flyway:validate
 
 ## 开发与验证
 
-在本仓库用 Maven 执行，命令见 [README](README.md#开发与验证)。按改动范围选择验证，纯文档只检查差异和引用。分别报告数据库、外部服务、真实设备和部署的实际结果及未验证项。
+下列命令按需在本仓库用 Maven 执行，见 [README](README.md#开发与验证)。专项排查优先指定单方法或单类。分别报告数据库、外部服务、真实设备和部署的实际结果及未验证项。
 
 | 用途 | 命令 |
 | --- | --- |
 | 启动、跳过测试打包 | `mvn spring-boot:run`、`mvn clean package -DskipTests` |
-| 默认测试，排除 `external` 组 | `mvn test` |
+| 常规测试，排除 `external` 组 | `mvn test` |
 | 按需包含外部服务测试 | `mvn test -Pexternal-tests` |
 | 单类 | `mvn test -Dtest=TimeTrackerCategoryControllerIntegrationTest` |
 | 单方法 | `mvn test -Dtest=TimeTrackerCategoryControllerIntegrationTest#testList_获取分类列表` |
