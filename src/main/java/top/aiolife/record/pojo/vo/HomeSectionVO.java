@@ -12,6 +12,19 @@ public final class HomeSectionVO {
     private HomeSectionVO() {}
 
     public record Items<T>(List<T> items, int refreshInterval) {}
+    public record Wardrobe(List<Garment> items, int refreshInterval) {}
+
+    @Data
+    public static class Garment {
+        private Long id;
+        private String name;
+        private String fileId;
+        private String brand;
+        private String color;
+        private String size;
+        private Integer rating;
+    }
+
     public record Devices(List<Device> items, int refreshInterval) {}
     @Data
     public static class Memo {
@@ -43,6 +56,7 @@ public final class HomeSectionVO {
         private Long id;
         private String fileId;
         private String name;
+        private Integer rating;
         private String typeIcon;
         private String typeColor;
         @JsonFormat(pattern = "yyyy-MM-dd")

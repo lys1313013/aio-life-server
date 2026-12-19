@@ -74,6 +74,6 @@ class HomeSectionAccessGuardTest {
     }
 
     private MenuVisualsVO menus(String... paths) {
-        return new MenuVisualsVO(Arrays.stream(paths).map(path -> new MenuVisualVO(null, path, "lucide:file", null)).toList(), Map.of(), null);
+        return new MenuVisualsVO(Arrays.stream(paths).map(path -> new MenuVisualVO(null, path, null, "lucide:file", null)).toList(), Map.of(), null);
     }
 }

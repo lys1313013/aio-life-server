@@ -38,7 +38,13 @@ public class HomeSectionController {
         return ApiResponse.success(service.videos(IdCodec.decode(userId)));
     }
 
-    @Operation(summary = "查询首页设备摘要")
+    @Operation(summary = "查询首页固定衣物")
+    @GetMapping("/wardrobe")
+    public ApiResponse<HomeSectionVO.Wardrobe> wardrobe(@CurrentUserId String userId) {
+        return ApiResponse.success(service.wardrobe(IdCodec.decode(userId)));
+    }
+
+    @Operation(summary = "查询首页固定设备")
     @GetMapping("/device")
     public ApiResponse<HomeSectionVO.Devices> devices(@CurrentUserId String userId) {
         return ApiResponse.success(service.devices(IdCodec.decode(userId)));

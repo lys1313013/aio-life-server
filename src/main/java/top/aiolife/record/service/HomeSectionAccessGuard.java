@@ -27,7 +27,7 @@ public class HomeSectionAccessGuard {
         locks.checkMenus(userId, requiredMenus);
     }
 
-    Set<String> accessibleMenus(long userId) {
+    public Set<String> accessibleMenus(long userId) {
         return Stream.of(MenuClient.WEB, MenuClient.MOBILE)
                 .flatMap(client -> visuals.get(userId, client).menus().stream())
                 .map(menu -> SecondaryLockPolicy.canonicalMenu(menu.path())).collect(Collectors.toSet());

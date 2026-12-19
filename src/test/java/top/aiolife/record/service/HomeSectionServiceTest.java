@@ -139,6 +139,8 @@ class HomeSectionServiceTest {
         assertThrows(ResponseStatusException.class, () -> service.memos(7));
         assertThrows(ResponseStatusException.class, () -> service.videos(7));
         assertThrows(ResponseStatusException.class, () -> service.devices(7));
+        doThrow(denied).when(access).check(7, "/wardrobe");
+        assertThrows(ResponseStatusException.class, () -> service.wardrobe(7));
         verifyNoInteractions(mapper);
         verifyNoInteractions(dicts);
     }
@@ -153,7 +155,7 @@ class HomeSectionServiceTest {
         type.setId(9007199254740993L);
         type.setIcon("svg:ipad");
         type.setColor("#6381a1");
-        when(mapper.activeDevices(7)).thenReturn(List.of(tablet, unknown));
+        when(mapper.pinnedDevices(7)).thenReturn(List.of(tablet, unknown));
         when(dicts.listUserVisibleDictData(7L, "device_type")).thenReturn(List.of(type));
 
         var items = service.devices(7).items();

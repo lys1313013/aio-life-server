@@ -1,5 +1,6 @@
 package top.aiolife.record.service.impl;
 
+import tools.jackson.databind.json.JsonMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -324,7 +325,7 @@ class HomePinServiceTest {
         private static Object instantiate(Class<?> type) {
             try {
                 if (type == GoalServiceImpl.class) return new GoalServiceImpl(new top.aiolife.record.service.GoalProgressEvaluator(
-                        new com.fasterxml.jackson.databind.ObjectMapper(), mock(top.aiolife.record.client.GoalQueryClient.class)));
+                        JsonMapper.builderWithJackson2Defaults().build(), mock(top.aiolife.record.client.GoalQueryClient.class)));
                 return type.getDeclaredConstructor().newInstance();
             } catch (ReflectiveOperationException e) {
                 throw new AssertionError(e);

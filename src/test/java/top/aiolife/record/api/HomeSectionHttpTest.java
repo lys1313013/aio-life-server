@@ -6,8 +6,7 @@ import java.time.LocalDate;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import top.aiolife.core.web.CurrentUserIdArgumentResolver;
 import top.aiolife.config.JsonConfig;
@@ -34,10 +33,10 @@ class HomeSectionHttpTest {
         memo.setHiddenContent(true);
         memo.setUpdateTime(LocalDateTime.of(2026, 10, 22, 12, 0));
         when(service.memos(7L)).thenReturn(new HomeSectionVO.Items<>(List.of(memo), 300));
-        var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+        var json = JsonConfig.apiMapper();
         var mvc = MockMvcBuilders.standaloneSetup(new HomeSectionController(service, mock(WereadStatsService.class)))
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");
@@ -92,11 +91,11 @@ class HomeSectionHttpTest {
     }
 
     private MockMvc mvc(HomeSectionService service) {
-        var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+        var json = JsonConfig.apiMapper();
         return MockMvcBuilders.standaloneSetup(new HomeSectionController(service, mock(WereadStatsService.class)))
                 .setControllerAdvice(new ExceptionHandle())
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver(), new QueryParamsArgumentResolver(json))
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
     }
 
 }

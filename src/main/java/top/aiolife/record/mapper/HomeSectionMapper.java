@@ -6,8 +6,9 @@ import org.apache.ibatis.annotations.Select;
 import top.aiolife.record.pojo.entity.BVideoEntity;
 import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.entity.MemoEntity;
+import top.aiolife.record.pojo.vo.HomeSectionVO;
 
-/** 有界首页查询；归属、逻辑删除和筛选在数据库执行。 */
+/** 首页查询；归属、逻辑删除和筛选在数据库执行。 */
 public interface HomeSectionMapper {
     @Select("""
         SELECT id, title, hidden_content, update_time FROM memo
@@ -30,12 +31,22 @@ public interface HomeSectionMapper {
     List<BVideoEntity> continuingVideos(@Param("userId") long userId);
 
     @Select("""
-        SELECT d.id, d.name, d.type, d.purchase_date, d.purchase_price, d.end_date,
+        SELECT d.id, d.name, d.rating, d.type, d.purchase_date, d.purchase_price, d.end_date,
                (SELECT f.file_key FROM attachment f WHERE f.biz_type='device_cover' AND f.biz_id=d.id
                 AND f.user_id=d.user_id AND f.is_deleted=0) AS file_id FROM device d
-        WHERE user_id = #{userId} AND is_deleted = 0 AND status = '1'
-        ORDER BY purchase_date DESC NULLS LAST, id DESC LIMIT 3
+        WHERE user_id = #{userId} AND is_deleted = 0 AND is_pinned = 1
+        ORDER BY rating DESC, purchase_date DESC NULLS LAST, id DESC
         """)
-    List<DeviceEntity> activeDevices(@Param("userId") long userId);
+    List<DeviceEntity> pinnedDevices(@Param("userId") long userId);
+
+    @Select("""
+        SELECT w.id, w.name, w.brand, w.color, w.size, w.rating,
+               (SELECT f.file_key FROM attachment f WHERE f.biz_type='wardrobe_item_cover' AND f.biz_id=w.id
+                AND f.user_id=w.user_id AND f.is_deleted=0) AS file_id
+        FROM wardrobe_item w
+        WHERE w.user_id = #{userId} AND w.is_deleted = 0 AND w.is_pinned = 1
+        ORDER BY w.rating DESC, w.purchase_date DESC NULLS LAST, w.id DESC
+        """)
+    List<HomeSectionVO.Garment> pinnedGarments(@Param("userId") long userId);
 
 }

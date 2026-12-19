@@ -40,9 +40,14 @@ public class HomeSectionService {
                 .map(HomeSectionService::video).toList(), 300);
     }
 
+    public HomeSectionVO.Wardrobe wardrobe(long userId) {
+        access.check(userId, "/wardrobe");
+        return new HomeSectionVO.Wardrobe(mapper.pinnedGarments(userId), 600);
+    }
+
     public HomeSectionVO.Devices devices(long userId) {
         access.check(userId, "/my-hub/device");
-        var rows = mapper.activeDevices(userId);
+        var rows = mapper.pinnedDevices(userId);
         if (rows.isEmpty()) return new HomeSectionVO.Devices(List.of(), 600);
         var types = dicts.listUserVisibleDictData(userId, DictTypeEnum.DEVICE_TYPE.getValue()).stream()
                 .collect(Collectors.toMap(type -> type.getId().toString(), Function.identity()));
