@@ -43,7 +43,7 @@ class CodingPlatformServiceTest {
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer fixture-platform-token"))
                 .andRespond(withSuccess("[{\"id\":9223372036854775806,\"stargazers_count\":4}]", MediaType.APPLICATION_JSON));
         var rows = service.githubRepos(11L, 2);
-        assertEquals("9223372036854775806", rows.get(0).get("id").textValue());
+        assertEquals("9223372036854775806", rows.get(0).get("id").stringValue());
         assertTrue(rows.get(0).get("stargazers_count").isNumber());
         server.verify();
     }
@@ -82,7 +82,7 @@ class CodingPlatformServiceTest {
                         : jsonPath("$.variables.userSlug").value("fixture-user"))
                 .andRespond(withSuccess("{\"data\":{\"recentACSubmissions\":[{\"submissionId\":9223372036854775806,\"submitTime\":123}]}}", MediaType.APPLICATION_JSON));
         var data = service.leetcode(11L, section);
-        assertEquals("9223372036854775806", data.at("/recentACSubmissions/0/submissionId").textValue());
+        assertEquals("9223372036854775806", data.at("/recentACSubmissions/0/submissionId").stringValue());
         assertTrue(data.at("/recentACSubmissions/0/submitTime").isNumber());
         server.verify();
     }

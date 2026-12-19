@@ -1,6 +1,6 @@
 package top.aiolife.record.client;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -31,7 +31,7 @@ class BaiduFootprintMapProviderTest {
         http = mock(HttpClient.class); response = mock(HttpResponse.class);
         when(http.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
         when(response.statusCode()).thenReturn(200);
-        client = new BaiduFootprintMapProvider(config, new ObjectMapper(), http, mock(BaiduMapQuotaStore.class));
+        client = new BaiduFootprintMapProvider(config, JsonMapper.builderWithJackson2Defaults().build(), http, mock(BaiduMapQuotaStore.class));
     }
 
     @Test void testSearch_使用国测局坐标过滤缺失坐标且不混淆经纬度() throws Exception {

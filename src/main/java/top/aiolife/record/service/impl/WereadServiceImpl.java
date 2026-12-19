@@ -4,10 +4,6 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +30,10 @@ import java.util.UUID;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 用户隔离的只读同步。不合并现有阅读记录，不写入微信读书。 */
 @Service
@@ -54,7 +54,7 @@ public class WereadServiceImpl implements IWereadService {
     private JsonNode cachedCall(UserThirdPartyAccountEntity connection, String endpoint, Map<String, Object> params) {
         return readCache.read(cacheScope(connection), endpoint, params, () -> {
             JsonNode result = client.call(credential(connection), endpoint, params);
-            if ("/book/info".equals(endpoint) && (result == null || safeBookLink(result.path("deepLink").asText()) == null)) {
+            if ("/book/info".equals(endpoint) && (result == null || safeBookLink(result.path("deepLink").asString("")) == null)) {
                 throw new IllegalStateException("该书暂未提供可用的微信读书链接，请稍后重试");
             }
             if ("/shelf/sync".equals(endpoint) && (result == null || !result.path("books").isArray())) {
@@ -88,23 +88,23 @@ public class WereadServiceImpl implements IWereadService {
         List<JsonNode> books = new ArrayList<>();
         Set<String> ids = new HashSet<>();
         for (JsonNode book : shelf.path("books")) {
-            String id = book.path("bookId").asText();
-            long time = book.path("readUpdateTime").asLong();
+            String id = book.path("bookId").asString("");
+            long time = book.path("readUpdateTime").asLong(0L);
             if (id.matches("[A-Za-z0-9_-]{1,128}") && time > 0
                     && (time < beforeTime || time == beforeTime && id.compareTo(beforeId) > 0)
                     && ids.add(id)) books.add(book);
         }
         // 同一阅读时间按字符串 ID 排序，避免翻页遗漏同秒阅读的书，也不转换大整数 ID。
-        books.sort(Comparator.comparingLong((JsonNode book) -> book.path("readUpdateTime").asLong()).reversed()
-                .thenComparing(book -> book.path("bookId").asText()));
+        books.sort(Comparator.comparingLong((JsonNode book) -> book.path("readUpdateTime").asLong(0L)).reversed()
+                .thenComparing(book -> book.path("bookId").asString("")));
         List<WereadRecentVO.Book> result = new ArrayList<>();
         for (JsonNode book : books.stream().limit(size).toList()) {
-            String id = book.path("bookId").asText();
+            String id = book.path("bookId").asString("");
             JsonNode progress = cachedCall(connection, "/book/getprogress", Map.of("bookId", id)).path("book").path("progress");
-            Integer percent = progress.isIntegralNumber() && progress.canConvertToInt() && progress.asInt() >= 0 && progress.asInt() <= 100 ? progress.asInt() : null;
-            result.add(new WereadRecentVO.Book(id, book.path("title").asText(), book.path("author").asText(),
-                    book.path("cover").asText(), book.path("readUpdateTime").asLong(), percent,
-                    safeBookLink(book.path("deepLink").asText())));
+            Integer percent = progress.isIntegralNumber() && progress.canConvertToInt() && progress.intValue() >= 0 && progress.intValue() <= 100 ? progress.intValue() : null;
+            result.add(new WereadRecentVO.Book(id, book.path("title").asString(""), book.path("author").asString(""),
+                    book.path("cover").asString(""), book.path("readUpdateTime").asLong(0L), percent,
+                    safeBookLink(book.path("deepLink").asString(""))));
         }
         var latest = find(userId);
         if (latest == null || !view(latest).connected() || !cacheScope(connection).equals(cacheScope(latest))) {
@@ -226,7 +226,7 @@ public class WereadServiceImpl implements IWereadService {
         String key = credential(connection);
         ObjectNode result = JsonNodeFactory.instance.objectNode();
         result.set("shelf", cachedCall(connection, "/shelf/sync", Map.of()));
-        result.set("notebooks", notebooks(key));
+        result.set("notebooks", notebooks(key, false));
         result.set("stats", client.call(key, "/readdata/detail", Map.of("mode", mode, "baseTime", "overall".equals(mode) ? 0L : baseTime)));
         LocalDateTime now = LocalDateTime.now();
         int updated = mapper.recordWereadSync(connection.getId(), userId,
@@ -255,26 +255,51 @@ public class WereadServiceImpl implements IWereadService {
         return cachedCall(connection, "/readdata/detail", Map.of("mode", mode, "baseTime", baseTime));
     }
 
-    private JsonNode notebooks(String key) {
+    /** 微信读书的 noteCount 仅包含划线；书签和想法分别属于 bookmarkCount 和 reviewCount。 */
+    @Override
+    public Integer highlightCountForUser(long userId) {
+        var connection = requireConnection(userId);
+        var all = notebooks(credential(connection), true);
+        if (all == null) return null;
+        int total = 0;
+        for (JsonNode book : all.path("books")) {
+            var count = book.path("noteCount");
+            if (!count.isIntegralNumber() || !count.canConvertToInt() || count.intValue() < 0) return null;
+            total = Math.addExact(total, count.intValue());
+        }
+        return total;
+    }
+
+    private JsonNode notebooks(String key, boolean requireComplete) {
         ArrayNode books = JsonNodeFactory.instance.arrayNode();
         Set<String> ids = new HashSet<>();
         Set<Long> cursors = new HashSet<>();
         Long cursor = null;
         for (int page = 0; page < 50; page++) {
+            if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("微信读书笔记读取已取消");
             Map<String, Object> params = cursor == null ? Map.of("count", 100)
                     : Map.of("count", 100, "lastSort", cursor);
             JsonNode response = client.call(key, "/user/notebooks", params);
             JsonNode rows = response.path("books");
-            for (JsonNode row : rows) if (ids.add(row.path("bookId").asText())) books.add(row);
+            if (requireComplete) {
+                var more = response.path("hasMore");
+                if (!rows.isArray() || !(more.isBoolean() || more.isIntegralNumber()
+                        && ("0".equals(more.asString("")) || "1".equals(more.asString(""))))) return null;
+            }
+            for (JsonNode row : rows) {
+                String bookId = row.path("bookId").asString("");
+                if (requireComplete && bookId.isBlank()) return null;
+                if (ids.add(bookId)) books.add(row);
+            }
             if (!hasMore(response)) {
-                ObjectNode result = response.deepCopy();
+                ObjectNode result = ((ObjectNode) response).deepCopy();
                 result.set("books", books);
                 return result;
             }
             if (!rows.isArray() || rows.isEmpty() || !rows.get(rows.size() - 1).hasNonNull("sort")) {
                 throw new IllegalStateException("笔记本分页异常，请重试");
             }
-            cursor = rows.get(rows.size() - 1).path("sort").asLong();
+            cursor = rows.get(rows.size() - 1).path("sort").asLong(0L);
             if (!cursors.add(cursor)) throw new IllegalStateException("笔记本分页未推进，请重试");
         }
         throw new IllegalStateException("笔记本数量超过单次读取上限，未完成同步");
@@ -282,7 +307,7 @@ public class WereadServiceImpl implements IWereadService {
 
     private boolean hasMore(JsonNode response) {
         JsonNode more = response.path("hasMore");
-        return more.isBoolean() ? more.asBoolean() : more.asInt() != 0;
+        return more.isBoolean() ? more.asBoolean() : more.asInt(0) != 0;
     }
 
     @Override
@@ -300,12 +325,12 @@ public class WereadServiceImpl implements IWereadService {
             JsonNode response = client.call(key, "/review/list/mine",
                     Map.of("bookid", bookId, "synckey", cursor, "count", 20));
             for (JsonNode review : response.path("reviews")) {
-                String id = review.path("review").path("reviewId").asText(review.path("reviewId").asText());
+                String id = review.path("review").path("reviewId").asString(review.path("reviewId").asString(""));
                 if (ids.add(id)) reviews.add(review);
             }
             if (!hasMore(response)) return result;
             if (!response.hasNonNull("synckey")) throw new IllegalStateException("点评分页异常，请重试");
-            cursor = response.path("synckey").asLong();
+            cursor = response.path("synckey").asLong(0L);
             if (!cursors.add(cursor)) throw new IllegalStateException("点评分页未推进，请重试");
         }
         throw new IllegalStateException("点评数量超过单次读取上限，未完成同步");
@@ -315,7 +340,7 @@ public class WereadServiceImpl implements IWereadService {
     public WereadBookLinkVO bookLink(long userId, String bookId) {
         validateBookId(bookId);
         var connection = requireConnection(userId);
-        String link = safeBookLink(cachedCall(connection, "/book/info", Map.of("bookId", bookId)).path("deepLink").asText(""));
+        String link = safeBookLink(cachedCall(connection, "/book/info", Map.of("bookId", bookId)).path("deepLink").asString(""));
         if (link == null) throw new IllegalStateException("该书暂未提供可用的微信读书链接，请稍后重试");
         return new WereadBookLinkVO(link);
     }

@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
-import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import jakarta.validation.Valid;
 import top.aiolife.core.id.IdCodec;
@@ -19,6 +18,7 @@ import top.aiolife.record.pojo.vo.WereadConnectionVO;
 import top.aiolife.record.pojo.vo.WereadBookLinkVO;
 import top.aiolife.record.pojo.vo.WereadRecentVO;
 import top.aiolife.record.service.IWereadService;
+import tools.jackson.databind.JsonNode;
 
 /** 微信读书独立入口，所有数据使用当前登录用户的连接。 */
 @Tag(name = "微信读书")

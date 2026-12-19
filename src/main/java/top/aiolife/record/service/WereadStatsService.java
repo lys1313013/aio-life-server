@@ -1,12 +1,10 @@
 package top.aiolife.record.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,6 +12,7 @@ import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import top.aiolife.record.pojo.vo.WereadStatsVO;
+import tools.jackson.databind.JsonNode;
 
 /** 首页阅读统计：把微信读书按日/按月统计转换为周、月、年柱图并计算同期变化。 */
 @Service
@@ -151,14 +150,12 @@ public class WereadStatsService {
         Map<LocalDate, Integer> result = new HashMap<>();
         JsonNode readTimes = data.path("readTimes");
         if (!readTimes.isObject()) return result;
-        Iterator<Map.Entry<String, JsonNode>> fields = readTimes.properties().iterator();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> entry = fields.next();
+        for (var entry : readTimes.properties()) {
             try {
                 long timestamp = Long.parseLong(entry.getKey());
                 JsonNode value = entry.getValue();
                 if (timestamp <= 0 || !value.isNumber()) continue;
-                int seconds = value.asInt();
+                int seconds = value.asInt(0);
                 if (seconds <= 0) continue;
                 LocalDate date = Instant.ofEpochSecond(timestamp).atZone(BUSINESS_ZONE).toLocalDate();
                 result.merge(date, seconds, WereadStatsService::add);

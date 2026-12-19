@@ -1,6 +1,6 @@
 package top.aiolife.record.client;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -142,7 +142,7 @@ class BaiduMapQuotaRedisTest {
     private record Harness(String key, FootprintMapConfigService config, HttpClient http,
                            HttpResponse<String> response, FootprintMapProvider tencent) {
         FootprintMapClient client() {
-            return new FootprintMapClient(new BaiduFootprintMapProvider(config, new ObjectMapper(), http,
+            return new FootprintMapClient(new BaiduFootprintMapProvider(config, JsonMapper.builderWithJackson2Defaults().build(), http,
                     new BaiduMapQuotaStore(redis, CLOCK)), tencent, config);
         }
         BaiduMapQuotaStore.Ticket ticket(String path) {

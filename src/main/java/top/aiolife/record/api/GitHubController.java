@@ -1,7 +1,6 @@
 package top.aiolife.record.api;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
-import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,6 +19,7 @@ import top.aiolife.record.pojo.query.GithubCommitQuery;
 import top.aiolife.record.pojo.vo.GithubCommitVO;
 import top.aiolife.record.service.CodingPlatformService;
 import top.aiolife.record.service.IGithubService;
+import tools.jackson.databind.JsonNode;
 
 /**
  * GitHub 相关接口（前端代理 GitHub API，规避浏览器 CORS）

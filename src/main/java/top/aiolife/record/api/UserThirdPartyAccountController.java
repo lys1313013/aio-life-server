@@ -66,7 +66,8 @@ public class UserThirdPartyAccountController {
     public ApiResponse<Boolean> update(@CurrentUserId String userId,
                                        @Valid @RequestBody UserThirdPartyAccountUpdateReq userThirdPartyAccountEntityReq) {
         UserThirdPartyAccountEntity userThirdPartyAccountEntity = RecordApiConvertor.INSTANCE.fromUserThirdPartyAccountUpdateReq(userThirdPartyAccountEntityReq);
-        return ApiResponse.success(userThirdPartyAccountService.updateForUser(IdCodec.decode(userId), userThirdPartyAccountEntity));
+        return ApiResponse.success(userThirdPartyAccountService.updateForUser(
+                IdCodec.decode(userId), userThirdPartyAccountEntity, userThirdPartyAccountEntityReq));
     }
 
     /**

@@ -1,17 +1,18 @@
 package top.aiolife.record.api;
 
 import cn.dev33.satoken.SaManager;
-import cn.dev33.satoken.context.SaTokenContext;
+import top.aiolife.support.SaTokenServletFixture;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
-import cn.dev33.satoken.spring.SaTokenContextForSpringInJakartaServlet;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
+import jakarta.servlet.Filter;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -37,8 +38,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class TencentMapProxyHttpTest {
+    private final SaTokenServletFixture servlet = new SaTokenServletFixture();
     private final StpLogic previousLogic = StpUtil.getStpLogic();
-    private final SaTokenContext previousContext = SaManager.getSaTokenContext();
     private final SaTokenDao previousDao = SaManager.getSaTokenDao();
     private SaTokenDaoDefaultImpl dao;
     private MockMvc mvc;
@@ -48,7 +49,6 @@ class TencentMapProxyHttpTest {
 
     @BeforeEach void setup() throws Exception {
         dao = new SaTokenDaoDefaultImpl(); SaManager.setSaTokenDao(dao);
-        SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
         StpUtil.setStpLogic(new StpLogic("login").setConfig(new cn.dev33.satoken.config.SaTokenConfig()
                 .setTokenName("Authorization").setTokenPrefix("Bearer").setIsReadCookie(false).setIsReadBody(false)));
         var config = mock(FootprintTencentConfigService.class);
@@ -62,13 +62,15 @@ class TencentMapProxyHttpTest {
         when(apiKeys.preHandle(any(), any(), any())).thenReturn(true);
         when(active.preHandle(any(), any(), any())).thenReturn(true);
         var registry = new Registry(); new SaTokenConfig(apiKeys, locks, active, accounts).addInterceptors(registry);
+        Filter[] filters = {servlet.install(), filter};
+        AnnotationAwareOrderComparator.sort(filters);
         mvc = MockMvcBuilders.standaloneSetup(new TencentMapProxyController(client),
                 new FootprintMapController(mock(FootprintMapClient.class), config, filter))
-                .addFilters(filter).addInterceptors(registry.interceptors()).setControllerAdvice(new ExceptionHandle()).build();
+                .addFilters(filters).addInterceptors(registry.interceptors()).setControllerAdvice(new ExceptionHandle()).build();
     }
 
     @AfterEach void cleanup() {
-        StpUtil.setStpLogic(previousLogic); SaManager.setSaTokenContext(previousContext); SaManager.setSaTokenDao(previousDao);
+        StpUtil.setStpLogic(previousLogic); servlet.close(); SaManager.setSaTokenDao(previousDao);
         dao.destroy();
     }
 

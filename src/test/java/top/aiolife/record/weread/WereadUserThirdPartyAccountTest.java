@@ -18,6 +18,7 @@ import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
 import top.aiolife.record.notification.NotificationCryptoService;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountVerifyReq;
+import top.aiolife.record.pojo.req.UserThirdPartyAccountUpdateReq;
 import top.aiolife.record.service.IWereadService;
 import top.aiolife.record.service.impl.UserThirdPartyAccountServiceImpl;
 
@@ -135,7 +136,7 @@ class WereadUserThirdPartyAccountTest {
         var request = binding();
         request.setAccessToken("");
         request.setMetaFields("{}");
-        service.updateForUser(42L, request);
+        service.updateForUser(42L, request, new UserThirdPartyAccountUpdateReq());
         verifyNoInteractions(weread);
         verify(mapper, never()).updateById(any(UserThirdPartyAccountEntity.class));
     }
@@ -143,7 +144,7 @@ class WereadUserThirdPartyAccountTest {
     @Test
     void update_更换Key复用验证和保存流程() {
         when(mapper.selectById(11L)).thenReturn(binding());
-        service.updateForUser(42L, binding());
+        service.updateForUser(42L, binding(), new UserThirdPartyAccountUpdateReq());
         verify(weread).connect(42L, "wrk-test");
         verify(mapper, never()).updateById(any(UserThirdPartyAccountEntity.class));
     }
@@ -153,7 +154,7 @@ class WereadUserThirdPartyAccountTest {
         when(mapper.selectById(11L)).thenReturn(binding());
         var request = binding();
         request.setPlatform("github");
-        assertThrows(IllegalArgumentException.class, () -> service.updateForUser(42L, request));
+        assertThrows(IllegalArgumentException.class, () -> service.updateForUser(42L, request, new UserThirdPartyAccountUpdateReq()));
         verifyNoInteractions(weread);
         verify(mapper, never()).updateById(any(UserThirdPartyAccountEntity.class));
     }
@@ -176,5 +177,14 @@ class WereadUserThirdPartyAccountTest {
         service.createForUser(42L, request);
         verify(weread).connect(42L, "wrk-test");
         verify(mapper, never()).insert(any(UserThirdPartyAccountEntity.class));
+    }
+
+    @Test
+    void 修改绑定不允许显式删除必需的Key() {
+        var request = new UserThirdPartyAccountUpdateReq();
+        request.setAccessToken(null);
+        when(mapper.selectById(11L)).thenReturn(binding());
+        assertThrows(IllegalArgumentException.class, () -> service.updateForUser(42L, binding(), request));
+        verifyNoInteractions(weread);
     }
 }

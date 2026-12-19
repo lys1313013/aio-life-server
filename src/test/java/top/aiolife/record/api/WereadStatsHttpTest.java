@@ -3,8 +3,7 @@ package top.aiolife.record.api;
 import cn.dev33.satoken.stp.StpUtil;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import top.aiolife.core.web.CurrentUserIdArgumentResolver;
@@ -69,10 +68,10 @@ class WereadStatsHttpTest {
     }
 
     private MockMvc mvc() {
-        var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+        var json = JsonConfig.apiMapper();
         return MockMvcBuilders.standaloneSetup(new HomeSectionController(sections, stats))
                 .setControllerAdvice(new ExceptionHandle())
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver(), new QueryParamsArgumentResolver(json))
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
     }
 }

@@ -4,12 +4,10 @@ import top.aiolife.record.pojo.leetcode.QuestionDataResponse;
 import top.aiolife.record.pojo.leetcode.TodayRecordResponse;
 import top.aiolife.record.pojo.leetcode.UserCalendarResponse;
 import lombok.AllArgsConstructor;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.RestClient;
+import top.aiolife.record.pojo.leetcode.RecentACSubmissionsResponse;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -24,7 +22,7 @@ import java.util.Map;
 @AllArgsConstructor
 public class LeetcodeClient {
 
-    private final RestTemplate restTemplate;
+    private final RestClient client;
 
     public static final String url = "https://leetcode.cn/graphql/";
 
@@ -74,13 +72,7 @@ public class LeetcodeClient {
                   }
                 }
                 """);
-
-        // 发送请求并获取响应
-        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody);
-
-        ResponseEntity<TodayRecordResponse> responseEntity = restTemplate.exchange(url, HttpMethod.POST, requestEntity, new ParameterizedTypeReference<TodayRecordResponse>() {
-        });
-        return responseEntity.getBody();
+        return post(url, requestBody, TodayRecordResponse.class);
     }
 
     /**
@@ -105,12 +97,7 @@ public class LeetcodeClient {
         variables.put("userSlug", userSlug);
 
         requestBody.put("variables", variables);
-
-        // 发送请求并获取响应
-        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody);
-        ResponseEntity<UserCalendarResponse> responseEntity = restTemplate.exchange(url + "noj-go/", HttpMethod.POST, requestEntity, new ParameterizedTypeReference<UserCalendarResponse>() {
-        });
-        return responseEntity.getBody();
+        return post(url + "noj-go/", requestBody, UserCalendarResponse.class);
     }
 
     /**
@@ -201,12 +188,35 @@ public class LeetcodeClient {
         variables.put("titleSlug", titleSlug);
 
         requestBody.put("variables", variables);
+        return post(url, requestBody, QuestionDataResponse.class);
+    }
 
+    public RecentACSubmissionsResponse fetchRecentAcSubmissions(String userSlug) {
+        // 构建请求体
+        Map<String, Object> requestBody = new HashMap<>();
+        Map<String, Object> variables = new HashMap<>();
+        variables.put("userSlug", userSlug);
+        requestBody.put("variables", variables);
 
-        // 发送请求并获取响应
-        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody);
-        ResponseEntity<QuestionDataResponse> responseEntity = restTemplate.exchange(url, HttpMethod.POST, requestEntity, new ParameterizedTypeReference<QuestionDataResponse>() {
-        });
-        return responseEntity.getBody();
+        requestBody.put("query", """
+                query recentAcSubmissions($userSlug: String!) {
+                  recentACSubmissions(userSlug: $userSlug) {
+                    submissionId
+                    submitTime
+                    question {
+                      title
+                      translatedTitle
+                      titleSlug
+                      questionFrontendId
+                    }
+                  }
+                }
+                """);
+        return post(url + "noj-go/", requestBody, RecentACSubmissionsResponse.class);
+    }
+
+    private <T> T post(String endpoint, Map<String, Object> body, Class<T> responseType) {
+        return client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
+                .body(body).retrieve().body(responseType);
     }
 }

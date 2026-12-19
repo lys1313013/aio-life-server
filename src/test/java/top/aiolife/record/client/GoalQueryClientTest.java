@@ -1,6 +1,6 @@
 package top.aiolife.record.client;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -23,7 +23,7 @@ class GoalQueryClientTest {
             try {
                 var properties = new GoalProgressProperties();
                 properties.setQueryUrl(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/graphql"));
-                var json = new ObjectMapper();
+                var json = JsonMapper.builderWithJackson2Defaults().build();
                 var client = new GoalQueryClient(properties, json);
                 var error = assertThrows(IllegalArgumentException.class,
                         () -> client.execute("{progress}", json.createObjectNode(), "fixture-session"));

@@ -1,8 +1,6 @@
 package top.aiolife.record.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -11,6 +9,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Optional;
+import tools.jackson.databind.JsonNode;
 
 /** 查询多邻国国际站公开的连胜天数和结束日期。 */
 @Component
@@ -24,7 +23,7 @@ public class DuolingoClient {
         client = RestClient.builder()
                 .baseUrl("https://www.duolingo.com")
                 .requestFactory(factory)
-                .configureMessageConverters(converters -> converters.withJsonConverter(new MappingJackson2HttpMessageConverter()))
+                .configureMessageConverters(converters -> converters.withJsonConverter(ThirdPartyJson.converter()))
                 .build();
     }
 
@@ -52,11 +51,11 @@ public class DuolingoClient {
     }
 
     private static LocalDate parseEndDate(JsonNode endDate) {
-        if (!endDate.isTextual()) {
+        if (!endDate.isString()) {
             return null;
         }
         try {
-            return LocalDate.parse(endDate.textValue());
+            return LocalDate.parse(endDate.stringValue());
         } catch (DateTimeParseException ex) {
             return null;
         }

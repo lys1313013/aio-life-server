@@ -1,11 +1,9 @@
 package top.aiolife.record.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -17,6 +15,7 @@ import top.aiolife.record.weread.WereadClient;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Map;
+import tools.jackson.databind.JsonNode;
 
 /** 只读查询各平台，确认公开账号或凭证可用。 */
 @Component
@@ -43,7 +42,7 @@ public class ThirdPartyAccountVerificationClient {
         this.weread = weread;
         this.shanbay = shanbay;
         this.client = builder
-                .configureMessageConverters(converters -> converters.withJsonConverter(new MappingJackson2HttpMessageConverter()))
+                .configureMessageConverters(converters -> converters.withJsonConverter(ThirdPartyJson.converter()))
                 .build();
     }
 
@@ -98,7 +97,7 @@ public class ThirdPartyAccountVerificationClient {
         } catch (RestClientException e) {
             throw unavailable("GitHub");
         }
-        String login = result == null ? "" : result.path("login").asText("");
+        String login = result == null ? "" : result.path("login").asString("");
         if (login.isBlank()) {
             throw unavailable("GitHub");
         }

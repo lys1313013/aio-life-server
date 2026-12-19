@@ -1,13 +1,13 @@
 package top.aiolife.record.weread;
 
+import tools.jackson.databind.json.JsonMapper;
 import cn.dev33.satoken.stp.StpUtil;
 import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.databind.SerializationFeature;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +27,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class WereadServiceTest {
-    private final ObjectMapper json = new ObjectMapper();
+    private final JsonMapper json = JsonMapper.builderWithJackson2Defaults().build();
     private UserThirdPartyAccountMapper mapper;
     private WereadClient client;
     private WereadServiceImpl service;
@@ -100,7 +100,7 @@ class WereadServiceTest {
         var request = new WereadConnectionReq();
         request.setApiKey("wrk-test-secret");
         assertFalse(JSON.toJSONString(new Object[]{request}).contains("wrk-test-secret"));
-        assertFalse(json.copy().disable(SerializationFeature.FAIL_ON_EMPTY_BEANS).writeValueAsString(request).contains("wrk-test-secret"));
+        assertFalse(json.writer().without(SerializationFeature.FAIL_ON_EMPTY_BEANS).writeValueAsString(request).contains("wrk-test-secret"));
         assertEquals("wrk-test-secret", json.readValue("{\"apiKey\":\"wrk-test-secret\"}", WereadConnectionReq.class).getApiKey());
     }
 
@@ -139,6 +139,34 @@ class WereadServiceTest {
             assertThrows(IllegalStateException.class, () -> service.connect(42L,"wrk-test"));
             verifyNoInteractions(mapper);
         }
+    }
+
+    @Test
+    void highlightCount_只汇总划线且分页重叠书籍不双算() throws Exception {
+        when(mapper.selectOne(any())).thenReturn(connection());
+        when(client.call(anyString(), eq("/user/notebooks"), any())).thenReturn(json.readTree("""
+                {"hasMore":1,"books":[{"bookId":"a","noteCount":10,"reviewCount":9,"bookmarkCount":4,"sort":456}]}
+                """), json.readTree("""
+                {"hasMore":0,"books":[{"bookId":"a","noteCount":10},{"bookId":"b","noteCount":12}]}
+                """));
+        assertEquals(22, service.highlightCountForUser(42L));
+        verify(client).call("wrk-test", "/user/notebooks", Map.of("count", 100, "lastSort", 456L));
+        verify(client, times(2)).call(anyString(), eq("/user/notebooks"), any());
+    }
+
+    @Test
+    void highlightCount_未知字段不误报为零或提前结束() throws Exception {
+        when(mapper.selectOne(any())).thenReturn(connection());
+        when(client.call(anyString(), eq("/user/notebooks"), any())).thenReturn(json.readTree("""
+                {"hasMore":false,"books":[{"bookId":"a","reviewCount":4}]}
+                """), json.readTree("""
+                {"books":[{"bookId":"a","noteCount":12}]}
+                """), json.readTree("""
+                {"hasMore":0,"books":[]}
+                """));
+        assertNull(service.highlightCountForUser(42L));
+        assertNull(service.highlightCountForUser(42L));
+        assertEquals(0, service.highlightCountForUser(42L));
     }
 
     @Test

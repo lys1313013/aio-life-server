@@ -1,6 +1,6 @@
 package top.aiolife.record.client;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -25,6 +25,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class FootprintMapClientTest {
+    private static final JsonMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
+
     private final FootprintMapProvider baidu = mock(FootprintMapProvider.class);
     private final FootprintMapProvider tencent = mock(FootprintMapProvider.class);
     private final FootprintMapConfigService config = mock(FootprintMapConfigService.class);
@@ -119,7 +121,7 @@ class FootprintMapClientTest {
         var value = new FootprintMapController(client, display, mock(TencentMapProxySessionFilter.class))
                 .config(new MockHttpServletRequest(), new MockHttpServletResponse()).getData();
         assertTrue(value.searchEnabled());
-        var json = new ObjectMapper().writeValueAsString(value);
+        var json = JSON.writeValueAsString(value);
         assertFalse(json.contains("Key")); assertFalse(json.contains("Ciphertext"));
         assertEquals("GCJ02", value.coordinateSystem());
     }
@@ -178,8 +180,8 @@ class FootprintMapClientTest {
         when(tr.statusCode()).thenReturn(200); when(tr.body()).thenReturn("""
             {"status":0,"data":[{"title":"腾讯住所","address":"示例地址","city":"杭州","id":"synthetic-poi","location":{"lng":120.1,"lat":30.2}}]}
             """);
-        var client = new FootprintMapClient(new BaiduFootprintMapProvider(baiduConfig, new ObjectMapper(), b, mock(BaiduMapQuotaStore.class)),
-                new TencentFootprintMapProvider(tencentConfig, new ObjectMapper(), t), baiduConfig);
+        var client = new FootprintMapClient(new BaiduFootprintMapProvider(baiduConfig, JSON, b, mock(BaiduMapQuotaStore.class)),
+                new TencentFootprintMapProvider(tencentConfig, JSON, t), baiduConfig);
         return new Harness(client, b, t, br);
     }
 }

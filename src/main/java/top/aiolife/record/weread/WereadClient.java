@@ -1,10 +1,8 @@
 package top.aiolife.record.weread;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -12,6 +10,8 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import tools.jackson.databind.JsonNode;
+import top.aiolife.record.client.ThirdPartyJson;
 
 /** 微信读书官方 Skills 网关；仅允许当前功能使用的只读接口。 */
 @Component
@@ -25,7 +25,7 @@ public class WereadClient {
         factory.setConnectTimeout(Duration.ofSeconds(5));
         factory.setReadTimeout(Duration.ofSeconds(20));
         client = builder.clone().requestFactory(factory)
-                .configureMessageConverters(converters -> converters.withJsonConverter(new MappingJackson2HttpMessageConverter()))
+                .configureMessageConverters(converters -> converters.withJsonConverter(ThirdPartyJson.converter()))
                 .build();
     }
 
@@ -57,7 +57,7 @@ public class WereadClient {
                             (request, response) -> { throw new IllegalStateException("微信读书暂时不可用，请稍后重试"); })
                     .body(JsonNode.class);
             if (result == null || !result.isObject()) throw new IllegalStateException("微信读书响应格式异常");
-            if (result.hasNonNull("errcode") && !"0".equals(result.path("errcode").asText())) {
+            if (result.hasNonNull("errcode") && !"0".equals(result.path("errcode").asString(""))) {
                 // 不透传外部错误文本，避免错误响应包含凭证或内部信息。
                 throw new IllegalStateException("微信读书读取失败，请检查 Key 有效性后重试");
             }

@@ -1,7 +1,5 @@
 package top.aiolife.record.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -15,6 +13,9 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.record.pojo.vo.FootprintLocationVO;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** 固定供应商上游；公共传输与坐标映射，不负责供应商选择。 */
 abstract class AbstractFootprintMapProvider implements FootprintMapProvider {
@@ -65,7 +66,7 @@ abstract class AbstractFootprintMapProvider implements FootprintMapProvider {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw unavailable("地图请求已中断，请重试");
-        } catch (IOException | IllegalArgumentException exception) {
+        } catch (IOException | JacksonException | IllegalArgumentException exception) {
             // 不传递上游 URL、响应消息或原始异常，防止 Key、地址出现在日志和 API 中。
             throw unavailable("地图服务暂不可用，请重试或手动选点");
         }

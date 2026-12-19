@@ -9,6 +9,7 @@ import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
 import top.aiolife.record.notification.NotificationCryptoService;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountVerifyReq;
+import top.aiolife.record.pojo.req.UserThirdPartyAccountUpdateReq;
 import top.aiolife.record.service.IWereadService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,13 +52,13 @@ class ShanbayAccountBindingTest {
         var oldBinding = binding(11L, null);
         when(mapper.selectById(11L)).thenReturn(oldBinding);
         when(verifier.verify("shanbay", null, null)).thenThrow(new IllegalArgumentException("请填写扇贝 API Key"));
-        assertThrows(IllegalArgumentException.class, () -> service.updateForUser(42L, binding(11L, null)));
+        assertThrows(IllegalArgumentException.class, () -> service.updateForUser(42L, binding(11L, null), new UserThirdPartyAccountUpdateReq()));
         verify(mapper, never()).updateById(any(UserThirdPartyAccountEntity.class));
 
         var form = binding(11L, "fixture-key");
         when(verifier.verify("shanbay", null, "fixture-key")).thenReturn("verified-learner");
         when(mapper.updateById(form)).thenReturn(1);
-        assertTrue(service.updateForUser(42L, form));
+        assertTrue(service.updateForUser(42L, form, new UserThirdPartyAccountUpdateReq()));
         assertEquals("verified-learner", form.getPlatformUsername());
         assertEquals("fixture-key", crypto.decrypt("user-bind", form.getAccessTokenCiphertext(), "user_bind:42"));
     }
@@ -78,7 +79,7 @@ class ShanbayAccountBindingTest {
 
         var edit = binding(11L, " ");
         when(mapper.updateById(edit)).thenReturn(1);
-        assertTrue(service.updateForUser(42L, edit));
+        assertTrue(service.updateForUser(42L, edit, new UserThirdPartyAccountUpdateReq()));
         assertNull(edit.getAccessTokenCiphertext());
         assertNull(edit.getPlatformUsername());
     }

@@ -2,6 +2,7 @@ package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
+import top.aiolife.record.pojo.req.UserThirdPartyAccountUpdateReq;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountVerifyReq;
 import top.aiolife.record.pojo.vo.UserThirdPartyAccountVerifyVO;
 
@@ -28,7 +29,7 @@ public interface IUserThirdPartyAccountService extends IService<UserThirdPartyAc
 
     boolean createForUser(long userId, UserThirdPartyAccountEntity entity);
 
-    boolean updateForUser(long userId, UserThirdPartyAccountEntity entity);
+    boolean updateForUser(long userId, UserThirdPartyAccountEntity entity, UserThirdPartyAccountUpdateReq request);
 
     boolean deleteForUser(long userId, long id);
 }

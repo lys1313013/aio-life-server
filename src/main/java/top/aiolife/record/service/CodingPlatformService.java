@@ -1,19 +1,19 @@
 package top.aiolife.record.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 
 import java.util.Map;
 import java.util.function.Supplier;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+import top.aiolife.record.client.ThirdPartyJson;
 
 /** 编程页面的数据入口：仅代理固定只读操作，账号和凭证取自当前用户绑定。 */
 @Service
@@ -29,7 +29,7 @@ public class CodingPlatformService {
     CodingPlatformService(IUserThirdPartyAccountService bindings, RestClient.Builder builder) {
         this.bindings = bindings;
         this.client = builder
-                .configureMessageConverters(converters -> converters.withJsonConverter(new MappingJackson2HttpMessageConverter()))
+                .configureMessageConverters(converters -> converters.withJsonConverter(ThirdPartyJson.converter()))
                 .build();
     }
 
@@ -79,6 +79,11 @@ public class CodingPlatformService {
     }
 
     public JsonNode leetcode(long userId, String section) {
+        return leetcodeForBinding(binding(userId, "leetcode"), section);
+    }
+
+    /** 同一轮统计绑定的账号只读取一次，避免在切换账号期间混入其他账号的历史。 */
+    public JsonNode leetcodeForBinding(UserThirdPartyAccountEntity bind, String section) {
         String query = switch (section) {
             case "profile" -> "query($userSlug:String!){userProfilePublicProfile(userSlug:$userSlug){siteRanking profile{reputation countryName}} userProfileUserQuestionProgress(userSlug:$userSlug){numAcceptedQuestions{difficulty count} numFailedQuestions{difficulty count} numUntouchedQuestions{difficulty count}}}";
             case "contest" -> "query($userSlug:String!){userContestRanking(userSlug:$userSlug){attendedContestsCount rating globalRanking localRanking globalTotalParticipants localTotalParticipants topPercentage}}";
@@ -87,7 +92,6 @@ public class CodingPlatformService {
             case "recent" -> "query($userSlug:String!){recentACSubmissions(userSlug:$userSlug){submissionId submitTime question{title translatedTitle titleSlug questionFrontendId}}}";
             default -> throw new IllegalArgumentException("LeetCode 查询类型无效");
         };
-        var bind = binding(userId, "leetcode");
         String endpoint = section.equals("profile") || section.equals("daily")
                 ? "https://leetcode.cn/graphql/" : "https://leetcode.cn/graphql/noj-go/";
         return exchange("LeetCode", () -> client.post().uri(endpoint)
@@ -133,7 +137,7 @@ public class CodingPlatformService {
     private void stringifyIds(JsonNode node) {
         if (node instanceof ObjectNode object) {
             for (String field : new String[]{"id", "submissionId", "questionFrontendId"}) {
-                if (object.path(field).isIntegralNumber()) object.put(field, object.get(field).asText());
+                if (object.path(field).isIntegralNumber()) object.put(field, object.get(field).asString());
             }
         }
         node.forEach(this::stringifyIds);

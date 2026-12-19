@@ -1,6 +1,7 @@
 package top.aiolife.record.filter;
 
 import cn.dev33.satoken.stp.StpUtil;
+import cn.dev33.satoken.util.SaTokenConsts;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -14,6 +15,7 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.LinkedHashSet;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
@@ -25,6 +27,8 @@ import top.aiolife.record.notification.NotificationCryptoService;
  * 只补齐请求凭据，不跳过现有 Sa-Token、账号状态和二级锁检查；不向腾讯转发此 Cookie。
  */
 @Component
+// Sa-Token 在进入过滤链时绑定请求，须先将代理 Cookie 转换为请求头。
+@Order(SaTokenConsts.SA_TOKEN_CONTEXT_FILTER_ORDER - 1)
 @RequiredArgsConstructor
 public class TencentMapProxySessionFilter extends OncePerRequestFilter {
     public static final String PATH = "/life-footprints/map/tencent-proxy";

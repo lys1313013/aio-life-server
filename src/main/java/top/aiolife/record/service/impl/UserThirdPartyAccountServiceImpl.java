@@ -11,6 +11,7 @@ import top.aiolife.record.client.ThirdPartyAccountVerificationClient;
 import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
 import top.aiolife.record.notification.NotificationCryptoService;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
+import top.aiolife.record.pojo.req.UserThirdPartyAccountUpdateReq;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountVerifyReq;
 import top.aiolife.record.pojo.vo.UserThirdPartyAccountVerifyVO;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
@@ -117,7 +118,8 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
     }
 
     @Override
-    public boolean updateForUser(long userId, UserThirdPartyAccountEntity entity) {
+    public boolean updateForUser(long userId, UserThirdPartyAccountEntity entity,
+                                 UserThirdPartyAccountUpdateReq request) {
         entity.setUserId(userId);
 
         // 检查记录是否存在
@@ -129,6 +131,11 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
             throw new IllegalArgumentException("记录不存在或无权操作");
         }
 
+        String platform = entity.getPlatform() == null ? exist.getPlatform() : entity.getPlatform();
+        boolean clearToken = request.hasField("accessToken") && request.getAccessToken() == null;
+        if (clearToken && (SHANBAY.equalsIgnoreCase(platform) || "weread".equalsIgnoreCase(platform))) {
+            throw new IllegalArgumentException("此平台需要 API Key，请使用解绑操作");
+        }
         if (SHANBAY.equalsIgnoreCase(exist.getPlatform()) || SHANBAY.equalsIgnoreCase(entity.getPlatform())) {
             if (!SHANBAY.equalsIgnoreCase(exist.getPlatform())
                     || (entity.getPlatform() != null && !SHANBAY.equalsIgnoreCase(entity.getPlatform()))) {
@@ -149,9 +156,12 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
             return true;
         }
 
-        boolean duolingo = "duolingo".equals(entity.getPlatform() == null ? exist.getPlatform() : entity.getPlatform());
+        boolean duolingo = "duolingo".equals(platform);
         if (duolingo) {
-            prepareDuolingoBinding(entity);
+            if (request.hasField("platformUsername") || !"duolingo".equals(exist.getPlatform())) {
+                prepareDuolingoBinding(entity);
+            }
+            entity.setAccessToken(null);
         }
         entity.fillUpdateCommonField(userId);
 
@@ -165,14 +175,24 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
         boolean success;
         try {
             // 切换到仅使用公开账号的多邻国时，同时清除旧平台凭证。
-            success = duolingo ? lambdaUpdate()
-                    .eq(UserThirdPartyAccountEntity::getId, entity.getId())
-                    .eq(UserThirdPartyAccountEntity::getUserId, userId)
-                    .set(UserThirdPartyAccountEntity::getAccessTokenCiphertext, null)
-                    .update(entity) : updateById(entity);
+            boolean clearName = !SHANBAY.equalsIgnoreCase(platform)
+                    && request.hasField("platformUsername") && request.getPlatformUsername() == null;
+            boolean clearMeta = request.hasField("metaFields") && request.getMetaFields() == null;
+            if (duolingo || clearToken || clearName || clearMeta) {
+                success = lambdaUpdate()
+                        .eq(UserThirdPartyAccountEntity::getId, entity.getId())
+                        .eq(UserThirdPartyAccountEntity::getUserId, userId)
+                        .set(duolingo || clearToken, UserThirdPartyAccountEntity::getAccessTokenCiphertext, null)
+                        .set(clearName, UserThirdPartyAccountEntity::getPlatformUsername, null)
+                        .set(clearMeta, UserThirdPartyAccountEntity::getMetaFields, null)
+                        .update(entity);
+            } else {
+                success = updateById(entity);
+            }
         } catch (DuplicateKeyException e) {
             throw new IllegalArgumentException("该平台账号已绑定，请勿重复添加", e);
         }
+        if (!success) throw new IllegalArgumentException("记录不存在或无权操作");
         evictGithubVisibleCache(userId, exist.getPlatform());
         return success;
     }

@@ -1,7 +1,5 @@
 package top.aiolife.record.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -14,6 +12,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.record.pojo.vo.FootprintLocationVO;
 import top.aiolife.system.service.FootprintMapConfigService;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** 百度优先查询；请求显式指定 GCJ02，凭据只在后端使用。 */
 @Component
@@ -66,8 +66,8 @@ public class BaiduFootprintMapProvider extends AbstractFootprintMapProvider {
         var result = new ArrayList<FootprintLocationVO>();
         for (var item : root.path("results")) {
             if (!hasLocation(item.path("location"))) continue;
-            result.add(location(item, item.path("name").asText(), item.path("address").asText(),
-                    item.path("city").asText(), item.path("uid").asText(), true, "POI"));
+            result.add(location(item, item.path("name").asString(""), item.path("address").asString(""),
+                    item.path("city").asString(""), item.path("uid").asString(""), true, "POI"));
         }
         return result;
     }
@@ -80,8 +80,8 @@ public class BaiduFootprintMapProvider extends AbstractFootprintMapProvider {
         var root = query("/geocoding/v3/", Map.of("address", address, "ret_coordtype", "gcj02ll"));
         var result = root.path("result");
         if (!hasLocation(result.path("location"))) throw unavailable("未找到有效位置，请补充地址或在地图选点");
-        return location(result, address, address, "", "", result.path("precise").asInt() == 1,
-                result.path("level").asText());
+        return location(result, address, address, "", "", result.path("precise").asInt(0) == 1,
+                result.path("level").asString(""));
     }
 
     @Override
@@ -89,14 +89,14 @@ public class BaiduFootprintMapProvider extends AbstractFootprintMapProvider {
         var root = query("/reverse_geocoding/v3/", Map.of("location", latitude + "," + longitude,
                 "coordtype", "gcj02ll", "ret_coordtype", "gcj02ll", "extensions_poi", "0", "region_data_source", "1"));
         var result = root.path("result");
-        var address = result.path("formatted_address").asText();
+        var address = result.path("formatted_address").asString("");
         if (address.isBlank()) throw unavailable("暂未获取到地址，可手动填写");
         // 逆解析只补充描述，不能用上游返回的道路或 POI 中心点移动用户的选点。
-        return new FootprintLocationVO(address, address, result.path("addressComponent").path("city").asText(),
+        return new FootprintLocationVO(address, address, result.path("addressComponent").path("city").asString(""),
                 longitude, latitude, "GCJ02", null, true, "选点",
-                new FootprintLocationVO.Region(result.path("addressComponent").path("adcode").asText(),
-                        result.path("addressComponent").path("town_code").asText(),
-                        result.path("addressComponent").path("town").asText()));
+                new FootprintLocationVO.Region(result.path("addressComponent").path("adcode").asString(""),
+                        result.path("addressComponent").path("town_code").asString(""),
+                        result.path("addressComponent").path("town").asString("")));
     }
 
 }
