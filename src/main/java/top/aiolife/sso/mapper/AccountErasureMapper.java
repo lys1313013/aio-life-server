@@ -215,7 +215,15 @@ public interface AccountErasureMapper {
     @Delete("DELETE FROM \"data_export_job\" WHERE user_id = #{userId}")
     int purgeDataExportJob(@Param("userId") long userId, @Param("email") String email);
 
+    @Delete("DELETE FROM user_achievement WHERE user_id = #{userId}")
+    int purgeAchievements(@Param("userId") long userId);
+
+    @Delete("DELETE FROM achievement_day WHERE user_id = #{userId}")
+    int purgeAchievementDays(@Param("userId") long userId);
+
     default void purgePersonalRecords(long userId, String email) {
+        purgeAchievements(userId);
+        purgeAchievementDays(userId);
         purgeFeedbackReplies(userId, email);
         purgeApiLogs(userId, email);
         purgeImageTasks(userId, email);
