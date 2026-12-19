@@ -92,8 +92,7 @@ public class UserDictDataController {
     @PutMapping
     public ApiResponse<Boolean> update(@CurrentUserId String userId,
                                        @Valid @RequestBody UserDictDataUpdateReq entityReq) {
-        UserDictDataEntity entity = RecordApiConvertor.INSTANCE.fromUserDictDataUpdateReq(entityReq);
-        userDictDataService.updateDictData(entity.getId(), entity, IdCodec.decode(userId));
+        userDictDataService.updateDictData(entityReq, IdCodec.decode(userId));
         return ApiResponse.success(true);
     }
 

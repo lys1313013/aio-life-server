@@ -1,11 +1,11 @@
 package top.aiolife.system.service;
 
+import top.aiolife.config.JsonConfig;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -108,7 +108,7 @@ class ActivityLogPersistenceTest {
     }
     @Test void 业务事务回滚后独立日志事务仍保留() {
         var transactions = new DataSourceTransactionManager(dataSource);
-        var proxy = new ProxyFactory(new ActivityLogRecorder(mapper, mock(UserMapper.class), mock(ISysMenuMapper.class), new ObjectMapper()));
+        var proxy = new ProxyFactory(new ActivityLogRecorder(mapper, mock(UserMapper.class), mock(ISysMenuMapper.class), JsonConfig.apiMapper()));
         var interceptor = new TransactionInterceptor();
         interceptor.setTransactionManager(transactions);
         interceptor.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());

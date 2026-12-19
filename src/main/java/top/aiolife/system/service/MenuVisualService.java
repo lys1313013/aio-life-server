@@ -18,7 +18,7 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class MenuVisualService {
-    public static final MenuVisualVO DEFAULT = new MenuVisualVO(null, null, "lucide:layout-dashboard", null);
+    public static final MenuVisualVO DEFAULT = new MenuVisualVO(null, null, null, "lucide:layout-dashboard", null);
     private static final Map<String, List<String>> MENU_PATHS = Map.ofEntries(
         Map.entry("time", List.of("/time/time-tracker", "/time/timeTracker")),
         Map.entry("todo", List.of("/task/todo", "/task-center/todo")),
@@ -38,12 +38,13 @@ public class MenuVisualService {
         Map.entry("finance", List.of("/finance/dashboard", "/finance-management/dashboard")),
         Map.entry("video", List.of("/record/videoWatch", "/my-hub/videoWatch")),
         Map.entry("device", List.of("/my-hub/device")),
+        Map.entry("wardrobe", List.of("/wardrobe")),
         Map.entry("shanbay", List.of("/record/shanbay", "/my-hub/shanbay"))
     );
     private static final Map<String, MenuVisualVO> PUBLIC_VISUALS = Map.of(
-        "links", new MenuVisualVO(null, null, "lucide:layout-grid", null),
-        "duolingo", new MenuVisualVO(null, null, "svg:duolingo", null),
-        "shanbay", new MenuVisualVO(null, null, "svg:shanbay", null)
+        "links", new MenuVisualVO(null, null, null, "lucide:layout-grid", null),
+        "duolingo", new MenuVisualVO(null, null, null, "svg:duolingo", null),
+        "shanbay", new MenuVisualVO(null, null, null, "svg:shanbay", null)
     );
 
     private final IMenuService menus;
@@ -99,10 +100,11 @@ public class MenuVisualService {
     private void flatten(List<MenuRouteVO> tree, List<MenuVisualVO> result) {
         if (tree == null) return;
         for (var menu : tree) {
-            Object configured = menu.getMeta() == null ? null : menu.getMeta().get("icon");
-            String icon = normalizeIcon(configured);
+            var meta = menu.getMeta();
+            String title = meta != null && meta.get("title") instanceof String name && !name.isBlank() ? name.trim() : null;
+            String icon = normalizeIcon(meta == null ? null : meta.get("icon"));
             String color = normalizeColor(menu.getIconColor());
-            result.add(new MenuVisualVO(menu.getId() == null ? null : menu.getId().toString(), menu.getPath(), icon, color));
+            result.add(new MenuVisualVO(menu.getId() == null ? null : menu.getId().toString(), menu.getPath(), title, icon, color));
             flatten(menu.getChildren(), result);
         }
     }

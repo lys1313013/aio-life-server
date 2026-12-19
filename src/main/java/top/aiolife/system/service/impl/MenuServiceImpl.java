@@ -2,8 +2,8 @@ package top.aiolife.system.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -202,7 +202,7 @@ public class MenuServiceImpl implements IMenuService {
     @Override
     public MenuAdminVO create(MenuSaveReq req, long userId) throws Exception {
         validateReq(req, false);
-        validateBinding(req, req.getPath());
+        validateBinding(req.getMeta(), req.getPath());
 
         SysMenuEntity entity = new SysMenuEntity();
         fillEntity(entity, req);
@@ -228,16 +228,27 @@ public class MenuServiceImpl implements IMenuService {
             }
         }
 
-        validateBinding(req, StringUtils.hasText(req.getPath()) ? req.getPath() : exist.getPath());
-        fillEntity(exist, req);
-        exist.fillUpdateCommonField(userId);
-        sysMenuMapper.updateById(exist);
-        if (req.getParentId() == null) {
-            sysMenuMapper.update(null, new LambdaUpdateWrapper<SysMenuEntity>()
-                    .eq(SysMenuEntity::getId, id)
-                    .set(SysMenuEntity::getParentId, null));
-        }
-        return toAdminVo(exist);
+        validateBinding(req.hasField("meta") ? req.getMeta() : readMeta(exist.getMeta()),
+                req.getPath() != null ? req.getPath() : exist.getPath());
+        var patch = new SysMenuEntity();
+        fillEntity(patch, req);
+        patch.fillUpdateCommonField(userId);
+        var update = new LambdaUpdateWrapper<SysMenuEntity>()
+                .eq(SysMenuEntity::getId, id)
+                .set(req.hasField("parentId"), SysMenuEntity::getParentId, patch.getParentId())
+                .set(req.getName() != null, SysMenuEntity::getName, patch.getName())
+                .set(req.getPath() != null, SysMenuEntity::getPath, patch.getPath())
+                .set(req.hasField("iconColor"), SysMenuEntity::getIconColor, patch.getIconColor())
+                .set(req.hasField("component"), SysMenuEntity::getComponent, patch.getComponent())
+                .set(req.hasField("redirect"), SysMenuEntity::getRedirect, patch.getRedirect())
+                .set(req.hasField("roles"), SysMenuEntity::getRoles, patch.getRoles())
+                .set(req.hasField("meta"), SysMenuEntity::getMeta, patch.getMeta())
+                .set(req.getSortOrder() != null, SysMenuEntity::getSortOrder, patch.getSortOrder())
+                .set(req.getVisibleClients() != null, SysMenuEntity::getVisibleClients, patch.getVisibleClients())
+                .set(SysMenuEntity::getUpdateUser, patch.getUpdateUser())
+                .set(SysMenuEntity::getUpdateTime, patch.getUpdateTime());
+        if (sysMenuMapper.update(null, update) != 1) throw new IllegalArgumentException("菜单不存在");
+        return toAdminVo(sysMenuMapper.selectById(id));
     }
 
     @Override
@@ -257,15 +268,11 @@ public class MenuServiceImpl implements IMenuService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public MenuAdminVO updateSort(long id, int sort, long userId) throws Exception {
-        SysMenuEntity exist = sysMenuMapper.selectById(id);
-        if (exist == null || !Objects.equals(exist.getIsDeleted(), 0)) {
-            throw new IllegalArgumentException("菜单不存在");
-        }
-        exist.setSortOrder(sort);
-        exist.fillUpdateCommonField(userId);
-        sysMenuMapper.updateById(exist);
-        return toAdminVo(exist);
+        var patch = new MenuSaveReq();
+        patch.setSortOrder(sort);
+        return update(id, patch, userId);
     }
 
     @Override
@@ -327,15 +334,13 @@ public class MenuServiceImpl implements IMenuService {
             throw new IllegalArgumentException("请求体不能为空");
         }
         validateVisibleClients(req.getVisibleClients());
-        if (!isUpdate) {
-            if (!StringUtils.hasText(req.getPath())) {
-                throw new IllegalArgumentException("path 不能为空");
-            }
-            if (existsPath(req.getPath(), null)) {
-                throw new IllegalArgumentException("path 已存在");
-            }
+        if ((!isUpdate || req.getPath() != null) && !StringUtils.hasText(req.getPath())) {
+            throw new IllegalArgumentException("path 不能为空");
         }
-        if (!StringUtils.hasText(req.getName())) {
+        if (!isUpdate && existsPath(req.getPath(), null)) {
+            throw new IllegalArgumentException("path 已存在");
+        }
+        if ((!isUpdate || req.getName() != null) && !StringUtils.hasText(req.getName())) {
             throw new IllegalArgumentException("name 不能为空");
         }
         if (StringUtils.hasText(req.getPath()) && req.getPath().length() > 255) {
@@ -350,8 +355,7 @@ public class MenuServiceImpl implements IMenuService {
         }
     }
 
-    private void validateBinding(MenuSaveReq req, String path) {
-        var meta = req.getMeta();
+    private void validateBinding(Map<String, Object> meta, String path) {
         if (meta == null || !meta.containsKey(REQUIRED_BINDING)) return;
         if (!(meta.get(REQUIRED_BINDING) instanceof String platform) || !BINDING_PLATFORMS.contains(platform)) {
             throw new IllegalArgumentException("菜单显示所需账号的平台无效");

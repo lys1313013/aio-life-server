@@ -3,7 +3,7 @@ package top.aiolife.system.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
 import cn.hutool.http.useragent.UserAgentUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -63,7 +63,7 @@ public class ActivityLogRecorder {
         for (var menu : menus) {
             if (pagePath.equals(menu.getPath()) || pagePath.startsWith(menu.getPath() + "/")) {
                 try {
-                    return objectMapper.readTree(menu.getMeta()).path("title").asText(fallback);
+                    return objectMapper.readTree(menu.getMeta()).path("title").asString(fallback);
                 } catch (Exception ignored) {
                     return fallback;
                 }

@@ -1,8 +1,8 @@
 package top.aiolife.system.service;
 
+import top.aiolife.config.JsonConfig;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.ibatis.session.LocalCacheScope;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
@@ -40,7 +40,7 @@ class IntegrationConfigPersistenceTest {
             invocation.<Runnable>getArgument(1).run(); return true;
         });
         var crypto = new NotificationCryptoService("synthetic-test-master-key");
-        var json = new ObjectMapper();
+        var json = JsonConfig.apiMapper();
         var defaults = new IntegrationConfigProperties();
         try (var writerSession = factory.getObject().openSession(true);
              var readerSession = factory.getObject().openSession(true)) {

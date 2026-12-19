@@ -1,15 +1,14 @@
 package top.aiolife.system.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -148,11 +147,12 @@ public class QuerySchemaService {
         entity.setDisplayName(value.displayName().strip());
         entity.setRelationKind(value.relationKind());
         entity.setCardinality(value.cardinality());
-        entity.setDescription(Objects.requireNonNullElse(value.description(), "").strip());
+        if (value.description() == null) throw new IllegalArgumentException("关系说明可传空字符串");
+        entity.setDescription(value.description().strip());
         try {
             entity.setColumnMapping(json.writeValueAsString(value.columnMapping()));
             entity.setConditions(json.writeValueAsString(value.conditions()));
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("无法编码关系配置", exception);
         }
     }
@@ -164,7 +164,7 @@ public class QuerySchemaService {
                     json.readValue(entity.getColumnMapping(), new TypeReference<List<SchemaColumnMapping>>() {}),
                     json.readValue(entity.getConditions(), new TypeReference<List<SchemaRelationCondition>>() {}),
                     entity.getDescription());
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("无法读取关系配置 " + entity.getId(), exception);
         }
     }

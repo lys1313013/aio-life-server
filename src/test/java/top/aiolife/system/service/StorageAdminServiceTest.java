@@ -15,7 +15,6 @@ import java.util.List;
 import okhttp3.Headers;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.config.JsonConfig;
@@ -83,8 +82,8 @@ class StorageAdminServiceTest {
             assertTrue(second.contains("max-keys=2"));
             assertTrue(second.contains("delimiter=%2F"));
             assertTrue(second.contains("prefix=%E4%B8%AD%E6%96%87%20%2B%23%2F"));
-            var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
-            assertEquals("123", json.readTree(json.writeValueAsString(page)).path("items").get(1).path("size").asText());
+            var json = JsonConfig.apiMapper();
+            assertEquals("123", json.readTree(json.writeValueAsString(page)).path("items").get(1).path("size").asString());
         } finally {
             server.stop(0);
         }

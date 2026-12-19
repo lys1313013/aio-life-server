@@ -1,8 +1,8 @@
 package top.aiolife.system.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -93,9 +93,8 @@ public class QuickNavServiceImpl implements IQuickNavService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public List<QuickNavItemVO> saveMy(long userId, List<String> roles, QuickNavSaveReq req, MenuClient client) {
-        List<QuickNavSaveReq.Item> items = req == null || req.getItems() == null
-                ? List.of()
-                : req.getItems();
+        if (req == null || req.getItems() == null) throw new IllegalArgumentException("请提交快捷导航列表");
+        List<QuickNavSaveReq.Item> items = req.getItems();
 
         Set<Long> accessible = menuService.getAccessibleMenuIds(userId, roles, client);
         validateSavePayload(userId, items, accessible);
@@ -196,7 +195,7 @@ public class QuickNavServiceImpl implements IQuickNavService {
         Set<Long> seenMenu = new HashSet<>();
         Set<Integer> seenOrder = new HashSet<>();
         for (QuickNavSaveReq.Item item : items) {
-            if (item.getMenuId() == null || item.getSortOrder() == null || item.getIsEnabled() == null) {
+            if (item == null || item.getMenuId() == null || item.getSortOrder() == null || item.getIsEnabled() == null) {
                 throw new IllegalArgumentException("快捷导航项字段不完整");
             }
             if (item.getIsEnabled() != 0 && item.getIsEnabled() != 1) {

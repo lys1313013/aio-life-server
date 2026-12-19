@@ -1,6 +1,7 @@
 package top.aiolife.system.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import top.aiolife.config.JsonConfig;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import top.aiolife.core.lock.DistributedLockExecutor;
@@ -17,7 +18,7 @@ import static org.mockito.Mockito.*;
 class FootprintTencentConfigServiceTest {
     private final ISystemConfigMapper mapper = mock(ISystemConfigMapper.class);
     private final DistributedLockExecutor locks = mock(DistributedLockExecutor.class);
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = JsonConfig.apiMapper();
     private final FootprintTencentConfigService service = new FootprintTencentConfigService(mapper,
             new NotificationCryptoService("synthetic-test-master"), json, locks);
     private SystemConfigEntity row;

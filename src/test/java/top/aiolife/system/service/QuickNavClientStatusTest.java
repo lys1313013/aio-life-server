@@ -1,6 +1,6 @@
 package top.aiolife.system.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import top.aiolife.config.JsonConfig;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import top.aiolife.system.mapper.ISysMenuMapper;
@@ -17,11 +17,22 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class QuickNavClientStatusTest {
+    @Test void 缺少列表或提交空值不可删除快捷导航() throws Exception {
+        var rows = mock(IUserQuickNavMapper.class);
+        var json = JsonConfig.apiMapper();
+        var service = new QuickNavServiceImpl(rows, mock(ISysMenuMapper.class), mock(IMenuService.class), json);
+        for (String input : List.of("{}", "{\"items\":null}", "{\"items\":[null]}")) {
+            var req = json.readValue(input, QuickNavSaveReq.class);
+            assertThrows(IllegalArgumentException.class, () -> service.saveMy(7L, List.of("user"), req));
+        }
+        verifyNoInteractions(rows);
+    }
+
     @Test void 快捷导航最多保存十五项() {
         var rows = mock(IUserQuickNavMapper.class);
         var menus = mock(ISysMenuMapper.class);
         var access = mock(IMenuService.class);
-        var service = new QuickNavServiceImpl(rows, menus, access, new ObjectMapper());
+        var service = new QuickNavServiceImpl(rows, menus, access, JsonConfig.apiMapper());
         when(access.getAccessibleMenuIds(7L, List.of("user"), MenuClient.MOBILE))
                 .thenReturn(IntStream.rangeClosed(1, 16).mapToObj(i -> (long) i).collect(java.util.stream.Collectors.toSet()));
         var req = new QuickNavSaveReq();
@@ -42,7 +53,7 @@ class QuickNavClientStatusTest {
         var rows = mock(IUserQuickNavMapper.class);
         var menus = mock(ISysMenuMapper.class);
         var access = mock(IMenuService.class);
-        var service = new QuickNavServiceImpl(rows, menus, access, new ObjectMapper());
+        var service = new QuickNavServiceImpl(rows, menus, access, JsonConfig.apiMapper());
         var webRow = new UserQuickNavEntity(); webRow.setMenuId(1L); webRow.setIsEnabled(1); webRow.setSortOrder(0);
         var mobileRow = new UserQuickNavEntity(); mobileRow.setMenuId(2L); mobileRow.setIsEnabled(1); mobileRow.setSortOrder(1);
         when(rows.selectList(any())).thenReturn(List.of(webRow, mobileRow));

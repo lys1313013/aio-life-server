@@ -17,5 +17,5 @@ public record SchemaRelationSaveReq(
         @NotBlank @Pattern(regexp = "(1|0[.][.]1|N|0[.][.]N):(1|0[.][.]1|N|0[.][.]N)") String cardinality,
         @NotEmpty @Size(max = 16) List<@Valid @NotNull SchemaColumnMapping> columnMapping,
         @NotNull @Size(max = 16) List<@Valid @NotNull SchemaRelationCondition> conditions,
-        @Size(max = 800) String description
+        @NotNull @Size(max = 800) String description
 ) {}

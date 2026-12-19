@@ -64,9 +64,8 @@ public class SysDictTypeAdminController {
     public ApiResponse<Boolean> update(@CurrentUserId String userId,
                                        @PathVariable("id") String id,
                                        @Valid @RequestBody SysDictTypeUpdateReq entityReq) {
-        SysDictTypeEntity entity = RecordApiConvertor.INSTANCE.fromSysDictTypeUpdateReq(entityReq);
         return ApiResponse.success(sysDictService.updateSysDictType(
-                IdCodec.decode(id), entity, IdCodec.decode(userId)));
+                IdCodec.decode(id), entityReq, IdCodec.decode(userId)));
     }
 
     @Operation(summary = "管理员删除系统字典类型")

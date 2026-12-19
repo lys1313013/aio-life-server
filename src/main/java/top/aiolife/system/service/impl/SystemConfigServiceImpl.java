@@ -101,6 +101,12 @@ public class SystemConfigServiceImpl implements ISystemConfigService {
 
     @Override
     public SystemConfigVO update(String key, SystemConfigUpdateReq req, long operatorId) {
+        if (req == null || !req.hasField("configValue")) throw new IllegalArgumentException("请提交配置值");
+        if (req.getConfigValue() == null && (IntegrationSystemConfigService.KEYS.contains(key)
+                || FootprintTencentConfigService.KEY.equals(key) || FootprintMapConfigService.KEY.equals(key)
+                || WechatSystemConfigService.KEY.equals(key))) {
+            throw new IllegalArgumentException("请提交完整的配置 JSON");
+        }
         if (key != null && IntegrationSystemConfigService.KEYS.contains(key)) return integrations.save(key, req.getConfigValue(), operatorId);
         if (FootprintTencentConfigService.KEY.equals(key)) return footprintTencentConfig.save(req.getConfigValue(), operatorId);
         if (FootprintMapConfigService.KEY.equals(key)) return footprintMapConfig.save(req.getConfigValue(), operatorId);

@@ -2,11 +2,10 @@ package top.aiolife.system.api;
 
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.config.SaTokenConfig;
-import cn.dev33.satoken.context.SaTokenContext;
+import top.aiolife.support.SaTokenServletFixture;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import cn.dev33.satoken.interceptor.SaInterceptor;
-import cn.dev33.satoken.spring.SaTokenContextForSpringInJakartaServlet;
 import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
@@ -31,6 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** 真实 Sa-Token 登录会话、角色注解与 MVC 拦截器；仅存储服务及角色数据源模拟。 */
 class StorageAdminAuthorizationTest {
+    private final SaTokenServletFixture servlet = new SaTokenServletFixture();
     private MockMvc mvc;
     private StorageAdminService service;
     private StpInterface roles;
@@ -38,14 +38,12 @@ class StorageAdminAuthorizationTest {
     private final PreviousState previous = new PreviousState();
 
     private static class PreviousState {
-        final SaTokenContext context = SaManager.getSaTokenContext();
         final SaTokenDao dao = SaManager.getSaTokenDao();
         final StpInterface roles = SaManager.getStpInterface();
     }
 
     @BeforeEach
     void setup() throws Exception {
-        SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
         SaManager.setSaTokenDao(new SaTokenDaoDefaultImpl());
         roles = mock(StpInterface.class);
         when(roles.getRoleList(any(), any())).thenAnswer(call ->
@@ -56,6 +54,7 @@ class StorageAdminAuthorizationTest {
         service = mock(StorageAdminService.class);
         when(service.list(any())).thenReturn(new StoragePageVO("business", "", List.of(), null));
         mvc = MockMvcBuilders.standaloneSetup(new StorageAdminController(service))
+                .addFilters(servlet.install())
                 .setControllerAdvice(new StorageAdminExceptionHandler(), new ExceptionHandle())
                 .addInterceptors(new SaInterceptor(handler -> StpUtil.checkLogin())).build();
     }
@@ -63,7 +62,7 @@ class StorageAdminAuthorizationTest {
     @AfterEach
     void restore() {
         StpUtil.setStpLogic(previousLogic);
-        SaManager.setSaTokenContext(previous.context);
+        servlet.close();
         SaManager.setSaTokenDao(previous.dao);
         SaManager.setStpInterface(previous.roles);
     }

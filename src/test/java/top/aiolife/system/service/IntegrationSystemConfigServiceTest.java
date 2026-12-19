@@ -1,10 +1,11 @@
 package top.aiolife.system.service;
 
+import top.aiolife.config.JsonConfig;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import top.aiolife.core.lock.DistributedLockExecutor;
@@ -23,7 +24,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class IntegrationSystemConfigServiceTest {
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = JsonConfig.apiMapper();
     private final ISystemConfigMapper mapper = mock(ISystemConfigMapper.class);
     private final DistributedLockExecutor locks = mock(DistributedLockExecutor.class);
     private final NotificationCryptoService crypto = new NotificationCryptoService("synthetic-test-master-key");
@@ -67,7 +68,7 @@ class IntegrationSystemConfigServiceTest {
         assertEquals(9L, row.getCreateUser());
         assertFalse(row.getConfigValue().contains("new-secret"));
         assertFalse(json.readTree(row.getConfigValue()).has("apiKey"));
-        assertEquals("new-secret", crypto.decrypt(json.readTree(row.getConfigValue()).get("apiKeyCiphertext").asText()));
+        assertEquals("new-secret", crypto.decrypt(json.readTree(row.getConfigValue()).get("apiKeyCiphertext").asString()));
         defaults.getMbti().setApiKey("changed-environment");
         defaults.getMbti().setBaseUrl("https://changed.example.com");
         var snapshot = service.mbti();

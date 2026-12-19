@@ -1,6 +1,7 @@
 package top.aiolife.system.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import top.aiolife.config.JsonConfig;
+import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -20,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ActivityLogParametersTest {
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = JsonConfig.apiMapper();
     private final ActivityLogParameters collector = new ActivityLogParameters(json);
 
     public void endpoint(@RequestBody Map<String, Object> body) {}
@@ -41,8 +42,8 @@ class ActivityLogParametersTest {
         var value = collector.capture(request, point(Map.of("projectId", 9223372036854775806L, "content", "private notes")), "/tasks/{id}");
         // 默认规则明确允许分页、路径 ID 和列 ID，不采集自由文本。
         var tree = json.readTree(value);
-        assertEquals("9223372036854775806", tree.at("/body/projectId").asText());
-        assertEquals("9223372036854775806", tree.at("/path/id").asText());
+        assertEquals("9223372036854775806", tree.at("/body/projectId").asString());
+        assertEquals("9223372036854775806", tree.at("/path/id").asString());
         assertEquals(2, tree.at("/query/page").size());
         assertFalse(value.contains("secret")); assertFalse(value.contains("private notes"));
     }
@@ -52,9 +53,9 @@ class ActivityLogParametersTest {
                 "website", "https://user:pass@example.com/?token=secret"), "access_token", "never-store");
         String value = collector.capture(new MockHttpServletRequest(), point(body), "/tasks");
         var tree = json.readTree(value);
-        assertEquals("[REDACTED]", tree.at("/body/status/Password").asText());
-        assertEquals("[REDACTED]", tree.at("/body/status/child/0/api-key").asText());
-        assertEquals("[REDACTED]", tree.at("/body/status/website").asText());
+        assertEquals("[REDACTED]", tree.at("/body/status/Password").asString());
+        assertEquals("[REDACTED]", tree.at("/body/status/child/0/api-key").asString());
+        assertEquals("[REDACTED]", tree.at("/body/status/website").asString());
         assertFalse(value.contains("never-store")); assertFalse(value.contains("token=secret"));
     }
 
@@ -90,10 +91,10 @@ class ActivityLogParametersTest {
         request.setQueryString("projectId=7&projectId=8");
         request.addParameter("projectId", "7", "8", "9", "10");
         var tree = json.readTree(collector.capture(request, point(null), "/tasks"));
-        assertEquals("7",tree.at("/query/projectId/0").asText());
-        assertEquals("8",tree.at("/query/projectId/1").asText());
-        assertEquals("9",tree.at("/body/projectId/0").asText());
-        assertEquals("10",tree.at("/body/projectId/1").asText());
+        assertEquals("7",tree.at("/query/projectId/0").asString());
+        assertEquals("8",tree.at("/query/projectId/1").asString());
+        assertEquals("9",tree.at("/body/projectId/0").asString());
+        assertEquals("10",tree.at("/body/projectId/1").asString());
     }
 
     @Test void 早期过滤器保留原请求并将时刻截断到毫秒避免数据库跨日舍入() throws Exception {

@@ -23,7 +23,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -32,6 +31,8 @@ import top.aiolife.config.RedisConfig;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.record.mapper.UserDictDataMapper;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
+import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
 import top.aiolife.record.service.UserDictDataCache;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -143,7 +144,9 @@ class UserDictDataCacheTest {
         doReturn(row(7L, 1L, TYPE)).when(service).getById(7L);
         doReturn(true).when(service).update(any(UserDictDataEntity.class), anyWrapper());
         TransactionSynchronizationManager.initSynchronization();
-        service.updateDictData(7L, row(7L, 1L, "income_type"), 1L);
+        var patch = new UserDictDataUpdateReq();
+        patch.setId(7L); patch.setDictType("income_type");
+        service.updateDictData(patch, 1L);
         assertCached(1L, TYPE, true);
         assertCached(1L, "income_type", true);
         TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
@@ -179,7 +182,7 @@ class UserDictDataCacheTest {
         warm();
         doReturn(row(7L, null, TYPE)).when(service).getById(7L);
         doReturn(null).when(service).getOne(anyWrapper());
-        doReturn(true).when(service).save(any(UserDictDataEntity.class));
+        when(mapper.insertOverride(any())).thenReturn(1);
         service.deleteDictData(7L, 1L);
         assertCached(1L, TYPE, false);
         assertCached(null, TYPE, true);
@@ -193,10 +196,11 @@ class UserDictDataCacheTest {
         base.setIsReadonly(1);
         doReturn(base).when(service).getById(7L);
         doReturn(row(8L, 1L, TYPE)).when(service).getOne(anyWrapper());
-        doReturn(true).when(service).updateById(any(UserDictDataEntity.class));
-        var updates = row(7L, 1L, TYPE);
+        doReturn(true).when(service).update(any(UserDictDataEntity.class), anyWrapper());
+        var updates = new UserDictDataUpdateReq();
+        updates.setId(7L);
         updates.setIsEnabled(0);
-        service.updateDictData(7L, updates, 1L);
+        service.updateDictData(updates, 1L);
         assertCached(1L, TYPE, false);
         assertCached(null, TYPE, true);
     }
@@ -211,9 +215,11 @@ class UserDictDataCacheTest {
         assertEquals(7L, service.listUserVisibleDictData(1L, TYPE).getFirst().getId());
         assertEquals(7L, service.listUserVisibleDictData(2L, TYPE).getFirst().getId());
         doReturn(row(7L, null, TYPE)).when(mapper).lockCategory(7L);
-        doReturn(true).when(service).updateById(any(UserDictDataEntity.class));
+        doReturn(true).when(service).update(any(UserDictDataEntity.class), anyWrapper());
         cache().put(UserDictDataCache.key(null, "income_type"), List.of());
-        assertTrue(service.updateBaseDictData(7L, row(7L, null, "income_type")));
+        var patch = new UserDictDataAdminUpdateReq();
+        patch.setDictType("income_type");
+        assertTrue(service.updateBaseDictData(7L, patch));
         assertCached(null, TYPE, false);
         assertCached(null, "income_type", false);
         cache().put(UserDictDataCache.key(null, TYPE), List.of());
@@ -228,7 +234,7 @@ class UserDictDataCacheTest {
     void testAdminFailure_越权与写入失败不清缓存() {
         warm();
         doReturn(row(7L, 2L, TYPE)).when(mapper).lockCategory(7L);
-        assertThrows(RuntimeException.class, () -> service.updateBaseDictData(7L, row(7L, null, TYPE)));
+        assertThrows(RuntimeException.class, () -> service.updateBaseDictData(7L, new UserDictDataAdminUpdateReq()));
         assertThrows(RuntimeException.class, () -> service.deleteBaseDictData(7L));
         doReturn(false).when(service).save(any(UserDictDataEntity.class));
         assertFalse(service.createBaseDictData(row(null, null, TYPE)));
@@ -268,7 +274,7 @@ class UserDictDataCacheTest {
 
     @Test
     void testRedisConfiguration_六十分钟过期且大整数日期空列表可往返() {
-        var json = new JsonConfig().jacksonObjectMapper(Jackson2ObjectMapperBuilder.json());
+        var json = JsonConfig.apiMapper();
         var manager = new RedisConfig().cacheManager(mock(RedisConnectionFactory.class), json);
         manager.afterPropertiesSet();
         var config = manager.getCacheConfigurations().get(UserDictDataCache.CACHE_NAME);

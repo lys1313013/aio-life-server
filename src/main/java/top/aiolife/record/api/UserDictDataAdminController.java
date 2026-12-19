@@ -81,8 +81,7 @@ public class UserDictDataAdminController {
     @PutMapping("/{id}")
     public ApiResponse<Boolean> adminUpdate(@PathVariable("id") String id,
                                             @Valid @RequestBody UserDictDataAdminUpdateReq entityReq) {
-        UserDictDataEntity entity = RecordApiConvertor.INSTANCE.fromUserDictDataAdminUpdateReq(entityReq);
-        return ApiResponse.success(userDictDataService.updateBaseDictData(IdCodec.decode(id), entity));
+        return ApiResponse.success(userDictDataService.updateBaseDictData(IdCodec.decode(id), entityReq));
     }
 
     /**

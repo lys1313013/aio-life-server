@@ -1,8 +1,9 @@
 package top.aiolife.system.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import top.aiolife.config.JsonConfig;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.record.config.FootprintMapProperties;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import top.aiolife.core.lock.DistributedLockExecutor;
@@ -19,7 +20,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class FootprintMapConfigServiceTest {
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = JsonConfig.apiMapper();
     private final ISystemConfigMapper mapper = mock(ISystemConfigMapper.class);
     private final DistributedLockExecutor locks = mock(DistributedLockExecutor.class);
     private final NotificationCryptoService crypto = new NotificationCryptoService("synthetic-test-master-key");
@@ -50,7 +51,7 @@ class FootprintMapConfigServiceTest {
         assertFalse(stored.has("serviceAk"));
         assertFalse(stored.has("clearServiceAk"));
         assertFalse(row.getConfigValue().contains("synthetic-service"));
-        assertEquals("synthetic-service", crypto.decrypt(stored.get("serviceAkCiphertext").asText()));
+        assertEquals("synthetic-service", crypto.decrypt(stored.get("serviceAkCiphertext").asString()));
         assertEquals("synthetic-service", service.serviceKey());
         assertEquals(FootprintMapConfigService.DEFAULT_TILE_URL, service.tileSource().url());
         assertEquals("WGS84", service.tileSource().coordinateSystem());

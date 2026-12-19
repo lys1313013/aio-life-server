@@ -1,9 +1,9 @@
 package top.aiolife.system.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,15 +34,15 @@ public class IntegrationSystemConfigService {
 
     public MbtiSnapshot mbti() {
         ObjectNode value = current(load(MBTI_KEY));
-        return new MbtiSnapshot(secret(value), value.path("baseUrl").asText());
+        return new MbtiSnapshot(secret(value), value.path("baseUrl").asString());
     }
 
     public SystemConfigVO getAdminConfig(String key) {
         requireKey(key);
         SystemConfigEntity row = load(key);
         ObjectNode value = current(row);
-        boolean configured = StringUtils.hasText(value.path("apiKey").asText())
-                || StringUtils.hasText(value.path("apiKeyCiphertext").asText());
+        boolean configured = StringUtils.hasText(value.path("apiKey").asString())
+                || StringUtils.hasText(value.path("apiKeyCiphertext").asString());
         value.remove(List.of("apiKey", "apiKeyCiphertext"));
         value.put("apiKeyConfigured", configured);
         SystemConfigVO vo = new SystemConfigVO();
@@ -77,7 +77,7 @@ public class IntegrationSystemConfigService {
                 throw new IllegalArgumentException("API Key 格式无效");
             }
             if (clear && !replacement.isEmpty()) throw new IllegalArgumentException("清除密钥时不能同时填写新密钥");
-            if (MBTI_KEY.equals(key) && !stored.path("baseUrl").asText().equals(previous.path("baseUrl").asText())
+            if (MBTI_KEY.equals(key) && !stored.path("baseUrl").asString().equals(previous.path("baseUrl").asString())
                     && replacement.isEmpty() && !clear && !secret(previous).isEmpty()) {
                 throw new IllegalArgumentException("修改接口地址时请重新填写 API Key 或明确清除，避免将原密钥发送至新地址");
             }
@@ -129,13 +129,13 @@ public class IntegrationSystemConfigService {
     }
 
     private String secret(ObjectNode value) {
-        String ciphertext = value.path("apiKeyCiphertext").asText("");
-        return StringUtils.hasText(ciphertext) ? crypto.decrypt(ciphertext) : value.path("apiKey").asText("").trim();
+        String ciphertext = value.path("apiKeyCiphertext").asString("");
+        return StringUtils.hasText(ciphertext) ? crypto.decrypt(ciphertext) : value.path("apiKey").asString("").trim();
     }
 
     private String text(ObjectNode value, String name) {
-        if (!value.path(name).isTextual()) throw new IllegalArgumentException(name + " 必须是字符串");
-        return value.path(name).asText();
+        if (!value.path(name).isString()) throw new IllegalArgumentException(name + " 必须是字符串");
+        return value.path(name).asString();
     }
 
     private boolean bool(ObjectNode value, String name) {

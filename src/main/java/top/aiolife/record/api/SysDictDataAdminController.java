@@ -67,9 +67,8 @@ public class SysDictDataAdminController {
     public ApiResponse<Boolean> update(@CurrentUserId String userId,
                                        @PathVariable("id") String id,
                                        @Valid @RequestBody SysDictDataUpdateReq entityReq) {
-        SysDictDataEntity entity = RecordApiConvertor.INSTANCE.fromSysDictDataUpdateReq(entityReq);
         return ApiResponse.success(sysDictService.updateSysDictData(
-                IdCodec.decode(id), entity, IdCodec.decode(userId)));
+                IdCodec.decode(id), entityReq, IdCodec.decode(userId)));
     }
 
     @Operation(summary = "管理员删除系统字典数据")

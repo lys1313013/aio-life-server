@@ -50,7 +50,7 @@ public class MenuController {
         return ApiResponse.success(menuService.getAccessibleMenuTree(currentUser, roles, MenuClient.parse(client)));
     }
 
-    @Operation(summary = "查询业务图标和颜色")
+    @Operation(summary = "查询菜单名称、图标和颜色")
     @GetMapping("/visuals")
     public ApiResponse<MenuVisualsVO> visuals(
             @CurrentUserId String userId,

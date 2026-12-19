@@ -1,8 +1,9 @@
 package top.aiolife.system.service;
 
+import tools.jackson.databind.DatabindException;
+import top.aiolife.config.JsonConfig;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.ibatis.session.SqlSession;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -57,7 +58,7 @@ class MenuClientStatusTest {
         var lock = new UserSecondaryLockMenuEntity(); lock.setMenuId(1L);
         when(lockMapper.selectForAccessControl(7L)).thenReturn(List.of(lock));
         var reader = new MenuAccessReader(mapper);
-        service = new MenuServiceImpl(mapper, accountMapper, new ObjectMapper(), reader);
+        service = new MenuServiceImpl(mapper, accountMapper, JsonConfig.apiMapper(), reader);
         locks = new SecondaryLockMenuResolver(lockMapper, reader);
         jdbc.update("""
                 INSERT INTO sys_menu(id,parent_id,name,path,component,sort_order,visible_clients,is_deleted) VALUES
@@ -70,6 +71,38 @@ class MenuClientStatusTest {
     }
 
     @AfterEach void close() { session.close(); jdbc.execute("DROP ALL OBJECTS"); }
+
+    @Test void 局部更新保留父级角色和排序且显式清空可空字段() throws Exception {
+        jdbc.update("UPDATE sys_menu SET roles='admin', sort_order=9, icon_color='#427bea', redirect='/old', meta=? WHERE id=2",
+                "{\"title\":\"Child\"}");
+        var json = JsonConfig.apiMapper();
+        var saved = service.update(2L, json.readValue("{\"name\":\"Edited\"}", MenuSaveReq.class), 7L);
+        assertEquals(1L, saved.getParentId());
+        assertEquals("admin", saved.getRoles());
+        assertEquals(9, saved.getSortOrder());
+        assertEquals("#427bea", saved.getIconColor());
+        assertEquals("sample/index", saved.getComponent());
+        assertEquals("/old", saved.getRedirect());
+        assertEquals("Child", saved.getMeta().get("title"));
+        service.update(2L, json.readValue("""
+                {"parentId":null,"roles":null,"component":null,"redirect":null,"meta":null,
+                 "iconColor":null,"sortOrder":0,"visibleClients":0}
+                """, MenuSaveReq.class), 7L);
+        var row = mapper.selectById(2L);
+        assertEquals("Edited", row.getName());
+        assertNull(row.getParentId());
+        assertNull(row.getRoles());
+        assertNull(row.getComponent());
+        assertNull(row.getRedirect());
+        assertNull(row.getMeta());
+        assertNull(row.getIconColor());
+        assertEquals(0, row.getSortOrder());
+        assertEquals(0, row.getVisibleClients());
+        for (String key : List.of("name", "path", "sortOrder", "visibleClients")) {
+            assertThrows(DatabindException.class,
+                    () -> json.readValue("{\"" + key + "\":null}", MenuSaveReq.class));
+        }
+    }
 
     @Test void 分端过滤父级角色及删除状态并用于快捷菜单() {
         assertEquals(List.of("/web"), service.getAccessibleMenuTree(7L, List.of("user"), MenuClient.WEB).stream().map(m -> m.getPath()).toList());
@@ -114,7 +147,9 @@ class MenuClientStatusTest {
     @Test void 个人绑定筛选树和候选且保留菜单锁配置() {
         jdbc.update("UPDATE sys_menu SET meta=? WHERE id=2", "{\"requiredBindingPlatform\":\"github\"}");
         jdbc.update("UPDATE sys_menu SET visible_clients=3 WHERE id=1");
-        when(accountMapper.selectBoundPlatformsForNavigation(7L)).thenReturn(List.of("github"), List.of());
+        when(accountMapper.selectBoundPlatformsForNavigation(7L))
+                .thenReturn(List.of("github"))
+                .thenReturn(List.of());
         for (var client : MenuClient.values()) {
             var otherUser = service.getMenuVisualNavigation(8L, List.of("user"), client);
             assertEquals(List.of("/group/child"), otherUser.bindingRequiredPaths());

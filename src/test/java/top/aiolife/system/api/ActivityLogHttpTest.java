@@ -2,10 +2,9 @@ package top.aiolife.system.api;
 
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.config.SaTokenConfig;
-import cn.dev33.satoken.context.SaTokenContext;
+import top.aiolife.support.SaTokenServletFixture;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
-import cn.dev33.satoken.spring.SaTokenContextForSpringInJakartaServlet;
 import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
@@ -14,8 +13,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -39,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** 使用生产 SaTokenConfig 路由规则、真实登录会话和角色校验。 */
 class ActivityLogHttpTest {
+    private final SaTokenServletFixture servlet = new SaTokenServletFixture();
     private MockMvc mvc;
     private ActivityLogService service;
     private ApiKeyInterceptor keys;
@@ -46,12 +45,10 @@ class ActivityLogHttpTest {
     private UserLastActiveInterceptor activity;
     private AccountStatusGuard accounts;
     private final StpLogic previousLogic = StpUtil.getStpLogic();
-    private final SaTokenContext previousContext = SaManager.getSaTokenContext();
     private final SaTokenDao previousDao = SaManager.getSaTokenDao();
     private final StpInterface previousRoles = SaManager.getStpInterface();
 
     @BeforeEach void setup() throws Exception {
-        SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
         SaManager.setSaTokenDao(new SaTokenDaoDefaultImpl());
         StpInterface roles = mock(StpInterface.class);
         when(roles.getRoleList(any(), any())).thenAnswer(call -> List.of("1".equals(call.getArgument(0).toString()) ? "admin" : "user"));
@@ -68,15 +65,16 @@ class ActivityLogHttpTest {
         var registry = new TestRegistry();
         new top.aiolife.config.SaTokenConfig(keys, locks, activity, accounts).addInterceptors(registry);
         service = mock(ActivityLogService.class);
-        var mapper = new JsonConfig().jacksonObjectMapper(Jackson2ObjectMapperBuilder.json());
+        var mapper = JsonConfig.apiMapper();
         mvc = MockMvcBuilders.standaloneSetup(new ActivityLogController(service))
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+                .addFilters(servlet.install())
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
                 .setControllerAdvice(new ExceptionHandle()).addInterceptors(registry.interceptors()).build();
     }
 
     @AfterEach void restore() {
         StpUtil.setStpLogic(previousLogic);
-        SaManager.setSaTokenContext(previousContext);
+        servlet.close();
         SaManager.setSaTokenDao(previousDao);
         SaManager.setStpInterface(previousRoles);
     }

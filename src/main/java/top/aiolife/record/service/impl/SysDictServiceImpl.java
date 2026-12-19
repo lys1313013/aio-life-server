@@ -1,9 +1,9 @@
 package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import java.time.LocalDateTime;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -14,12 +14,15 @@ import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.query.QueryOrder;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.util.SysUtil;
+import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.mapper.ISysDictDataMapper;
 import top.aiolife.record.mapper.ISysDictTypeMapper;
 import top.aiolife.record.pojo.entity.SysDictDataEntity;
 import top.aiolife.record.pojo.entity.SysDictTypeEntity;
 import top.aiolife.record.pojo.query.SysDictTypeQuery;
 import top.aiolife.record.pojo.query.SysDictTypeFilterQuery;
+import top.aiolife.record.pojo.req.SysDictDataUpdateReq;
+import top.aiolife.record.pojo.req.SysDictTypeUpdateReq;
 import top.aiolife.record.service.ISysDictService;
 
 /**
@@ -87,13 +90,17 @@ public class SysDictServiceImpl implements ISysDictService {
 
     @Override
     @Transactional
-    public boolean updateSysDictData(long id, SysDictDataEntity entity, long userId) {
-        bankCardGuard.checkBankChange(id, entity.getDictTypeId(), Integer.valueOf(1).equals(entity.getIsDeleted()));
-        entity.setId(id);
-        entity.setCreateUser(null);
-        entity.setUpdateUser(userId);
+    public boolean updateSysDictData(long id, SysDictDataUpdateReq request, long userId) {
+        bankCardGuard.checkBankChange(id, request.getDictTypeId(), false);
+        var entity = RecordApiConvertor.INSTANCE.fromSysDictDataUpdateReq(request);
+        entity.fillUpdateCommonField(userId);
+        var update = new LambdaUpdateWrapper<SysDictDataEntity>().eq(SysDictDataEntity::getId, id);
+        update.set(request.hasField("cssClass") && entity.getCssClass() == null, SysDictDataEntity::getCssClass, null);
+        update.set(request.hasField("listClass") && entity.getListClass() == null, SysDictDataEntity::getListClass, null);
+        update.set(request.hasField("remark") && entity.getRemark() == null, SysDictDataEntity::getRemark, null);
         try {
-            return sysDictDataMapper.updateById(entity) > 0;
+            if (sysDictDataMapper.update(entity, update) == 0) throw new IllegalArgumentException("字典数据不存在或已删除");
+            return true;
         } catch (DuplicateKeyException e) {
             throw new IllegalStateException("该字典类型下字典值已存在");
         }
@@ -144,14 +151,16 @@ public class SysDictServiceImpl implements ISysDictService {
 
     @Override
     @Transactional
-    public boolean updateSysDictType(long id, SysDictTypeEntity entity, long userId) {
-        bankCardGuard.checkTypeChange(id, entity.getDictType(), Integer.valueOf(1).equals(entity.getIsDeleted()));
-        entity.setId(id);
-        entity.setCreateUser(null);
-        entity.setUpdateUser(userId);
-        entity.setUpdateTime(LocalDateTime.now());
+    public boolean updateSysDictType(long id, SysDictTypeUpdateReq request, long userId) {
+        bankCardGuard.checkTypeChange(id, request.getDictType(), false);
+        var entity = RecordApiConvertor.INSTANCE.fromSysDictTypeUpdateReq(request);
+        entity.fillUpdateCommonField(userId);
+        var update = new LambdaUpdateWrapper<SysDictTypeEntity>().eq(SysDictTypeEntity::getId, id);
+        update.set(request.hasField("dictName") && entity.getDictName() == null, SysDictTypeEntity::getDictName, null);
+        update.set(request.hasField("remark") && entity.getRemark() == null, SysDictTypeEntity::getRemark, null);
         try {
-            return sysDictTypeMapper.updateById(entity) > 0;
+            if (sysDictTypeMapper.update(entity, update) == 0) throw new IllegalArgumentException("字典类型不存在或已删除");
+            return true;
         } catch (DuplicateKeyException e) {
             throw new IllegalStateException("字典类型已存在");
         }

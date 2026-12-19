@@ -3,6 +3,8 @@ package top.aiolife.record.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
+import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
 import top.aiolife.record.pojo.vo.UserDictDataSortVO;
 
 import java.util.List;
@@ -51,7 +53,7 @@ public interface UserDictDataService extends IService<UserDictDataEntity> {
     /**
      * 更新字典数据（支持覆盖基础值）
      */
-    void updateDictData(Long id, UserDictDataEntity entity, Long userId);
+    void updateDictData(UserDictDataUpdateReq request, Long userId);
 
     /**
      * 删除/隐藏字典数据（支持隐藏基础值）
@@ -62,7 +64,7 @@ public interface UserDictDataService extends IService<UserDictDataEntity> {
     boolean createBaseDictData(UserDictDataEntity entity);
 
     /** 修改公共字典，并清理新旧类型的共享缓存。 */
-    boolean updateBaseDictData(Long id, UserDictDataEntity entity);
+    boolean updateBaseDictData(Long id, UserDictDataAdminUpdateReq request);
 
     /** 删除公共字典，并清理共享缓存。 */
     boolean deleteBaseDictData(Long id);

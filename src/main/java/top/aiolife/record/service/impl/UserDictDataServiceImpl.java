@@ -1,6 +1,7 @@
 package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
@@ -12,9 +13,13 @@ import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.util.SysUtil;
+import top.aiolife.core.web.UpdateFields;
+import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.enums.DictTypeEnum;
 import top.aiolife.record.mapper.UserDictDataMapper;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
+import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
 import top.aiolife.record.pojo.vo.UserDictDataSortVO;
 import top.aiolife.record.service.UserDictDataService;
 import top.aiolife.record.service.UserDictDataCache;
@@ -60,7 +65,8 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
 
             if (overrideRecord != null) {
                 // 业务页（includeDisabled=false）：如果覆盖记录标记为停用，则隐藏该公共分类。
-                if (!includeDisabled && isDisabled(overrideRecord.getIsEnabled())) {
+                Integer enabled = overrideRecord.getIsEnabled() != null ? overrideRecord.getIsEnabled() : publicCategory.getIsEnabled();
+                if (!includeDisabled && isDisabled(enabled)) {
                     continue;
                 }
                 // 应用覆盖属性
@@ -80,7 +86,9 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
                         ? overrideRecord.getExtraData() : publicCategory.getExtraData());
                 merged.setSortOrder((!readonly && overrideRecord.getSortOrder() != null) ? overrideRecord.getSortOrder() : publicCategory.getSortOrder());
                 // 保留真实状态：覆盖记录的 isEnabled 优先；管理页需要看到停用项
-                merged.setIsEnabled(overrideRecord.getIsEnabled() != null ? overrideRecord.getIsEnabled() : publicCategory.getIsEnabled());
+                merged.setIsEnabled(enabled);
+                merged.setRemark(!readonly && overrideRecord.getRemark() != null ? overrideRecord.getRemark() : publicCategory.getRemark());
+                merged.setIsDefault(!readonly && overrideRecord.getIsDefault() != null ? overrideRecord.getIsDefault() : publicCategory.getIsDefault());
                 merged.setIsReadonly(publicCategory.getIsReadonly());
                 result.add(merged);
             } else {
@@ -199,17 +207,40 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     /** 层级在新增时确定，编辑、开关及个人覆盖不改变原分类归属。 */
-    private void validateEdit(UserDictDataEntity target, UserDictDataEntity updates) {
+    private void validateEdit(UserDictDataEntity target, UserDictDataEntity updates, UpdateFields request) {
         if (updates.getDictType() != null && !Objects.equals(target.getDictType(), updates.getDictType())
                 && (DictTypeEnum.supportsChildren(target.getDictType())
                     || DictTypeEnum.supportsChildren(updates.getDictType()))) {
             throw new IllegalArgumentException("不能更改字典类型");
         }
-        if (updates.getParentId() != null && !updates.getParentId().equals(target.getParentId())) {
+        if (request.hasField("parentId") && !Objects.equals(updates.getParentId(), target.getParentId())) {
             throw new IllegalArgumentException("不能更改上级分类");
         }
-        if (updates.getDictType() == null) updates.setDictType(target.getDictType());
+        if (request.hasField("dictLabel") && updates.getDictLabel() == null
+                && DictTypeEnum.supportsChildren(target.getDictType())
+                && (target.getUserId() != null || request instanceof UserDictDataAdminUpdateReq)) {
+            throw new IllegalArgumentException("请填写分类名称");
+        }
         updates.setParentId(null);
+    }
+
+    /** 非空值由实体写入，只有明确提交的 null 才额外 SET。只读模板只允许覆盖状态。 */
+    private void applyPatch(UserDictDataEntity updates, UpdateFields request, Long owner, boolean statusOnly) {
+        var patch = new LambdaUpdateWrapper<UserDictDataEntity>()
+                .eq(UserDictDataEntity::getId, updates.getId())
+                .eq(owner != null, UserDictDataEntity::getUserId, owner)
+                .isNull(owner == null, UserDictDataEntity::getUserId);
+        patch.set(request.hasField("isEnabled") && updates.getIsEnabled() == null, UserDictDataEntity::getIsEnabled, null);
+        if (!statusOnly) {
+            patch.set(request.hasField("dictLabel") && updates.getDictLabel() == null, UserDictDataEntity::getDictLabel, null)
+                    .set(request.hasField("dictValue") && updates.getDictValue() == null, UserDictDataEntity::getDictValue, null)
+                    .set(request.hasField("color") && updates.getColor() == null, UserDictDataEntity::getColor, null)
+                    .set(request.hasField("icon") && updates.getIcon() == null, UserDictDataEntity::getIcon, null)
+                    .set(request.hasField("extraData") && updates.getExtraData() == null, UserDictDataEntity::getExtraData, null)
+                    .set(request.hasField("remark") && updates.getRemark() == null, UserDictDataEntity::getRemark, null);
+        }
+        updates.fillUpdateCommonField(owner);
+        if (!this.update(updates, patch)) throw new IllegalArgumentException("字典数据不存在或已删除");
     }
 
     private void checkRemoval(UserDictDataEntity target) {
@@ -236,42 +267,28 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void updateDictData(Long id, UserDictDataEntity updates, Long userId) {
+    public void updateDictData(UserDictDataUpdateReq request, Long userId) {
+        var updates = RecordApiConvertor.INSTANCE.fromUserDictDataUpdateReq(request);
+        Long id = request.getId();
         rejectBankTag(updates.getDictType());
         UserDictDataEntity target = this.getById(id);
-        if (target == null) {
-            throw new RuntimeException("字典数据不存在");
-        }
-
+        if (target == null) throw new IllegalArgumentException("字典数据不存在");
         rejectBankTag(target.getDictType());
-        validateEdit(target, updates);
+        validateEdit(target, updates, request);
         if (target.getUserId() == null) {
-            // 只读公共项只允许改状态，写入内容在加锁前即可确定。
-            if (Integer.valueOf(1).equals(target.getIsReadonly())) {
-                UserDictDataEntity onlyStatusUpdate = new UserDictDataEntity();
-                onlyStatusUpdate.setDictType(target.getDictType());
-                onlyStatusUpdate.setIsEnabled(updates.getIsEnabled());
-                updates = onlyStatusUpdate;
+            if (updates.getDictType() != null && !Objects.equals(target.getDictType(), updates.getDictType())) {
+                throw new IllegalArgumentException("不能更改公共字典类型");
             }
-            UserDictDataEntity applied = updates;
             // 覆盖锁按用户与公共项隔离，避免并发首次覆盖各插入一条记录。
-            if (!locks.tryRun(overrideLockKey(userId, id), () -> savePublicOverride(id, applied, userId))) {
+            if (!locks.tryRun(overrideLockKey(userId, id), () -> savePublicOverride(target, updates, userId, request))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "字典正在更新，请稍后重试");
             }
         } else if (target.getUserId().equals(userId)) {
-            // 目标是当前用户的记录（私有分类或已有的覆盖记录），直接更新
-            updates.setId(id);
             updates.setUserId(userId);
             updates.setTemplateId(target.getTemplateId());
-            updates.setCreateUser(target.getCreateUser());
-            updates.setCreateTime(target.getCreateTime());
-            updates.setIsDeleted(target.getIsDeleted());
-            updates.fillUpdateCommonField(userId);
-            this.update(updates, new LambdaQueryWrapper<UserDictDataEntity>()
-                    .eq(UserDictDataEntity::getId, id)
-                    .eq(UserDictDataEntity::getUserId, userId));
+            applyPatch(updates, request, userId, false);
         } else {
-            throw new RuntimeException("无权修改此字典数据");
+            throw new IllegalArgumentException("无权修改此字典数据");
         }
         dictDataCache.evictAfterCommit(userId, target.getDictType(), updates.getDictType());
     }
@@ -287,7 +304,10 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         rejectBankTag(target.getDictType());
         if (target.getUserId() == null) {
             // 覆盖锁按用户与公共项隔离，避免并发首次隐藏各插入一条停用记录。
-            if (!locks.tryRun(overrideLockKey(userId, id), () -> hidePublicDictData(id, target, userId))) {
+            var hide = new UserDictDataUpdateReq();
+            hide.setIsEnabled(0);
+            var updates = RecordApiConvertor.INSTANCE.fromUserDictDataUpdateReq(hide);
+            if (!locks.tryRun(overrideLockKey(userId, id), () -> savePublicOverride(target, updates, userId, hide))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "字典正在更新，请稍后重试");
             }
         } else if (target.getUserId().equals(userId)) {
@@ -306,54 +326,31 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     /** 持锁期间读取并写入当前用户对公共字典的覆盖记录。 */
-    private void savePublicOverride(Long templateId, UserDictDataEntity updates, Long userId) {
-        UserDictDataEntity existingOverride = this.getOne(new LambdaQueryWrapper<UserDictDataEntity>()
+    private void savePublicOverride(UserDictDataEntity target, UserDictDataEntity updates, Long userId,
+                                    UserDictDataUpdateReq request) {
+        boolean readonly = Integer.valueOf(1).equals(target.getIsReadonly());
+        if (readonly) {
+            if (!request.hasField("isEnabled")) throw new IllegalArgumentException("只读分类只能更改启用状态");
+            updates = new UserDictDataEntity();
+            updates.setIsEnabled(request.getIsEnabled());
+        }
+        var existing = this.getOne(new LambdaQueryWrapper<UserDictDataEntity>()
                 .eq(UserDictDataEntity::getUserId, userId)
-                .eq(UserDictDataEntity::getTemplateId, templateId)
-                .eq(UserDictDataEntity::getIsDeleted, 0)
+                .eq(UserDictDataEntity::getTemplateId, target.getId())
                 .last("LIMIT 1"));
-
-        if (existingOverride != null) {
-            updates.setId(existingOverride.getId());
-            updates.setUserId(userId);
-            updates.setTemplateId(templateId);
-            updates.fillUpdateCommonField(userId);
-            this.updateById(updates);
+        updates.setUserId(userId);
+        updates.setTemplateId(target.getId());
+        if (existing != null) {
+            updates.setId(existing.getId());
+            applyPatch(updates, request, userId, readonly);
         } else {
             updates.setId(null);
-            updates.setUserId(userId);
-            updates.setTemplateId(templateId);
+            updates.setDictType(target.getDictType());
+            // 两列非空，首次创建覆盖时沿用原值，不能让默认 0 覆盖公共排序及默认标志。
+            if (updates.getSortOrder() == null) updates.setSortOrder(target.getSortOrder());
+            if (updates.getIsDefault() == null) updates.setIsDefault(target.getIsDefault());
             updates.fillCreateCommonField(userId);
-            this.save(updates);
-        }
-    }
-
-    /** 持锁期间生成或更新当前用户对公共字典的停用记录。 */
-    private void hidePublicDictData(Long templateId, UserDictDataEntity target, Long userId) {
-        UserDictDataEntity existingOverride = this.getOne(new LambdaQueryWrapper<UserDictDataEntity>()
-                .eq(UserDictDataEntity::getUserId, userId)
-                .eq(UserDictDataEntity::getTemplateId, templateId)
-                .eq(UserDictDataEntity::getIsDeleted, 0)
-                .last("LIMIT 1"));
-
-        if (existingOverride != null) {
-            UserDictDataEntity update = new UserDictDataEntity();
-            update.setId(existingOverride.getId());
-            update.setIsEnabled(0);
-            update.fillUpdateCommonField(userId);
-            this.updateById(update);
-        } else {
-            UserDictDataEntity hideRecord = new UserDictDataEntity();
-            hideRecord.setUserId(userId);
-            hideRecord.setTemplateId(templateId);
-            hideRecord.setDictType(target.getDictType());
-            hideRecord.setDictLabel(target.getDictLabel());
-            hideRecord.setDictValue(target.getDictValue());
-            hideRecord.setColor(target.getColor());
-            hideRecord.setIcon(target.getIcon());
-            hideRecord.setIsEnabled(0);
-            hideRecord.fillCreateCommonField(userId);
-            this.save(hideRecord);
+            if (baseMapper.insertOverride(updates) != 1) throw new IllegalStateException("保存字典配置失败");
         }
     }
 
@@ -377,18 +374,18 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public boolean updateBaseDictData(Long id, UserDictDataEntity updates) {
+    public boolean updateBaseDictData(Long id, UserDictDataAdminUpdateReq request) {
+        var updates = RecordApiConvertor.INSTANCE.fromUserDictDataAdminUpdateReq(request);
         UserDictDataEntity target = baseMapper.lockCategory(id);
         if (target == null || target.getUserId() != null) {
             throw new RuntimeException("只能修改基础值");
         }
         updates.setId(id);
-        validateEdit(target, updates);
-        if (!Objects.equals(target.getDictType(), updates.getDictType())) checkBillRules(target);
-        updates.fillUpdateCommonField(null);
-        boolean updated = this.updateById(updates);
-        if (updated) dictDataCache.evictAfterCommit(null, target.getDictType(), updates.getDictType());
-        return updated;
+        validateEdit(target, updates, request);
+        if (updates.getDictType() != null && !Objects.equals(target.getDictType(), updates.getDictType())) checkBillRules(target);
+        applyPatch(updates, request, null, false);
+        dictDataCache.evictAfterCommit(null, target.getDictType(), updates.getDictType());
+        return true;
     }
 
     @Override

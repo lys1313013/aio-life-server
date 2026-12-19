@@ -1,8 +1,8 @@
 package top.aiolife.system.service;
 
+import top.aiolife.config.JsonConfig;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,7 +44,7 @@ class MenuIconColorTest {
             var mapper = session.getMapper(ISysMenuMapper.class);
             var reader = mock(MenuAccessReader.class);
             when(reader.getEnabledMenus(MenuClient.WEB)).thenAnswer(call -> mapper.selectList(null));
-            var objectMapper = new ObjectMapper();
+            var objectMapper = JsonConfig.apiMapper();
             var menus = new MenuServiceImpl(mapper, mock(UserThirdPartyAccountMapper.class), objectMapper, reader);
             var req = new MenuSaveReq();
             req.setName("Sample"); req.setPath("/sample"); req.setComponent("sample/index");

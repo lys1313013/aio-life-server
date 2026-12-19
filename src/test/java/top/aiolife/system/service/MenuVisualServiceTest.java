@@ -41,6 +41,17 @@ class MenuVisualServiceTest {
         assertNull(service.resolve(tree, List.of()).cards().get("section.exercise").iconColor());
     }
 
+    @Test void 菜单名称跟随当前配置且不以路由标识代替空名称() {
+        var read = menu(2, "/record/read", "lucide:book-open", null);
+        var tree = List.of(read);
+        read.setMeta(Map.of("title", "阅读"));
+        assertEquals("阅读", service.resolve(tree, List.of()).menus().getFirst().title());
+        read.setMeta(Map.of("title", " 我的书架 "));
+        assertEquals("我的书架", service.resolve(tree, List.of()).menus().getFirst().title());
+        read.setMeta(Map.of("title", " "));
+        assertNull(service.resolve(tree, List.of()).menus().getFirst().title());
+    }
+
     @Test void 阅读记录与微信读书按实际业务区分且支持嵌套和旧路由() {
         var parent = menu(1, "/my-hub", "lucide:folder", null);
         parent.setChildren(List.of(menu(2, "/my-hub/read-record", "lucide:book-open", "#123456"),

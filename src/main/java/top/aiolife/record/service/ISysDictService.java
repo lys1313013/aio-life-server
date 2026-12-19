@@ -5,6 +5,8 @@ import top.aiolife.record.pojo.entity.SysDictDataEntity;
 import top.aiolife.record.pojo.entity.SysDictTypeEntity;
 import top.aiolife.record.pojo.query.SysDictTypeQuery;
 import top.aiolife.record.pojo.query.SysDictTypeFilterQuery;
+import top.aiolife.record.pojo.req.SysDictDataUpdateReq;
+import top.aiolife.record.pojo.req.SysDictTypeUpdateReq;
 
 import java.util.List;
 
@@ -27,7 +29,7 @@ public interface ISysDictService {
 
     boolean createSysDictData(SysDictDataEntity entity, long userId);
 
-    boolean updateSysDictData(long id, SysDictDataEntity entity, long userId);
+    boolean updateSysDictData(long id, SysDictDataUpdateReq request, long userId);
 
     boolean deleteSysDictData(long id, long userId);
 
@@ -35,7 +37,7 @@ public interface ISysDictService {
 
     boolean createSysDictType(SysDictTypeEntity entity, long userId);
 
-    boolean updateSysDictType(long id, SysDictTypeEntity entity, long userId);
+    boolean updateSysDictType(long id, SysDictTypeUpdateReq request, long userId);
 
     boolean deleteSysDictType(long id, long userId);
 

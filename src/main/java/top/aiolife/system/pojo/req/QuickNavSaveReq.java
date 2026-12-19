@@ -1,5 +1,8 @@
 package top.aiolife.system.pojo.req;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
 import lombok.Data;
@@ -17,17 +20,20 @@ import java.util.List;
 @Data
 public class QuickNavSaveReq {
 
-    private List<Item> items;
+    @NotNull @Valid
+    private List<@NotNull Item> items;
 
     @Data
+    @Schema(name = "QuickNavSaveReqItem")
     public static class Item {
 
+        @NotNull
         private Long menuId;
 
+        @NotNull
         private Integer sortOrder;
 
-        @Min(0)
-    @Max(1)
-    private Integer isEnabled;
+        @NotNull @Min(0) @Max(1)
+        private Integer isEnabled;
     }
 }
