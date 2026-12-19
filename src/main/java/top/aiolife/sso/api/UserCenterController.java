@@ -56,7 +56,7 @@ public class UserCenterController {
                                     @Valid @RequestBody UserUpdateReq userEntityReq) {
         UserEntity userEntity = SsoApiConvertor.INSTANCE.fromUserUpdateReq(userEntityReq);
         userEntity.setUpdateUser(IdCodec.decode(currentUserId));
-        userService.updateUser(userEntity, userEntityReq.getAvatarFileId(), userEntityReq.isAvatarFileIdSpecified());
+        userService.updateUser(userEntity, userEntityReq);
         return ApiResponse.success();
     }
 

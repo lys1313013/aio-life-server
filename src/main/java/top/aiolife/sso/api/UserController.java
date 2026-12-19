@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -117,6 +118,14 @@ public class UserController {
     @GetMapping("/auth/secondary-lock/menus")
     public ApiResponse<List<Long>> getSecondaryLockMenus(@CurrentUserId String userId) {
         return ApiResponse.success(userService.getSecondaryLockMenuIds(IdCodec.decode(userId)));
+    }
+
+    @Operation(summary = "查询当前会话已解锁的菜单", description = "按原始锁定菜单路径返回剩余毫秒数，不延长解锁时间")
+    @GetMapping("/auth/secondary-lock/unlocks")
+    public ApiResponse<Map<String, Integer>> getSecondaryUnlocks(@CurrentUserId String userId,
+                                                                 HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return ApiResponse.success(userService.getSecondaryUnlocks(IdCodec.decode(userId)));
     }
 
     @Operation(summary = "保存菜单锁定配置")

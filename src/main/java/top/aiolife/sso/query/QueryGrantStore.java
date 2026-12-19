@@ -1,7 +1,7 @@
 package top.aiolife.sso.query;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -24,7 +24,7 @@ public class QueryGrantStore {
         try {
             if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key(id), mapper.writeValueAsString(grant),
                     Duration.ofSeconds(300)))) throw new IllegalStateException("查询授权保存失败");
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("查询授权保存失败");
         }
     }
@@ -33,7 +33,7 @@ public class QueryGrantStore {
         String raw = redis.opsForValue().get(key(id));
         if (raw == null) return null;
         try { return mapper.readValue(raw, QueryAccessModels.Grant.class); }
-        catch (JsonProcessingException e) { throw new IllegalStateException("查询授权状态异常"); }
+        catch (JacksonException e) { throw new IllegalStateException("查询授权状态异常"); }
     }
 
     void delete(String id) { redis.delete(key(id)); }

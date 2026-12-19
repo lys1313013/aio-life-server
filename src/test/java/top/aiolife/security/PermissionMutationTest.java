@@ -1,5 +1,7 @@
 package top.aiolife.security;
 
+import top.aiolife.scheduling.api.ScheduledJobController;
+
 import static top.aiolife.support.MockMatchers.anyWrapper;
 import cn.dev33.satoken.annotation.SaCheckRole;
 import cn.dev33.satoken.stp.StpUtil;
@@ -28,6 +30,7 @@ import top.aiolife.record.service.impl.TaskServiceImpl;
 import top.aiolife.record.pojo.req.ThoughtUpdateReq;
 import top.aiolife.record.service.*;
 import top.aiolife.record.service.impl.TimeTrackerCategoryServiceImpl;
+import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
 import top.aiolife.record.service.impl.UserDictDataServiceImpl;
 import top.aiolife.record.service.UserDictDataCache;
 import top.aiolife.support.AttachmentTestFixtures;
@@ -75,11 +78,14 @@ class PermissionMutationTest {
         var service = spy(new UserDictDataServiceImpl(mock(UserDictDataCache.class), mock(DistributedLockExecutor.class)));
         var existing = new UserDictDataEntity();
         existing.setId(7L); existing.setUserId(11L);
-        var updates = new UserDictDataEntity();
-        updates.setUserId(12L); updates.setTemplateId(99L);
+        var request = new UserDictDataUpdateReq();
+        request.setId(7L); request.setTemplateId(99L);
         doReturn(existing).when(service).getById(7L);
         doReturn(true).when(service).update(any(UserDictDataEntity.class), anyWrapper());
-        service.updateDictData(7L, updates, 11L);
+        service.updateDictData(request, 11L);
+        var applied = ArgumentCaptor.forClass(UserDictDataEntity.class);
+        verify(service).update(applied.capture(), anyWrapper());
+        var updates = applied.getValue();
         assertEquals(11L, updates.getUserId());
         assertNull(updates.getTemplateId());
         verify(service, never()).updateById(any(UserDictDataEntity.class));
@@ -210,7 +216,7 @@ class PermissionMutationTest {
 
     @Test
     void globalNotification_requiresAdmin() throws Exception {
-        var role = LeetcodeAdminController.class.getAnnotation(SaCheckRole.class);
+        var role = ScheduledJobController.class.getAnnotation(SaCheckRole.class);
         assertNotNull(role); assertArrayEquals(new String[]{"admin"}, role.value());
     }
 }

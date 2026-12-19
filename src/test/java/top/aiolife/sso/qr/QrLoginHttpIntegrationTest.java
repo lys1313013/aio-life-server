@@ -1,8 +1,8 @@
 package top.aiolife.sso.qr;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,18 +59,18 @@ class QrLoginHttpIntegrationTest {
     }
     private JsonNode create() throws Exception {
         var result = postJson("", Map.of(), null);
-        ids.add(result.path("id").asText());
+        ids.add(result.path("id").asString());
         assertTrue(result.path("expiresIn").isInt());
         assertEquals(120, result.path("expiresIn").asInt());
-        assertFalse(result.path("qrContent").asText().contains(result.path("browserSecret").asText()));
+        assertFalse(result.path("qrContent").asString().contains(result.path("browserSecret").asString()));
         return result;
     }
     private Map<String, Object> browser(JsonNode ticket) {
-        return Map.of("id", ticket.path("id").asText(), "browserSecret", ticket.path("browserSecret").asText());
+        return Map.of("id", ticket.path("id").asString(), "browserSecret", ticket.path("browserSecret").asString());
     }
     private Map<String, Object> scan(JsonNode ticket) {
-        String content = ticket.path("qrContent").asText();
-        return Map.of("id", ticket.path("id").asText(), "ticket", content.substring(content.lastIndexOf('=') + 1));
+        String content = ticket.path("qrContent").asString();
+        return Map.of("id", ticket.path("id").asString(), "ticket", content.substring(content.lastIndexOf('=') + 1));
     }
     private Map<String, Object> decision(JsonNode ticket, boolean approve) {
         Map<String, Object> data = new HashMap<>(scan(ticket)); data.put("approve", approve); return data;
@@ -95,19 +95,19 @@ class QrLoginHttpIntegrationTest {
         var ticket = create();
         expectError("/consume", browser(ticket), null, 409);
         var scanned = postJson("/scan", scan(ticket), appToken);
-        assertEquals("SCANNED", scanned.path("status").asText());
+        assertEquals("SCANNED", scanned.path("status").asString());
         assertEquals(ticket.path("verificationCode"), scanned.path("verificationCode"));
         expectError("/consume", browser(ticket), null, 409);
         postJson("/decision", decision(ticket, true), appToken);
         postJson("/decision", decision(ticket, true), appToken);
         var login = postJson("/consume", browser(ticket), null);
-        String webToken = login.path("accessToken").asText(); tokens.add(webToken);
-        assertNotEquals(appToken, webToken); assertTrue(login.path("id").isTextual());
-        assertEquals(webToken, postJson("/consume", browser(ticket), null).path("accessToken").asText());
+        String webToken = login.path("accessToken").asString(); tokens.add(webToken);
+        assertNotEquals(appToken, webToken); assertTrue(login.path("id").isString());
+        assertEquals(webToken, postJson("/consume", browser(ticket), null).path("accessToken").asString());
         assertEquals(userId.toString(), StpUtil.getLoginIdByToken(webToken).toString());
         assertNotNull(StpUtil.getLoginIdByToken(appToken));
-        mvc.perform(get("/auth/qr-login/" + ticket.path("id").asText() + "/status")
-                .header("X-QR-Secret", ticket.path("browserSecret").asText()))
+        mvc.perform(get("/auth/qr-login/" + ticket.path("id").asString() + "/status")
+                .header("X-QR-Secret", ticket.path("browserSecret").asString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CONSUMED"))
                 .andExpect(jsonPath("$.data.accessToken").doesNotExist());
         postJson("/cancel", browser(ticket), null);
@@ -116,9 +116,9 @@ class QrLoginHttpIntegrationTest {
 
     @Test void 扫码凭证不可用于查询兑换且其他会话不能接管确认() throws Exception {
         var ticket = create();
-        var stolen = Map.of("id", ticket.path("id").asText(), "browserSecret", scan(ticket).get("ticket"));
+        var stolen = Map.of("id", ticket.path("id").asString(), "browserSecret", scan(ticket).get("ticket"));
         expectError("/consume", stolen, null, 403);
-        mvc.perform(get("/auth/qr-login/" + ticket.path("id").asText() + "/status")
+        mvc.perform(get("/auth/qr-login/" + ticket.path("id").asString() + "/status")
                 .header("X-QR-Secret", scan(ticket).get("ticket"))).andExpect(status().isForbidden());
         expectError("/scan", scan(ticket), null, 401);
         expectError("/decision", decision(ticket, true), null, 401);
@@ -141,8 +141,8 @@ class QrLoginHttpIntegrationTest {
         postJson("/cancel", browser(cancelled), null);
         expectError("/scan", scan(cancelled), appToken, 400);
         var expired = create();
-        var before = store.read(expired.path("id").asText()); var t = before.ticket();
-        store.replace(expired.path("id").asText(), before, new QrLoginModels.Ticket(t.browserHash(), t.scanHash(), t.status(),
+        var before = store.read(expired.path("id").asString()); var t = before.ticket();
+        store.replace(expired.path("id").asString(), before, new QrLoginModels.Ticket(t.browserHash(), t.scanHash(), t.status(),
                 t.browser(), t.requestedAt(), t.verificationCode(), 1, null, null, null), 0);
         expectError("/scan", scan(expired), appToken, 400);
         var revoked = create(); postJson("/scan", scan(revoked), appToken);
@@ -176,7 +176,7 @@ class QrLoginHttpIntegrationTest {
         var result = new top.aiolife.sso.pojo.vo.UserLoginVO(); result.setAccessToken(session(userId)); result.setId(userId);
         org.mockito.Mockito.when(sessions.completeQr(user, ip)).thenReturn(result);
         var service = new QrLoginService(store, guard, userMapper, sessions);
-        var request = new QrLoginModels.BrowserRequest(ticket.path("id").asText(), ticket.path("browserSecret").asText());
+        var request = new QrLoginModels.BrowserRequest(ticket.path("id").asString(), ticket.path("browserSecret").asString());
         try (var executor = java.util.concurrent.Executors.newFixedThreadPool(8)) {
             var calls = java.util.stream.IntStream.range(0, 8).<java.util.concurrent.Callable<String>>mapToObj(n -> () -> {
                 try { return service.consume(request, ip).getAccessToken(); }
@@ -203,7 +203,7 @@ class QrLoginHttpIntegrationTest {
         org.mockito.Mockito.when(userMapper.selectById(userId)).thenReturn(user);
         org.mockito.Mockito.when(sessions.completeQr(user, ip)).thenThrow(new IllegalStateException("fixture failure"));
         var service = new QrLoginService(store, guard, userMapper, sessions);
-        var request = new QrLoginModels.BrowserRequest(ticket.path("id").asText(), ticket.path("browserSecret").asText());
+        var request = new QrLoginModels.BrowserRequest(ticket.path("id").asString(), ticket.path("browserSecret").asString());
         assertThrows(IllegalStateException.class, () -> service.consume(request, ip));
         assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.consume(request, ip));
         org.mockito.Mockito.verify(sessions, org.mockito.Mockito.times(1)).completeQr(user, ip);

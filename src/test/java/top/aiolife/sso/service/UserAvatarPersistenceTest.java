@@ -1,5 +1,6 @@
 package top.aiolife.sso.service;
 
+import top.aiolife.config.JsonConfig;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
@@ -18,6 +19,9 @@ import top.aiolife.record.service.IMailService;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.mapper.*;
 import top.aiolife.sso.pojo.entity.UserEntity;
+import top.aiolife.sso.pojo.req.UpdateUserReq;
+import top.aiolife.sso.pojo.req.UserUpdateReq;
+import tools.jackson.databind.exc.InvalidNullException;
 import top.aiolife.sso.service.impl.UserServiceImpl;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
@@ -55,11 +59,17 @@ class UserAvatarPersistenceTest {
             mock(AuthAttemptStore.class), mock(UsernameChangeService.class));
         tx = new TransactionTemplate(new DataSourceTransactionManager(source));
     }
+    private UpdateUserReq avatar(String id) {
+        var request = new UpdateUserReq();
+        request.setAvatarFileId(id);
+        return request;
+    }
+
     private UserEntity update() { var e = new UserEntity(); e.setId(42L); return e; }
     private String saved() { return jdbc.queryForObject("SELECT (SELECT file_key FROM attachment WHERE biz_type='avatar' AND biz_id=42)",String.class); }
 
     @Test void 仅更新头像也能保存且两个查询接口返回ID与URL() {
-        tx.executeWithoutResult(s -> users.updateUser(update(),ID,true));
+        tx.executeWithoutResult(s -> users.updateUser(update(), avatar(ID)));
         assertEquals(ID,saved());
         assertEquals(ID,users.getUserInfo(42L).getAvatarFileId());
         assertEquals("https://example.test/api/f/"+"a".repeat(64)+".png",users.getUserInfo(42L).getAvatarUrl());
@@ -68,7 +78,7 @@ class UserAvatarPersistenceTest {
     }
     @Test void 用户列表按归属返回公开头像且不串用其他用户的头像() {
         jdbc.update("INSERT INTO sys_user(id,nickname) VALUES(43,'other')");
-        tx.executeWithoutResult(s -> users.updateUser(update(), ID, true));
+        tx.executeWithoutResult(s -> users.updateUser(update(), avatar(ID)));
         try (var ignored = mockStatic(StpUtil.class)) {
             var rows = users.getUserList(new CommonQuery<>()).getItems();
             assertEquals(2, rows.size());
@@ -84,16 +94,31 @@ class UserAvatarPersistenceTest {
     }
 
     @Test void 缺省不变显式null解除关联且不删除文件() {
-        tx.executeWithoutResult(s -> users.updateUser(update(),ID,true));
-        tx.executeWithoutResult(s -> users.updateUser(update(),null,false)); assertEquals(ID,saved());
-        tx.executeWithoutResult(s -> users.updateUser(update(),null,true)); assertNull(saved());
+        tx.executeWithoutResult(s -> users.updateUser(update(), avatar(ID)));
+        tx.executeWithoutResult(s -> users.updateUser(update(), new UpdateUserReq())); assertEquals(ID,saved());
+        tx.executeWithoutResult(s -> users.updateUser(update(), avatar(null))); assertNull(saved());
         assertNull(users.getUserInfo(42L).getAvatarUrl());
         assertEquals(1,jdbc.update("DELETE FROM attachment WHERE file_key=?",ID));
     }
     @Test void 他人文件拒绝绑定且其他资料不被部分更新() {
         jdbc.update("UPDATE attachment SET user_id=99 WHERE file_key=?",ID);
         var e=update();e.setNickname("must-not-save");
-        assertThrows(IllegalArgumentException.class, () -> tx.executeWithoutResult(s -> users.updateUser(e,ID,true)));
+        assertThrows(IllegalArgumentException.class, () -> tx.executeWithoutResult(s -> users.updateUser(e, avatar(ID))));
         assertNull(saved()); assertEquals("fixture",jdbc.queryForObject("SELECT nickname FROM sys_user WHERE id=42",String.class));
+    }
+
+    @Test void 简介和管理员邮箱按字段出现情况清空() throws Exception {
+        jdbc.update("UPDATE sys_user SET email='fixture@example.test', introduction='original' WHERE id=42");
+        var json = JsonConfig.apiMapper();
+        users.updateProfile(42L, json.readValue("{\"nickname\":\"新昵称\"}", UpdateUserReq.class));
+        assertEquals("original", jdbc.queryForObject("SELECT introduction FROM sys_user WHERE id=42", String.class));
+        users.updateProfile(42L, json.readValue("{\"introduction\":null}", UpdateUserReq.class));
+        assertNull(jdbc.queryForObject("SELECT introduction FROM sys_user WHERE id=42", String.class));
+        assertEquals("新昵称", jdbc.queryForObject("SELECT nickname FROM sys_user WHERE id=42", String.class));
+        var admin = update();
+        admin.setUpdateUser(43L);
+        users.updateUser(admin, json.readValue("{\"id\":42,\"email\":null}", UserUpdateReq.class));
+        assertNull(jdbc.queryForObject("SELECT email FROM sys_user WHERE id=42", String.class));
+        assertThrows(InvalidNullException.class, () -> json.readValue("{\"nickname\":null}", UpdateUserReq.class));
     }
 }

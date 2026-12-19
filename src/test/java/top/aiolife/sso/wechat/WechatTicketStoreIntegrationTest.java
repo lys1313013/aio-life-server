@@ -1,6 +1,6 @@
 package top.aiolife.sso.wechat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import top.aiolife.config.JsonConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
@@ -50,6 +50,6 @@ class WechatTicketStoreIntegrationTest {
 
     @SpringBootConfiguration
     @EnableAutoConfiguration
-    @Import({WechatTicketStore.class, WechatMiniProperties.class, ObjectMapper.class})
+    @Import({WechatTicketStore.class, WechatMiniProperties.class, JsonConfig.class})
     static class Application {}
 }

@@ -2,8 +2,8 @@ package top.aiolife.sso.query;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -111,11 +111,11 @@ class QueryAccessHttpIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"appId\":\"aio-life-query\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
                 .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse().getContentAsString();
-        var data = json.readTree(body).path("data"); grants.add(data.path("grantId").asText()); return data;
+        var data = json.readTree(body).path("data"); grants.add(data.path("grantId").asString()); return data;
     }
     private JsonNode evaluate(JsonNode grant, String key) throws Exception {
         String body = mvc.perform(post(QueryAccessController.INTERNAL_EVALUATE_PATH).header("X-AIO-Query-Service-Key", key)
-                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("token", grant.path("accessToken").asText(), "dataset", "time_record"))))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("token", grant.path("accessToken").asString(), "dataset", "time_record"))))
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(body);
     }
@@ -125,16 +125,16 @@ class QueryAccessHttpIntegrationTest {
         assertEquals(300, grant.path("expiresIn").asInt());
         var result = evaluate(grant, KEY);
         assertEquals(0, result.path("code").intValue());
-        assertTrue(result.path("data").path("userId").isTextual());
-        assertEquals(Long.toString(userId), result.path("data").path("userId").asText());
-        assertEquals("ai_time_reader", result.path("data").path("role").asText());
-        assertNotEquals(grant.path("accessToken").asText(), store.read(grant.path("grantId").asText()).tokenHash());
+        assertTrue(result.path("data").path("userId").isString());
+        assertEquals(Long.toString(userId), result.path("data").path("userId").asString());
+        assertEquals("ai_time_reader", result.path("data").path("role").asString());
+        assertNotEquals(grant.path("accessToken").asString(), store.read(grant.path("grantId").asString()).tokenHash());
         assertNotEquals(0, evaluate(grant, "forged").path("code").intValue());
     }
 
     @Test void 撤销及原会话失效立即拒绝() throws Exception {
         var revoked = issue();
-        mvc.perform(delete("/query/grants/" + revoked.path("grantId").asText()).header("Authorization", "Bearer " + session))
+        mvc.perform(delete("/query/grants/" + revoked.path("grantId").asString()).header("Authorization", "Bearer " + session))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
         assertNotEquals(0, evaluate(revoked, KEY).path("code").intValue());
         var expiredSession = issue(); StpUtil.logoutByTokenValue(session);
@@ -142,9 +142,9 @@ class QueryAccessHttpIntegrationTest {
     }
 
     @Test void 账号删除和过期授权不能访问() throws Exception {
-        var expired = issue(); var old = store.read(expired.path("grantId").asText());
-        store.delete(expired.path("grantId").asText());
-        store.create(expired.path("grantId").asText(), new QueryAccessModels.Grant(old.tokenHash(), old.userId(), old.appId(), old.authorizerToken(), 1));
+        var expired = issue(); var old = store.read(expired.path("grantId").asString());
+        store.delete(expired.path("grantId").asString());
+        store.create(expired.path("grantId").asString(), new QueryAccessModels.Grant(old.tokenHash(), old.userId(), old.appId(), old.authorizerToken(), 1));
         assertNotEquals(0, evaluate(expired, KEY).path("code").intValue());
         var deleted = issue(); users.deleteById(userId);
         assertNotEquals(0, evaluate(deleted, KEY).path("code").intValue());
@@ -184,9 +184,9 @@ class QueryAccessHttpIntegrationTest {
     @Test void 直接校验登录Token且退出立即失效() throws Exception {
         var result = checkToken(session, KEY);
         assertEquals(0, result.path("code").intValue());
-        assertEquals(Long.toString(userId), result.at("/data/userId").textValue());
-        assertEquals("login", result.at("/data/credentialType").asText());
-        assertTrue(result.at("/data/credentialId").asText().matches("[a-f0-9]{32}"));
+        assertEquals(Long.toString(userId), result.at("/data/userId").stringValue());
+        assertEquals("login", result.at("/data/credentialType").asString());
+        assertTrue(result.at("/data/credentialId").asString().matches("[a-f0-9]{32}"));
         assertFalse(result.toString().contains(session));
         assertNotEquals(0, checkToken(session, "invalid").path("code").intValue());
         StpUtil.logoutByTokenValue(session);
@@ -246,7 +246,7 @@ class QueryAccessHttpIntegrationTest {
 
     @Test void 直接校验ApiKey且删除及过期立即失效() throws Exception {
         var key = apiKeys.generateApiKey(userId, "query-direct-fixture", null);
-        assertEquals("api_key", checkToken(key.getApiKey(), KEY).at("/data/credentialType").asText());
+        assertEquals("api_key", checkToken(key.getApiKey(), KEY).at("/data/credentialType").asString());
         apiKeys.removeById(key.getId());
         mvc.perform(post(QueryAccessController.INTERNAL_CHECK_TOKEN_PATH).header("Authorization", "Bearer " + key.getApiKey())
                 .header("X-AIO-Query-Service-Key", KEY).contentType(MediaType.APPLICATION_JSON)
@@ -274,8 +274,8 @@ class QueryAccessHttpIntegrationTest {
     void 各已发布数据集按账号授权且不继承页面锁(String dataset, String domain, String path) throws Exception {
         var decision = checkToken(session, KEY, dataset);
         assertEquals(0, decision.path("code").intValue());
-        assertEquals("ai_"+domain+"_reader", decision.at("/data/role").asText());
-        assertEquals(domain+".read", decision.at("/data/scopes/0").asText());
+        assertEquals("ai_"+domain+"_reader", decision.at("/data/role").asString());
+        assertEquals(domain+".read", decision.at("/data/scopes/0").asString());
         var apiKey = apiKeys.generateApiKey(userId, "query-dataset-fixture", 1);
         assertEquals(0, checkToken(apiKey.getApiKey(), KEY, dataset).path("code").intValue());
         SysMenuEntity menu = menus.selectOne(new LambdaQueryWrapper<SysMenuEntity>().eq(SysMenuEntity::getPath,path));
@@ -289,13 +289,13 @@ class QueryAccessHttpIntegrationTest {
         assertEquals(0, checkToken(apiKey.getApiKey(), KEY, dataset).path("code").intValue());
         var catalog = checkToken(session, KEY, "catalog");
         assertEquals(0, catalog.path("code").intValue());
-        assertEquals("ai_query_catalog", catalog.at("/data/role").asText());
+        assertEquals("ai_query_catalog", catalog.at("/data/role").asString());
         assertEquals(0, checkToken(session, KEY, "time_record").path("code").intValue());
     }
 
     @Test void 未发布数据集不能获得查询角色() throws Exception {
         assertNotEquals(0, checkToken(session, KEY, "user").path("code").intValue());
-        assertEquals("ai_query_catalog", checkToken(session, KEY, "catalog").at("/data/role").asText());
+        assertEquals("ai_query_catalog", checkToken(session, KEY, "catalog").at("/data/role").asString());
     }
 
     @Test void 确认旧活跃时间不会丢弃Redis中的较新记录() {

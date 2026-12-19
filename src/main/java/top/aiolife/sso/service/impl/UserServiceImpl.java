@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -180,7 +181,7 @@ public class UserServiceImpl implements IUserService {
         userEntity.setNickname(req.getNickname());
         userEntity.setIntroduction(req.getIntroduction());
         userEntity.setUpdateUser(userId);
-        updateUser(userEntity, req.getAvatarFileId(), req.isAvatarFileIdSpecified());
+        updateUser(userEntity, req);
     }
 
     @Override
@@ -212,38 +213,40 @@ public class UserServiceImpl implements IUserService {
     @Override
     @CacheEvict(value = {"userInfo", "userBasicInfo"}, key = "#userEntity.id")
     @Transactional(rollbackFor = Exception.class)
-    public void updateUser(UserEntity userEntity, String avatarFileId, boolean avatarFileIdSpecified) {
+    public void updateUser(UserEntity userEntity, UpdateUserReq req) {
         // 禁止通过此接口修改密码
         userEntity.setPassword(null);
         clearExternalCredentials(userEntity);
         userEntity.setUpdateTime(LocalDateTime.now());
         String oldUsername = null;
+        String username = userEntity.getUsername();
+        String email = userEntity.getEmail();
+        boolean updateEmail = req.hasField("email") || email != null;
+        boolean clearIntroduction = req.hasField("introduction") && userEntity.getIntroduction() == null;
         try {
-            if (userEntity.getNickname() != null || userEntity.getIntroduction() != null
-                    || userEntity.getUsername() != null || userEntity.getEmail() != null || userEntity.getRole() != null) {
-                String username = userEntity.getUsername();
-                String email = userEntity.getEmail();
-                if (username == null && email == null) {
-                    userMapper.updateById(userEntity);
-                } else if (Objects.equals(userEntity.getId(), userEntity.getUpdateUser())) {
-                    // 管理员编辑本人资料时也须通过个人设置完成改名和邮箱验证。
-                    UserEntity current = userMapper.selectForAuthUpdate(userEntity.getId());
-                    if (current == null || (username != null && !username.equals(current.getUsername()))
-                            || (email != null && !email.equals(current.getEmail()))) {
-                        throw new IllegalArgumentException("请在个人设置中修改自己的登录账号或邮箱");
+            if (userEntity.getNickname() != null || userEntity.getIntroduction() != null || clearIntroduction
+                    || username != null || updateEmail || userEntity.getRole() != null) {
+                var update = new LambdaUpdateWrapper<UserEntity>()
+                        .eq(UserEntity::getId, userEntity.getId())
+                        .set(clearIntroduction, UserEntity::getIntroduction, null);
+                if (Objects.equals(userEntity.getId(), userEntity.getUpdateUser())) {
+                    // 本人登录信息只能通过个人设置中的专用流程更改，包括清空邮箱。
+                    if (username != null || updateEmail) {
+                        UserEntity current = userMapper.selectForAuthUpdate(userEntity.getId());
+                        if (current == null || (username != null && !username.equals(current.getUsername()))
+                                || (updateEmail && !Objects.equals(email, current.getEmail()))) {
+                            throw new IllegalArgumentException("请在个人设置中修改自己的登录账号或邮箱");
+                        }
                     }
-                    userMapper.updateById(userEntity);
                 } else {
                     if (username != null) {
                         oldUsername = userMapper.lockUsername(userEntity.getId());
                         if (oldUsername == null) throw new IllegalArgumentException("账号不存在或已删除");
                     }
-                    int updated = userMapper.update(userEntity, new LambdaUpdateWrapper<UserEntity>()
-                            .eq(UserEntity::getId, userEntity.getId())
-                            .set(username != null, UserEntity::getUsername, username)
-                            .set(email != null, UserEntity::getEmail, email));
-                    if (username != null && updated != 1) throw new IllegalStateException("账号修改失败，请重试");
+                    update.set(username != null, UserEntity::getUsername, username)
+                            .set(updateEmail, UserEntity::getEmail, email);
                 }
+                if (userMapper.update(userEntity, update) != 1) throw new IllegalArgumentException("账号不存在或已删除");
             }
         } catch (DuplicateKeyException e) {
             throw new IllegalStateException("用户名或邮箱已被占用");
@@ -251,7 +254,7 @@ public class UserServiceImpl implements IUserService {
         if (oldUsername != null && !oldUsername.equals(userEntity.getUsername())) {
             usernameChanges.recordAdminChange(userEntity.getId(), oldUsername, userEntity.getUsername(), userEntity.getUpdateUser());
         }
-        if (avatarFileIdSpecified) avatarFiles.replace(userEntity.getId(), avatarFileId);
+        if (req.isAvatarFileIdSpecified()) avatarFiles.replace(userEntity.getId(), req.getAvatarFileId());
     }
 
     @Override
@@ -579,6 +582,23 @@ public class UserServiceImpl implements IUserService {
     }
 
     @Override
+    public Map<String, Integer> getSecondaryUnlocks(long userId) {
+        String sessionHash = SecondaryLockSession.currentHash();
+        if (sessionHash == null) return Map.of();
+        List<String> paths = List.copyOf(secondaryLockMenuResolver.getLockedPaths(userId));
+        if (paths.isEmpty()) return Map.of();
+        List<Long> remaining = redisUtil.remainingMillis(paths.stream()
+                .map(path -> SecondaryLockSession.unlockKey(userId, sessionHash, path)).toList());
+        long maxMillis = TimeUnit.SECONDS.toMillis(SecondaryLockInterceptor.unlockTtlSeconds());
+        Map<String, Integer> unlocks = new HashMap<>();
+        for (int i = 0; i < paths.size(); i++) {
+            long millis = remaining.get(i);
+            if (millis > 0 && millis <= maxMillis) unlocks.put(paths.get(i), Math.toIntExact(millis));
+        }
+        return unlocks;
+    }
+
+    @Override
     public List<Long> getSecondaryLockMenuIds(long userId) {
         return secondaryLockMenuResolver.getLockedMenuIds(userId);
     }
@@ -596,13 +616,16 @@ public class UserServiceImpl implements IUserService {
         // 修改菜单锁必须验证二级密码
         verifySecondaryPasswordOrThrow(user, secondaryPassword);
 
+        if (menuIds == null || menuIds.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new IllegalArgumentException("请提交有效的菜单列表");
+        }
         // 清除旧数据
         LambdaQueryWrapper<UserSecondaryLockMenuEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(UserSecondaryLockMenuEntity::getUserId, userId);
         lockMenuMapper.delete(wrapper);
 
         // 批量插入新数据（去重）
-        if (menuIds != null && !menuIds.isEmpty()) {
+        if (!menuIds.isEmpty()) {
             List<Long> uniqueIds = menuIds.stream().distinct().toList();
             for (Long menuId : uniqueIds) {
                 UserSecondaryLockMenuEntity entity = new UserSecondaryLockMenuEntity();

@@ -1,5 +1,6 @@
 package top.aiolife.sso.wechat;
 
+import top.aiolife.config.JsonConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -208,7 +209,7 @@ class PasswordLoginCompatibilityTest {
         assertThrows(RuntimeException.class, () -> service.login(request, "127.0.0.1"));
         var audit = ArgumentCaptor.forClass(LoginLogEntity.class);
         verify(logs).insert(audit.capture());
-        assertFalse(new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(audit.getValue()).has("password"));
+        assertFalse(JsonConfig.apiMapper().valueToTree(audit.getValue()).has("password"));
         assertEquals("u_test", audit.getValue().getUsername());
         assertEquals("127.0.0.1", audit.getValue().getClientIp());
         verify(authAttempts).reserveLogin("u_test", "127.0.0.1");

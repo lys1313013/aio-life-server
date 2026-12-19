@@ -1,7 +1,7 @@
 package top.aiolife.security;
 
+import top.aiolife.config.JsonConfig;
 import cn.dev33.satoken.stp.StpUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -30,6 +30,35 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.any;
 
 class SecondaryLockBoundaryTest {
+    @Test
+    void achievement_图鉴路由受锁且后台回算不复用交互解锁() {
+        String path = "/profile/achievement";
+        for (String api : List.of("/achievements", "/achievements/seen", "/achievements/refresh")) {
+            assertEquals(Set.of(path), SecondaryLockPolicy.requestMenus(api));
+        }
+        var locks = mock(UserSecondaryLockMenuMapper.class);
+        var menus = mock(ISysMenuMapper.class);
+        var parent = new UserSecondaryLockMenuEntity();
+        parent.setMenuId(1L);
+        var album = new UserSecondaryLockMenuEntity();
+        album.setMenuId(2L);
+        when(locks.selectForAccessControl(11L)).thenReturn(List.of(parent, album));
+        when(menus.selectAllForAccessControl()).thenReturn(List.of(menu(1L, null, "/record"),
+                menu(2L, null, path), menu(3L, 1L, "/record/read")));
+        var redis = mock(RedisUtil.class);
+        String key = SecondaryLockSession.unlockKey(11L, SecondaryLockSession.hash("session-a"), "/record");
+        when(redis.hasKey(key)).thenReturn(true);
+        var guard = new SecondaryLockGuard(new SecondaryLockMenuResolver(locks, new MenuAccessReader(menus)), redis);
+        var sourcePaths = Set.of(path, "/record/read", "/time/time-tracker");
+        try (var session = mockStatic(StpUtil.class)) {
+            session.when(StpUtil::getTokenValue).thenReturn("session-a");
+            assertEquals(Map.of(path, path), guard.blockedMenus(11L, sourcePaths, true));
+            assertEquals(Map.of(path, path, "/record/read", "/record"),
+                    guard.blockedMenus(11L, sourcePaths, false));
+            verify(redis, times(1)).hasKey(key);
+        }
+    }
+
     @Test
     void homeSections_摘要接口不绕过首页二级锁() {
         for (String section : List.of("memo", "finance/calendar", "income/calendar", "expense/calendar", "video", "device")) {
@@ -103,7 +132,7 @@ class SecondaryLockBoundaryTest {
             when(menus.selectAllForAccessControl()).thenReturn(List.of(menu(1L, null, route.getValue())));
             var resolver = new SecondaryLockMenuResolver(locks, new MenuAccessReader(menus));
             var redis = mock(RedisUtil.class);
-            var interceptor = new SecondaryLockInterceptor(resolver, redis, new ObjectMapper());
+            var interceptor = new SecondaryLockInterceptor(resolver, redis, JsonConfig.apiMapper());
             try (var identity = mockStatic(RequestLoginContext.class); var session = mockStatic(StpUtil.class)) {
                 session.when(StpUtil::getTokenValue).thenReturn("session-a");
                 identity.when(RequestLoginContext::userIdOrNull).thenReturn(11L);
@@ -146,7 +175,7 @@ class SecondaryLockBoundaryTest {
         for (String uri : List.of("/api/tasks", "/api/%74asks", "/api/tasks;x=1")) {
             var resolver = mock(SecondaryLockMenuResolver.class); var redis = mock(RedisUtil.class);
             when(resolver.findMatchedPaths(11L, "/tasks")).thenReturn(Set.of("/task/todo"));
-            var interceptor = new SecondaryLockInterceptor(resolver, redis, new ObjectMapper());
+            var interceptor = new SecondaryLockInterceptor(resolver, redis, JsonConfig.apiMapper());
             try (var identity = mockStatic(RequestLoginContext.class); var session = mockStatic(StpUtil.class)) {
                 session.when(StpUtil::getTokenValue).thenReturn("session-a");
                 identity.when(RequestLoginContext::userIdOrNull).thenReturn(11L);
@@ -162,10 +191,10 @@ class SecondaryLockBoundaryTest {
     void mcpDenial_happensBeforeToolInvocation() throws Exception {
         var guard = mock(SecondaryLockGuard.class);
         doThrow(new SecondaryLockRequiredException("/task/todo")).when(guard).checkTool("task_list");
-        var invoker = new McpToolInvoker(new ObjectMapper(), mock(jakarta.validation.Validator.class), guard);
+        var invoker = new McpToolInvoker(JsonConfig.apiMapper(), mock(jakarta.validation.Validator.class), guard);
         var target = new DummyTool();
         var tool = new McpToolRegistry.RegisteredMcpTool("task_list", "dummy", target,
-                DummyTool.class.getMethod("run"), null, null, null);
+                DummyTool.class.getMethod("run"), null, null);
         var result = invoker.invoke(tool, Map.of(), null, null, null);
         assertTrue(result.isError()); assertFalse(target.called);
         verify(guard).checkTool("task_list");

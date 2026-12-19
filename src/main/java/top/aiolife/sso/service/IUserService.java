@@ -1,6 +1,7 @@
 package top.aiolife.sso.service;
 
 import java.util.List;
+import java.util.Map;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.sso.pojo.entity.UserEntity;
@@ -94,7 +95,7 @@ public interface IUserService {
     List<String> listRoleOptions();
 
     /** 资料字段按请求更新；头像单独通过 file.biz 关联维护。 */
-    void updateUser(UserEntity userEntity, String avatarFileId, boolean avatarFileIdSpecified);
+    void updateUser(UserEntity userEntity, UpdateUserReq req);
 
     /**
      * 修改密码
@@ -135,6 +136,9 @@ public interface IUserService {
      * 获取用户锁定的菜单 ID 列表
      */
     List<Long> getSecondaryLockMenuIds(long userId);
+
+    /** 查询当前登录会话中各锁定菜单的剩余解锁时间（毫秒）。 */
+    Map<String, Integer> getSecondaryUnlocks(long userId);
 
     /**
      * 保存用户锁定的菜单 ID 列表（需验证二级密码）

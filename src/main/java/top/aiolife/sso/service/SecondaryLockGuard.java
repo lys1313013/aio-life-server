@@ -7,6 +7,8 @@ import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.util.SecondaryLockSession;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 /** 检查首页展示与现有业务 MCP 的解锁状态。 */
@@ -18,6 +20,25 @@ public class SecondaryLockGuard {
 
     public void checkMenus(long userId, String... menus) {
         checkCurrentSession(userId, menuResolver.findLockedMenus(userId, Set.of(menus)));
+    }
+
+    /** 聚合页一次加载整棵锁树，每个锁只校验一次。后台任务无交互会话，不复用用户解锁。 */
+    public Map<String, String> blockedMenus(long userId, Set<String> menus, boolean interactive) {
+        var locks = menuResolver.loadLockedPaths(userId);
+        if (locks.isEmpty()) return Map.of();
+        String session = interactive ? SecondaryLockSession.currentHash() : null;
+        Map<String, Boolean> unlocked = new HashMap<>();
+        Map<String, String> blocked = new HashMap<>();
+        for (String path : menus) {
+            for (String lock : menuResolver.findLockedMenus(locks, Set.of(path))) {
+                if (!interactive || !unlocked.computeIfAbsent(lock,
+                        key -> SecondaryLockSession.isUnlocked(redisUtil, userId, session, key))) {
+                    blocked.put(path, lock);
+                    break;
+                }
+            }
+        }
+        return blocked;
     }
 
     public void checkTool(String name) {

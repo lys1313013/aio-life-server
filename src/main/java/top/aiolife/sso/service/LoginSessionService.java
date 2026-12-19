@@ -2,7 +2,6 @@ package top.aiolife.sso.service;
 
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.context.SaHolder;
-import cn.dev33.satoken.stp.SaLoginModel;
 import cn.dev33.satoken.stp.StpUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,8 +37,7 @@ public class LoginSessionService {
         loginLogMapper.insert(log);
         String token;
         if (issueOnly) {
-            token = StpUtil.getStpLogic().createLoginSession(user.getId(),
-                    new SaLoginModel().setDevice("web"));
+            token = StpUtil.createLoginSession(user.getId(), StpUtil.createSaLoginParameter().setDeviceType("web"));
         } else {
             StpUtil.login(user.getId());
             token = StpUtil.getTokenValue();

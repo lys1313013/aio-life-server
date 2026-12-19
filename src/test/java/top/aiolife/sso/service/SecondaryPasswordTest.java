@@ -1,6 +1,7 @@
 package top.aiolife.sso.service;
 
 import cn.dev33.satoken.stp.StpUtil;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,11 +14,15 @@ import top.aiolife.sso.mapper.LoginLogMapper;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.mapper.UserSecondaryLockMenuMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
+import top.aiolife.sso.pojo.req.SaveSecondaryLockMenusReq;
 import top.aiolife.sso.service.impl.UserServiceImpl;
 import top.aiolife.sso.service.AuthAttemptStore.EmailPurpose;
 import top.aiolife.sso.util.PasswordUtil;
+import top.aiolife.sso.util.SecondaryLockSession;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -25,6 +30,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class SecondaryPasswordTest {
+    private SecondaryLockMenuResolver menus;
     private UserMapper mapper;
     private RedisUtil redis;
     private UserServiceImpl service;
@@ -39,7 +45,7 @@ class SecondaryPasswordTest {
         mapper = mock(UserMapper.class);
         redis = mock(RedisUtil.class);
         authAttempts = mock(AuthAttemptStore.class);
-        var menus = mock(SecondaryLockMenuResolver.class);
+        menus = mock(SecondaryLockMenuResolver.class);
         when(menus.findMatchedPaths(1L, "/finance")).thenReturn(Set.of("/finance"));
         service = new UserServiceImpl(mapper, mock(ApiKeyMapper.class), mock(LoginSessionService.class),
                 mock(LoginLogMapper.class), mock(IMailService.class), redis,
@@ -49,6 +55,21 @@ class SecondaryPasswordTest {
         user.setEmail("fixture@example.com");
         when(mapper.selectById(1L)).thenReturn(user);
         when(mapper.selectForAuthUpdate(1L)).thenReturn(user);
+    }
+
+    @Test
+    void 只恢复当前会话仍有效的原始菜单锁且不续期() {
+        var paths = List.of("/relationship", "/record", "/expired", "/missing", "/permanent", "/invalid");
+        when(menus.getLockedPaths(1L)).thenReturn(new LinkedHashSet<>(paths));
+        var keys = paths.stream().map(path -> SecondaryLockSession.unlockKey(1L,
+                SecondaryLockSession.hash("session-a"), path)).toList();
+        when(redis.remainingMillis(keys)).thenReturn(List.of(12345L, 1800000L, 0L, -2L, -1L, 1800001L));
+        assertEquals(Map.of("/relationship", 12345, "/record", 1800000), service.getSecondaryUnlocks(1L));
+        verify(redis).remainingMillis(keys);
+        verifyNoMoreInteractions(redis);
+        session.when(StpUtil::getTokenValue).thenReturn(null);
+        assertTrue(service.getSecondaryUnlocks(1L).isEmpty());
+        verifyNoMoreInteractions(redis);
     }
 
     @AfterEach
@@ -109,5 +130,18 @@ class SecondaryPasswordTest {
         service.resetSecondaryPassword(1L, "123456", "0012");
         assertTrue(PasswordUtil.matches("0012", user.getSecondaryPassword()));
         verify(authAttempts).consumeEmailCode(EmailPurpose.RESET_SECONDARY_PASSWORD, "fixture@example.com", "123456");
+    }
+
+    @Test
+    void 菜单锁完整替换必须提交列表且允许显式清空() {
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            var request = new SaveSecondaryLockMenusReq();
+            assertFalse(validator.validateProperty(request, "menuIds").isEmpty());
+            request.setMenuIds(List.of(0L));
+            assertFalse(validator.validateProperty(request, "menuIds").isEmpty());
+            request.setMenuIds(List.of());
+            assertTrue(validator.validateProperty(request, "menuIds").isEmpty());
+        }
     }
 }

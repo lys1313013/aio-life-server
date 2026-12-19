@@ -20,7 +20,7 @@ class UserLastActiveSyncTaskTest {
         var users = mock(UserMapper.class);
         var task = new UserLastActiveSyncTask(store, users);
         ReflectionTestUtils.setField(task, "batchSize", 200L);
-        when(store.pending(200)).thenReturn(List.of("1", "2"), List.of("1"));
+        when(store.pending(200)).thenReturn(List.of("1", "2")).thenReturn(List.of("1"));
         when(store.timestamps(List.of("1", "2"))).thenReturn(List.of("1000", "2000"));
         when(store.timestamps(List.of("1"))).thenReturn(List.of("1000"));
         when(users.update(anyWrapper())).thenThrow(new IllegalStateException("模拟数据库故障")).thenReturn(1);

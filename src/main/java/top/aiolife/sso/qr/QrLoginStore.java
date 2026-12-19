@@ -1,8 +1,8 @@
 package top.aiolife.sso.qr;
 
 import cn.hutool.crypto.SecureUtil;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -42,7 +42,7 @@ public class QrLoginStore {
         if (raw == null) return null;
         try {
             return new Snapshot(raw, mapper.readValue(raw, QrLoginModels.Ticket.class));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("扫码登录状态异常");
         }
     }
@@ -68,6 +68,6 @@ public class QrLoginStore {
 
     private String encode(QrLoginModels.Ticket ticket) {
         try { return mapper.writeValueAsString(ticket); }
-        catch (JsonProcessingException e) { throw new IllegalStateException("无法保存扫码登录状态"); }
+        catch (JacksonException e) { throw new IllegalStateException("无法保存扫码登录状态"); }
     }
 }

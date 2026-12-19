@@ -22,6 +22,7 @@ public final class SecondaryLockPolicy {
             Map.entry("/record/think", List.of("/thought")),
             Map.entry("/record/memo", List.of("/memo")),
             Map.entry("/record/event-records", List.of("/event-records")),
+            Map.entry("/profile/achievement", List.of("/achievements")),
             Map.entry("/record/milestone", List.of("/milestones")),
             Map.entry("/record/anniversary", List.of("/anniversaryRecords")),
             Map.entry("/my-hub/honor", List.of("/honorRecords", "/honorCategories")),

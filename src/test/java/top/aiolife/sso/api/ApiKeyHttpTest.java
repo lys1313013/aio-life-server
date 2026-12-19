@@ -9,8 +9,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -54,11 +53,11 @@ class ApiKeyHttpTest {
         factory.setConfiguration(config);
         var service = new ApiKeyServiceImpl();
         ReflectionTestUtils.setField(service, "baseMapper", new SqlSessionTemplate(factory.getObject()).getMapper(ApiKeyMapper.class));
-        var json = new JsonConfig().jacksonObjectMapper(Jackson2ObjectMapperBuilder.json());
+        var json = JsonConfig.apiMapper();
         mvc = MockMvcBuilders.standaloneSetup(new ApiKeyController(service))
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
     }
 
     @Test

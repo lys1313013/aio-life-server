@@ -6,12 +6,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.lang.NonNull;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
+import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.sso.extension.BrowserExtensionSessionService;
 
 import java.util.Set;
@@ -28,7 +29,9 @@ public class BrowserExtensionAuthInterceptor implements HandlerInterceptor {
             "POST /file/upload", "GET /device/{id}", "PUT /device/{id}",
             "GET /wardrobe/items/{id}", "PUT /wardrobe/items/{id}");
 
-    private static final Set<String> UPLOAD_TYPES = Set.of("read", "movie", "device", "wardrobe_item");
+    private static final Set<String> UPLOAD_TYPES = Set.of(
+            AttachmentBizType.READ_RECORD.getBizType(), AttachmentBizType.MOVIE.getBizType(),
+            AttachmentBizType.DEVICE.getBizType(), AttachmentBizType.WARDROBE_ITEM.getBizType());
 
     private final BrowserExtensionSessionService sessions;
 

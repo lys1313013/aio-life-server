@@ -1,5 +1,6 @@
 package top.aiolife.security;
 
+import top.aiolife.config.JsonConfig;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.apache.logging.log4j.Level;
@@ -119,7 +120,7 @@ class CredentialLoggingTest {
             var audit = captureAudit(mapper);
             assertEquals(1, audit.getStatus());
             assertEquals(bizType, audit.getBizType());
-            assertFalse(new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().valueToTree(audit).has("content"));
+            assertFalse(JsonConfig.apiMapper().valueToTree(audit).has("content"));
             assertNull(audit.getErrorMsg());
             assertTrue(capture.text().contains("邮件发送成功"));
             assertSafe(capture.text());
@@ -138,7 +139,7 @@ class CredentialLoggingTest {
             var audit = captureAudit(mapper);
             assertEquals(0, audit.getStatus());
             assertEquals(MailSendException.class.getName(), audit.getErrorMsg());
-            assertFalse(new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().valueToTree(audit).has("content"));
+            assertFalse(JsonConfig.apiMapper().valueToTree(audit).has("content"));
             assertTrue(capture.text().contains("保存邮件发送日志失败"));
             assertSafe(capture.text());
         }
@@ -167,7 +168,7 @@ class CredentialLoggingTest {
             assertTrue(bytes.toString(StandardCharsets.UTF_8).contains(PASSWORD));
             var audit = captureAudit(mapper);
             assertEquals(fail ? 0 : 1, audit.getStatus());
-            assertFalse(new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().valueToTree(audit).has("content"));
+            assertFalse(JsonConfig.apiMapper().valueToTree(audit).has("content"));
             if (fail) assertEquals(MailSendException.class.getName(), audit.getErrorMsg());
             assertSafe(capture.text());
         }
@@ -201,7 +202,7 @@ class CredentialLoggingTest {
         private final StringBuilder output = new StringBuilder();
 
         Capture(Class<?> type) {
-            super("credential-test", null, PatternLayout.newBuilder().withPattern("%m%n%ex").build(), false, null);
+            super("credential-test", null, PatternLayout.newBuilder().setPattern("%m%n%ex").build(), false, null);
             logger = (Logger) LogManager.getLogger(type);
             previousLevel = logger.getLevel();
             start();

@@ -1,8 +1,8 @@
 package top.aiolife.sso.wechat;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -17,7 +17,6 @@ import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.system.service.WechatSystemConfigService;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
@@ -28,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 @Component
 @Slf4j
 public class WechatMiniClient {
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final JsonMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
     private final WechatMiniProperties properties;
     @Autowired(required = false)
     private WechatSystemConfigService configuration;
@@ -88,8 +87,8 @@ public class WechatMiniClient {
             throw unavailable();
         }
         check(body, "code2Session");
-        String openid = body.path("openid").asText("");
-        String unionid = body.path("unionid").asText("");
+        String openid = body.path("openid").asString("");
+        String unionid = body.path("unionid").asString("");
         if (!openid.matches("[A-Za-z0-9_-]{1,128}")
                 || (!unionid.isEmpty() && !unionid.matches("[A-Za-z0-9_-]{1,128}"))) throw unavailable();
         return new Identity(openid, unionid.isEmpty() ? null : unionid);
@@ -122,11 +121,11 @@ public class WechatMiniClient {
         if (mime == null) {
             try {
                 JsonNode error = JSON.readTree(bytes);
-                if (error != null && (error.path("errcode").asInt() == 40001 || error.path("errcode").asInt() == 42001)) {
+                if (error != null && (error.path("errcode").asInt(0) == 40001 || error.path("errcode").asInt(0) == 42001)) {
                     redis.unlock(tokenKey(properties), token);
                 }
                 check(error, "getwxacodeunlimit");
-            } catch (IOException e) {
+            } catch (JacksonException e) {
                 log.warn("微信接口响应无法解析 operation=getwxacodeunlimit");
             }
             throw unavailable();
@@ -152,7 +151,7 @@ public class WechatMiniClient {
             JsonNode body = readJson(client.post().uri(uri -> uri.path("/cgi-bin/message/subscribe/send")
                             .queryParam("access_token", token).build())
                     .body(Map.of("touser", openid, "template_id", templateId,
-                            "miniprogram_state", environment, "page", "pages/coding/leetcode", "data", data))
+                            "miniprogram_state", environment, "page", "pages/home/index", "data", data))
                     .retrieve(), "subscribeMessage.send");
             if (body == null || !body.isObject() || !body.path("errcode").isIntegralNumber()) {
                 return new SubscriptionResult("UNKNOWN", false, false);
@@ -188,7 +187,7 @@ public class WechatMiniClient {
                 throw unavailable();
             }
             check(body, "stable_token");
-            String token = body.path("access_token").asText("");
+            String token = body.path("access_token").asString("");
             long seconds = body.path("expires_in").asLong(0);
             if (!StringUtils.hasText(token) || seconds <= 60) throw unavailable();
             redis.set(tokenKey(properties), token, seconds - 60, TimeUnit.SECONDS);
@@ -204,7 +203,7 @@ public class WechatMiniClient {
         if (!StringUtils.hasText(body)) throw unavailable();
         try {
             return JSON.readTree(body);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             // 异常消息、响应正文和请求 URL 可能含凭证，只记录固定阶段与错误类别。
             log.warn("微信接口响应无法解析 operation={} type=invalid_json", operation);
             throw unavailable();

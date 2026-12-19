@@ -1,8 +1,8 @@
 package top.aiolife.sso.extension;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,15 +12,21 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import top.aiolife.AioLifeMain;
+import top.aiolife.core.id.AttachmentKey;
+import top.aiolife.record.enums.AttachmentBizType;
+import top.aiolife.record.pojo.vo.AttachmentVO;
+import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.service.AuthAttemptStore;
@@ -31,12 +37,15 @@ import top.aiolife.support.CurrentSchema;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -82,6 +91,7 @@ class BrowserExtensionAuthHttpIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired UserMapper users;
     @Autowired AuthAttemptStore authAttempts;
+    @MockitoBean IAttachmentService attachments;
     private String webToken;
     private String userId;
     private String email;
@@ -107,11 +117,29 @@ class BrowserExtensionAuthHttpIntegrationTest {
         request("exchange", Map.of("code", code, "codeVerifier", "b".repeat(43)), null)
                 .andExpect(status().isUnauthorized());
         JsonNode credentials = exchange(code);
-        assertTrue(credentials.path("userId").isTextual());
-        assertEquals(userId, credentials.path("userId").asText());
-        assertEquals("浏览器授权测试", credentials.path("displayName").asText());
+        assertTrue(credentials.path("userId").isString());
+        assertEquals(userId, credentials.path("userId").asString());
+        assertEquals("浏览器授权测试", credentials.path("displayName").asString());
         request("exchange", Map.of("code", code, "codeVerifier", VERIFIER), null)
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 插件上传限于四种采集封面并返回附件UUID() throws Exception {
+        String token = bearer(exchange(authorize()));
+        var file = new MockMultipartFile("file", "capture.png", "image/png", new byte[]{1});
+        for (var type : List.of(AttachmentBizType.READ_RECORD, AttachmentBizType.MOVIE,
+                AttachmentBizType.DEVICE, AttachmentBizType.WARDROBE_ITEM)) {
+            var uploaded = new AttachmentVO();
+            uploaded.setId(AttachmentKey.next());
+            when(attachments.upload(file, type)).thenReturn(uploaded);
+            var data = responseData(mvc.perform(multipart("/file/upload").file(file)
+                    .param("bizType", type.getBizType()).header("Authorization", token)));
+            assertEquals(uploaded.getId(), data.path("id").asString());
+        }
+        mvc.perform(multipart("/file/upload").file(file)
+                .param("bizType", AttachmentBizType.AVATAR.getBizType()).header("Authorization", token))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -121,19 +149,19 @@ class BrowserExtensionAuthHttpIntegrationTest {
         mvc.perform(get("/auth/info").header("Authorization", access)).andExpect(status().isForbidden());
         mvc.perform(get("/capture/options").header("Authorization", access))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
-        assertEquals("created", sync(access, "not_started").path("operation").asText());
-        assertEquals("updated", sync(access, "completed").path("operation").asText());
-        assertEquals("deleted", sync(access, "removed").path("operation").asText());
+        assertEquals("created", sync(access, "not_started").path("operation").asString());
+        assertEquals("updated", sync(access, "completed").path("operation").asString());
+        assertEquals("deleted", sync(access, "removed").path("operation").asString());
 
         var refreshed = responseData(request("refresh", Map.of("refreshToken",
-                credentials.path("refreshToken").asText()), null));
-        assertEquals(userId, refreshed.path("userId").asText());
+                credentials.path("refreshToken").asString()), null));
+        assertEquals(userId, refreshed.path("userId").asString());
         mvc.perform(get("/capture/options").header("Authorization", access)).andExpect(status().isUnauthorized());
         mvc.perform(get("/capture/options").header("Authorization", bearer(refreshed)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
-        request("refresh", Map.of("refreshToken", credentials.path("refreshToken").asText()), null)
+        request("refresh", Map.of("refreshToken", credentials.path("refreshToken").asString()), null)
                 .andExpect(status().isUnauthorized());
-        request("revoke", Map.of("refreshToken", refreshed.path("refreshToken").asText()), null)
+        request("revoke", Map.of("refreshToken", refreshed.path("refreshToken").asString()), null)
                 .andExpect(status().isOk());
         mvc.perform(get("/capture/options").header("Authorization", bearer(refreshed)))
                 .andExpect(status().isUnauthorized());
@@ -150,7 +178,7 @@ class BrowserExtensionAuthHttpIntegrationTest {
 
         mvc.perform(get("/capture/options").header("Authorization", bearer(credentials)))
                 .andExpect(status().isUnauthorized());
-        request("refresh", Map.of("refreshToken", credentials.path("refreshToken").asText()), null)
+        request("refresh", Map.of("refreshToken", credentials.path("refreshToken").asString()), null)
                 .andExpect(status().isUnauthorized());
         request("exchange", Map.of("code", pendingCode, "codeVerifier", VERIFIER), null)
                 .andExpect(status().isUnauthorized());
@@ -166,7 +194,7 @@ class BrowserExtensionAuthHttpIntegrationTest {
         String challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
         request("authorize", Map.of("codeChallenge", challenge), null).andExpect(status().isUnauthorized());
         return responseData(request("authorize", Map.of("codeChallenge", challenge), webToken)
-                .andExpect(header().string("Cache-Control", "no-store"))).asText();
+                .andExpect(header().string("Cache-Control", "no-store"))).asString();
     }
 
     private JsonNode exchange(String code) throws Exception {
@@ -195,6 +223,6 @@ class BrowserExtensionAuthHttpIntegrationTest {
     }
 
     private static String bearer(JsonNode session) {
-        return "Bearer " + session.path("accessToken").asText();
+        return "Bearer " + session.path("accessToken").asString();
     }
 }

@@ -1,8 +1,8 @@
 package top.aiolife.sso.interceptor;
 
+import top.aiolife.config.JsonConfig;
 import java.util.Set;
 import cn.dev33.satoken.stp.StpUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -21,7 +21,7 @@ class SecondaryLockInterceptorTest {
     void testLock_复用认证身份后仍检查菜单锁及解锁状态() throws Exception {
         var menu = mock(SecondaryLockMenuResolver.class);
         var redis = mock(RedisUtil.class);
-        var interceptor = new SecondaryLockInterceptor(menu, redis, new ObjectMapper());
+        var interceptor = new SecondaryLockInterceptor(menu, redis, JsonConfig.apiMapper());
         var request = new MockHttpServletRequest("GET", "/api/timeRecord/recommendNext");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         try (var stp = mockStatic(StpUtil.class)) {

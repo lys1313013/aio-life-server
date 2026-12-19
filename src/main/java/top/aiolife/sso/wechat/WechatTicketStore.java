@@ -1,8 +1,8 @@
 package top.aiolife.sso.wechat;
 
 import cn.hutool.crypto.SecureUtil;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -40,7 +40,7 @@ public class WechatTicketStore {
         String value = HexFormat.of().formatHex(bytes);
         try {
             redis.opsForValue().set(key(value), mapper.writeValueAsString(ticket), Duration.ofMinutes(5));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("无法创建微信登录票据");
         }
         return value;
@@ -52,7 +52,7 @@ public class WechatTicketStore {
         if (json == null) throw expired();
         try {
             return mapper.readValue(json, Ticket.class);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw expired();
         }
     }

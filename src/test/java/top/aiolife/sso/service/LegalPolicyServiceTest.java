@@ -1,6 +1,6 @@
 package top.aiolife.sso.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import top.aiolife.config.JsonConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.sso.pojo.entity.UserEntity;
@@ -16,7 +16,7 @@ class LegalPolicyServiceTest {
         var config = mock(ISystemConfigService.class);
         when(config.getValueByKey("privacy.operator")).thenReturn(" Fixture Operator ");
         when(config.getValueByKey("privacy.contact-email")).thenReturn("privacy@example.test");
-        var service = new LegalPolicyService(new ObjectMapper(), config);
+        var service = new LegalPolicyService(JsonConfig.apiMapper(), config);
         var policy = service.current();
         assertEquals(LegalPolicyService.VERSION, policy.version());
         assertEquals("Fixture Operator", policy.operator());

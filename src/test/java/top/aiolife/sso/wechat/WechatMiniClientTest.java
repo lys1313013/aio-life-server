@@ -120,6 +120,14 @@ class WechatMiniClientTest {
         server.verify();
     }
 
+    @Test void 取码收到非图片且非JSON字节时仍返回网关错误() {
+        server.expect(anything()).andRespond(withSuccess("<html>fixture-detail</html>", MediaType.TEXT_HTML));
+        var error = assertThrows(ResponseStatusException.class, () -> client.webLoginQrCode(properties, "b".repeat(32)));
+        assertEquals(502, error.getStatusCode().value());
+        assertFalse(error.getMessage().contains("fixture-detail"));
+        server.verify();
+    }
+
     @Test void 取码错误不能当图片返回且失效token会清缓存() {
         server.expect(anything()).andRespond(withSuccess("{\"errcode\":42001,\"errmsg\":\"secret-detail\"}", MediaType.TEXT_PLAIN));
         var error = assertThrows(ResponseStatusException.class, () -> client.webLoginQrCode(properties, "b".repeat(32)));
@@ -142,7 +150,7 @@ class WechatMiniClientTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.touser").value("fixture-openid"))
                 .andExpect(jsonPath("$.template_id").value("fixture-template"))
-                .andExpect(jsonPath("$.page").value("pages/coding/leetcode"))
+                .andExpect(jsonPath("$.page").value("pages/home/index"))
                 .andExpect(jsonPath("$.miniprogram_state").value("trial"))
                 .andExpect(jsonPath("$.data.thing1.value").value("提醒"))
                 .andRespond(withSuccess("{\"errcode\":0,\"errmsg\":\"ok\"}", MediaType.TEXT_PLAIN));

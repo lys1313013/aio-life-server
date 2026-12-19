@@ -1,6 +1,6 @@
 package top.aiolife.sso.wechat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -37,7 +37,7 @@ class WechatMiniClientHttpTransportTest {
                     .body(body).retrieve().toBodilessEntity();
             assertNull(transferEncoding.get());
             assertEquals(String.valueOf(received.get().length), contentLength.get());
-            ObjectMapper json = new ObjectMapper();
+            var json = JsonMapper.builderWithJackson2Defaults().build();
             assertEquals(json.valueToTree(body), json.readTree(received.get()));
         } finally {
             server.stop(0);

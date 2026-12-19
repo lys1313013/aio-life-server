@@ -1,6 +1,6 @@
 package top.aiolife.sso.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import top.aiolife.config.JsonConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -90,7 +90,7 @@ class UserAvatarFileServiceTest {
     }
 
     @Test void 请求解析区分缺省与显式null且标记不进入JSON() throws Exception {
-        var json = new ObjectMapper();
+        var json = JsonConfig.apiMapper();
         assertFalse(json.readValue("{}", UpdateUserReq.class).isAvatarFileIdSpecified());
         var clear = json.readValue("{\"avatarFileId\":null}", UpdateUserReq.class);
         assertTrue(clear.isAvatarFileIdSpecified()); assertNull(clear.getAvatarFileId());

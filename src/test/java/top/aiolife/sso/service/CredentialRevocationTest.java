@@ -1,11 +1,9 @@
 package top.aiolife.sso.service;
 
 import cn.dev33.satoken.SaManager;
-import cn.dev33.satoken.context.SaTokenContext;
+import top.aiolife.support.SaTokenServletFixture;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
-import cn.dev33.satoken.spring.SaTokenContextForSpringInJakartaServlet;
-import cn.dev33.satoken.stp.SaLoginModel;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.crypto.digest.DigestUtil;
@@ -57,8 +55,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** 真实 Mapper、事务、Sa-Token 和生产拦截器；H2 与内存会话隔离外部服务。 */
 class CredentialRevocationTest {
+    private final SaTokenServletFixture servlet = new SaTokenServletFixture();
     private final StpLogic previousLogic = StpUtil.getStpLogic();
-    private final SaTokenContext previousContext = SaManager.getSaTokenContext();
     private final SaTokenDao previousDao = SaManager.getSaTokenDao();
     private SaTokenDaoDefaultImpl sessionDao;
     private JdbcTemplate jdbc;
@@ -118,7 +116,6 @@ class CredentialRevocationTest {
 
         sessionDao = new SaTokenDaoDefaultImpl();
         SaManager.setSaTokenDao(sessionDao);
-        SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
         StpUtil.setStpLogic(new StpLogic("login").setConfig(new cn.dev33.satoken.config.SaTokenConfig()
                 .setTokenName("Authorization").setTokenPrefix("Bearer").setIsShare(false).setIsConcurrent(true)));
         var accountGuard = new AccountStatusGuard(userMapper);
@@ -133,13 +130,14 @@ class CredentialRevocationTest {
         new SaTokenConfig(apiKeyInterceptor, locks, lastActive, accountGuard).addInterceptors(registry);
         var files = new FilePreviewGuard(mock(BankCardFileMapper.class), accountGuard, mock(IBVideoMapper.class), org.mockito.Mockito.mock(top.aiolife.record.mapper.AttachmentBusinessMapper.class));
         mvc = MockMvcBuilders.standaloneSetup(new ProbeController(files))
+                .addFilters(servlet.install())
                 .setControllerAdvice(new ExceptionHandle()).addInterceptors(registry.interceptors()).build();
     }
 
     @AfterEach
     void cleanup() {
         StpUtil.setStpLogic(previousLogic);
-        SaManager.setSaTokenContext(previousContext);
+        servlet.close();
         SaManager.setSaTokenDao(previousDao);
         if (sessionDao != null) sessionDao.destroy();
         if (jdbc != null) jdbc.execute("DROP ALL OBJECTS");
@@ -229,7 +227,8 @@ class CredentialRevocationTest {
     }
 
     private String token(long id, String device) {
-        return StpUtil.getStpLogic().createLoginSession(id, new SaLoginModel().setDevice(device));
+        var logic = StpUtil.getStpLogic();
+        return logic.createLoginSession(id, logic.createSaLoginParameter().setDeviceType(device));
     }
 
     private ResetPasswordReq resetRequest(String code) {
