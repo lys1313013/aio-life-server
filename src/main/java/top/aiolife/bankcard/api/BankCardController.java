@@ -74,11 +74,11 @@ public class BankCardController {
         return ApiResponse.success(service.save(IdCodec.decode(userId), null, req));
     }
 
-    @Operation(summary = "更新银行卡")
+    @Operation(summary = "更新银行卡", description = "完整替换。须提交 tagIds 和 coverFileIds，空数组清空，卡号留空保留。")
     @PutMapping("/{id}")
     public ApiResponse<BankCardVO> update(@CurrentUserId String userId, @PathVariable String id,
-                                          @Valid @RequestBody BankCardReq req) {
-        return ApiResponse.success(service.save(IdCodec.decode(userId), IdCodec.decode(id), req));
+                                          @Valid @RequestBody BankCardUpdateReq req) {
+        return ApiResponse.success(service.update(IdCodec.decode(userId), IdCodec.decode(id), req));
     }
 
     @Operation(summary = "删除银行卡")
@@ -112,8 +112,8 @@ public class BankCardController {
     @Operation(summary = "更新银行卡标签")
     @PutMapping("/tags/{id}")
     public ApiResponse<BankCardVO.Tag> updateTag(@CurrentUserId String userId, @PathVariable String id,
-                                                 @Valid @RequestBody BankCardTagReq req) {
-        return ApiResponse.success(service.saveTag(IdCodec.decode(userId), IdCodec.decode(id), req));
+                                                 @Valid @RequestBody BankCardTagUpdateReq req) {
+        return ApiResponse.success(service.updateTag(IdCodec.decode(userId), IdCodec.decode(id), req));
     }
 
     @Operation(summary = "删除银行卡标签")

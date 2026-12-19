@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.bankcard.pojo.entity.BankCardCoverTemplateEntity;
 import top.aiolife.bankcard.pojo.req.BankCardCoverTemplateReq;
+import top.aiolife.bankcard.pojo.req.BankCardCoverTemplateUpdateReq;
 import top.aiolife.bankcard.pojo.vo.BankCardCoverTemplateVO;
 import top.aiolife.bankcard.pojo.query.BankCardCoverQuery;
 import top.aiolife.core.resq.PageResp;
@@ -96,6 +97,27 @@ public class BankCardCoverTemplateService {
     public BankCardCoverTemplateVO save(long userId, Long id, BankCardCoverTemplateReq req) {
         lockBanks();
         var old = id==null ? null : lock(id);
+        return write(userId, old, req, true);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public BankCardCoverTemplateVO update(long userId, long id, BankCardCoverTemplateUpdateReq patch) {
+        lockBanks();
+        var old = lock(id);
+        var req = new BankCardCoverTemplateReq();
+        req.setName(patch.getName() == null ? old.getName() : patch.getName());
+        req.setBankId(patch.getBankId() == null ? old.getBankId() : patch.getBankId());
+        req.setCardType(patch.getCardType() == null ? old.getCardType() : patch.getCardType());
+        req.setSourceUrl(patch.hasField("sourceUrl") ? patch.getSourceUrl() : old.getSourceUrl());
+        req.setIsEnabled(patch.getIsEnabled() == null ? old.getIsEnabled() : patch.getIsEnabled());
+        req.setSortOrder(patch.getSortOrder() == null ? old.getSortOrder() : patch.getSortOrder());
+        req.setFileId(patch.getFileId());
+        return write(userId, old, req, patch.getFileId() != null);
+    }
+
+    private BankCardCoverTemplateVO write(long userId, BankCardCoverTemplateEntity old,
+                                          BankCardCoverTemplateReq req, boolean replaceImage) {
+        Long id = old == null ? null : old.getId();
         long templateId = id==null ? IdWorker.getId() : id;
         boolean changed = old==null || !Objects.equals(old.getBankId(),req.getBankId()) || !Objects.equals(old.getCardType(),req.getCardType());
         if (old!=null && changed && !references(id).isEmpty())
@@ -109,13 +131,17 @@ public class BankCardCoverTemplateService {
                 if (!Set.of("http","https").contains(uri.getScheme()) || uri.getHost()==null) throw new IllegalArgumentException();
             } catch (IllegalArgumentException e) { throw new IllegalArgumentException("卡面出处须为完整网页地址"); }
         }
-        var file = fileMapper.lockTemplateCover(req.getFileId());
-        if (file == null) throw new IllegalArgumentException("请选择有效的公共卡面图片");
-        var attachment=attachments.selectWithObjectByKey(req.getFileId());
-        storage.hold(attachment.getStorageObjectId());
-        Long bound = file.bizId();
-        if (bound == null ? !Objects.equals(file.createUser(), userId) : bound != templateId)
-            throw new IllegalArgumentException("图片已被使用或不属于本次上传");
+        if (replaceImage) {
+            var file = fileMapper.lockTemplateCover(req.getFileId());
+            if (file == null) throw new IllegalArgumentException("请选择有效的公共卡面图片");
+            var attachment=attachments.selectWithObjectByKey(req.getFileId());
+            storage.hold(attachment.getStorageObjectId());
+            Long bound = file.bizId();
+            if (bound == null ? !Objects.equals(file.createUser(), userId) : bound != templateId)
+                throw new IllegalArgumentException("图片已被使用或不属于本次上传");
+        } else if (fileMapper.countTemplateFiles(templateId) != 1) {
+            throw new IllegalArgumentException("公共卡面图片不可用");
+        }
         var template = new BankCardCoverTemplateEntity();
         BeanUtils.copyProperties(req, template);
         template.setId(templateId);
@@ -128,8 +154,10 @@ public class BankCardCoverTemplateService {
             template.fillUpdateCommonField(userId);
             mapper.updateById(template);
         }
-        fileMapper.deleteTemplateCoversExcept(userId, templateId, req.getFileId());
-        fileMapper.bindTemplateCover(templateId, userId, req.getFileId());
+        if (replaceImage) {
+            fileMapper.deleteTemplateCoversExcept(userId, templateId, req.getFileId());
+            fileMapper.bindTemplateCover(templateId, userId, req.getFileId());
+        }
         return detail(templateId);
     }
     @Transactional(rollbackFor=Exception.class)

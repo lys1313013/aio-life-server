@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import top.aiolife.bankcard.mapper.*;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import top.aiolife.config.JsonConfig;
 import org.mybatis.spring.SqlSessionTemplate;
 import top.aiolife.bankcard.pojo.req.*;
 import top.aiolife.bankcard.pojo.vo.BankCardVO;
@@ -96,7 +96,7 @@ class BankCardServiceTest {
         var created = create(1, req);
         long id = Long.parseLong(created.getId());
         assertEquals(req.getBalance(), created.getBalance());
-        assertTrue(new ObjectMapper().writeValueAsString(created).contains("\"balance\":\"9999999999999999.99\""));
+        assertTrue(JsonConfig.apiMapper().writeValueAsString(created).contains("\"balance\":\"9999999999999999.99\""));
         assertThrows(IllegalArgumentException.class, () -> service.detail(2, id));
         req.setBalance(BigDecimal.ZERO);
         var zero = tx.execute(status -> service.save(1, id, req));
@@ -146,7 +146,7 @@ class BankCardServiceTest {
         String encrypted=jdbc.queryForObject("SELECT card_no_ciphertext FROM bank_card WHERE id=?",String.class,id);
         assertFalse(encrypted.contains(NUMBER));assertEquals(NUMBER,service.reveal(1,id));
         assertThrows(IllegalArgumentException.class,()->service.reveal(2,id));
-        String json=new ObjectMapper().findAndRegisterModules().writeValueAsString(service.list(1));
+        String json=JsonConfig.apiMapper().writeValueAsString(service.list(1));
         assertFalse(json.contains(NUMBER));assertFalse(json.contains("ciphertext"));assertFalse(json.contains("fingerprint"));
         assertEquals("6222",card.getCardNoFirst4());
         assertTrue(json.contains("\"cardNoFirst4\":\"6222\""));
@@ -434,6 +434,60 @@ class BankCardServiceTest {
         assertEquals(NUMBER, service.reveal(1, id));
         assertEquals(createdAt, jdbc.queryForObject("SELECT create_time FROM bank_card WHERE id=?", LocalDateTime.class, id));
         assertEquals(1L, jdbc.queryForObject("SELECT create_user FROM bank_card WHERE id=?", Long.class, id));
+    }
+
+    @Test void 银行卡完整编辑必须显式提交关联列表() throws Exception {
+        var tag = tx.execute(s -> service.saveTag(1, null, new BankCardTagReq("标签", "#112233", 1)));
+        var req = request();
+        file(FILE_A, 1);
+        req.setTagIds(List.of(Long.valueOf(tag.id())));
+        req.setCoverFileIds(List.of(FILE_A));
+        req.setSortOrder(8);
+        long id = Long.parseLong(create(1, req).getId());
+        var edit = JsonConfig.apiMapper().readValue("""
+                {"bankId":"20","cardType":"debit","status":"normal"}
+                """, BankCardUpdateReq.class);
+        assertThrows(IllegalArgumentException.class, () -> service.update(1, id, edit));
+        edit.setTagIds(List.of());
+        assertThrows(IllegalArgumentException.class, () -> service.update(1, id, edit));
+        assertEquals(List.of(tag), service.detail(1, id).getTags());
+        assertEquals(List.of(FILE_A), service.detail(1, id).getCoverFileIds());
+        edit.setCoverFileIds(List.of());
+        var saved = tx.execute(s -> service.update(1, id, edit));
+        assertTrue(saved.getTags().isEmpty());
+        assertTrue(saved.getCoverFileIds().isEmpty());
+        assertEquals(8, saved.getSortOrder());
+        assertEquals(NUMBER, service.reveal(1, id));
+    }
+
+    @Test void 卡面和标签局部更新保留省略值并支持清空和停用() throws Exception {
+        var json = JsonConfig.apiMapper();
+        var tag = tx.execute(s -> service.saveTag(1, null, new BankCardTagReq("标签", "#112233", 1)));
+        var tagEdit = json.readValue("{\"isEnabled\":0}", BankCardTagUpdateReq.class);
+        long tagId = Long.parseLong(tag.id());
+        var disabled = tx.execute(s -> service.updateTag(1, tagId, tagEdit));
+        assertEquals(0, disabled.isEnabled());
+        assertEquals("#112233", disabled.color());
+        tagEdit.setColor(null);
+        assertNull(tx.execute(s -> service.updateTag(1, tagId, tagEdit)).color());
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(s -> service.updateTag(2, tagId, tagEdit)));
+        long id = template();
+        var original = templateReq(FILE_A);
+        original.setSourceUrl("https://example.com/old");
+        original.setSortOrder(8);
+        tx.execute(s -> templates().save(1, id, original));
+        var patch = json.readValue("{\"isEnabled\":0}", BankCardCoverTemplateUpdateReq.class);
+        var kept = tx.execute(s -> templates().update(1, id, patch));
+        assertEquals(0, kept.isEnabled());
+        assertEquals(8, kept.sortOrder());
+        assertEquals(FILE_A, kept.fileId());
+        assertEquals(original.getSourceUrl(), kept.sourceUrl());
+        patch.setSortOrder(0);
+        patch.setSourceUrl(null);
+        var cleared = tx.execute(s -> templates().update(1, id, patch));
+        assertEquals(0, cleared.sortOrder());
+        assertNull(cleared.sourceUrl());
+        assertEquals(FILE_A, cleared.fileId());
     }
 
     @Test void 公共卡面出处与标签颜色支持清空() {

@@ -74,8 +74,8 @@ public class BankCardCoverTemplateAdminController {
     @Operation(summary = "管理员更新银行卡卡面")
     @PutMapping("/{id}")
     public ApiResponse<BankCardCoverTemplateVO> update(@CurrentUserId String userId, @PathVariable String id,
-                                                       @Valid @RequestBody BankCardCoverTemplateReq req) {
-        return ApiResponse.success(service.save(IdCodec.decode(userId), IdCodec.decode(id), req));
+                                                       @Valid @RequestBody BankCardCoverTemplateUpdateReq req) {
+        return ApiResponse.success(service.update(IdCodec.decode(userId), IdCodec.decode(id), req));
     }
 
     @Operation(summary = "管理员设置银行卡卡面启用状态")

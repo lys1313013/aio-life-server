@@ -8,11 +8,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.config.SaTokenConfig;
-import cn.dev33.satoken.context.SaTokenContext;
+import top.aiolife.support.SaTokenServletFixture;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import cn.dev33.satoken.interceptor.SaInterceptor;
-import cn.dev33.satoken.spring.SaTokenContextForSpringInJakartaServlet;
 import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
@@ -36,6 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** 真实 Sa-Token 登录会话、角色注解与 MVC 拦截器；仅存储服务及角色数据源模拟。 */
 class BankCardCoverAuthorizationTest {
+    private final SaTokenServletFixture servlet = new SaTokenServletFixture();
     private MockMvc mvc;
     private BankCardOrderService orderService;
     private BankCardCoverTemplateService service;
@@ -45,14 +45,12 @@ class BankCardCoverAuthorizationTest {
     private final PreviousState previous = new PreviousState();
 
     private static class PreviousState {
-        final SaTokenContext context = SaManager.getSaTokenContext();
         final SaTokenDao dao = SaManager.getSaTokenDao();
         final StpInterface roles = SaManager.getStpInterface();
     }
 
     @BeforeEach
     void setup() throws Exception {
-        SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
         SaManager.setSaTokenDao(new SaTokenDaoDefaultImpl());
         roles = mock(StpInterface.class);
         when(roles.getRoleList(any(), any())).thenAnswer(call ->
@@ -65,6 +63,7 @@ class BankCardCoverAuthorizationTest {
         when(service.list()).thenReturn(List.of());
         files=mock(IAttachmentService.class);
         mvc = MockMvcBuilders.standaloneSetup(new BankCardCoverTemplateAdminController(orderService,service,mock(BankCardService.class),files))
+                .addFilters(servlet.install())
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
                 .addInterceptors(new SaInterceptor(handler -> StpUtil.checkLogin())).build();
@@ -73,7 +72,7 @@ class BankCardCoverAuthorizationTest {
     @AfterEach
     void restore() {
         StpUtil.setStpLogic(previousLogic);
-        SaManager.setSaTokenContext(previous.context);
+        servlet.close();
         SaManager.setSaTokenDao(previous.dao);
         SaManager.setStpInterface(previous.roles);
     }

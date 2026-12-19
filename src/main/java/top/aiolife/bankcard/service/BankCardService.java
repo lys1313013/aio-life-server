@@ -18,6 +18,8 @@ import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.bankcard.pojo.entity.BankCardEntity;
 import top.aiolife.bankcard.pojo.req.BankCardReq;
 import top.aiolife.bankcard.pojo.req.BankCardTagReq;
+import top.aiolife.bankcard.pojo.req.BankCardTagUpdateReq;
+import top.aiolife.bankcard.pojo.req.BankCardUpdateReq;
 import top.aiolife.bankcard.pojo.vo.BankCardVO;
 
 @Service
@@ -102,6 +104,15 @@ public class BankCardService {
             throw new IllegalArgumentException("该银行已停用，请选择其他银行");
     }
     @Transactional(rollbackFor = Exception.class)
+    public BankCardVO update(long userId, long id, BankCardUpdateReq request) {
+        if (request.getTagIds() == null || request.getCoverFileIds() == null)
+            throw new IllegalArgumentException("编辑银行卡须提交标签和私人卡面列表，清空请传空数组");
+        var req = new BankCardReq();
+        BeanUtils.copyProperties(request, req);
+        return save(userId, id, req);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public BankCardVO save(long userId, Long id, BankCardReq req) {
         guard.lockUser(userId);
         BankCardEntity existing = id == null ? null : cardMapper.owned(userId, id);
@@ -133,7 +144,7 @@ public class BankCardService {
         card.setId(id == null ? IdWorker.getId() : id);
         card.setUserId(userId);
         card.setExpiryMonth(req.getExpiryMonth()==null ? null : req.getExpiryMonth().withDayOfMonth(1));
-        card.setSortOrder(req.getSortOrder()==null ? 0 : req.getSortOrder());
+        if (req.getSortOrder() == null) card.setSortOrder(existing == null ? 0 : existing.getSortOrder());
         if (existing == null) card.fillCreateCommonField(userId);
         else {
             card.setCreateTime(existing.getCreateTime()); card.setCreateUser(existing.getCreateUser());
@@ -200,9 +211,28 @@ public class BankCardService {
     @Transactional(rollbackFor = Exception.class)
     public BankCardVO.Tag saveTag(long userId,Long id,BankCardTagReq req) {
         guard.lockUser(userId);
+        if (id != null) ownedTag(userId, id);
+        return writeTag(userId, id, req);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public BankCardVO.Tag updateTag(long userId, long id, BankCardTagUpdateReq patch) {
+        guard.lockUser(userId);
+        var existing = ownedTag(userId, id);
+        return writeTag(userId, id, new BankCardTagReq(
+                patch.getName() == null ? existing.name() : patch.getName(),
+                patch.hasField("color") ? patch.getColor() : existing.color(),
+                patch.getIsEnabled() == null ? existing.isEnabled() : patch.getIsEnabled()));
+    }
+
+    private BankCardVO.Tag ownedTag(long userId, long id) {
+        return tags(userId).stream().filter(tag -> tag.id().equals(Long.toString(id))).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("标签不存在或无权修改"));
+    }
+
+    private BankCardVO.Tag writeTag(long userId, Long id, BankCardTagReq req) {
         String name = req.name().strip();
         if(name.isEmpty()) throw new IllegalArgumentException("请输入标签名称");
-        if(id!=null && tags(userId).stream().noneMatch(t->t.id().equals(id.toString()))) throw new IllegalArgumentException("标签不存在或无权修改");
         long duplicates = tagMapper.countDuplicate(userId, name, id == null ? 0L : id);
         if(duplicates>0) throw new IllegalArgumentException("标签名称已存在");
         long tagId = id==null?IdWorker.getId():id;
@@ -221,7 +251,8 @@ public class BankCardService {
             tag.fillCreateCommonField(userId);
             tagMapper.insert(tag);
         } else {
-            tagMapper.updateTag(userId, tagId, name, req.color(), req.isEnabled());
+            if (tagMapper.updateTag(userId, tagId, name, req.color(), req.isEnabled()) != 1)
+                throw new IllegalArgumentException("标签不存在或无权修改");
         }
         return new BankCardVO.Tag(Long.toString(tagId),name,req.color(),req.isEnabled());
     }
