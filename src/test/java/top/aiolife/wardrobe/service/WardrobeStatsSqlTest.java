@@ -1,5 +1,6 @@
 package top.aiolife.wardrobe.service;
 
+import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.service.RecordImageService;
 
 import cn.dev33.satoken.stp.StpUtil;
@@ -14,13 +15,13 @@ import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -30,11 +31,14 @@ import top.aiolife.config.JsonConfig;
 import top.aiolife.core.web.CurrentUserIdArgumentResolver;
 import top.aiolife.support.CurrentSchema;
 import top.aiolife.wardrobe.api.WardrobeController;
+import top.aiolife.wardrobe.convertor.WardrobeApiConvertor;
 import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
 import top.aiolife.wardrobe.mapper.WardrobeItemMapper;
 import top.aiolife.wardrobe.pojo.dto.WardrobeStatsAggregate;
 import top.aiolife.wardrobe.pojo.entity.WardrobeItemEntity;
 import top.aiolife.wardrobe.pojo.req.CategoryReq;
+import top.aiolife.wardrobe.pojo.req.WardrobeCategorySaveReq;
+import top.aiolife.wardrobe.pojo.req.WardrobeItemSaveReq;
 import top.aiolife.wardrobe.service.impl.WardrobeCategoryServiceImpl;
 import top.aiolife.wardrobe.service.impl.WardrobeItemServiceImpl;
 
@@ -58,6 +62,7 @@ class WardrobeStatsSqlTest {
     private static SqlSession session;
     private WardrobeItemServiceImpl service;
     private WardrobeCategoryMapper categories;
+    private RecordImageService images;
     private long nextItemId;
 
     @BeforeAll
@@ -85,7 +90,8 @@ class WardrobeStatsSqlTest {
         session.clearCache();
         nextItemId = 0;
         categories = mock(WardrobeCategoryMapper.class);
-        service = new WardrobeItemServiceImpl(categories, mock(RecordImageService.class));
+        images = mock(RecordImageService.class);
+        service = new WardrobeItemServiceImpl(categories, images);
         ReflectionTestUtils.setField(service, "baseMapper", session.getMapper(WardrobeItemMapper.class));
     }
 
@@ -93,6 +99,82 @@ class WardrobeStatsSqlTest {
     static void 清理数据库() {
         if (session != null) session.close();
         POSTGRES.stop();
+    }
+
+    @AfterEach
+    void 释放当前用例事务和行锁() {
+        session.rollback(true);
+    }
+
+    @Test
+    void 衣物局部修改区分省略清空和零值() throws Exception {
+        jdbc.update("""
+                INSERT INTO wardrobe_item(id,name,user_id,category_id,season,purchase_date,purchase_price,remark,rating,is_pinned)
+                VALUES (100,'外套',7,11,'["秋"]','2026-10-01',98,'旧备注',3,1)
+                """);
+        var json = JsonConfig.apiMapper();
+        var converter = WardrobeApiConvertor.INSTANCE;
+        var partial = converter.fromWardrobeItemSaveReq(json.readValue("""
+                {"rating":0,"isPinned":0,"purchasePrice":0,"remark":null}
+                """, WardrobeItemSaveReq.class));
+        partial.setId(100L);
+        service.updateItem(7L, partial);
+        verifyNoInteractions(images);
+        var mapper = session.getMapper(WardrobeItemMapper.class);
+        var row = mapper.selectById(100L);
+        assertEquals(0, row.getRating());
+        assertEquals(0, row.getIsPinned());
+        assertEquals(0, row.getPurchasePrice().signum());
+        assertNull(row.getRemark());
+        assertEquals(List.of("秋"), row.getSeason());
+        assertEquals(11L, row.getCategoryId());
+        assertNotNull(row.getPurchaseDate());
+        var clear = converter.fromWardrobeItemSaveReq(json.readValue("""
+                {"categoryId":null,"season":[],"purchaseDate":null,"purchasePrice":null,"fileId":null}
+                """, WardrobeItemSaveReq.class));
+        clear.setId(100L);
+        service.updateItem(7L, clear);
+        row = mapper.selectById(100L);
+        assertNull(row.getCategoryId());
+        assertNull(row.getSeason());
+        assertNull(row.getPurchaseDate());
+        assertNull(row.getPurchasePrice());
+        verify(images).replace(7L, AttachmentBizType.WARDROBE_ITEM, 100L, null);
+    }
+
+    @Test
+    void 公共和个人分类改名保留父级图标和排序且允许清空() throws Exception {
+        jdbc.update("""
+                INSERT INTO wardrobe_category(id,name,user_id,parent_id,icon,sort_order) VALUES
+                (1,'上衣',NULL,NULL,NULL,0),(2,'公共',NULL,1,'shirt',8),(3,'个人',7,1,'shirt',8)
+                """);
+        var mapper = session.getMapper(WardrobeCategoryMapper.class);
+        var categoriesService = new WardrobeCategoryServiceImpl(session.getMapper(WardrobeItemMapper.class));
+        ReflectionTestUtils.setField(categoriesService, "baseMapper", mapper);
+        var json = JsonConfig.apiMapper();
+        try {
+            for (long id : List.of(2L, 3L)) {
+                for (String body : List.of("""
+                        {"name":"改名"}
+                        """, """
+                        {"name":"移出","parentId":null,"icon":null,"sortOrder":0}
+                        """)) {
+                    var req = WardrobeApiConvertor.INSTANCE.fromWardrobeCategorySaveReq(
+                            json.readValue(body, WardrobeCategorySaveReq.class));
+                    req.setId(id);
+                    if (id == 2L) categoriesService.savePreset(7L, id, req);
+                    else categoriesService.updateCategory(7L, req);
+                    var row = mapper.selectById(id);
+                    boolean moved = "移出".equals(req.getName());
+                    assertEquals(req.getName(), row.getName());
+                    assertEquals(moved ? null : Long.valueOf(1), row.getParentId());
+                    assertEquals(moved ? null : "shirt", row.getIcon());
+                    assertEquals(moved ? 0 : 8, row.getSortOrder());
+                }
+            }
+        } finally {
+            session.rollback();
+        }
     }
 
     @Test
@@ -227,11 +309,11 @@ class WardrobeStatsSqlTest {
         item(7L, null, "[\"春\"]", "10.00", 0);
         item(7L, null, "[\"冬\"]", "900.00", 1);
         item(8L, null, "[\"夏\"]", "800.00", 0);
-        var json = new JsonConfig().jacksonObjectMapper(Jackson2ObjectMapperBuilder.json());
+        var json = JsonConfig.apiMapper();
         var mvc = MockMvcBuilders.standaloneSetup(
                         new WardrobeController(service, mock(IWardrobeCategoryService.class)))
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");

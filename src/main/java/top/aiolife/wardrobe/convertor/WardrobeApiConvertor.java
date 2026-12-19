@@ -1,10 +1,13 @@
 package top.aiolife.wardrobe.convertor;
 
+import org.mapstruct.AfterMapping;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
+import org.mapstruct.MappingTarget;
 import org.mapstruct.ReportingPolicy;
 import org.mapstruct.factory.Mappers;
+import top.aiolife.core.web.UpdateFields;
 import top.aiolife.wardrobe.pojo.entity.WardrobeCategoryEntity;
 import top.aiolife.wardrobe.pojo.req.CategoryReq;
 import top.aiolife.wardrobe.pojo.req.WardrobeCategorySaveReq;
@@ -21,4 +24,9 @@ public interface WardrobeApiConvertor {
     WardrobeItemReq fromWardrobeItemSaveReq(WardrobeItemSaveReq request);
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     CategoryReq fromWardrobeCategorySaveReq(WardrobeCategorySaveReq request);
+
+    @AfterMapping
+    default void restoreProvidedFields(UpdateFields request, @MappingTarget UpdateFields target) {
+        target.copyProvidedFieldsFrom(request);
+    }
 }

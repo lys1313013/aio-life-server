@@ -6,6 +6,7 @@ import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.query.DeviceFilterQuery;
 import top.aiolife.record.pojo.query.DeviceQuery;
+import top.aiolife.record.pojo.req.DeviceUpdateReq;
 import top.aiolife.record.pojo.vo.DeviceStatisticsVO;
 
 /**
@@ -26,7 +27,7 @@ public interface IDeviceService extends IService<DeviceEntity> {
     boolean createForUser(long userId, DeviceEntity entity);
 
     /** 仅更新当前用户拥有的设备，不允许修改归属。 */
-    boolean updateForUser(long userId, long id, DeviceEntity entity, boolean fileIdProvided);
+    boolean updateForUser(long userId, long id, DeviceUpdateReq request);
 
     /** 查询当前用户的设备，不存在时返回 null。 */
     DeviceEntity getOwnedOrNull(long userId, long id);

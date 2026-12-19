@@ -1,31 +1,49 @@
 package top.aiolife.record.pojo.req;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.Setter;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.Size;
-import jakarta.validation.constraints.Pattern;
-import top.aiolife.core.id.AttachmentKey;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.Setter;
+import top.aiolife.core.id.AttachmentKey;
+import top.aiolife.core.web.UpdateFields;
 
 /** DeviceUpdateReq：仅包含接口允许写入的字段。 */
-@Data
+@Getter
+@EqualsAndHashCode(callSuper = true)
+@Setter
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public class DeviceUpdateReq {
+public class DeviceUpdateReq extends UpdateFields {
 
     /**
      * 设备的名称
      */
     @Size(max = 255)
     @Pattern(regexp = "(?s).*\\S.*", message = "设备名称不能为空白")
+    @JsonSetter(nulls = Nulls.FAIL)
     private String name;
+
+    /** 是否固定到首页：0=否，1=是。 */
+    @Min(0)
+    @Max(1)
+    @JsonSetter(nulls = Nulls.FAIL)
+    private Integer isPinned;
+
+    /** 喜爱度：0=未评分，1至5表示红心数量。 */
+    @Min(0)
+    @Max(5)
+    @JsonSetter(nulls = Nulls.FAIL)
+    private Integer rating;
 
     /**
      * 设备配置
@@ -82,15 +100,39 @@ public class DeviceUpdateReq {
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate endDate;
 
-    @JsonIgnore
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    private boolean fileIdProvided;
-
-    public void setFileId(String fileId) {
-        this.fileId = fileId;
-        this.fileIdProvided = true;
+    public void setSpec(String spec) {
+        this.spec = provided("spec", spec);
     }
 
-    public boolean hasFileId() { return fileIdProvided; }
+    public void setType(String type) {
+        this.type = provided("type", type);
+    }
+
+    public void setStatus(String status) {
+        this.status = provided("status", status);
+    }
+
+    public void setRemark(String remark) {
+        this.remark = provided("remark", remark);
+    }
+
+    public void setPurchaseDate(LocalDate purchaseDate) {
+        this.purchaseDate = provided("purchaseDate", purchaseDate);
+    }
+
+    public void setPurchasePrice(BigDecimal purchasePrice) {
+        this.purchasePrice = provided("purchasePrice", purchasePrice);
+    }
+
+    public void setPurchasePlace(String purchasePlace) {
+        this.purchasePlace = provided("purchasePlace", purchasePlace);
+    }
+
+    public void setFileId(String fileId) {
+        this.fileId = provided("fileId", fileId);
+    }
+
+    public void setEndDate(LocalDate endDate) {
+        this.endDate = provided("endDate", endDate);
+    }
 }

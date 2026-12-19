@@ -1,32 +1,11 @@
 package top.aiolife.wardrobe.pojo.req;
 
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
-/**
- * 分类请求 DTO
- */
+/** 服务层分类请求，路径 ID 与请求体分开接收。 */
 @Data
-public class CategoryReq {
-
+@EqualsAndHashCode(callSuper = true)
+public class CategoryReq extends WardrobeCategorySaveReq {
     private Long id;
-
-    /**
-     * 分类名称
-     */
-    private String name;
-
-    /**
-     * 图标
-     */
-    private String icon;
-
-    /**
-     * 父分类ID
-     */
-    private Long parentId;
-
-    /**
-     * 排序
-     */
-    private Integer sortOrder;
 }

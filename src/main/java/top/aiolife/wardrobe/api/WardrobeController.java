@@ -65,7 +65,7 @@ public class WardrobeController {
         return ApiResponse.success();
     }
 
-    @Operation(summary = "更新衣物")
+    @Operation(summary = "更新衣物", description = "省略字段保留，显式 null 清空可选字段，季节传 [] 也可清空。名称、状态、固定和喜爱度不可传 null。")
     @PutMapping("/items/{id}")
     public ApiResponse<Void> updateItem(@CurrentUserId String userId, @PathVariable String id,
                                         @Valid @RequestBody WardrobeItemSaveReq request) {
@@ -110,7 +110,7 @@ public class WardrobeController {
         return ApiResponse.success();
     }
 
-    @Operation(summary = "更新衣物分类")
+    @Operation(summary = "更新衣物分类", description = "名称必填，其他字段省略保留。父分类或图标传 null 清空，排序传 0 重置。")
     @PutMapping("/categories/{id}")
     public ApiResponse<Void> updateCategory(@CurrentUserId String userId, @PathVariable String id,
                                             @Valid @RequestBody WardrobeCategorySaveReq request) {

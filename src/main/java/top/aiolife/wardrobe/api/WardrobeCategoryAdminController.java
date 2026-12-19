@@ -44,7 +44,7 @@ public class WardrobeCategoryAdminController {
                 WardrobeApiConvertor.INSTANCE.fromWardrobeCategorySaveReq(request)));
     }
 
-    @Operation(summary = "更新衣橱公共分类")
+    @Operation(summary = "更新衣橱公共分类", description = "名称必填，其他字段省略保留。父分类或图标传 null 清空，排序传 0 重置。")
     @PutMapping("/{id}")
     public ApiResponse<WardrobePresetVO> update(@CurrentUserId String userId, @PathVariable String id,
                                                 @Valid @RequestBody WardrobeCategorySaveReq request) {

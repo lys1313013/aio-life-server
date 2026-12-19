@@ -6,6 +6,8 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import top.aiolife.core.constant.ResponseCodeConst;
+import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
@@ -67,9 +69,10 @@ public class DeviceController {
     @PutMapping("/{id}")
     public ApiResponse<Boolean> update(@CurrentUserId String userId, @PathVariable String id,
                                        @Valid @RequestBody DeviceUpdateReq entityReq) {
-        DeviceEntity entity = RecordApiConvertor.INSTANCE.fromDeviceUpdateReq(entityReq);
-        return ApiResponse.success(deviceService.updateForUser(
-                IdCodec.decode(userId), IdCodec.decode(id), entity, entityReq.hasFileId()));
+        if (!deviceService.updateForUser(IdCodec.decode(userId), IdCodec.decode(id), entityReq)) {
+            throw new ApiException(ResponseCodeConst.COMMON_FAIL, "设备不存在或已删除");
+        }
+        return ApiResponse.success(true);
     }
 
     @Operation(summary = "删除设备")

@@ -45,7 +45,7 @@ public class HouseholdController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "更新生活用品")
+    @Operation(summary = "更新生活用品", description = "完整表单替换，名称和状态必填。省略或传 null 的可选字段（含图片）会清空。")
     public ApiResponse<HouseholdItemVO> update(@CurrentUserId String user, @PathVariable("id") String id,
             @Valid @RequestBody HouseholdItemReq form) {
         return ApiResponse.success(service.update(IdCodec.decode(user), IdCodec.decode(id), form));

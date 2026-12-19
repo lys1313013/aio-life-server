@@ -1,6 +1,7 @@
 package top.aiolife.wardrobe.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.mybatis.JsonbQuery;
 import top.aiolife.core.query.QueryOrder;
@@ -46,6 +47,7 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
     public void saveItem(Long userId, WardrobeItemReq req) {
         WardrobeItemEntity entity = reqToEntity(req);
         validateCategory(req.getCategoryId(), userId);
+        if (req.getName() == null || req.getName().isBlank()) throw new IllegalArgumentException("请输入衣物名称");
         entity.setUserId(userId);
         entity.fillCreateCommonField(userId);
         entity.setSeason(normalizeSeason(req.getSeason()));
@@ -65,8 +67,21 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
         entity.setId(req.getId());
         entity.fillUpdateCommonField(userId);
         entity.setSeason(normalizeSeason(req.getSeason()));
-        this.updateById(entity);
-        images.replace(userId, AttachmentBizType.WARDROBE_ITEM, entity.getId(), req.getFileId());
+        var update = new LambdaUpdateWrapper<WardrobeItemEntity>()
+                .eq(WardrobeItemEntity::getId, req.getId())
+                .eq(WardrobeItemEntity::getUserId, userId)
+                .set(req.hasField("categoryId") && entity.getCategoryId() == null, WardrobeItemEntity::getCategoryId, null)
+                .set(req.hasField("color") && entity.getColor() == null, WardrobeItemEntity::getColor, null)
+                .set(req.hasField("brand") && entity.getBrand() == null, WardrobeItemEntity::getBrand, null)
+                .set(req.hasField("season") && entity.getSeason() == null, WardrobeItemEntity::getSeason, null)
+                .set(req.hasField("purchaseDate") && entity.getPurchaseDate() == null, WardrobeItemEntity::getPurchaseDate, null)
+                .set(req.hasField("purchasePrice") && entity.getPurchasePrice() == null, WardrobeItemEntity::getPurchasePrice, null)
+                .set(req.hasField("size") && entity.getSize() == null, WardrobeItemEntity::getSize, null)
+                .set(req.hasField("remark") && entity.getRemark() == null, WardrobeItemEntity::getRemark, null);
+        if (!this.update(entity, update)) throw new IllegalArgumentException("衣物不存在或无权限操作");
+        if (req.hasField("fileId")) {
+            images.replace(userId, AttachmentBizType.WARDROBE_ITEM, entity.getId(), req.getFileId());
+        }
     }
 
     @Override
@@ -143,6 +158,9 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
     private WardrobeItemEntity reqToEntity(WardrobeItemReq req) {
         WardrobeItemEntity entity = new WardrobeItemEntity();
         entity.setName(req.getName());
+        entity.setIsPinned(req.getIsPinned());
+        entity.setRating(req.getRating());
+        entity.setStatus(req.getStatus());
         entity.setCategoryId(req.getCategoryId());
         entity.setColor(req.getColor());
         entity.setBrand(req.getBrand());
@@ -158,6 +176,9 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
         WardrobeItemVO vo = new WardrobeItemVO();
         vo.setId(entity.getId());
         vo.setName(entity.getName());
+        vo.setIsPinned(entity.getIsPinned());
+        vo.setRating(entity.getRating());
+        vo.setStatus(entity.getStatus());
         vo.setCategoryId(entity.getCategoryId());
         vo.setCategoryName(categoryNameMap.get(entity.getCategoryId()));
         vo.setColor(entity.getColor());

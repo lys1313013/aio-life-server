@@ -15,6 +15,8 @@ import top.aiolife.household.pojo.query.HouseholdQuery;
 import top.aiolife.household.pojo.req.HouseholdCreateReq;
 import top.aiolife.household.service.HouseholdService;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
+import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
 import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.service.UserDictDataCache;
 import top.aiolife.record.service.UserDictDataService;
@@ -70,6 +72,40 @@ class HouseholdIntegrationTest {
                 nested.getId(), preset.getId(), "before"));
     }
 
+    @Test void 基础分类清空备注和个人恢复继承时保留未修改字段() {
+        when(locks.tryRun(anyString(), any())).thenAnswer(call -> { call.getArgument(1, Runnable.class).run(); return true; });
+        var root = category("字典更新测试", null);
+        root.setIcon("base");
+        root.setDictValue("fixture");
+        root.setSortOrder(50);
+        root.setRemark("说明");
+        root.setIsEnabled(0);
+        dict.createBaseDictData(root);
+        var base = new UserDictDataAdminUpdateReq();
+        base.setRemark(null);
+        dict.updateBaseDictData(root.getId(), base);
+        assertNull(dict.getById(root.getId()).getRemark());
+        var custom = new UserDictDataUpdateReq();
+        custom.setId(root.getId());
+        custom.setIcon("mine");
+        dict.updateDictData(custom, 91L);
+        var row = dict.listUserVisibleDictData(91L, "household_type", true).stream()
+                .filter(item -> root.getId().equals(item.getId())).findFirst().orElseThrow();
+        assertEquals("mine", row.getIcon());
+        assertEquals("fixture", row.getDictValue());
+        assertEquals(50, row.getSortOrder());
+        assertEquals(0, row.getIsEnabled());
+        custom.setIcon(null);
+        custom.setIsEnabled(1);
+        dict.updateDictData(custom, 91L);
+        assertEquals("base", dict.listUserVisibleDictData(91L, "household_type").stream()
+                .filter(item -> root.getId().equals(item.getId())).findFirst().orElseThrow().getIcon());
+        custom.setIsEnabled(null);
+        dict.updateDictData(custom, 91L);
+        assertEquals(0L, dict.listUserVisibleDictData(91L, "household_type").stream()
+                .filter(item -> root.getId().equals(item.getId())).count());
+    }
+
     @Test void 多件独立使用与个人覆盖及停用后的历史展示() {
         when(locks.tryRun(anyString(), any())).thenAnswer(call -> { call.getArgument(1, Runnable.class).run(); return true; });
         var root = category("护理", null);
@@ -88,9 +124,11 @@ class HouseholdIntegrationTest {
         var id = saved.getFirst().getId();
         assertThrows(IllegalArgumentException.class, () -> items.remove(92, id));
         assertThrows(IllegalArgumentException.class, () -> dict.deleteDictData(child.getId(), 91L));
-        var override = category("口腔", null);
+        var override = new UserDictDataUpdateReq();
+        override.setId(root.getId());
+        override.setDictLabel("口腔");
         override.setIsEnabled(0);
-        dict.updateDictData(root.getId(), override, 91L);
+        dict.updateDictData(override, 91L);
         assertThrows(IllegalArgumentException.class, () -> items.create(91, form));
         var filter = new HouseholdQuery();
         filter.setTypeId(root.getId());

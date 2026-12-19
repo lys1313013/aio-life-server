@@ -1,6 +1,7 @@
 package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.stereotype.Service;
@@ -11,6 +12,7 @@ import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.constant.ResponseCodeConst;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
+import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.service.RecordImageService;
 import top.aiolife.core.mybatis.IlikeQuery;
@@ -21,6 +23,7 @@ import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.query.DeviceFilterQuery;
 import top.aiolife.record.pojo.query.DeviceQuery;
+import top.aiolife.record.pojo.req.DeviceUpdateReq;
 import top.aiolife.record.pojo.vo.DeviceStatisticsVO;
 import top.aiolife.record.service.IDeviceService;
 
@@ -100,19 +103,36 @@ public class DeviceServiceImpl extends ServiceImpl<IDeviceMapper, DeviceEntity> 
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public boolean updateForUser(long userId, long id, DeviceEntity entity, boolean fileIdProvided) {
+    public boolean updateForUser(long userId, long id, DeviceUpdateReq request) {
         DeviceEntity previous = baseMapper.lockOwned(userId, id);
         if (previous == null) return false;
-        validateDates(entity.getPurchaseDate() == null ? previous.getPurchaseDate() : entity.getPurchaseDate(),
-                entity.getEndDate() == null ? previous.getEndDate() : entity.getEndDate());
+        var entity = RecordApiConvertor.INSTANCE.fromDeviceUpdateReq(request);
+        validateDates(request.hasField("purchaseDate") ? entity.getPurchaseDate() : previous.getPurchaseDate(),
+                request.hasField("endDate") ? entity.getEndDate() : previous.getEndDate());
         entity.setId(id);
         entity.setUserId(null);
         entity.fillUpdateCommonField(userId);
-        LambdaQueryWrapper<DeviceEntity> wrapper = new LambdaQueryWrapper<>();
+        LambdaUpdateWrapper<DeviceEntity> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.set(request.hasField("spec") && entity.getSpec() == null,
+                DeviceEntity::getSpec, null);
+        wrapper.set(request.hasField("type") && entity.getType() == null,
+                DeviceEntity::getType, null);
+        wrapper.set(request.hasField("status") && entity.getStatus() == null,
+                DeviceEntity::getStatus, null);
+        wrapper.set(request.hasField("remark") && entity.getRemark() == null,
+                DeviceEntity::getRemark, null);
+        wrapper.set(request.hasField("purchaseDate") && entity.getPurchaseDate() == null,
+                DeviceEntity::getPurchaseDate, null);
+        wrapper.set(request.hasField("purchasePrice") && entity.getPurchasePrice() == null,
+                DeviceEntity::getPurchasePrice, null);
+        wrapper.set(request.hasField("purchasePlace") && entity.getPurchasePlace() == null,
+                DeviceEntity::getPurchasePlace, null);
+        wrapper.set(request.hasField("endDate") && entity.getEndDate() == null,
+                DeviceEntity::getEndDate, null);
         wrapper.eq(DeviceEntity::getId, id);
         wrapper.eq(DeviceEntity::getUserId, userId);
         if (baseMapper.update(entity, wrapper) == 0) return false;
-        if (fileIdProvided) images.replace(userId, AttachmentBizType.DEVICE, id, entity.getFileId());
+        if (request.hasField("fileId")) images.replace(userId, AttachmentBizType.DEVICE, id, entity.getFileId());
         return true;
     }
 

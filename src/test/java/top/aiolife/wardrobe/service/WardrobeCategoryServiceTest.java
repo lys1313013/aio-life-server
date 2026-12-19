@@ -145,7 +145,7 @@ class WardrobeCategoryServiceTest {
                 () -> service.updateCategory(11L, request(1L, "上装", 50L)));
 
         assertEquals("该分类已有子分类，不能移动到其他分类下", error.getMessage());
-        verify(categories, never()).updateById(any(WardrobeCategoryEntity.class));
+        verify(categories, never()).update(any(WardrobeCategoryEntity.class), anyWrapper());
     }
 
     @Test
@@ -167,7 +167,7 @@ class WardrobeCategoryServiceTest {
 
         service.updateCategory(11L, request(1L, "上装", 50L));
 
-        verify(categories).updateById(any(WardrobeCategoryEntity.class));
+        verify(categories).update(any(WardrobeCategoryEntity.class), anyWrapper());
     }
 
     @Test

@@ -1,6 +1,5 @@
 package top.aiolife.wardrobe.pojo.entity;
 
-import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -27,6 +26,15 @@ public class WardrobeItemEntity extends BaseEntity {
      */
     private String name;
 
+    /** 是否固定到首页：0=否，1=是。 */
+    private Integer isPinned;
+
+    /** 喜爱度：0=未评分，1至5表示红心数量。 */
+    private Integer rating;
+
+    /** 衣物状态：1=使用中，4=吃灰中，2=已损坏，3=已送人。 */
+    private String status;
+
     /**
      * 分类ID
      */
@@ -45,7 +53,7 @@ public class WardrobeItemEntity extends BaseEntity {
     /**
      * 适用季节数组:春、夏、秋、冬，对应 jsonb 列
      */
-    @TableField(typeHandler = StringListJsonTypeHandler.class, updateStrategy = FieldStrategy.ALWAYS)
+    @TableField(typeHandler = StringListJsonTypeHandler.class)
     private List<String> season;
 
     /**

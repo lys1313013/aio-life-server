@@ -7,6 +7,8 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.DecimalMin;
@@ -23,6 +25,16 @@ public class DeviceCreateReq {
     @Size(max = 255)
     @NotBlank
     private String name;
+
+    /** 是否固定到首页：0=否，1=是。 */
+    @Min(0)
+    @Max(1)
+    private Integer isPinned;
+
+    /** 喜爱度：0=未评分，1至5表示红心数量。 */
+    @Min(0)
+    @Max(5)
+    private Integer rating;
 
     /**
      * 设备配置

@@ -30,11 +30,13 @@ public interface IDeviceMapper extends BaseMapper<DeviceEntity> {
             )
             SELECT CASE WHEN GROUPING(owned.type) = 1 THEN '' ELSE owned.type END AS type,
                    CAST(COUNT(matched.id) AS INT) AS count,
-                   CAST(COALESCE(SUM(owned.purchase_price) FILTER (WHERE matched.id IS NOT NULL), 0)
+                   CAST(CASE WHEN COUNT(matched.id) = 0 THEN 0
+                        ELSE SUM(owned.purchase_price) FILTER (WHERE matched.id IS NOT NULL) END
                         AS DECIMAL(38, 2)) AS amount,
-                   CAST(COALESCE(SUM(owned.purchase_price
+                   CAST(CASE WHEN COUNT(matched.id) = 0 THEN 0 ELSE SUM(owned.purchase_price
                        / GREATEST(1, COALESCE(owned.end_date, CURRENT_DATE) - owned.purchase_date))
-                       FILTER (WHERE matched.id IS NOT NULL), 0) AS DECIMAL(38, 2)) AS daily_cost,
+                       FILTER (WHERE matched.id IS NOT NULL AND owned.purchase_date IS NOT NULL) END
+                       AS DECIMAL(38, 2)) AS daily_cost,
                    CAST(COUNT(matched.id) FILTER (WHERE owned.status = '1') AS INT) AS using_count,
                    CAST(COUNT(matched.id) FILTER (WHERE owned.status = '4') AS INT) AS idle_count,
                    CAST(COUNT(matched.id) FILTER (WHERE owned.status = '2') AS INT) AS damaged_count,

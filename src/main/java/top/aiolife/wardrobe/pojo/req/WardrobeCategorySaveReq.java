@@ -1,14 +1,19 @@
 package top.aiolife.wardrobe.pojo.req;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import top.aiolife.core.web.UpdateFields;
 
 /**
  * 分类请求 DTO
  */
 @Data
-public class WardrobeCategorySaveReq {
+@EqualsAndHashCode(callSuper = true)
+public class WardrobeCategorySaveReq extends UpdateFields {
 
 
     /**
@@ -32,5 +37,14 @@ public class WardrobeCategorySaveReq {
     /**
      * 排序
      */
+    @JsonSetter(nulls = Nulls.FAIL)
     private Integer sortOrder;
+
+    public void setParentId(Long parentId) {
+        this.parentId = provided("parentId", parentId);
+    }
+
+    public void setIcon(String icon) {
+        this.icon = provided("icon", icon);
+    }
 }
