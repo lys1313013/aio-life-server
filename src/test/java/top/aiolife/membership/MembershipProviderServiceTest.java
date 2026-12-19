@@ -3,7 +3,9 @@ package top.aiolife.membership;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import top.aiolife.config.JsonConfig;
+import tools.jackson.databind.DatabindException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -43,7 +45,7 @@ class MembershipProviderServiceTest {
     private MembershipRecordWriteService records;
     private IMembershipMapper mapper;
     private MembershipProviderMapper platformMapper;
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = JsonConfig.apiMapper();
 
     @BeforeEach void setup() throws Exception {
         var ds = new JdbcDataSource();
@@ -52,7 +54,7 @@ class MembershipProviderServiceTest {
         tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
         String audit = ",create_user BIGINT,create_time TIMESTAMP,update_user BIGINT,update_time TIMESTAMP,is_deleted INT DEFAULT 0";
         jdbc.execute("CREATE TABLE membership_provider(id BIGINT PRIMARY KEY,name VARCHAR(100),code VARCHAR(50),category VARCHAR(50),icon_key VARCHAR(64),sort_order INT,is_enabled INT" + audit + ")");
-        jdbc.execute("CREATE TABLE membership_record(id BIGINT PRIMARY KEY,user_id BIGINT,name VARCHAR(100),category VARCHAR(50),provider_id BIGINT,provider VARCHAR(100),icon VARCHAR(50),color VARCHAR(50),start_date DATE,expiry_date DATE,price DECIMAL(10,2),billing_cycle VARCHAR(20),monthly_amount DECIMAL(10,2),auto_renew INT,remark VARCHAR(500)" + audit + ")");
+        jdbc.execute("CREATE TABLE membership_record(id BIGINT PRIMARY KEY,user_id BIGINT,name VARCHAR(100),category VARCHAR(50),provider_id BIGINT,provider VARCHAR(100),icon VARCHAR(50),color VARCHAR(50),start_date DATE,expiry_date DATE,price DECIMAL(10,2),billing_cycle VARCHAR(20),monthly_amount DECIMAL(10,2),auto_renew INT,is_pinned SMALLINT NOT NULL DEFAULT 0,remark VARCHAR(500)" + audit + ")");
         jdbc.update("INSERT INTO membership_provider(id,name,code,category,icon_key,sort_order,is_enabled) VALUES(10,'平台A','a','video','bilibili',0,1),(20,'平台B','b','music',NULL,1,0)");
         var config = new MybatisConfiguration();
         config.setMapUnderscoreToCamelCase(true);
@@ -72,6 +74,28 @@ class MembershipProviderServiceTest {
         var req = new MembershipReq();
         req.setProviderId(providerId); req.setName("测试会员"); req.setExpiryDate(LocalDate.now().plusMonths(1));
         return req;
+    }
+
+    @Test void 订阅固定支持新增和取消且只更新本人记录() {
+        assertEquals(0, tx.execute(status -> records.createVO(2, req(null))).getIsPinned());
+        var create = new MembershipCreateReq();
+        create.setName("固定订阅");
+        create.setExpiryDate(LocalDate.now().plusDays(1));
+        create.setIsPinned(1);
+        var controller = new MembershipController(records);
+        var saved = tx.execute(status -> controller.create("1", create).getData());
+        assertEquals(1, saved.getIsPinned());
+        assertEquals(1, records.listVOs(1).getFirst().getIsPinned());
+
+        var patch = new MembershipReq();
+        patch.setId(saved.getId());
+        patch.setRemark("只改备注");
+        assertEquals(1, tx.execute(status -> records.updateVO(1, patch)).getIsPinned());
+        patch.setIsPinned(0);
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(status -> records.updateVO(2, patch)));
+        assertEquals(1, records.detailVO(1, saved.getId()).getIsPinned());
+        assertEquals(0, tx.execute(status -> records.updateVO(1, patch)).getIsPinned());
+        assertEquals(0, records.detailVO(1, saved.getId()).getIsPinned());
     }
 
     @Test void 到期日不能早于开通日且不能为空() {
@@ -144,6 +168,47 @@ class MembershipProviderServiceTest {
         assertEquals(1, result.size());
         assertNull(result.getFirst().getProviderId());
         assertNull(result.getFirst().getProviderIconKey());
+    }
+
+    @Test void 编辑订阅区分省略显式清空和零值() throws Exception {
+        var create = req(null);
+        create.setStartDate(LocalDate.now());
+        create.setPrice(new BigDecimal("120.00"));
+        create.setProvider("自定义");
+        create.setRemark("备注");
+        create.setIcon("图标");
+        create.setColor("#112233");
+        create.setAutoRenew(1);
+        create.setIsPinned(1);
+        var id = tx.execute(status -> records.createVO(1, create)).getId();
+        var patch = json.readValue("""
+                {"price":0,"autoRenew":0,"isPinned":0}
+                """, MembershipReq.class);
+        patch.setId(id);
+        var keep = tx.execute(status -> records.updateVO(1, patch));
+        assertEquals("备注", keep.getRemark());
+        assertEquals("自定义", keep.getProvider());
+        assertEquals(LocalDate.now(), keep.getStartDate());
+        assertEquals(0, keep.getPrice().signum());
+        assertEquals(0, keep.getAutoRenew());
+        assertEquals(0, keep.getIsPinned());
+        var clear = json.readValue("""
+                {"provider":null,"icon":null,"color":null,"startDate":null,"price":null,"remark":null}
+                """, MembershipReq.class);
+        clear.setExpiryDate(LocalDate.now().minusDays(1));
+        clear.setId(id);
+        var saved = tx.execute(status -> records.updateVO(1, clear));
+        assertNull(saved.getProvider());
+        assertNull(saved.getStartDate());
+        assertNull(saved.getPrice());
+        assertNull(saved.getIcon());
+        assertNull(saved.getColor());
+        assertNull(saved.getRemark());
+        assertEquals(0, saved.getMonthlyAmount().signum());
+        for (String field : List.of("name", "expiryDate", "category", "monthlyAmount", "autoRenew", "isPinned", "billingCycle")) {
+            assertThrows(DatabindException.class,
+                    () -> json.readValue("{\"" + field + "\":null}", MembershipReq.class));
+        }
     }
 
     @Test void 默认分类可覆盖且平台目录过滤停用项() {

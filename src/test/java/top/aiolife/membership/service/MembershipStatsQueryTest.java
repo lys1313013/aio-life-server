@@ -12,7 +12,6 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.membership.mapper.IMembershipMapper;
@@ -114,7 +113,7 @@ class MembershipStatsQueryTest {
 
     @Test
     void 聚合数量仍输出JSON数字且不允许溢出截断() throws Exception {
-        var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+        var json = JsonConfig.apiMapper();
         var tree = json.valueToTree(service.stats(7, TODAY));
         assertTrue(tree.path("activeCount").isInt());
         assertTrue(tree.path("expiringCount").isInt());

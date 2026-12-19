@@ -161,6 +161,7 @@ public class MembershipRecordWriteService {
         MembershipRecordEntity entity = BeanUtil.copyProperties(req, MembershipRecordEntity.class);
         applyPlatform(entity, provider);
         entity.setId(null);
+        if (entity.getIsPinned() == null) entity.setIsPinned(0);
         entity.setUserId(userId);
         entity.fillCreateCommonField(userId);
         mapper.insert(entity);
@@ -171,14 +172,15 @@ public class MembershipRecordWriteService {
     public MembershipRecordEntity update(long userId, MembershipReq req) {
         MembershipRecordEntity previous = mapper.lockOwned(req.getId(), userId);
         if (previous == null) throw new IllegalArgumentException("会员记录不存在");
-        validatePeriod(req.getStartDate() == null ? previous.getStartDate() : req.getStartDate(),
+        validatePeriod(req.hasField("startDate") ? req.getStartDate() : previous.getStartDate(),
                 req.getExpiryDate() == null ? previous.getExpiryDate() : req.getExpiryDate());
-        if (req.getPrice() != null || req.getBillingCycle() != null || req.getMonthlyAmount() != null) {
-            boolean priceChanged = req.getPrice() != null && (previous.getPrice() == null
-                    || req.getPrice().compareTo(previous.getPrice()) != 0);
+        if (req.hasField("price") || req.getBillingCycle() != null || req.getMonthlyAmount() != null) {
+            boolean priceChanged = req.hasField("price") && (req.getPrice() == null
+                    ? previous.getPrice() != null
+                    : previous.getPrice() == null || req.getPrice().compareTo(previous.getPrice()) != 0);
             boolean cycleChanged = req.getBillingCycle() != null && !req.getBillingCycle().equals(previous.getBillingCycle());
             if (req.getMonthlyAmount() == null && !priceChanged && !cycleChanged) req.setMonthlyAmount(previous.getMonthlyAmount());
-            if (req.getPrice() == null) req.setPrice(previous.getPrice());
+            if (!req.hasField("price")) req.setPrice(previous.getPrice());
             if (req.getBillingCycle() == null) req.setBillingCycle(previous.getBillingCycle());
             normalizeCost(req);
         }
@@ -187,13 +189,19 @@ public class MembershipRecordWriteService {
         MembershipRecordEntity entity = BeanUtil.copyProperties(req, MembershipRecordEntity.class);
         entity.setProviderId(providerId);
         if (entity.getCategory() == null || entity.getCategory().isBlank()) entity.setCategory(previous.getCategory());
-        applyPlatform(entity, provider);
+        if (req.hasProviderId() || req.hasField("provider")) applyPlatform(entity, provider);
         entity.fillUpdateCommonField(userId);
-        // 显式 null 可解除关联；省略 providerId 保留原关联。
+        // 非空值由实体写入，显式清空单独 set，避免重复赋值。
         mapper.update(entity, new LambdaUpdateWrapper<MembershipRecordEntity>()
                 .eq(MembershipRecordEntity::getId, previous.getId())
                 .eq(MembershipRecordEntity::getUserId, userId)
-                .set(providerId == null, MembershipRecordEntity::getProviderId, null));
+                .set(req.hasProviderId() && providerId == null, MembershipRecordEntity::getProviderId, null)
+                .set(req.hasField("provider") && entity.getProvider() == null, MembershipRecordEntity::getProvider, null)
+                .set(req.hasField("icon") && req.getIcon() == null, MembershipRecordEntity::getIcon, null)
+                .set(req.hasField("color") && req.getColor() == null, MembershipRecordEntity::getColor, null)
+                .set(req.hasField("startDate") && req.getStartDate() == null, MembershipRecordEntity::getStartDate, null)
+                .set(req.hasField("price") && req.getPrice() == null, MembershipRecordEntity::getPrice, null)
+                .set(req.hasField("remark") && req.getRemark() == null, MembershipRecordEntity::getRemark, null));
         return mapper.selectById(previous.getId());
     }
 

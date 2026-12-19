@@ -2,14 +2,13 @@ package top.aiolife.membership;
 
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.config.SaTokenConfig;
-import cn.dev33.satoken.context.SaTokenContext;
+import top.aiolife.support.SaTokenServletFixture;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
-import cn.dev33.satoken.spring.SaTokenContextForSpringInJakartaServlet;
 import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** 使用生产 SaTokenConfig 路由规则、真实登录会话和角色校验。 */
 class MembershipProviderHttpTest {
+    private final SaTokenServletFixture servlet = new SaTokenServletFixture();
     private MockMvc mvc;
     private MembershipProviderService service;
     private MembershipIconCatalog icons;
@@ -46,12 +46,10 @@ class MembershipProviderHttpTest {
     private UserLastActiveInterceptor activity;
     private AccountStatusGuard accounts;
     private final StpLogic previousLogic = StpUtil.getStpLogic();
-    private final SaTokenContext previousContext = SaManager.getSaTokenContext();
     private final SaTokenDao previousDao = SaManager.getSaTokenDao();
     private final StpInterface previousRoles = SaManager.getStpInterface();
 
     @BeforeEach void setup() throws Exception {
-        SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
         SaManager.setSaTokenDao(new SaTokenDaoDefaultImpl());
         StpInterface roles = mock(StpInterface.class);
         when(roles.getRoleList(any(), any())).thenAnswer(call -> List.of("1".equals(call.getArgument(0).toString()) ? "admin" : "user"));
@@ -69,15 +67,16 @@ class MembershipProviderHttpTest {
         new top.aiolife.config.SaTokenConfig(keys, locks, activity, accounts).addInterceptors(registry);
         service = mock(MembershipProviderService.class);
         when(service.list(anyBoolean())).thenReturn(List.of());
-        icons = new MembershipIconCatalog(new ObjectMapper());
+        icons = new MembershipIconCatalog(JsonMapper.builderWithJackson2Defaults().build());
         mvc = MockMvcBuilders.standaloneSetup(new MembershipProviderController(service, icons), new MembershipProviderAdminController(service))
+                .addFilters(servlet.install())
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle()).addInterceptors(registry.interceptors()).build();
     }
 
     @AfterEach void restore() {
         StpUtil.setStpLogic(previousLogic);
-        SaManager.setSaTokenContext(previousContext);
+        servlet.close();
         SaManager.setSaTokenDao(previousDao);
         SaManager.setStpInterface(previousRoles);
     }

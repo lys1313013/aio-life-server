@@ -55,5 +55,8 @@ public class MembershipRecordEntity extends BaseEntity {
 
     private Integer autoRenew;
 
+    /** 是否固定到首页：0=否，1=是。 */
+    private Integer isPinned;
+
     private String remark;
 }

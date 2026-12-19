@@ -1,5 +1,7 @@
 package top.aiolife.membership.pojo.req;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -41,6 +43,11 @@ public class MembershipCreateReq {
     private BigDecimal monthlyAmount;
 
     private Integer autoRenew;
+
+    /** 是否固定到首页：0=否，1=是。 */
+    @Min(0)
+    @Max(1)
+    private Integer isPinned;
 
     private String remark;
 }
