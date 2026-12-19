@@ -373,6 +373,45 @@ class RelationshipElementIdIntegrationTest {
     }
 
     @Test
+    void 强制单向关系在创建局部更新和图谱详情中方向一致() {
+        var persons = graphContext.getBean(IPersonService.class);
+        var relation = new RelatesToRelationship();
+        relation.setRelationType("母亲");
+        relation.setDirection("双向");
+        var created = relationships.createRelationship(relation, 1L, "source", "target");
+        assertEquals("单向", created.getDirection());
+        try (var session = driver.session()) {
+            assertEquals("单向", session.run("MATCH ()-[r:RELATES_TO]->() RETURN r.direction AS dir")
+                    .single().get("dir").asString());
+            session.run("CREATE (:Person {id:'other', userId:1, name:'独立人物'})").consume();
+            session.run("MATCH ()-[r:RELATES_TO]->() SET r.direction = '双向'").consume();
+        }
+        var graph = persons.getGraphData(1L);
+        var edges = (List<?>) graph.get("edges");
+        assertEquals(1, edges.size());
+        var edge = (Map<?, ?>) edges.getFirst();
+        assertEquals("source", edge.get("source"));
+        assertEquals("target", edge.get("target"));
+        assertEquals("单向", edge.get("direction"));
+        for (String id : List.of("source", "target")) {
+            var detail = persons.getPersonWithRelationships(1L, id).getRelationships().getFirst();
+            assertEquals("单向", detail.getDirection());
+            assertEquals(id.equals("source") ? "target" : "source", detail.getTarget().getId());
+        }
+        assertTrue(persons.getPersonWithRelationships(1L, "other").getRelationships().isEmpty());
+        var patch = new RelatesToRelationship();
+        patch.setDirection("双向");
+        assertEquals("单向", relationships.updateRelationship(1L, created.getId(), patch).getDirection());
+        var friend = new RelatesToRelationship();
+        friend.setRelationType("朋友");
+        friend.setDirection("双向");
+        assertEquals("双向", relationships.updateRelationship(1L, created.getId(), friend).getDirection());
+        var teacher = new RelatesToRelationship();
+        teacher.setRelationType("老师");
+        assertEquals("单向", relationships.updateRelationship(1L, created.getId(), teacher).getDirection());
+    }
+
+    @Test
     void 创建详情更新使用同一字符串标识且更新只影响指定关系() throws Exception {
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(1L);

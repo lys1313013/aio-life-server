@@ -173,7 +173,8 @@ public class PersonServiceImpl implements IPersonService {
                 edge.put("source", record.get("source").asString());
                 edge.put("target", record.get("target").asString());
                 edge.put("relationType", record.get("relationType").isNull() ? "" : record.get("relationType").asString());
-                edge.put("direction", record.get("direction").isNull() ? "双向" : record.get("direction").asString());
+                edge.put("direction", RelationshipDirection.resolve(
+                        record.get("relationType").asString(null), record.get("direction").asString(null)));
                 edge.put("description", record.get("description").isNull() ? "" : record.get("description").asString());
                 edges.add(edge);
             }
@@ -240,7 +241,7 @@ public class PersonServiceImpl implements IPersonService {
                 PersonWithRelationships.RelationshipDetail rd = new PersonWithRelationships.RelationshipDetail();
                 rd.setId(rel.elementId());
                 rd.setRelationType(toString(rel.get("relationType")));
-                rd.setDirection(toString(rel.get("direction")));
+                rd.setDirection(RelationshipDirection.resolve(rd.getRelationType(), toString(rel.get("direction"))));
                 rd.setDescription(toString(rel.get("description")));
                 rd.setTags(toString(rel.get("tags")));
                 rd.setCreatedAt(toString(rel.get("createdAt")));

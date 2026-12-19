@@ -62,7 +62,7 @@ public class RelationshipServiceImpl implements IRelationshipService {
                     "targetId", targetPersonId,
                     "userId", userId,
                     "relationType", relationship.getRelationType() != null ? relationship.getRelationType() : "",
-                    "direction", relationship.getDirection() != null ? relationship.getDirection() : "双向",
+                    "direction", RelationshipDirection.resolve(relationship.getRelationType(), relationship.getDirection()),
                     "description", relationship.getDescription() != null ? relationship.getDescription() : "",
                     "tags", relationship.getTags() != null ? relationship.getTags() : ""
                 )
@@ -94,8 +94,12 @@ public class RelationshipServiceImpl implements IRelationshipService {
                     MATCH (:Person {userId: $userId})-[r:RELATES_TO]->(:Person {userId: $userId})
                     WHERE elementId(r) = $id
                     SET r += $changes
+                    WITH r
+                    SET r.direction = CASE WHEN r.relationType IN $oneWayTypes OR r.direction = '单向'
+                        THEN '单向' ELSE '双向' END
                     RETURN r
-                    """, Map.of("userId", userId, "id", relationshipId, "changes", changes));
+                    """, Map.of("userId", userId, "id", relationshipId, "changes", changes,
+                            "oneWayTypes", RelationshipDirection.ONE_WAY_TYPES));
             if (!result.hasNext()) throw new IllegalArgumentException("无权操作该关系或关系不存在");
             var stored = result.single().get("r");
             relationship.setId(relationshipId);
