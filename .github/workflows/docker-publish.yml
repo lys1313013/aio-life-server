@@ -119,13 +119,15 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      # 分片既需应用依赖也需 Flyway 插件，缓存独立于只执行迁移验证的作业。
+      # 纯测试分片不下载打包插件。打包分片单独保存依赖，首次可复用测试缓存。
       - name: Cache application and Flyway dependencies
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-${{ runner.arch }}-maven-test-${{ hashFiles('pom.xml', 'tools/flyway/pom.xml') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-maven-test-
+          key: ${{ runner.os }}-${{ runner.arch }}-maven-${{ matrix.package == 'true' && 'package' || 'test' }}-${{ hashFiles('pom.xml', 'tools/flyway/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-maven-package-
+            ${{ runner.os }}-${{ runner.arch }}-maven-test-
 
       - name: Initialize test database
         env:
