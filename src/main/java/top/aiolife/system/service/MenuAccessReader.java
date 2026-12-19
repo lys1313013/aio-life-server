@@ -13,11 +13,14 @@ public class MenuAccessReader {
     private final ISysMenuMapper sysMenuMapper;
 
     public List<SysMenuEntity> getEnabledMenus(MenuClient client) {
-        return getMenusForLocks().stream()
-                .filter(menu -> client.isVisible(menu.getVisibleClients())).toList();
+        return visibleMenus(getUndeletedMenus(), client);
     }
 
-    public List<SysMenuEntity> getMenusForLocks() {
+    public static List<SysMenuEntity> visibleMenus(List<SysMenuEntity> menus, MenuClient client) {
+        return menus.stream().filter(menu -> client.isVisible(menu.getVisibleClients())).toList();
+    }
+
+    public List<SysMenuEntity> getUndeletedMenus() {
         return List.copyOf(sysMenuMapper.selectAllForAccessControl());
     }
 

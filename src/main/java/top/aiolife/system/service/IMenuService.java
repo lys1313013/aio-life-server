@@ -16,7 +16,12 @@ import java.util.Set;
  */
 public interface IMenuService {
 
-    record MenuVisualNavigation(List<MenuRouteVO> roleRoutes, List<String> bindingRequiredPaths) {}
+    record MenuVisualNavigation(List<MenuRouteVO> roleRoutes, List<String> bindingRequiredPaths,
+                                List<MenuRouteVO> cardOnlyRoutes) {
+        public MenuVisualNavigation(List<MenuRouteVO> roleRoutes, List<String> bindingRequiredPaths) {
+            this(roleRoutes, bindingRequiredPaths, List.of());
+        }
+    }
 
     MenuVisualNavigation getMenuVisualNavigation(long userId, List<String> roles, MenuClient client);
 

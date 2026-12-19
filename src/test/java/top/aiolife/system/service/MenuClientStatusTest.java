@@ -83,6 +83,34 @@ class MenuClientStatusTest {
         assertEquals(4, service.getAdminMenuTree().stream().mapToInt(m -> 1 + (m.getChildren() == null ? 0 : m.getChildren().size())).sum());
     }
 
+    @Test void 移动端时迹卡片跟随仅在Web展示的菜单且不增加导航入口() {
+        jdbc.update("""
+                INSERT INTO sys_menu(id,parent_id,name,path,component,sort_order,visible_clients,is_deleted,meta,icon_color) VALUES
+                (1300,NULL,'TimeManagement','/time','BasicLayout',2,3,0,'{"icon":"mdi:clock-outline"}',NULL),
+                (1301,1300,'TimeTracker','/time/time-tracker','time/time-tracker/index',0,1,0,'{"icon":"mdi:history"}','#4776ed')
+                """);
+        var visuals = new MenuVisualService(service, mock(UserMapper.class));
+        var mobile = visuals.get(7L, MenuClient.MOBILE);
+        var time = mobile.cards().get("section.time");
+        assertEquals("1301", time.menuId());
+        assertEquals("mdi:history", time.icon());
+        assertEquals("#4776ed", time.iconColor());
+        assertEquals(visuals.get(7L, MenuClient.WEB).cards().get("section.time"), time);
+        assertTrue(mobile.menus().stream().noneMatch(menu -> "1301".equals(menu.menuId())));
+        assertFalse(service.getAccessibleMenuIds(7L, List.of("user"), MenuClient.MOBILE).contains(1301L));
+
+        jdbc.update("UPDATE sys_menu SET meta=?, icon_color=NULL WHERE id=1301", "{\"icon\":\"lucide:clock\"}");
+        var updated = visuals.get(7L, MenuClient.MOBILE).cards().get("section.time");
+        assertEquals("lucide:clock", updated.icon());
+        assertNull(updated.iconColor());
+
+        jdbc.update("UPDATE sys_menu SET roles='admin' WHERE id=1300");
+        assertEquals(MenuVisualService.DEFAULT, visuals.get(7L, MenuClient.MOBILE).cards().get("section.time"));
+        jdbc.update("UPDATE sys_menu SET roles=NULL WHERE id=1300");
+        service.updateVisibleClients(1301L, 0, 7L);
+        assertEquals(MenuVisualService.DEFAULT, visuals.get(7L, MenuClient.MOBILE).cards().get("section.time"));
+    }
+
     @Test void 个人绑定筛选树和候选且保留菜单锁配置() {
         jdbc.update("UPDATE sys_menu SET meta=? WHERE id=2", "{\"requiredBindingPlatform\":\"github\"}");
         jdbc.update("UPDATE sys_menu SET visible_clients=3 WHERE id=1");

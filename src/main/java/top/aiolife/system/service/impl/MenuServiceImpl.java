@@ -52,14 +52,21 @@ public class MenuServiceImpl implements IMenuService {
     private final ObjectMapper objectMapper;
     private final MenuAccessReader menuAccessReader;
 
-    private record Availability(List<SysMenuEntity> roleMenus, List<SysMenuEntity> menus,
-                                List<String> bindingRequiredPaths) {}
+    private record Availability(List<SysMenuEntity> menus, List<String> bindingRequiredPaths) {}
 
     @Override
     public MenuVisualNavigation getMenuVisualNavigation(long userId, List<String> roles, MenuClient client) {
-        var availability = availability(userId, roles, client);
+        var all = menuAccessReader.getUndeletedMenus();
+        var roleMenus = roleMenus(MenuAccessReader.visibleMenus(all, client), roles);
+        var availability = availability(userId, roleMenus);
+        // 时迹由移动端底栏进入。仅借用同一份菜单数据中当前角色可见的 Web 图标和颜色。
+        List<MenuRouteVO> cardOnlyRoutes = List.of();
+        if (client == MenuClient.MOBILE && roleMenus.stream().noneMatch(m -> MenuVisualService.isTimeMenu(m.getPath()))) {
+            cardOnlyRoutes = roleMenus(MenuAccessReader.visibleMenus(all, MenuClient.WEB), roles).stream()
+                    .filter(m -> MenuVisualService.isTimeMenu(m.getPath())).map(this::toRoute).toList();
+        }
         // 首页卡片权限仍按角色和展示端判断，未绑定时沿用业务空态。
-        return new MenuVisualNavigation(buildTree(availability.roleMenus()), availability.bindingRequiredPaths());
+        return new MenuVisualNavigation(buildTree(roleMenus), availability.bindingRequiredPaths(), cardOnlyRoutes);
     }
 
     @Override
@@ -81,11 +88,17 @@ public class MenuServiceImpl implements IMenuService {
     }
 
     private Availability availability(long userId, List<String> roles, MenuClient client) {
-        var enabled = menuAccessReader.getEnabledMenus(client).stream()
-                .filter(m -> isRoleAllowed(m.getRoles(), roles)).toList();
+        return availability(userId, roleMenus(menuAccessReader.getEnabledMenus(client), roles));
+    }
+
+    private List<SysMenuEntity> roleMenus(List<SysMenuEntity> visible, List<String> roles) {
+        var enabled = visible.stream().filter(m -> isRoleAllowed(m.getRoles(), roles)).toList();
         var enabledById = byId(enabled);
         // 父级停用或无角色权限时，不能暴露后代或提示用户绑定。孤立节点和循环也不暴露。
-        var roleMenus = enabled.stream().filter(menu -> connectedToRoot(menu, enabledById)).toList();
+        return enabled.stream().filter(menu -> connectedToRoot(menu, enabledById)).toList();
+    }
+
+    private Availability availability(long userId, List<SysMenuEntity> roleMenus) {
         Map<Long, Object> requirements = new HashMap<>();
         for (var menu : roleMenus) {
             var meta = readMeta(menu.getMeta());
@@ -93,8 +106,9 @@ public class MenuServiceImpl implements IMenuService {
                 requirements.put(menu.getId(), meta.get(REQUIRED_BINDING));
             }
         }
-        if (requirements.isEmpty()) return new Availability(roleMenus, roleMenus, List.of());
+        if (requirements.isEmpty()) return new Availability(roleMenus, List.of());
 
+        var enabledById = byId(roleMenus);
         var bound = Set.copyOf(accountMapper.selectBoundPlatformsForNavigation(userId));
         var allowedByBinding = byId(roleMenus.stream().filter(menu -> {
             if (!requirements.containsKey(menu.getId())) return true;
@@ -124,7 +138,7 @@ public class MenuServiceImpl implements IMenuService {
             removed = available.removeIf(menu -> affectedParents.contains(menu.getId())
                     && !parents.contains(menu.getId()) && isDirectory(menu));
         } while (removed);
-        return new Availability(roleMenus, available, bindingRequiredPaths);
+        return new Availability(available, bindingRequiredPaths);
     }
 
     private Map<Long, SysMenuEntity> byId(List<SysMenuEntity> menus) {

@@ -55,7 +55,7 @@ public class SecondaryLockMenuResolver {
     Map<String, Set<String>> loadLockedPaths(long userId) {
         List<Long> locks = getLockedMenuIds(userId);
         if (locks.isEmpty()) return Map.of();
-        List<SysMenuEntity> menus = menuAccessReader.getMenusForLocks();
+        List<SysMenuEntity> menus = menuAccessReader.getUndeletedMenus();
         Map<Long, SysMenuEntity> byId = menus.stream().collect(Collectors.toMap(SysMenuEntity::getId, m -> m));
         Map<String, Set<String>> result = new HashMap<>();
         for (Long menuId : locks) {

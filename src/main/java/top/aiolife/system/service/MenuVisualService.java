@@ -54,12 +54,22 @@ public class MenuVisualService {
         var roles = user == null || !StringUtils.hasText(user.getRole()) ? List.of("user")
             : Arrays.stream(user.getRole().split(",")).map(String::trim).filter(StringUtils::hasText).toList();
         var navigation = menus.getMenuVisualNavigation(userId, roles, client);
-        return resolve(navigation.roleRoutes(), navigation.bindingRequiredPaths());
+        return resolve(navigation);
     }
 
     public MenuVisualsVO resolve(List<MenuRouteVO> tree, List<String> bindingRequiredPaths) {
+        return resolve(new IMenuService.MenuVisualNavigation(tree, bindingRequiredPaths));
+    }
+
+    public static boolean isTimeMenu(String path) {
+        return path != null && MENU_PATHS.get("time").contains(path);
+    }
+
+    private MenuVisualsVO resolve(IMenuService.MenuVisualNavigation navigation) {
         List<MenuVisualVO> all = new ArrayList<>();
-        flatten(tree, all);
+        flatten(navigation.roleRoutes(), all);
+        var menus = List.copyOf(all);
+        flatten(navigation.cardOnlyRoutes(), all);
         Map<String, MenuVisualVO> byPath = new LinkedHashMap<>();
         all.forEach(menu -> byPath.putIfAbsent(menu.path(), menu));
         Map<String, MenuVisualVO> cards = new LinkedHashMap<>();
@@ -70,8 +80,8 @@ public class MenuVisualService {
                 .orElse(PUBLIC_VISUALS.getOrDefault(key, DEFAULT));
             cards.put(definition.cardKey(), visual);
         }
-        return new MenuVisualsVO(List.copyOf(all), Map.copyOf(cards),
-                bindingRequiredPaths.isEmpty() ? null : bindingRequiredPaths);
+        var paths = navigation.bindingRequiredPaths();
+        return new MenuVisualsVO(menus, Map.copyOf(cards), paths.isEmpty() ? null : paths);
     }
 
     public static String normalizeIcon(Object configured) {
