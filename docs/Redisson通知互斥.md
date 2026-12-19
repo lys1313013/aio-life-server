@@ -9,7 +9,7 @@
 - 飞书入队：按用户和业务事件保护查询、插入。已有 JDBC 事务时，锁延迟到提交或回滚后释放；只使用普通 SELECT：先识别本事务已有入队；若查不到，临时挂起外层事务核对最新已提交记录，再恢复原事务插入。避免 REPEATABLE READ 旧快照造成重复入队，不使用显式数据库锁。
 - 飞书重试：`notification:feishu:retry:redisson-lock`，互斥覆盖整次扫描和投递。
 
-所有锁使用非阻塞 `tryLock()`，竞争失败立即跳过，不排队逐个执行。不指定固定 leaseTime，由 watchdog 续期。异常路径释放当前线程仍持有的锁。机制参考 [Redisson 官方锁文档](https://redisson.pro/docs/data-and-services/locks-and-synchronizers/#lock)。
+所有锁使用非阻塞 `tryLock()`，竞争失败立即跳过，不排队逐个执行。不指定固定 leaseTime，由 watchdog 续期。结束时直接调用 `unlock()` 停止本次续期，由 Redis 原子校验锁归属并释放。锁已转交给其他实例时，原持有者退出不会释放新持有者的锁。机制参考 [Redisson 官方锁文档](https://redisson.pro/docs/data-and-services/locks-and-synchronizers/#lock)。
 
 ## 部署和边界
 
@@ -27,7 +27,7 @@
 
 集成测试：两个独立 Redisson 客户端模拟多实例；验证 16 路通知发送/飞书入队、晚到请求、不同渠道和日期事件、失败后再次触发、真实 watchdog 续期、重试任务互斥、数据库提交/回滚、旧快照、同一事务重复调用和不同事件并发事务。
 
-通过 `AIO_LOCK_TEST_REDIS_PORT` 指定本机临时 Redis 端口；通过 `AIO_LOCK_TEST_PG_URL` 指定专用临时 PostgreSQL 数据库（测试账号 postgres，密码 notification_test）。测试会重建 `notification_delivery`，只能指向临时库。未设置对应环境变量时跳过依赖它的测试。不会发送真实邮件或飞书消息。
+CI 的测试任务使用自带的临时 Redis，运行会话键隔离、锁竞争、续期与所有权转移用例。本地通过 `AIO_LOCK_TEST_REDIS_PORT` 指定临时 Redis 端口。通过 `AIO_LOCK_TEST_PG_URL` 指定专用临时 PostgreSQL 数据库（测试账号 postgres，密码 notification_test）。测试会重建 `notification_delivery`，只能指向临时库。未设置对应环境变量时跳过依赖它的测试。不会发送真实邮件或飞书消息。
 
 ```bash
 mvn -Dtest=DistributedLockExecutorTest,RedissonConfigTest,NotificationSenderResultTest,NotificationSendGuardTest,RedissonNotificationIntegrationTest,FeishuEnqueueLockIntegrationTest,HomeCardReminderTest test

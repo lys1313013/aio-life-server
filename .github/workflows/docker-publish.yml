@@ -76,6 +76,8 @@ jobs:
       AIO_LIFE_DB_PASSWORD: test_password
       AIO_LIFE_REDIS_HOST: 127.0.0.1
       AIO_LIFE_REDIS_PORT: 6379
+      # 让会话与锁的集成测试使用当前任务的临时 Redis。
+      AIO_LOCK_TEST_REDIS_PORT: 6379
       AIO_LIFE_NEO4J_ENABLED: 'false'
       AIO_LIFE_SCHEDULING_ENABLED: 'false'
       AIO_LIFE_CBTI_ENABLED: 'false'
