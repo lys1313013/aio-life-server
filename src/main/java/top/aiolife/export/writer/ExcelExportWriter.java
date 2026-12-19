@@ -1,8 +1,8 @@
 package top.aiolife.export.writer;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
@@ -154,7 +154,7 @@ public class ExcelExportWriter {
 
     private ExportException limit() {
         return new ExportException(
-                HttpStatus.PAYLOAD_TOO_LARGE, "EXPORT_RESOURCE_LIMIT", "导出文件超过预算，请缩小范围");
+                HttpStatus.CONTENT_TOO_LARGE, "EXPORT_RESOURCE_LIMIT", "导出文件超过预算，请缩小范围");
     }
 
     public record Artifact(

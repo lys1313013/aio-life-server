@@ -45,7 +45,7 @@ public final class ExportWorkspace implements AutoCloseable {
                 size = Math.addExact(size, Files.size(path));
                 if (size > maximum)
                     throw new ExportException(
-                            HttpStatus.PAYLOAD_TOO_LARGE,
+                            HttpStatus.CONTENT_TOO_LARGE,
                             "EXPORT_RESOURCE_LIMIT",
                             "导出数据超过临时空间预算，请缩小范围");
             }

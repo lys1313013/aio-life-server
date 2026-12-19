@@ -3,6 +3,8 @@
   "wechat_bill_rule": "管理员维护的微信账单公共分类规则，不纳入个人数据导出",
   "time_tracker_category": "时迹按记录带出分类名称，不单独导出分类表",
   "honor_category": "荣誉按记录带出分类名称，不单独导出分类表",
+  "user_achievement": "成就图鉴的进度、授予和查看记录不属于个人荣誉记录，未纳入标准导出",
+  "achievement_day": "第三方账号的逐日活动数据用于成就判定，不随账号资料导出",
   "wardrobe_category": "衣物按记录带出分类名称，不单独导出分类表",
   "bank_card_tag_rel": "银行卡按记录带出标签名称，不单独导出关联表",
   "device_expense": "设备按记录带出关联支出 ID，不单独导出关联表",

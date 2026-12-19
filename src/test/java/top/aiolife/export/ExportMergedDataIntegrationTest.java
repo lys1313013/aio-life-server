@@ -3,8 +3,7 @@ package top.aiolife.export;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import top.aiolife.config.JsonConfig;
 import java.nio.file.Path;
 import java.util.List;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -78,7 +77,7 @@ class ExportMergedDataIntegrationTest extends AttachmentDatabaseFixture {
                 INSERT INTO device_expense(id,user_id,device_id,expense_id,is_deleted)
                     SELECT id,42,1,id,CASE WHEN id=5 THEN 1 ELSE 0 END FROM expense;
                 """);
-        var json = new ObjectMapper().registerModule(new JavaTimeModule());
+        var json = JsonConfig.apiMapper();
         var registry = new ExportDatasetRegistry(json, mapper(ExportDatasetMapper.class), List.of());
         var scope = new ExportScope(registry, json);
         var properties = new ExportProperties();

@@ -1078,6 +1078,11 @@
         "type": "DECIMAL"
       },
       {
+        "key": "refund_amount",
+        "label": "退款金额",
+        "type": "DECIMAL"
+      },
+      {
         "key": "expense_type_id",
         "label": "支出类型ID",
         "type": "TEXT"

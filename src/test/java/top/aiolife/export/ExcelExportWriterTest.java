@@ -3,14 +3,12 @@ package top.aiolife.export;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import top.aiolife.config.JsonConfig;
 import top.aiolife.export.config.ExportProperties;
 import top.aiolife.export.dataset.ExportColumn;
 import top.aiolife.export.dataset.ExportDataset;
@@ -36,7 +34,7 @@ class ExcelExportWriterTest {
 
     @Test
     void 文本ID公式字符串高精度空值和长文本均可无损回读() throws Exception {
-        ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule());
+        var json = JsonConfig.apiMapper();
         ExportDatasetRegistry registry = mock(ExportDatasetRegistry.class);
         ExportDataset dataset = mock(ExportDataset.class);
         when(dataset.key()).thenReturn("sample");
@@ -74,6 +72,11 @@ class ExcelExportWriterTest {
                             List.of(new Snapshot("sample", 1, ExportTime.now(), ExportTime.now())),
                             workspace,
                             () -> {});
+            var summary = json.readTree(artifact.summary());
+            assertEquals(1, summary.path("rows").intValue());
+            assertEquals(1, summary.at("/datasets/0/rows").intValue());
+            assertTrue(summary.at("/datasets/0/readStartedAt").isString());
+            assertEquals(Long.toString(Files.size(artifact.path())), summary.at("/files/0/bytes").stringValue());
             try (var book = new XSSFWorkbook(artifact.path().toFile())) {
                 var exported = book.getSheet("测试数据_1").getRow(1);
                 assertEquals("0009007199254740993", exported.getCell(0).getStringCellValue());

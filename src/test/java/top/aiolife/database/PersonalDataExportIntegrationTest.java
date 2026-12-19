@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.AfterAll;
@@ -195,7 +195,7 @@ class PersonalDataExportIntegrationTest {
     @Test
     void 所有白名单字段均能在真实PostgreSQL读取且父表越权不泄露() throws Exception {
         List<SqlDatasetDefinition> definitions =
-                new ObjectMapper()
+                JsonMapper.builderWithJackson2Defaults().build()
                         .readValue(
                                 Files.readString(
                                         Path.of("src/main/resources/export/datasets.json")),

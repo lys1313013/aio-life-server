@@ -1,8 +1,8 @@
 package top.aiolife.export.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
@@ -23,7 +23,7 @@ public class ExportScope {
         try {
             return json.writeValueAsString(
                     datasets.stream().map(ExportDataset::key).sorted().toList());
-        } catch (JsonProcessingException error) {
+        } catch (JacksonException error) {
             throw new IllegalStateException("Cannot encode export scope");
         }
     }
@@ -31,7 +31,7 @@ public class ExportScope {
     public List<ExportDataset> decode(String encoded) {
         try {
             return registry.resolve(json.readValue(encoded, new TypeReference<List<String>>() {}));
-        } catch (JsonProcessingException error) {
+        } catch (JacksonException error) {
             throw new IllegalStateException("Invalid persisted export scope");
         }
     }
