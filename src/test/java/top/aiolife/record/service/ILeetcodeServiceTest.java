@@ -32,6 +32,6 @@ class ILeetcodeServiceTest {
         UserEntity userEntity = new UserEntity();
         userEntity.setId(1L);
         userEntity.setEmail("xxx@gmail.com");
-        leetcodeService.checkToday(userEntity, true);
+        leetcodeService.checkToday(userEntity);
     }
 }

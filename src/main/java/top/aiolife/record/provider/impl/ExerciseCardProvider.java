@@ -41,6 +41,11 @@ public class ExerciseCardProvider implements DashboardCardProvider {
     }
 
     @Override
+    public boolean isPendingToday(long userId) {
+        return exerciseRecordService.countTodayExerciseTypes(userId) == 0;
+    }
+
+    @Override
     public DashboardCardVO getCard(long userId) {
         DashboardCardVO card = new DashboardCardVO();
         card.setType(getType());

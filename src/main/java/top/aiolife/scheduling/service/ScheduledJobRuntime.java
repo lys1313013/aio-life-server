@@ -63,18 +63,21 @@ public class ScheduledJobRuntime {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void changed(ScheduledJobChanged event) {
         // 数据已提交；局部调度异常只记录并由周期刷新重试，不能向客户端伪报保存失败。
-        try { refresh(); } catch (Exception exception) { log.error("任务配置已保存，调度刷新待重试", exception); }
+        try { refresh(false); } catch (Exception exception) { log.error("任务配置已保存，调度刷新待重试", exception); }
     }
 
     @Scheduled(fixedDelay = 15000, initialDelay = 15000)
-    public synchronized void refresh() {
+    public void refresh() {
+        refresh(true);
+    }
+
+    private synchronized void refresh(boolean checkLogs) {
         if (!ready || !enabled) return;
         var rows = mapper.selectList(new LambdaQueryWrapper<ScheduledJobEntity>()
                 .in(ScheduledJobEntity::getJobCode, registry.codes()));
         var remaining = new HashSet<>(registrations.keySet());
         for (var row : rows) {
             remaining.remove(row.getId());
-            execution.recover(row.getId());
             var existing = registrations.get(row.getId());
             if (!Integer.valueOf(1).equals(row.getIsEnabled())) { cancel(row.getId()); continue; }
             if (existing != null && Objects.equals(existing.revision(), row.getRevision()) && !existing.future().isDone()) continue;
@@ -90,6 +93,8 @@ public class ScheduledJobRuntime {
             if (future != null) registrations.put(row.getId(), new Registration(row.getRevision(), future));
         }
         remaining.forEach(this::cancel);
+        // 配置提交后的回调只重排触发器，避免在已提交事务中写日志。
+        if (checkLogs) execution.recover(rows.stream().map(ScheduledJobEntity::getId).toList());
     }
 
     public void runNow(Long id, Long operator) {

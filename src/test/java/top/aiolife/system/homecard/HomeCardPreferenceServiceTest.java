@@ -99,6 +99,20 @@ class HomeCardPreferenceServiceTest {
         assertTrue(service.get(7).stream().filter(card -> card.cardKey().equals("section.finance")).findFirst().orElseThrow().isEnabled() == 1);
         assertTrue(service.reset(7).stream().allMatch(card -> card.isEnabled() == 1));
     }
+    @Test void 提醒默认不选且不会被展示开关排序和布局重置覆盖() {
+        assertTrue(service.enabledOverview(7).stream().noneMatch(HomeCardPreferenceService.Overview::selected));
+        service.setReminder(7, "overview.exercise", 1);
+        service.toggle(7, "overview.exercise", 0);
+        assertTrue(service.enabledOverview(7).stream().noneMatch(HomeCardPreferenceService.Overview::selected));
+        assertThrows(IllegalArgumentException.class, () -> service.setReminder(7, "overview.exercise", 1));
+        assertThrows(IllegalArgumentException.class, () -> service.setReminder(7, "section.exercise", 1));
+        service.reset(7);
+        assertTrue(service.enabledOverview(7).stream().anyMatch(card -> card.selected() && card.cardKey().equals("overview.exercise")));
+        assertTrue(service.enabledOverview(8).stream().noneMatch(HomeCardPreferenceService.Overview::selected));
+        service.setReminder(7, "overview.exercise", 0);
+        assertTrue(service.enabledOverview(7).stream().noneMatch(HomeCardPreferenceService.Overview::selected));
+    }
+
     @Test void deletedUser_不能修改配置() {
         when(mapper.lockUser(9)).thenReturn(null);
         assertThrows(IllegalArgumentException.class, () -> service.toggle(9, "section.goal", 1));

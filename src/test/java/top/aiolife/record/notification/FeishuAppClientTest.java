@@ -1,6 +1,6 @@
 package top.aiolife.record.notification;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FeishuAppClientTest {
 
-    private final FeishuAppClient client = new FeishuAppClient(new ObjectMapper());
+    private final FeishuAppClient client = new FeishuAppClient(JsonMapper.builderWithJackson2Defaults().build());
 
     @Test
     void validateAppId_接受标准AppId() {

@@ -1,7 +1,5 @@
 package top.aiolife.record.notification;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -19,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
 public class FeishuAppClient {
@@ -96,14 +96,14 @@ public class FeishuAppClient {
                     "读取飞书通讯录授权范围失败");
             JsonNode data = body.path("data");
             for (JsonNode item : data.path("user_ids")) {
-                String openId = item.asText();
+                String openId = item.asString("");
                 if (StringUtils.hasText(openId) && !openIds.contains(openId)) {
                     validateOpenId(openId);
                     openIds.add(openId);
                 }
             }
             pageToken = data.path("has_more").asBoolean(false)
-                    ? data.path("page_token").asText()
+                    ? data.path("page_token").asString("")
                     : null;
             if (openIds.size() > 500) {
                 throw new IllegalStateException("飞书可见用户超过 500 人，请缩小应用通讯录范围");
@@ -123,9 +123,9 @@ public class FeishuAppClient {
                     getJson(uri, accessToken), "读取飞书用户信息失败");
             JsonNode user = body.path("data").path("user");
             String name = firstText(
-                    user.path("name").asText(),
-                    user.path("nickname").asText(),
-                    user.path("en_name").asText());
+                    user.path("name").asString(""),
+                    user.path("nickname").asString(""),
+                    user.path("en_name").asString(""));
             name = truncate(name, 128);
             return new Recipient(openId, StringUtils.hasText(name) ? name : null);
         } catch (Exception ignored) {
@@ -222,7 +222,7 @@ public class FeishuAppClient {
         }
         String message = code == 99992361
                 ? "绑定用户不属于当前飞书应用，请重新授权绑定"
-                : sanitizeMessage(body.path("msg").asText());
+                : sanitizeMessage(body.path("msg").asString(""));
         boolean tokenExpired = code == 99991663 || code == 99991664;
         boolean retryable = code == 9499;
         return SendResult.failed(String.valueOf(code), message, retryable, tokenExpired);
@@ -245,7 +245,7 @@ public class FeishuAppClient {
                     Map.of("app_id", appId.trim(), "app_secret", appSecret),
                     null);
             JsonNode body = parseSuccessfulBody(response, "获取飞书 tenant_access_token 失败");
-            String token = body.path("tenant_access_token").asText();
+            String token = body.path("tenant_access_token").asString("");
             if (!StringUtils.hasText(token)) {
                 throw new IllegalStateException("飞书应用凭证无效或应用不可用");
             }
@@ -284,7 +284,7 @@ public class FeishuAppClient {
         }
         JsonNode body = objectMapper.readTree(response.body());
         if (body.has("code") && body.path("code").asInt(-1) != 0) {
-            String message = sanitizeMessage(body.path("msg").asText());
+            String message = sanitizeMessage(body.path("msg").asString(""));
             throw new IllegalStateException(StringUtils.hasText(message) ? message : fallbackMessage);
         }
         return body;

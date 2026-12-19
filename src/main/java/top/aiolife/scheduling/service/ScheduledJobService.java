@@ -34,21 +34,19 @@ public class ScheduledJobService {
     @Value("${aio.life.scheduling.enabled:true}")
     private boolean schedulerEnabled;
 
-    /** 首次接入沿用旧配置；后续以数据库为准，不覆盖管理员修改或软删除。 */
+    /** 首次注册后以数据库为准，不覆盖管理员修改或软删除。 */
     public void initializeDefaults() {
+        seed(ScheduledJobRegistry.ACHIEVEMENTS, "成就图鉴回算", "0 45 23 * * ?");
         seed(ScheduledJobRegistry.WEEKLY, "一周生活分析", "0 0 8 ? * MON");
-        seed(ScheduledJobRegistry.CHECK, "LeetCode 打卡检查",
-                environment.getProperty("aio.life.server.corn.leetcodeCheck",
-                        environment.getProperty("aio.life.server.leetcode-corn", "0 30 23 * * ?")));
-        seed(ScheduledJobRegistry.DAILY, "LeetCode 每日一题通知",
-                environment.getProperty("aio.life.server.corn.notifyTodayQuestion", "0 0 7 * * ?"));
+        seed(ScheduledJobRegistry.HOME_REMINDER, "首页卡片提醒",
+                environment.getProperty("aio.life.server.home-card-reminder-cron", "0 30 23 * * ?"));
     }
 
     private void seed(String code, String name, String cron) {
         if (jobs.selectCount(new LambdaQueryWrapper<ScheduledJobEntity>().eq(ScheduledJobEntity::getJobCode, code)) > 0) return;
         var row = new ScheduledJobEntity();
         row.setJobCode(code); row.setName(name);
-        row.setCron("-".equals(cron) ? (ScheduledJobRegistry.CHECK.equals(code) ? "0 30 23 * * ?" : "0 0 7 * * ?")
+        row.setCron("-".equals(cron) ? "0 30 23 * * ?"
                 : ScheduledJobRules.validateCron(cron));
         row.setIsEnabled(!"-".equals(cron) ? 1 : 0); row.setRevision(0);
         row.fillCreateCommonField(null);

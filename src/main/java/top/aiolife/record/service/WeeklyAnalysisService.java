@@ -1,7 +1,5 @@
 package top.aiolife.record.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -16,6 +14,8 @@ import top.aiolife.record.pojo.vo.WeeklyAnalysisVO.Metric;
 import top.aiolife.sso.mapper.MessageMapper;
 import top.aiolife.sso.pojo.vo.MessageVO;
 import top.aiolife.sso.service.SecondaryLockMenuResolver;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /** 站内信是持久副本。生成及展示均排除设置了二级锁的来源，避免解锁过期后仍可见。 */
 @Service
@@ -91,7 +91,7 @@ public class WeeklyAnalysisService {
                     if (report.time() != null || report.exercise() != null || report.reading() != null) {
                         reports.put(row.getId(), report);
                     }
-                } catch (JsonProcessingException ex) {
+                } catch (JacksonException ex) {
                     throw new IllegalStateException("周报快照读取失败", ex);
                 }
             }

@@ -8,7 +8,7 @@ import top.aiolife.sso.pojo.entity.UserEntity;
 
 import java.util.concurrent.TimeUnit;
 
-/** LeetCode 同步渠道按日期事件去重，成功标记与互斥锁独立保存。 */
+/** 同步通知渠道按日期事件去重，成功标记与互斥锁独立保存。 */
 @Component
 @RequiredArgsConstructor
 public class NotificationSendGuard {

@@ -67,6 +67,15 @@ public class ReadCardProvider implements DashboardCardProvider {
     }
 
     @Override
+    public boolean isPendingToday(long userId) {
+        var bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, PLATFORM);
+        if (bind == null || bind.getAccessToken() == null || bind.getAccessToken().isBlank()) return false;
+        var data = weReadClient.getCurrentMonthReadData(bind.getAccessToken());
+        return data != null && data.getJSONObject("readTimes") != null
+                && getReadSeconds(data, LocalDate.now(WE_READ_ZONE_ID), WE_READ_ZONE_ID) < EFFECTIVE_READ_SECONDS;
+    }
+
+    @Override
     public DashboardCardVO getCard(long userId) {
         UserThirdPartyAccountEntity bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, PLATFORM);
         if (bind == null || bind.getAccessToken() == null || bind.getAccessToken().isBlank()) {

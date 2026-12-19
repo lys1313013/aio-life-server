@@ -52,6 +52,14 @@ public class DuolingoCardProvider implements DashboardCardProvider {
     }
 
     @Override
+    public boolean isPendingToday(long userId) {
+        var username = boundUsername(userId);
+        return StringUtils.hasText(username) && client.getStreak(username)
+                .map(streak -> checkInStatus(streak, LocalDate.now(CHECK_IN_ZONE)) == CheckInStatus.NOT_CHECKED_IN)
+                .orElse(false);
+    }
+
+    @Override
     public DashboardCardVO getCard(long userId) {
         String username = boundUsername(userId);
         if (!StringUtils.hasText(username)) {

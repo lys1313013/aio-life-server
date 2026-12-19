@@ -1,6 +1,7 @@
 package top.aiolife.scheduling;
 
 import top.aiolife.record.service.WeeklyAnalysisJob;
+import top.aiolife.record.service.achievement.AchievementJob;
 
 import static top.aiolife.support.MockMatchers.anyWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -19,7 +20,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import top.aiolife.core.lock.DistributedLockExecutor;
-import top.aiolife.record.service.ILeetcodeService;
+import top.aiolife.record.notification.HomeCardReminderJob;
 import top.aiolife.scheduling.mapper.ScheduledJobMapper;
 import top.aiolife.scheduling.mapper.ScheduledJobLogMapper;
 import top.aiolife.scheduling.pojo.entity.ScheduledJobEntity;
@@ -34,9 +35,10 @@ import static org.mockito.Mockito.*;
 class ScheduledJobTest {
     ScheduledJobMapper jobs = mock(ScheduledJobMapper.class);
     ScheduledJobLogMapper logs = mock(ScheduledJobLogMapper.class);
-    ILeetcodeService leetcode = mock(ILeetcodeService.class);
+    HomeCardReminderJob reminders = mock(HomeCardReminderJob.class);
     WeeklyAnalysisJob weekly = mock(WeeklyAnalysisJob.class);
-    ScheduledJobRegistry registry = new ScheduledJobRegistry(leetcode, weekly);
+    AchievementJob achievements = mock(AchievementJob.class);
+    ScheduledJobRegistry registry = new ScheduledJobRegistry(achievements, reminders, weekly);
     ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     MockEnvironment environment = new MockEnvironment();
     ScheduledJobService service = new ScheduledJobService(jobs, logs, registry, events, environment);
@@ -47,7 +49,7 @@ class ScheduledJobTest {
         var assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "test");
         TableInfoHelper.initTableInfo(assistant, ScheduledJobEntity.class);
         TableInfoHelper.initTableInfo(assistant, ScheduledJobLogEntity.class);
-        row = new ScheduledJobEntity(); row.setId(9007199254740993L); row.setJobCode(ScheduledJobRegistry.CHECK);
+        row = new ScheduledJobEntity(); row.setId(9007199254740993L); row.setJobCode(ScheduledJobRegistry.HOME_REMINDER);
         row.setCron("0 30 23 * * ?"); row.setIsEnabled(1); row.setRevision(0);
         when(jobs.selectById(row.getId())).thenReturn(row);
         ReflectionTestUtils.setField(service, "schedulerEnabled", true);
@@ -72,17 +74,19 @@ class ScheduledJobTest {
         verify(events).publishEvent(new ScheduledJobChanged(row.getId()));
     }
 
-    @Test void 初始化沿用旧Cron并且不覆盖已有配置() {
-        environment.setProperty("aio.life.server.corn.leetcodeCheck", "0 0 22 * * ?");
-        environment.setProperty("aio.life.server.corn.notifyTodayQuestion", "-");
+    @Test void 初始化使用提醒Cron并且不覆盖已有配置() {
+        environment.setProperty("aio.life.server.home-card-reminder-cron", "0 0 22 * * ?");
         when(jobs.selectCount(any())).thenReturn(0L);
         service.initializeDefaults();
         verify(jobs).insertIfAbsent(argThat((ScheduledJobEntity j) -> j.getJobCode().equals(ScheduledJobRegistry.WEEKLY)
                 && j.getCron().equals("0 0 8 ? * MON") && j.getIsEnabled() == 1));
+        verify(jobs).insertIfAbsent(argThat((ScheduledJobEntity j) -> j.getJobCode().equals(ScheduledJobRegistry.ACHIEVEMENTS)
+                && j.getCron().equals("0 45 23 * * ?") && j.getIsEnabled() == 1));
+        registry.execute(ScheduledJobRegistry.ACHIEVEMENTS);
+        verify(achievements).refreshAll();
         registry.execute(ScheduledJobRegistry.WEEKLY);
         verify(weekly).sendPreviousWeek();
-        verify(jobs).insertIfAbsent(argThat((ScheduledJobEntity j) -> j.getJobCode().equals(ScheduledJobRegistry.CHECK) && j.getCron().equals("0 0 22 * * ?")));
-        verify(jobs).insertIfAbsent(argThat((ScheduledJobEntity j) -> j.getJobCode().equals(ScheduledJobRegistry.DAILY) && j.getIsEnabled() == 0));
+        verify(jobs).insertIfAbsent(argThat((ScheduledJobEntity j) -> j.getJobCode().equals(ScheduledJobRegistry.HOME_REMINDER) && j.getCron().equals("0 0 22 * * ?")));
         clearInvocations(jobs);
         when(jobs.selectCount(any())).thenReturn(1L);
         service.initializeDefaults();
@@ -95,6 +99,46 @@ class ScheduledJobTest {
         return new ScheduledJobExecutionService(service, logs, registry, locks);
     }
 
+    @Test void 自检批量查日志且无候选时不访问执行锁() {
+        var execution = new ScheduledJobExecutionService(service, logs, registry, locks);
+        execution.recover(List.of());
+        execution.recover(List.of(row.getId(), 2L));
+        verify(logs).selectList(anyWrapper());
+        verifyNoMoreInteractions(logs);
+        verifyNoInteractions(locks);
+    }
+
+    @Test void 自检遇到运行中或锁状态未知时保留日志() {
+        var execution = new ScheduledJobExecutionService(service, logs, registry, locks);
+        var active = new ScheduledJobLogEntity(); active.setJobId(row.getId()); active.setId(1L);
+        var unknown = new ScheduledJobLogEntity(); unknown.setJobId(2L); unknown.setId(2L);
+        when(logs.selectList(anyWrapper())).thenReturn(List.of(active, unknown));
+        when(locks.isLocked("scheduled-job:execution:" + row.getId())).thenReturn(true);
+        when(locks.isLocked("scheduled-job:execution:2")).thenThrow(new IllegalStateException("Redis unavailable"));
+        execution.recover(List.of(row.getId(), 2L));
+        verify(logs).selectList(anyWrapper());
+        verifyNoMoreInteractions(logs);
+        verify(locks).isLocked("scheduled-job:execution:" + row.getId());
+        verify(locks).isLocked("scheduled-job:execution:2");
+        verifyNoMoreInteractions(locks);
+    }
+
+    @Test void 遗留日志自检与计划触发交错时仅业务获取执行锁() {
+        var execution = execution();
+        var orphan = new ScheduledJobLogEntity(); orphan.setJobId(row.getId()); orphan.setId(1L);
+        when(logs.selectList(anyWrapper())).thenReturn(List.of(orphan));
+        String key = "scheduled-job:execution:" + row.getId();
+        when(locks.isLocked(key)).thenAnswer(call -> {
+            execution.execute(row, Instant.parse("2026-10-25T15:30:00Z"), null);
+            return false;
+        });
+        execution.recover(List.of(row.getId()));
+        verify(locks).isLocked(key);
+        verify(locks).tryRun(eq(key), any());
+        verify(reminders).sendToday();
+        verify(logs, never()).insert(any(ScheduledJobLogEntity.class));
+    }
+
     @Test void 同一计划时点重复触发只执行一次() {
         var execution = execution();
         var count = new AtomicInteger();
@@ -105,7 +149,7 @@ class ScheduledJobTest {
         Instant scheduled = Instant.parse("2026-10-25T15:30:00Z");
         execution.execute(row, scheduled, null);
         execution.execute(row, scheduled, null);
-        verify(leetcode, times(1)).check();
+        verify(reminders, times(1)).sendToday();
         verify(logs, times(2)).insertIfAbsent(argThat((ScheduledJobLogEntity e) -> e.getTriggerKey().equals("AUTO:" + scheduled.toEpochMilli())));
     }
 
@@ -116,19 +160,19 @@ class ScheduledJobTest {
         execution.execute(old, Instant.now(), null);
         row.setIsEnabled(0);
         execution.execute(row, Instant.now(), null);
-        verifyNoInteractions(leetcode);
+        verifyNoInteractions(reminders);
         execution.execute(row, null, 1L);
-        verify(leetcode).check();
+        verify(reminders).sendToday();
     }
 
     @Test void 互斥失败只记跳过且业务异常记失败不泄露错误内容() {
         var execution = execution();
         doReturn(false).when(locks).tryRun(anyString(), any());
         execution.execute(row, null, 1L);
-        verifyNoInteractions(leetcode);
+        verifyNoInteractions(reminders);
         verify(logs).insert(argThat((ScheduledJobLogEntity e) -> "SKIPPED".equals(e.getStatus())));
         when(locks.tryRun(anyString(), any())).thenAnswer(call -> { call.getArgument(1, Runnable.class).run(); return true; });
-        doThrow(new IllegalStateException("external-secret-response")).when(leetcode).check();
+        doThrow(new IllegalStateException("external-secret-response")).when(reminders).sendToday();
         execution.execute(row, null, 1L);
         verify(logs, atLeastOnce()).update(isNull(), argThat((Wrapper<ScheduledJobLogEntity> w) ->
                 w instanceof com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<?> update
@@ -148,7 +192,11 @@ class ScheduledJobTest {
             var registrations = (Map<?, ?>) ReflectionTestUtils.getField(runtime, "registrations");
             assertEquals(1, registrations.size());
             Object first = registrations.get(row.getId());
+            verify(execution).recover(List.of(row.getId()));
+            runtime.changed(new ScheduledJobChanged(row.getId()));
+            verify(execution).recover(List.of(row.getId()));
             runtime.refresh(); assertSame(first, registrations.get(row.getId()));
+            verify(execution, times(2)).recover(List.of(row.getId()));
             row.setRevision(1); row.setCron("0 0 7 * * ?");
             runtime.refresh(); assertNotSame(first, registrations.get(row.getId()));
             row.setIsEnabled(0); runtime.refresh(); assertTrue(registrations.isEmpty());

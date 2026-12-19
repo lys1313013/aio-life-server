@@ -68,8 +68,42 @@ public class HomeCardPreferenceService {
     @Transactional(rollbackFor = Exception.class)
     public List<HomeCardPreferenceVO> reset(long userId) {
         lock(userId);
+        var selected = rows(userId);
         mapper.reset(userId);
+        // 恢复首页布局只重置展示与排序，通知选择独立保留。
+        for (var card : HomeCardCatalog.ALL) {
+            var previous = selected.get(card.cardKey());
+            if (previous != null && Integer.valueOf(1).equals(previous.getIsReminderEnabled())) {
+                var row = getOrCreate(userId, card.cardKey(), Map.of());
+                row.setIsReminderEnabled(1);
+                persist(userId, row);
+            }
+        }
         return get(userId);
+    }
+
+    public record Overview(String cardKey, String title, int order, boolean selected) {}
+
+    public List<Overview> enabledOverview(long userId) {
+        var saved = rows(userId);
+        return HomeCardCatalog.ALL.stream().filter(card -> "overview".equals(card.group()))
+                .map(card -> getOrCreate(userId, card.cardKey(), saved))
+                .filter(row -> Integer.valueOf(1).equals(row.getIsEnabled()))
+                .map(row -> new Overview(row.getCardKey(), HomeCardCatalog.require(row.getCardKey()).title(),
+                        row.getSortOrder(), Integer.valueOf(1).equals(row.getIsReminderEnabled())))
+                .sorted(Comparator.comparingInt(Overview::order)).toList();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void setReminder(long userId, String key, int enabled) {
+        if (!"overview".equals(HomeCardCatalog.require(key).group()) || (enabled != 0 && enabled != 1)) {
+            throw new IllegalArgumentException("首页提醒设置无效");
+        }
+        lock(userId);
+        var row = getOrCreate(userId, key, rows(userId));
+        if (!Integer.valueOf(1).equals(row.getIsEnabled())) throw new IllegalArgumentException("卡片已隐藏，请刷新后重试");
+        row.setIsReminderEnabled(enabled);
+        persist(userId, row);
     }
 
     private void lock(long userId) {

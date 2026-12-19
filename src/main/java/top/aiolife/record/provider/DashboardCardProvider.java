@@ -29,6 +29,9 @@ public interface DashboardCardProvider {
      */
     DashboardCardVO getCard(long userId);
 
+    /** 仅当天明确未完成时返回 true。无数据、未知状态或查询失败不能作为未完成。 */
+    boolean isPendingToday(long userId);
+
     /**
      * 排序权重
      */

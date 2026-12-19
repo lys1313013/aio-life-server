@@ -53,10 +53,14 @@ public class DashboardService {
     }
 
     /**
-     * 查询指定类型的首页卡片数据。
+     * 返回已注册的概览提供者，未知类型返回 null。
      */
+    public DashboardCardProvider provider(String type) {
+        return providerMap.get(type);
+    }
+
     public DashboardCardVO getCard(long userId, String type) {
-        DashboardCardProvider provider = providerMap.get(type);
+        DashboardCardProvider provider = provider(type);
         if (provider == null) {
             throw new IllegalArgumentException("未知任务类型");
         }

@@ -16,7 +16,7 @@ class NotificationSendGuardTest {
     private final AbstractNotificationSender sender = mock(AbstractNotificationSender.class);
     private final NotificationSendGuard guard = new NotificationSendGuard(locks, redis);
     private final UserEntity user = new UserEntity();
-    private final NotificationRequest request = new NotificationRequest(7L, "LEETCODE_REMINDER", "title", "text", null, "reminder:2026-09-20:7");
+    private final NotificationRequest request = new NotificationRequest(7L, "HOME_CARD_REMINDER", "title", "text", null, "reminder:2026-09-20:7");
 
     @BeforeEach
     void setup() {
@@ -32,7 +32,7 @@ class NotificationSendGuardTest {
     void sendOnce_成功后保存独立标记() {
         when(sender.send(any(), any(), any(), any())).thenReturn(true);
         guard.sendOnce(sender, user, request, "html");
-        verify(redis).set(contains("LEETCODE_REMINDER:reminder:2026-09-20:7:7:EMAIL"), eq("1"), eq(2L), eq(TimeUnit.DAYS));
+        verify(redis).set(contains("HOME_CARD_REMINDER:reminder:2026-09-20:7:7:EMAIL"), eq("1"), eq(2L), eq(TimeUnit.DAYS));
     }
 
     @Test

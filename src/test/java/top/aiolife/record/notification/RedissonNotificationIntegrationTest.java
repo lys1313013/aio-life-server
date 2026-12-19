@@ -1,6 +1,6 @@
 package top.aiolife.record.notification;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.redisson.Redisson;
@@ -15,6 +15,7 @@ import top.aiolife.record.service.FeishuNotificationService;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.pojo.entity.UserEntity;
 
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -39,7 +40,7 @@ class RedissonNotificationIntegrationTest {
         connectionFactory = new LettuceConnectionFactory("127.0.0.1", port);
         connectionFactory.afterPropertiesSet();
         connectionFactory.start();
-        redis = new RedisUtil(new StringRedisTemplate(connectionFactory), new ObjectMapper());
+        redis = new RedisUtil(new StringRedisTemplate(connectionFactory), JsonMapper.builderWithJackson2Defaults().build());
     }
 
     private static RedissonClient client(int port) {
@@ -57,6 +58,19 @@ class RedissonNotificationIntegrationTest {
         if (first != null) first.shutdown();
         if (second != null) second.shutdown();
         if (connectionFactory != null) connectionFactory.destroy();
+    }
+
+    @Test
+    void stringCodec_与Lettuce双向读写原始字符串() {
+        String key = "test:codec:" + UUID.randomUUID();
+        try {
+            first.<String>getBucket(key).set("通知:9223372036854775806", Duration.ofMinutes(1));
+            assertEquals("通知:9223372036854775806", redis.get(key));
+            redis.set(key, "发送成功", 1, TimeUnit.MINUTES);
+            assertEquals("发送成功", second.<String>getBucket(key).get());
+        } finally {
+            redis.delete(key);
+        }
     }
 
     @Test
@@ -146,7 +160,7 @@ class RedissonNotificationIntegrationTest {
     }
 
     private NotificationRequest request(String key) {
-        return new NotificationRequest(7L, "LEETCODE_REMINDER", "title", "text", null, key);
+        return new NotificationRequest(7L, "HOME_CARD_REMINDER", "title", "text", null, key);
     }
 
     static void await(CountDownLatch latch) {

@@ -1,8 +1,8 @@
 package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,7 +33,6 @@ import top.aiolife.record.pojo.vo.FeishuRecipientListVO;
 import top.aiolife.record.pojo.vo.FeishuRecipientVO;
 import top.aiolife.record.pojo.vo.NotificationPreferenceVO;
 import top.aiolife.record.service.FeishuNotificationService;
-import top.aiolife.record.service.IUserThirdPartyAccountService;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -42,6 +41,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import tools.jackson.databind.ObjectMapper;
 
 @Slf4j
 @Service
@@ -62,7 +62,6 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
     private final NotificationCryptoService cryptoService;
     private final FeishuAppClient feishuAppClient;
     private final ObjectMapper objectMapper;
-    private final IUserThirdPartyAccountService userThirdPartyAccountService;
     private final DistributedLockExecutor locks;
     private final DataSourceTransactionManager transactionManager;
     @Autowired(required = false)
@@ -90,6 +89,10 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
         if (req == null) {
             throw new IllegalArgumentException("配置不能为空");
         }
+        if ((req.getAppId() != null && !StringUtils.hasText(req.getAppId()))
+                || (req.getAppSecret() != null && !StringUtils.hasText(req.getAppSecret()))) {
+            throw new IllegalArgumentException("应用凭证不能为空");
+        }
         NotificationChannelConfigEntity entity = findConfig(userId);
         boolean creating = entity == null;
         String appId = StringUtils.hasText(req.getAppId())
@@ -112,16 +115,20 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
             entity.fillUpdateCommonField(userId);
         }
 
-        boolean credentialsChanged = !creating && (
-                !appId.equals(entity.getAppId()) || StringUtils.hasText(req.getAppSecret()));
-        if (credentialsChanged) {
+        boolean appChanged = !creating && !appId.equals(entity.getAppId());
+        boolean credentialsChanged = appChanged || StringUtils.hasText(req.getAppSecret());
+        Integer previousEnabled = entity.getIsEnabled();
+        if (appChanged) {
             clearBinding(entity);
         }
         entity.setAppId(appId);
-        entity.setAppSecretCiphertext(cryptoService.encrypt(appSecret));
+        if (creating || credentialsChanged) entity.setAppSecretCiphertext(cryptoService.encrypt(appSecret));
 
+        boolean clearReceiver = req.hasField("openId") && !StringUtils.hasText(req.getOpenId());
         List<FeishuAppClient.Recipient> recipients = null;
-        if (creating || credentialsChanged || StringUtils.hasText(req.getOpenId())) {
+        boolean selectReceiver = StringUtils.hasText(req.getOpenId())
+                && !req.getOpenId().trim().equals(entity.getReceiverOpenId());
+        if (!clearReceiver && (creating || appChanged || selectReceiver)) {
             try {
                 recipients = feishuAppClient.listVisibleRecipients(appId, appSecret);
             } catch (Exception e) {
@@ -129,8 +136,9 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
             }
         }
 
-        boolean bindingChanged = false;
-        if (StringUtils.hasText(req.getOpenId())) {
+        if (clearReceiver) {
+            clearBinding(entity);
+        } else if (selectReceiver) {
             String openId = req.getOpenId().trim();
             feishuAppClient.validateOpenId(openId);
             FeishuAppClient.Recipient selected = recipients == null
@@ -142,29 +150,38 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
             if (recipients != null && !recipients.isEmpty() && selected == null) {
                 throw new IllegalArgumentException("所选用户不在当前飞书应用的通讯录范围内");
             }
-            bindingChanged = !openId.equals(entity.getReceiverOpenId());
             bindRecipient(entity, openId, selected == null ? null : selected.name());
-        } else if ((creating || credentialsChanged) && recipients != null && recipients.size() == 1) {
+        } else if ((creating || appChanged) && recipients != null && recipients.size() == 1) {
             FeishuAppClient.Recipient only = recipients.getFirst();
             bindRecipient(entity, only.openId(), only.name());
-            bindingChanged = true;
         }
 
-        if (bindingChanged) {
-            entity.setIsEnabled(1);
-        } else if (creating || credentialsChanged) {
-            // 新应用存在多个/零个可见用户时先保存凭证，待用户选择接收人后再启用。
-            entity.setIsEnabled(0);
-        } else {
-            if (Integer.valueOf(1).equals(req.getIsEnabled()) && !StringUtils.hasText(entity.getReceiverOpenId())) {
+        if (req.getIsEnabled() != null) {
+            if (req.getIsEnabled() == 1 && !StringUtils.hasText(entity.getReceiverOpenId())) {
                 throw new IllegalArgumentException("请选择飞书通知接收人");
             }
-            entity.setIsEnabled(Integer.valueOf(1).equals(req.getIsEnabled()) ? 1 : 0);
+            entity.setIsEnabled(req.getIsEnabled());
+        } else if (creating || appChanged) {
+            // 首次绑定默认启用；换应用时保留原开关，无可用接收人则停用。
+            boolean enabled = creating || Integer.valueOf(1).equals(previousEnabled);
+            entity.setIsEnabled(enabled && StringUtils.hasText(entity.getReceiverOpenId()) ? 1 : 0);
         }
         if (creating) {
             configMapper.insert(entity);
         } else {
-            configMapper.updateById(entity);
+            boolean saveReceiver = appChanged || clearReceiver || selectReceiver;
+            var update = new LambdaUpdateWrapper<NotificationChannelConfigEntity>()
+                    .eq(NotificationChannelConfigEntity::getId, entity.getId())
+                    .eq(NotificationChannelConfigEntity::getUserId, userId)
+                    .set(appChanged, NotificationChannelConfigEntity::getAppId, appId)
+                    .set(credentialsChanged, NotificationChannelConfigEntity::getAppSecretCiphertext, entity.getAppSecretCiphertext())
+                    .set(saveReceiver, NotificationChannelConfigEntity::getReceiverOpenId, entity.getReceiverOpenId())
+                    .set(saveReceiver, NotificationChannelConfigEntity::getReceiverName, entity.getReceiverName())
+                    .set(appChanged || clearReceiver || req.getIsEnabled() != null,
+                            NotificationChannelConfigEntity::getIsEnabled, entity.getIsEnabled())
+                    .set(NotificationChannelConfigEntity::getUpdateUser, userId)
+                    .set(NotificationChannelConfigEntity::getUpdateTime, entity.getUpdateTime());
+            if (configMapper.update(null, update) != 1) throw new IllegalArgumentException("渠道配置已变化，请刷新重试");
         }
         return getConfig(userId);
     }
@@ -230,7 +247,6 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
 
     @Override
     public List<NotificationPreferenceVO> listPreferences(long userId) {
-        boolean hasLeetCode = hasLeetCodeBinding(userId);
         Map<String, NotificationPreferenceEntity> saved = preferenceMapper.selectList(
                         new LambdaQueryWrapper<NotificationPreferenceEntity>()
                                 .eq(NotificationPreferenceEntity::getUserId, userId))
@@ -240,10 +256,9 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
                         Function.identity()));
         return Arrays.stream(NotificationBizType.values())
                 .map(type -> {
-                    boolean visible = !type.isRequiresLeetCode() || hasLeetCode;
                     List<NotificationPreferenceVO.ChannelState> channels = NotificationChannel.ALL.stream()
                             .filter(ch -> !NotificationChannel.WECHAT_MINI.equals(ch)
-                                    || type == NotificationBizType.LEETCODE_REMINDER)
+                                    || type == NotificationBizType.HOME_CARD_REMINDER)
                             .map(ch -> {
                                 String key = type.name() + ":" + ch;
                                 boolean enabled = saved.containsKey(key)
@@ -258,7 +273,7 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
                     return NotificationPreferenceVO.builder()
                             .bizType(type.name())
                             .description(type.getDescription())
-                            .visible(visible)
+                            .visible(true)
                             .channels(channels)
                             .build();
                 })
@@ -271,19 +286,27 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
         if (req == null || req.getItems() == null) {
             throw new IllegalArgumentException("通知偏好不能为空");
         }
+        if (req.getItems().isEmpty()) {
+            preferenceMapper.delete(new LambdaQueryWrapper<NotificationPreferenceEntity>()
+                    .eq(NotificationPreferenceEntity::getUserId, userId));
+            return listPreferences(userId);
+        }
         Map<String, NotificationPreferenceEntity> saved = preferenceMapper.selectList(
                         new LambdaQueryWrapper<NotificationPreferenceEntity>()
                                 .eq(NotificationPreferenceEntity::getUserId, userId))
                 .stream()
                 .collect(Collectors.toMap(e -> e.getBizType() + ":" + e.getChannel(), Function.identity()));
         for (NotificationPreferenceUpdateReq.Item item : req.getItems()) {
+            if (item == null || item.getIsEnabled() == null || (item.getIsEnabled() != 0 && item.getIsEnabled() != 1)) {
+                throw new IllegalArgumentException("通知开关必须为 0 或 1");
+            }
             NotificationBizType.fromName(item.getBizType());
             if (item.getChannel() == null || !NotificationChannel.ALL.contains(item.getChannel())) {
                 throw new IllegalArgumentException("不支持的通知渠道：" + item.getChannel());
             }
             if (NotificationChannel.WECHAT_MINI.equals(item.getChannel())
-                    && !NotificationBizType.LEETCODE_REMINDER.name().equals(item.getBizType())) {
-                throw new IllegalArgumentException("微信订阅消息目前仅支持力扣未打卡提醒");
+                    && !NotificationBizType.HOME_CARD_REMINDER.name().equals(item.getBizType())) {
+                throw new IllegalArgumentException("微信订阅消息目前仅支持首页卡片提醒");
             }
             NotificationPreferenceEntity entity = saved.get(item.getBizType() + ":" + item.getChannel());
             if (entity == null) {
@@ -292,10 +315,10 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
                 entity.setBizType(item.getBizType());
                 entity.setChannel(item.getChannel());
                 entity.fillCreateCommonField(userId);
-                entity.setIsEnabled(Integer.valueOf(1).equals(item.getIsEnabled()) ? 1 : 0);
+                entity.setIsEnabled(item.getIsEnabled());
                 preferenceMapper.insert(entity);
             } else {
-                entity.setIsEnabled(Integer.valueOf(1).equals(item.getIsEnabled()) ? 1 : 0);
+                entity.setIsEnabled(item.getIsEnabled());
                 entity.fillUpdateCommonField(userId);
                 preferenceMapper.updateById(entity);
             }
@@ -374,6 +397,17 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
                         .last("LIMIT 50"));
         for (NotificationDeliveryEntity delivery : deliveries) {
             try {
+                if (NotificationBizType.HOME_CARD_REMINDER.name().equals(delivery.getBizType())) {
+                    if (delivery.getCreateTime().toLocalDate().isBefore(LocalDateTime.now().toLocalDate())) {
+                        markFailed(delivery, "EXPIRED", "首页卡片提醒已过期");
+                        continue;
+                    }
+                    var preference = findPreference(delivery.getUserId(), delivery.getBizType(), CHANNEL);
+                    if (preference != null && !Integer.valueOf(1).equals(preference.getIsEnabled())) {
+                        markFailed(delivery, "CHANNEL_DISABLED", "首页卡片提醒已关闭飞书渠道");
+                        continue;
+                    }
+                }
                 NotificationChannelConfigEntity config = findConfig(delivery.getUserId());
                 if (config == null || !Integer.valueOf(1).equals(config.getIsEnabled())) {
                     markFailed(delivery, "CHANNEL_DISABLED", "飞书渠道已关闭");
@@ -526,8 +560,4 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
         entity.setReceiverName(StringUtils.hasText(name) ? name : null);
     }
 
-    private boolean hasLeetCodeBinding(long userId) {
-        var bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, "leetcode");
-        return bind != null && StringUtils.hasText(bind.getPlatformUsername());
-    }
 }

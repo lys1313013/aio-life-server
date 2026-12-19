@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,12 +31,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import tools.jackson.databind.ObjectMapper;
 
 /** 一次性订阅的真实额度由微信判断，客户端上报和业务偏好都不作为授权凭证。 */
 @Service
 @Slf4j
 public class WechatSubscriptionService {
-    public static final String BIZ_TYPE = "LEETCODE_REMINDER";
+    public static final String BIZ_TYPE = NotificationBizType.HOME_CARD_REMINDER.name();
     private static final String CHANNEL = NotificationChannel.WECHAT_MINI;
     private static final long[] RETRY_MINUTES = {1, 5, 30, 120};
     private final WechatSubscriptionProperties properties;
@@ -103,7 +103,7 @@ public class WechatSubscriptionService {
                 && !redisUtil.setIfAbsent("notification:wechat-mini:test:" + userId, "1", 30, TimeUnit.SECONDS)) {
             throw new IllegalStateException("操作过于频繁，请 30 秒后重试");
         }
-        NotificationRequest request = new NotificationRequest(userId, BIZ_TYPE, "力扣未打卡提醒",
+        NotificationRequest request = new NotificationRequest(userId, BIZ_TYPE, "首页卡片提醒",
                 "这是一条测试提醒", null, "wechat:test:" + UUID.randomUUID());
         NotificationDeliveryEntity delivery = enqueue(request, true);
         if (delivery == null) throw new IllegalStateException("微信通知未启用或未绑定，请使用微信登录绑定账号");
@@ -255,10 +255,26 @@ public class WechatSubscriptionService {
     private Map<String, Map<String, String>> data(NotificationRequest request, WechatSubscriptionProperties properties) {
         Map<String, Map<String, String>> data = new LinkedHashMap<>();
         if (StringUtils.hasText(properties.getTitleField())) data.put(properties.getTitleField(), Map.of("value", thing(request.title())));
-        if (StringUtils.hasText(properties.getContentField())) data.put(properties.getContentField(), Map.of("value", thing(request.textContent())));
+        if (StringUtils.hasText(properties.getContentField())) data.put(properties.getContentField(), Map.of("value", summary(request.textContent())));
         if (StringUtils.hasText(properties.getTimeField())) data.put(properties.getTimeField(),
                 Map.of("value", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))));
         return data;
+    }
+
+    /** 保留完整卡名，避免微信模板在卡名中间截断。 */
+    static String summary(String content) {
+        if (!StringUtils.hasText(content)) throw new IllegalArgumentException("通知内容不能为空");
+        String text = content.replaceAll("\\s+", " ").trim();
+        if (text.codePointCount(0, text.length()) <= 20) return text;
+        String[] titles = text.split("、");
+        String suffix = "等" + titles.length + "项";
+        String prefix = "";
+        for (String title : titles) {
+            String next = prefix.isEmpty() ? title : prefix + "、" + title;
+            if (next.codePointCount(0, next.length()) + suffix.length() > 20) break;
+            prefix = next;
+        }
+        return prefix.isEmpty() ? "请到首页查看未完成项目" : prefix + suffix;
     }
 
     private String thing(String value) {

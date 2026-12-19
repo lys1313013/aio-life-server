@@ -93,6 +93,20 @@ public class GithubCardProvider implements DashboardCardProvider {
     }
 
     @Override
+    public boolean isPendingToday(long userId) {
+        var bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, "github");
+        if (bind == null || bind.getPlatformUsername() == null || bind.getAccessToken() == null) return false;
+        var result = fetchGithubData(bind.getPlatformUsername(), bind.getAccessToken());
+        if (result == null || result.containsKey("errors")) return false;
+        var calendar = result.getJSONObject("data").getJSONObject("user")
+                .getJSONObject("contributionsCollection").getJSONObject("contributionCalendar");
+        var day = lastContributionDay(calendar);
+        return day != null && LocalDate.now().toString().equals(day.getString("date"))
+                && Integer.valueOf(0).equals(day.getInteger("contributionCount"))
+                && getRealTimeTodayContributions(bind.getPlatformUsername(), bind.getAccessToken()) == 0;
+    }
+
+    @Override
     public DashboardCardVO getCard(long userId) {
         if (!isCardVisible(userId)) {
             // 未绑定：直接短路，不发起慢的 GitHub 请求
@@ -158,6 +172,7 @@ public class GithubCardProvider implements DashboardCardProvider {
         String query = "{ \"query\": \"query { user(login: \\\"" + username + "\\\") { contributionsCollection { contributionCalendar { totalContributions weeks { contributionDays { contributionCount date } } } } } }\" }";
         
         try (HttpResponse response = HttpRequest.post("https://api.github.com/graphql")
+                .timeout(10000)
                 .header("Authorization", "Bearer " + token)
                 .body(query)
                 .execute()) {
@@ -175,6 +190,7 @@ public class GithubCardProvider implements DashboardCardProvider {
      */
     private int getRealTimeTodayContributions(String username, String token) {
         try (HttpResponse response = HttpRequest.get("https://api.github.com/users/" + username + "/events/public")
+                .timeout(10000)
                 .header("Authorization", "Bearer " + token)
                 .execute()) {
             if (response.isOk()) {
@@ -216,7 +232,7 @@ public class GithubCardProvider implements DashboardCardProvider {
         } catch (Exception e) {
             log.error("获取 GitHub Events 实时数据失败", e);
         }
-        return 0;
+        return -1;
     }
 
     /**
@@ -279,6 +295,11 @@ public class GithubCardProvider implements DashboardCardProvider {
      * @return 今日提交数
      */
     private int getTodayContributions(JSONObject calendar) {
+        JSONObject lastDay = lastContributionDay(calendar);
+        return lastDay == null ? 0 : lastDay.getIntValue("contributionCount");
+    }
+
+    private JSONObject lastContributionDay(JSONObject calendar) {
         JSONArray weeks = calendar.getJSONArray("weeks");
         JSONObject lastDay = null;
 
@@ -288,13 +309,6 @@ public class GithubCardProvider implements DashboardCardProvider {
                 lastDay = days.getJSONObject(days.size() - 1);
             }
         }
-        
-        // 始终使用 GitHub 返回的最后一天作为“今天”
-        // 处理时区差异和系统时钟不匹配的问题（例如系统是 2026，GitHub 是 2025）
-        if (lastDay != null) {
-            return lastDay.getIntValue("contributionCount");
-        }
-        
-        return 0;
+        return lastDay;
     }
 }

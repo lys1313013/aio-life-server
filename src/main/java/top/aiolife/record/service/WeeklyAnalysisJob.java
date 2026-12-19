@@ -1,8 +1,6 @@
 package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -31,6 +29,7 @@ import top.aiolife.record.pojo.vo.WeeklyAnalysisVO.Workout;
 import top.aiolife.scheduling.service.ScheduledJobRules;
 import top.aiolife.sso.mapper.MessageMapper;
 import top.aiolife.sso.pojo.entity.MessageEntity;
+import tools.jackson.databind.ObjectMapper;
 
 /** 每个账号独立生成并原子投递上一个完整自然周的分析。 */
 @Slf4j
@@ -61,7 +60,7 @@ public class WeeklyAnalysisJob {
             for (long userId : recipients) {
                 try {
                     deliver(userId, start);
-                } catch (RuntimeException | JsonProcessingException ex) {
+                } catch (RuntimeException ex) {
                     failed++;
                     log.warn("周报投递失败，账号 {}，周起始 {}，异常 {}", userId, start, ex.getClass().getSimpleName());
                 }
@@ -71,7 +70,7 @@ public class WeeklyAnalysisJob {
         if (failed > 0) throw new IllegalStateException("周报投递失败账号数 " + failed);
     }
 
-    private void deliver(long userId, LocalDate start) throws JsonProcessingException {
+    private void deliver(long userId, LocalDate start) {
         var sources = reports.sources(userId);
         if (!sources.any()) return;
         var report = new WeeklyAnalysisVO(period(start), period(start.minusWeeks(1)),

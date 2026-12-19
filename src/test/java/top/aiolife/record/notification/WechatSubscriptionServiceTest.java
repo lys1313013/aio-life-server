@@ -1,8 +1,8 @@
 package top.aiolife.record.notification;
 
+import tools.jackson.databind.json.JsonMapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +26,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class WechatSubscriptionServiceTest {
+    private static final JsonMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
+
     private final WechatSubscriptionProperties properties = new WechatSubscriptionProperties();
     private final WechatMiniProperties mini = new WechatMiniProperties();
     private final WechatMiniClient client = mock(WechatMiniClient.class);
@@ -35,12 +37,12 @@ class WechatSubscriptionServiceTest {
     private final DistributedLockExecutor locks = mock(DistributedLockExecutor.class);
     private final NotificationCryptoService crypto = new NotificationCryptoService("test-encryption-key-only");
     private final WechatSubscriptionService service = new WechatSubscriptionService(properties, mini, client, users,
-            preferences, deliveries, crypto, new ObjectMapper(), locks, mock(DataSourceTransactionManager.class));
+            preferences, deliveries, crypto, JSON, locks, mock(DataSourceTransactionManager.class));
     private final UserEntity user = new UserEntity();
     private final NotificationPreferenceEntity preference = new NotificationPreferenceEntity();
     private NotificationDeliveryEntity row;
-    private final NotificationRequest request = new NotificationRequest(7L, "LEETCODE_REMINDER", "提醒😀".repeat(10),
-            "今天尚未打卡", null, "leetcode:reminder:fixture:7");
+    private final NotificationRequest request = new NotificationRequest(7L, "HOME_CARD_REMINDER", "提醒😀".repeat(10),
+            "今天尚未打卡", null, "home-card:fixture:7");
 
     @BeforeEach
     void setup() {
@@ -93,7 +95,7 @@ class WechatSubscriptionServiceTest {
         service.sendIfEnabled(request);
         user.setWechatOpenid(null);
         service.sendIfEnabled(request);
-        service.sendIfEnabled(new NotificationRequest(7L, "LEETCODE_DAILY", "每日题目", "正文", null, "daily"));
+        service.sendIfEnabled(new NotificationRequest(7L, "FEEDBACK_REPLY", "反馈回复", "正文", null, "daily"));
         verify(deliveries, never()).insertIfAbsent(any(NotificationDeliveryEntity.class));
     }
 
@@ -101,12 +103,18 @@ class WechatSubscriptionServiceTest {
         enqueueAndProcess();
         assertTrue(row.getPayloadCiphertext().startsWith("sm4:v1:"));
         assertFalse(row.getPayloadCiphertext().contains("fixture-openid"));
-        var payload = new ObjectMapper().readValue(crypto.decrypt(row.getPayloadCiphertext()), WechatSubscriptionService.Payload.class);
+        var payload = JSON.readValue(crypto.decrypt(row.getPayloadCiphertext()), WechatSubscriptionService.Payload.class);
         String title = payload.data().get("thing1").get("value");
         assertEquals(20, title.codePointCount(0, title.length()));
         assertFalse(Character.isHighSurrogate(title.charAt(title.length() - 1)));
         verify(client).sendSubscription(eq("fixture-openid"), eq("fixture-template"), eq("formal"), any());
         assertEquals("SUCCESS", row.getStatus());
+    }
+
+    @Test void 多张卡片超出模板长度时保留完整名称和总数() {
+        assertEquals("今日阅读、今日运动", WechatSubscriptionService.summary("今日阅读、今日运动"));
+        assertEquals("今日阅读、今日运动、扇贝单词等6项",
+                WechatSubscriptionService.summary("今日阅读、今日运动、扇贝单词、多邻国、GitHub、每日一题"));
     }
 
     @Test void 重复业务事件不再次入队且已成功记录不重发() {

@@ -32,7 +32,7 @@ public class EmailNotificationSender extends AbstractNotificationSender {
         }
         try {
             // 使用HTML内容发送邮件
-            mailService.sendHtmlEmail(user.getEmail(), title, htmlContent, "leetcode_daily_question", "system");
+            mailService.sendHtmlEmail(user.getEmail(), title, htmlContent, "home_card_reminder", "system");
             log.info("邮件通知发送成功，用户ID：{}", user.getId());
             return true;
         } catch (Exception e) {

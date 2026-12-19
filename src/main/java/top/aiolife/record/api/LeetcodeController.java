@@ -1,7 +1,6 @@
 package top.aiolife.record.api;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
-import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -14,6 +13,7 @@ import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.service.CodingPlatformService;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 力扣数据控制器

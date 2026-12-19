@@ -51,7 +51,13 @@ public class LeetcodeCardProvider implements DashboardCardProvider {
     public boolean isVisible(long userId) {
         UserEntity user = userMapper.selectById(userId);
         UserThirdPartyAccountEntity bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, "leetcode");
-        return user != null && bind != null && bind.getPlatformUsername() != null;
+        return user != null && bind != null && bind.getPlatformUsername() != null && !bind.getPlatformUsername().isBlank();
+    }
+
+    @Override
+    public boolean isPendingToday(long userId) {
+        var user = userMapper.selectById(userId);
+        return user != null && !leetcodeService.checkToday(user).getFirst();
     }
 
     @Override
@@ -68,7 +74,7 @@ public class LeetcodeCardProvider implements DashboardCardProvider {
         card.setIconClickUrl("https://leetcode.cn/u/" + bind.getPlatformUsername());
         card.setTitle(getTitle());
         try {
-            Pair<Boolean, String> result = leetcodeService.checkToday(user, false);
+            Pair<Boolean, String> result = leetcodeService.checkToday(user);
             card.setTitleClickUrl(result.getSecond());
             card.setValue(result.getFirst() ? "已完成" : "未完成");
             card.setValueColor(result.getFirst() ? DashboardCardColors.POSITIVE : DashboardCardColors.NEGATIVE);

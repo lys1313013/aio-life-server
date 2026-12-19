@@ -1,10 +1,13 @@
 package top.aiolife.scheduling.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,7 +32,8 @@ public class ScheduledJobExecutionService {
             var current = jobs.require(expected.getId());
             if (scheduled != null && (!Integer.valueOf(1).equals(current.getIsEnabled())
                     || !Objects.equals(expected.getRevision(), current.getRevision()))) return;
-            recoverLocked(current.getId());
+            // 持有执行锁，尚未创建本次日志，已有 RUNNING 均为遗留记录。
+            interruptRunning(current.getId(), new LambdaUpdateWrapper<>());
             var entry = entry(current, scheduled, operator);
             entry.setTriggerKey(scheduled == null ? UUID.randomUUID().toString() : "AUTO:" + scheduled.toEpochMilli());
             entry.setStatus("RUNNING");
@@ -67,13 +71,33 @@ public class ScheduledJobExecutionService {
         logs.insert(entry);
     }
 
-    /** 只有持有同一任务执行锁时才能把遗留 RUNNING 标为中断，不自动重放。 */
-    public void recover(Long id) {
-        locks.tryRun(lockKey(id), () -> recoverLocked(id));
+    /**
+     * 刷新不能占用执行锁，否则同时到达的业务会被跳过。先取日志快照再观察锁：
+     * 执行者从插入 RUNNING 到保存终态始终持锁；观察到空闲后，新执行只会使用新的日志 ID。
+     * 条件更新仅处理快照内仍为 RUNNING 的记录，保留并发写入的终态。
+     */
+    public void recover(List<Long> jobIds) {
+        if (jobIds.isEmpty()) return;
+        var candidates = logs.selectList(new LambdaQueryWrapper<ScheduledJobLogEntity>()
+                .select(ScheduledJobLogEntity::getJobId, ScheduledJobLogEntity::getId)
+                .in(ScheduledJobLogEntity::getJobId, jobIds)
+                .eq(ScheduledJobLogEntity::getStatus, "RUNNING"))
+                .stream().collect(Collectors.groupingBy(ScheduledJobLogEntity::getJobId,
+                        Collectors.mapping(ScheduledJobLogEntity::getId, Collectors.toList())));
+        candidates.forEach((id, logIds) -> {
+            try {
+                if (locks.isLocked(lockKey(id))) return;
+            } catch (RuntimeException unavailable) {
+                log.warn("无法确认执行锁状态，保留任务日志等待下次检查 jobId={}", id, unavailable);
+                return;
+            }
+            interruptRunning(id, new LambdaUpdateWrapper<ScheduledJobLogEntity>()
+                    .in(ScheduledJobLogEntity::getId, logIds));
+        });
     }
 
-    private void recoverLocked(Long id) {
-        logs.update(null, new LambdaUpdateWrapper<ScheduledJobLogEntity>()
+    private void interruptRunning(Long id, LambdaUpdateWrapper<ScheduledJobLogEntity> update) {
+        logs.update(null, update
                 .eq(ScheduledJobLogEntity::getJobId, id).eq(ScheduledJobLogEntity::getStatus, "RUNNING")
                 .set(ScheduledJobLogEntity::getStatus, "INTERRUPTED")
                 .set(ScheduledJobLogEntity::getMessage, "执行锁已释放但未记录完成，结果未知，请核查后再手动执行")

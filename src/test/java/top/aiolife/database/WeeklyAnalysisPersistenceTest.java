@@ -2,7 +2,7 @@ package top.aiolife.database;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -58,11 +58,11 @@ class WeeklyAnalysisPersistenceTest {
 
         var visuals = mock(MenuVisualService.class);
         var menus = List.of("/message", "/time/time-tracker", "/record/exercise", "/record/weread").stream()
-                .map(path -> new MenuVisualVO("1", path, null, null)).toList();
+                .map(path -> new MenuVisualVO("1", path, null, null, null)).toList();
         when(visuals.get(anyLong(), any())).thenReturn(new MenuVisualsVO(menus, Map.of(), null));
         var guard = new HomeSectionAccessGuard(visuals, mock(SecondaryLockGuard.class));
         var locks = mock(SecondaryLockMenuResolver.class);
-        var json = new ObjectMapper();
+        var json = JsonMapper.builderWithJackson2Defaults().build();
         var reports = new WeeklyAnalysisService(guard, locks, messages, json);
         var reading = mock(IWereadService.class);
         when(reading.statsForUser(eq(userId), eq("weekly"), anyLong())).thenAnswer(call -> {

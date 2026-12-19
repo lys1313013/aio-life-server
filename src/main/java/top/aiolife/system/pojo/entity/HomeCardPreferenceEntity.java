@@ -14,4 +14,5 @@ public class HomeCardPreferenceEntity extends BaseEntity {
     private String cardKey;
     private Integer isEnabled;
     private Integer sortOrder;
+    private Integer isReminderEnabled;
 }

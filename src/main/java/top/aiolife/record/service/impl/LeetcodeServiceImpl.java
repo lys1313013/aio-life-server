@@ -1,49 +1,32 @@
 package top.aiolife.record.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.util.Pair;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
-import top.aiolife.core.lock.DistributedLockExecutor;
-import top.aiolife.core.util.DateUtil;
 import top.aiolife.record.client.LeetcodeClient;
-import top.aiolife.record.notification.AbstractNotificationSender;
-import top.aiolife.record.notification.NotificationDispatcher;
-import top.aiolife.record.notification.NotificationRequest;
-import top.aiolife.record.notification.NotificationSendGuard;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
-import top.aiolife.record.pojo.leetcode.QuestionDataResponse;
 import top.aiolife.record.pojo.leetcode.RecentACSubmissionsResponse;
 import top.aiolife.record.pojo.leetcode.TodayRecordResponse;
 import top.aiolife.record.pojo.leetcode.UserCalendarResponse;
-import top.aiolife.record.pojo.vo.DashboardCardVO;
 import top.aiolife.record.service.ILeetcodeService;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
 import top.aiolife.core.redis.RedisUtil;
-import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 
-import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 类功能描述
@@ -56,21 +39,9 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class LeetcodeServiceImpl implements ILeetcodeService {
 
-    private final UserMapper userMapper;
-
     private final IUserThirdPartyAccountService userThirdPartyAccountService;
 
-    private final RestTemplate restTemplate;
-
-    private final List<AbstractNotificationSender> notificationSenders;
-
-    private final NotificationDispatcher notificationDispatcher;
-
     private final RedisUtil redisUtil;
-
-    private final DistributedLockExecutor locks;
-
-    private final NotificationSendGuard sendGuard;
 
     private final LeetcodeClient leetcodeClient;
 
@@ -78,6 +49,7 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
 
     private final ObjectMapper objectMapper;
 
+    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     private Cache localCache;
 
     @PostConstruct
@@ -125,25 +97,7 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
     }
 
     @Override
-    public void check() {
-        locks.tryRun("leetcode:check:lock", this::checkUsers);
-    }
-
-    private void checkUsers() {
-        // Find all users with leetcode bind
-        List<UserThirdPartyAccountEntity> binds = userThirdPartyAccountService.list(new LambdaQueryWrapper<UserThirdPartyAccountEntity>()
-                .eq(UserThirdPartyAccountEntity::getPlatform, "leetcode"));
-
-        for (UserThirdPartyAccountEntity bind : binds) {
-            UserEntity user = userMapper.selectById(bind.getUserId());
-            if (user != null) {
-                checkToday(user, true);
-            }
-        }
-    }
-
-    @Override
-    public Pair<Boolean, String> checkToday(UserEntity userEntity, boolean sendEmail) {
+    public Pair<Boolean, String> checkToday(UserEntity userEntity) {
         // 查询每日一题
         long start = System.currentTimeMillis();
         String todayTitleSlug = getTodayQuestionTitleSlug();
@@ -152,61 +106,33 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
         String todayUrl = "https://leetcode.cn/problems/" + todayTitleSlug + "/";
 
         // Redis 缓存逻辑
-        String redisKey = "leetcode:checkin:" + DateUtil.getNowFormatDate() + ":" + userEntity.getId();
+        String redisKey = "leetcode:daily-ac:" + LocalDate.now(ZONE) + ":" + userEntity.getId();
         if (redisUtil.hasKey(redisKey)) {
             return Pair.of(true, todayUrl);
         }
 
         UserThirdPartyAccountEntity bind = userThirdPartyAccountService.getBindByUserIdAndPlatform((long) userEntity.getId(), "leetcode");
         if (bind == null || bind.getPlatformUsername() == null) {
-            return Pair.of(false, todayUrl);
+            throw new IllegalStateException("力扣账号已解绑");
         }
         String leetcodeAcct = bind.getPlatformUsername();
 
         // 查询最近提交
-        RecentACSubmissionsResponse recentACSubmissions = this.fetchRecentAcSubmissions(leetcodeAcct);
+        RecentACSubmissionsResponse recentACSubmissions = leetcodeClient.fetchRecentAcSubmissions(leetcodeAcct);
         List<RecentACSubmissionsResponse.RecentACSubmission> submissions = recentACSubmissions.getData().getRecentACSubmissions();
 
         // 比对是否完成每日一题
-        boolean finishedToday = false;
-        if (submissions != null) {
-            for (RecentACSubmissionsResponse.RecentACSubmission submission : submissions) {
-                if (todayTitleSlug.equals(submission.getQuestion().getTitleSlug())) {
-                    finishedToday = true;
-                    // 如果今天已经打卡过了，则增加一个由当天时间 + 用户 ID 的锁，过期时间为24小时
-                    redisUtil.set(redisKey, "1", 24, TimeUnit.HOURS);
-                    break;
-                }
+        if (submissions == null) throw new IllegalStateException("无法获取力扣提交记录");
+        LocalDate today = LocalDate.now(ZONE);
+        for (var submission : submissions) {
+            if (!todayTitleSlug.equals(submission.getQuestion().getTitleSlug())) continue;
+            if (submission.getSubmitTime() == null) throw new IllegalStateException("力扣提交时间缺失");
+            if (today.equals(Instant.ofEpochSecond(submission.getSubmitTime()).atZone(ZONE).toLocalDate())) {
+                redisUtil.set(redisKey, "1", 24, TimeUnit.HOURS);
+                return Pair.of(true, todayUrl);
             }
         }
-
-        if (sendEmail && !finishedToday) {
-            // 获取当前时间和星期几
-            LocalDate now = LocalDate.now();
-            DayOfWeek dayOfWeek = now.getDayOfWeek();
-            LocalTime currentTime = LocalTime.now();
-
-            // 判断是否为周一到周五且时间在19点前
-            boolean isWeekday = dayOfWeek.getValue() >= 1 && dayOfWeek.getValue() <= 5;
-            boolean isBefore7pm = currentTime.isBefore(LocalTime.of(19, 0));
-
-            // 只有在非工作日或者19点后才发送邮件
-            if (!isWeekday || !isBefore7pm) {
-                try {
-                    log.info("给 userId: {} 发送通知提醒", userEntity.getId());
-                    String title = "leetcode咋还没刷";
-                    String content = "leetcode咋还没刷";
-                    sendNotification(userEntity, new NotificationRequest(
-                            userEntity.getId(), "LEETCODE_REMINDER", title, content, todayUrl,
-                            "leetcode:reminder:" + now + ":" + userEntity.getId()), content);
-                } catch (Exception e) {
-                    log.error("发送通知失败", e);
-                }
-            } else {
-                log.info("周一到周五19点前不发送邮件提醒，当前时间：{} {}", dayOfWeek, currentTime);
-            }
-        }
-        return Pair.of(finishedToday, todayUrl);
+        return Pair.of(false, todayUrl);
     }
 
     @Override
@@ -228,7 +154,7 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
             });
 
             // 获取今天的 0 点时间戳（秒），LeetCode 使用的是 UTC 时间戳
-            long todayStartTimestamp = LocalDate.now().atStartOfDay(ZoneOffset.UTC).toEpochSecond();
+            long todayStartTimestamp = LocalDate.now(ZONE).atStartOfDay(ZoneOffset.UTC).toEpochSecond();
 
             return calendarMap.getOrDefault(String.valueOf(todayStartTimestamp), 0);
         } catch (Exception e) {
@@ -237,105 +163,11 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
         }
     }
 
-    public RecentACSubmissionsResponse fetchRecentAcSubmissions(String userSlug) {
-        String url = "https://leetcode.cn/graphql/noj-go/";
-
-        // 构建请求体
-        Map<String, Object> requestBody = new HashMap<>();
-        Map<String, Object> variables = new HashMap<>();
-        variables.put("userSlug", userSlug);
-        requestBody.put("variables", variables);
-
-        requestBody.put("query", """
-                query recentAcSubmissions($userSlug: String!) {
-                  recentACSubmissions(userSlug: $userSlug) {
-                    submissionId
-                    submitTime
-                    question {
-                      title
-                      translatedTitle
-                      titleSlug
-                      questionFrontendId
-                    }
-                  }
-                }
-                """);
-
-        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody);
-
-        ResponseEntity<RecentACSubmissionsResponse> responseEntity = restTemplate.exchange(url, HttpMethod.POST, requestEntity,
-                new ParameterizedTypeReference<RecentACSubmissionsResponse>() {
-                });
-        return responseEntity.getBody();
-    }
-
-    @Override
-    public List<DashboardCardVO> getDashboardCard(long userId) {
-        return new ArrayList<>();
-    }
-
-    @Override
-    public void notifyTodayQuestion() {
-        locks.tryRun("leetcode:daily:lock", this::notifyTodayQuestionUsers);
-    }
-
-    private void notifyTodayQuestionUsers() {
-        LocalDate notificationDate = LocalDate.now();
-        // Find all bindings for leetcode
-        List<UserThirdPartyAccountEntity> binds = userThirdPartyAccountService.list(new LambdaQueryWrapper<UserThirdPartyAccountEntity>()
-                .eq(UserThirdPartyAccountEntity::getPlatform, "leetcode"));
-
-        QuestionDataResponse questionData = this.getTodayQuestion();
-
-        String title = "力扣每日一题" + DateUtil.getNowFormatDate() + "：" + questionData.getData().getQuestion().getTranslatedTitle();
-
-        String question = questionData.getData().getQuestion().getTranslatedContent();
-
-        // 邮件内容
-        String htmlContent = String.format("""
-                %s
-                <a href="https://leetcode.cn/problems/%s/"  target="_blank" >%s</a>
-                """, question, questionData.getData().getQuestion().getTitleSlug(), questionData.getData().getQuestion().getTranslatedTitle()
-        );
-        
-        // 纯文本内容
-        String textContent = question.replaceAll("<[^>]+>", "") + "\n\n" + "https://leetcode.cn/problems/" + questionData.getData().getQuestion().getTitleSlug() + "/";
-
-        for (UserThirdPartyAccountEntity bind : binds) {
-            UserEntity user = userMapper.selectById(bind.getUserId());
-            if (user != null) {
-                sendNotification(user, new NotificationRequest(
-                        user.getId(), "LEETCODE_DAILY", title, textContent,
-                        "https://leetcode.cn/problems/" + questionData.getData().getQuestion().getTitleSlug() + "/",
-                        "leetcode:daily:" + notificationDate + ":" + user.getId()), htmlContent);
-            }
-        }
-    }
-
-    private void sendNotification(UserEntity user, NotificationRequest request, String htmlContent) {
-        for (AbstractNotificationSender sender : notificationSenders) {
-            try {
-                if (notificationDispatcher.isChannelEnabled(user.getId(), request.bizType(), sender.getChannel())) {
-                    sendGuard.sendOnce(sender, user, request, htmlContent);
-                }
-            } catch (Exception e) {
-                log.error("通知渠道处理失败，userId={}, channel={}", user.getId(), sender.getChannel(), e);
-            }
-        }
-        notificationDispatcher.sendIfEnabled(request);
-    }
-
-    public QuestionDataResponse getTodayQuestion() {
-        String todayTitleSlug = getTodayQuestionTitleSlug();
-        String cacheKey = "leetcode:question:" + todayTitleSlug;
-        return getWithCache(cacheKey, QuestionDataResponse.class, () -> leetcodeClient.getQuestionData(todayTitleSlug));
-    }
-
     /**
      * 获取每日一题的题目 slug
      */
     public String getTodayQuestionTitleSlug() {
-        String cacheKey = "leetcode:today_title_slug:" + DateUtil.getNowFormatDate();
+        String cacheKey = "leetcode:today_title_slug:" + LocalDate.now(ZONE);
         return getWithCache(cacheKey, String.class, () -> {
             TodayRecordResponse todayRecord = leetcodeClient.getTodayRecord();
             return todayRecord.getData().getTodayRecord().get(0).getQuestion().getTitleSlug();

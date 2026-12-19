@@ -1,13 +1,14 @@
 package top.aiolife.record.notification;
 
+import tools.jackson.databind.json.JsonMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
+import org.redisson.client.codec.StringCodec;
 import org.redisson.config.Config;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -17,7 +18,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.record.mapper.*;
 import top.aiolife.record.pojo.entity.NotificationChannelConfigEntity;
-import top.aiolife.record.service.IUserThirdPartyAccountService;
 import top.aiolife.record.service.impl.FeishuNotificationServiceImpl;
 
 import java.nio.file.Files;
@@ -58,6 +58,7 @@ class FeishuEnqueueLockIntegrationTest {
         transactions = new TransactionTemplate(transactionManager);
         transactions.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         Config redisConfig = new Config();
+        redisConfig.setCodec(StringCodec.INSTANCE);
         redisConfig.useSingleServer().setAddress("redis://127.0.0.1:" + System.getenv("AIO_LOCK_TEST_REDIS_PORT"))
                 .setConnectionMinimumIdleSize(1).setConnectionPoolSize(4);
         first = Redisson.create(redisConfig);
@@ -75,7 +76,7 @@ class FeishuEnqueueLockIntegrationTest {
         when(configs.selectOne(any())).thenReturn(enabled);
         when(crypto.encrypt(any())).thenReturn("encrypted-payload");
         return new FeishuNotificationServiceImpl(configs, preferences, deliveries, crypto,
-                mock(FeishuAppClient.class), new ObjectMapper(), mock(IUserThirdPartyAccountService.class),
+                mock(FeishuAppClient.class), JsonMapper.builderWithJackson2Defaults().build(),
                 new DistributedLockExecutor(client), transactionManager);
     }
 
@@ -192,7 +193,7 @@ class FeishuEnqueueLockIntegrationTest {
     }
 
     private NotificationRequest request() {
-        return new NotificationRequest(7L, "LEETCODE_REMINDER", "title", "text", null, UUID.randomUUID().toString());
+        return new NotificationRequest(7L, "HOME_CARD_REMINDER", "title", "text", null, UUID.randomUUID().toString());
     }
 
     private int count() {

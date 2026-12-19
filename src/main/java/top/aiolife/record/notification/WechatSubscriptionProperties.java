@@ -9,7 +9,7 @@ import org.springframework.util.StringUtils;
 import java.util.HashSet;
 import java.util.List;
 
-/** 一期只支持力扣未打卡提醒；字段名必须与微信后台选用的模板一致。 */
+/** 首页卡片提醒的字段名必须与微信后台选用的模板一致。 */
 @Getter
 @Setter
 @Component
