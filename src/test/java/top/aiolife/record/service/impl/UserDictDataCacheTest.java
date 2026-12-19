@@ -210,7 +210,7 @@ class UserDictDataCacheTest {
         when(mapper.selectList(anyWrapper())).thenReturn(List.of(row(7L, null, TYPE)));
         assertEquals(7L, service.listUserVisibleDictData(1L, TYPE).getFirst().getId());
         assertEquals(7L, service.listUserVisibleDictData(2L, TYPE).getFirst().getId());
-        doReturn(row(7L, null, TYPE)).when(service).getById(7L);
+        doReturn(row(7L, null, TYPE)).when(mapper).lockCategory(7L);
         doReturn(true).when(service).updateById(any(UserDictDataEntity.class));
         cache().put(UserDictDataCache.key(null, "income_type"), List.of());
         assertTrue(service.updateBaseDictData(7L, row(7L, null, "income_type")));
@@ -227,7 +227,7 @@ class UserDictDataCacheTest {
     @Test
     void testAdminFailure_越权与写入失败不清缓存() {
         warm();
-        doReturn(row(7L, 2L, TYPE)).when(service).getById(7L);
+        doReturn(row(7L, 2L, TYPE)).when(mapper).lockCategory(7L);
         assertThrows(RuntimeException.class, () -> service.updateBaseDictData(7L, row(7L, null, TYPE)));
         assertThrows(RuntimeException.class, () -> service.deleteBaseDictData(7L));
         doReturn(false).when(service).save(any(UserDictDataEntity.class));

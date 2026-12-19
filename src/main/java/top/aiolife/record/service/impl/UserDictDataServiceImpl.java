@@ -368,14 +368,23 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         return saved;
     }
 
+    private void checkBillRules(UserDictDataEntity target) {
+        if (DictTypeEnum.EXP_TYPE.getValue().equals(target.getDictType())
+                && baseMapper.hasWechatBillRules(target.getId())) {
+            throw new IllegalArgumentException("该支出类型仍被微信账单分类规则引用，请先修改或删除规则");
+        }
+    }
+
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean updateBaseDictData(Long id, UserDictDataEntity updates) {
-        UserDictDataEntity target = this.getById(id);
+        UserDictDataEntity target = baseMapper.lockCategory(id);
         if (target == null || target.getUserId() != null) {
             throw new RuntimeException("只能修改基础值");
         }
         updates.setId(id);
         validateEdit(target, updates);
+        if (!Objects.equals(target.getDictType(), updates.getDictType())) checkBillRules(target);
         updates.fillUpdateCommonField(null);
         boolean updated = this.updateById(updates);
         if (updated) dictDataCache.evictAfterCommit(null, target.getDictType(), updates.getDictType());
@@ -385,10 +394,11 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean deleteBaseDictData(Long id) {
-        UserDictDataEntity target = this.getById(id);
+        UserDictDataEntity target = baseMapper.lockCategory(id);
         if (target == null || target.getUserId() != null) {
             throw new RuntimeException("只能删除基础值");
         }
+        checkBillRules(target);
         checkRemoval(target);
         boolean deleted = this.removeById(id);
         if (deleted) dictDataCache.evictAfterCommit(null, target.getDictType());

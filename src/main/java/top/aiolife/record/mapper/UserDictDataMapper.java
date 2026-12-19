@@ -24,4 +24,7 @@ public interface UserDictDataMapper extends BaseMapper<UserDictDataEntity> {
             """)
     boolean hasReferences(long id);
 
+    @Select("SELECT CASE WHEN EXISTS (SELECT 1 FROM wechat_bill_rule WHERE expense_type_id=#{id} AND is_deleted=0) THEN 1 ELSE 0 END")
+    boolean hasWechatBillRules(long id);
+
 }

@@ -105,9 +105,41 @@ class PostgresqlMigrationIT {
                 assertEquals("svg:device-desktop-phone", SchemaSnapshot.rows(connection,
                         "SELECT meta->>'icon' FROM sys_menu WHERE path='/my-hub/device'").getFirst().getFirst());
                 assertEquals(originalDevice, SchemaSnapshot.rows(connection, deviceAttributes));
+                int beforeWechatRules = Flyway.configure().configuration(configuration).target("20261219.07").load()
+                        .migrate().migrationsExecuted;
+                statement.execute("INSERT INTO user_dict_data(id,dict_type,dict_label) VALUES(918,'exp_type','模拟交通')");
+                int beforeConditions = Flyway.configure().configuration(configuration).target("20261219.08").load()
+                        .migrate().migrationsExecuted;
+                statement.execute("""
+                        INSERT INTO user_dict_data(id,dict_type,dict_label,is_enabled) VALUES
+                          (919,'exp_type','交通出行',1), (920,'exp_type','餐饮美食',0);
+                        INSERT INTO wechat_bill_rule(id,keyword,expense_type_id,create_user,create_time,update_user,update_time,is_deleted)
+                        VALUES (99,'高德打车',918,1,now(),1,now(),0),(100,'滴滴代驾',918,1,now(),1,now(),1)
+                        """);
                 assertEquals(pending.length, beforeCount + titleQueueCount + beforeLogCount + beforeWardrobeCount
                         + beforeHousehold + beforeHouseholdIcon + beforeDeviceIcon + beforeDeviceColor
-                        + flyway.migrate().migrationsExecuted);
+                        + beforeWechatRules + beforeConditions + flyway.migrate().migrationsExecuted);
+                assertEquals(List.of(List.of("/system", "admin", "3", "system/wechat-bill-rules/index")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT p.path,m.roles,m.visible_clients,m.component
+                                FROM sys_menu m JOIN sys_menu p ON p.id=m.parent_id
+                                WHERE m.path='/system/wechat-bill-rules' AND m.is_deleted=0
+                                """));
+                assertEquals("模拟交通", SchemaSnapshot.rows(connection,
+                        "SELECT dict_label FROM user_dict_data WHERE id=918").getFirst().getFirst());
+                assertEquals(List.of(List.of("99", "918", "", "", "0"), List.of("100", "918", "", "", "1")),
+                        SchemaSnapshot.rows(connection, """
+                            SELECT id,expense_type_id,goods_keyword,transaction_type_keyword,is_deleted
+                            FROM wechat_bill_rule WHERE keyword IN ('高德打车','滴滴代驾') ORDER BY id
+                            """));
+                assertEquals(List.of(List.of("58")), SchemaSnapshot.rows(connection,
+                        "SELECT count(*) FROM wechat_bill_rule WHERE expense_type_id=919"));
+                assertTrue(SchemaSnapshot.rows(connection,
+                        "SELECT id FROM wechat_bill_rule WHERE expense_type_id=920").isEmpty());
+                assertEquals(List.of(List.of("919")), SchemaSnapshot.rows(connection, """
+                            SELECT expense_type_id FROM wechat_bill_rule WHERE keyword='美团'
+                              AND goods_keyword='乘车' AND transaction_type_keyword='商户消费'
+                            """));
                 assertEquals(List.of(List.of("svg:device-desktop-phone", "3")), SchemaSnapshot.rows(connection, """
                         SELECT meta->>'icon', visible_clients FROM sys_menu
                         WHERE path='/my-hub/device' AND is_deleted=0 AND icon_color IS NULL
@@ -148,7 +180,7 @@ class PostgresqlMigrationIT {
                 assertEquals("第一条\n第二条\n第三条", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=21").getFirst().getFirst());
                 assertEquals("", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=22").getFirst().getFirst());
                 assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('thought_rela_event')").getFirst().getFirst());
-                assertEquals(75, snapshot.sections().get("tables").size());
+                assertEquals(76, snapshot.sections().get("tables").size());
                 assertEquals(List.of(List.of("unchanged", "0"), List.of("renamed", "2"), List.of("other", "1")),
                         SchemaSnapshot.rows(connection, """
                                 SELECT u.username, COUNT(l.id) FROM sys_user u
