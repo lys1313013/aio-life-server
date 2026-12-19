@@ -140,6 +140,15 @@ class PostgresqlMigrationIT {
                             SELECT expense_type_id FROM wechat_bill_rule WHERE keyword='美团'
                               AND goods_keyword='乘车' AND transaction_type_keyword='商户消费'
                             """));
+                try (var result = statement.executeQuery("""
+                        INSERT INTO wechat_bill_rule(id, keyword, expense_type_id, create_user, update_user)
+                        VALUES (101, '模拟审计时间', 918, 1, 1)
+                        RETURNING create_time = LOCALTIMESTAMP, update_time = LOCALTIMESTAMP
+                        """)) {
+                    assertTrue(result.next());
+                    assertTrue(result.getBoolean(1), "规则创建时间应默认为当前事务时间");
+                    assertTrue(result.getBoolean(2), "规则更新时间应默认为当前事务时间");
+                }
                 assertEquals(List.of(List.of("svg:device-desktop-phone", "3")), SchemaSnapshot.rows(connection, """
                         SELECT meta->>'icon', visible_clients FROM sys_menu
                         WHERE path='/my-hub/device' AND is_deleted=0 AND icon_color IS NULL

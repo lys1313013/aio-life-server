@@ -1,5 +1,6 @@
 {
   "user_dict_data": "字典名称随业务记录导出，不单独导出个人字典表",
+  "wechat_bill_rule": "管理员维护的微信账单公共分类规则，不纳入个人数据导出",
   "time_tracker_category": "时迹按记录带出分类名称，不单独导出分类表",
   "honor_category": "荣誉按记录带出分类名称，不单独导出分类表",
   "wardrobe_category": "衣物按记录带出分类名称，不单独导出分类表",
