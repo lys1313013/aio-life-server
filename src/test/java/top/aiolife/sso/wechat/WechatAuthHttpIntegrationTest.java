@@ -19,6 +19,7 @@ import top.aiolife.record.service.IMailService;
 
 import java.time.Year;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -78,8 +79,42 @@ class WechatAuthHttpIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> userService.updateUser(adminEdit, null, false));
         adminEdit.setUpdateUser(id - 1);
         userService.updateUser(adminEdit, null, false);
+        // 再提交相同账号，只修改昵称，不应多记一次。
+        adminEdit.setNickname("admin-edited");
+        userService.updateUser(adminEdit, null, false);
+        assertEquals(List.of(renamed, old), jdbc.queryForList("""
+                SELECT new_username FROM username_change_log WHERE user_id=? ORDER BY change_time, id
+                """, String.class, id));
+        assertEquals(id - 1, jdbc.queryForObject("""
+                SELECT create_user FROM username_change_log WHERE user_id=? AND old_username=? AND new_username=?
+                """, Long.class, id, renamed, old));
         assertEquals(old, usernames.status(id).accountUsername());
         assertEquals(1, usernames.status(id).remainingChanges());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 管理员保存失败时回滚改名及明细且当年迁入次数仍有效() {
+        long id = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
+        String original = "original_" + id;
+        jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (?,?,?)", id, original, "fixture");
+        try {
+            jdbc.update("INSERT INTO username_change_log(id,user_id,create_user,change_year) VALUES (?,?,?,?)",
+                    -id, id, id, Year.now(ZoneId.of("Asia/Shanghai")).getValue());
+            UserEntity edit = new UserEntity();
+            edit.setId(id);
+            edit.setUsername("admin_" + id);
+            edit.setUpdateUser(id - 1);
+            // 头像校验在账号更新和记录写入后执行，失败时两处写入都应回滚。
+            assertThrows(IllegalArgumentException.class, () -> userService.updateUser(edit, UUID.randomUUID().toString(), true));
+            assertEquals(original, usernames.status(id).accountUsername());
+            assertEquals(1, usernames.status(id).remainingChanges());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM username_change_log WHERE user_id=?", Integer.class, id));
+            assertEquals(0, usernames.change(id, new ChangeUsernameReq(original, "self_" + id)).remainingChanges());
+        } finally {
+            jdbc.update("DELETE FROM username_change_log WHERE user_id=?", id);
+            jdbc.update("DELETE FROM sys_user WHERE id=?", id);
+        }
     }
 
     @Test void 微信账号可在设密前修改且跨年只重置账号次数() throws Exception {
@@ -92,10 +127,11 @@ class WechatAuthHttpIntegrationTest {
         String bearer = "Bearer " + token;
         long id = login.path("id").asLong();
         int year = Year.now(ZoneId.of("Asia/Shanghai")).getValue();
+        jdbc.update("UPDATE sys_user SET extra_data=jsonb_build_object('other', 'preserved') WHERE id=?", id);
         jdbc.update("""
-                UPDATE sys_user SET extra_data = jsonb_build_object('other', 'preserved',
-                    'usernameChange', jsonb_build_object('year', ?, 'count', 2)) WHERE id = ?
-                """, year - 1, id);
+                INSERT INTO username_change_log(id,user_id,create_user,change_year)
+                VALUES (?,?,?,?),(?,?,?,?)
+                """, -id, id, id, year - 1, -id - 1, id, id, year - 1);
         String path = "/auth/username";
         String old = login.path("accountUsername").asText();
         String first = "first_" + id, second = "second_" + id;
@@ -127,7 +163,14 @@ class WechatAuthHttpIntegrationTest {
                 .andExpect(jsonPath("$.data.id").value(login.path("id").asText()))
                 .andExpect(jsonPath("$.data.hasPassword").value(false))
                 .andExpect(jsonPath("$.data.extraData").doesNotExist());
-        assertEquals("preserved", jdbc.queryForObject("SELECT extra_data ->> 'other' FROM sys_user WHERE id=?", String.class, id));
+        assertTrue(jdbc.queryForObject("SELECT extra_data=jsonb_build_object('other', 'preserved') FROM sys_user WHERE id=?",
+                Boolean.class, id));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM username_change_log WHERE user_id=?", Integer.class, id));
+        assertEquals(List.of(List.of(old, first), List.of(first, second)), jdbc.query("""
+                SELECT old_username, new_username FROM username_change_log
+                WHERE user_id=? AND create_user=? AND change_year=? AND change_time IS NOT NULL
+                ORDER BY change_time, id
+                """, (rs, row) -> List.of(rs.getString(1), rs.getString(2)), id, id, year));
         postJson("/auth/wechat/mini/password", Map.of("loginCode", "rename-code", "newPassword", "fixture-password"), token);
         JsonNode signedIn = postJson("/auth/login", Map.of("username", second, "password", "fixture-password"), null);
         assertEquals(login.path("id"), signedIn.path("id"));
@@ -153,7 +196,10 @@ class WechatAuthHttpIntegrationTest {
             assertEquals(1, usernames.status(id).remainingChanges());
             assertEquals("fixture", jdbc.queryForObject("SELECT nickname FROM sys_user WHERE id=?", String.class, id));
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM sys_user WHERE username=?", Integer.class, old));
+            assertEquals(List.of(usernames.status(id).accountUsername()), jdbc.queryForList(
+                    "SELECT new_username FROM username_change_log WHERE user_id=? AND old_username=?", String.class, id, old));
         } finally {
+            jdbc.update("DELETE FROM username_change_log WHERE user_id=?", id);
             jdbc.update("DELETE FROM sys_user WHERE id IN (?,?)", id, id - 1);
         }
     }
@@ -184,10 +230,12 @@ class WechatAuthHttpIntegrationTest {
         String name = "change_" + id, current = name + "@example.test", password = "fixture-password";
         String path = "/auth/email-binding";
         jdbc.update("""
-                INSERT INTO sys_user(id,username,nickname,email,password,wechat_openid,extra_data)
-                VALUES (?,?,?,?,?,?,'{"usernameChange":{"year":2026,"count":2}}')
-                """, id, name, name, current, PasswordUtil.hashPassword(password), name);
+                INSERT INTO sys_user(id,username,nickname,email,password,wechat_openid)
+                VALUES (?,?,?,?,?,?)
+                """, id, "before_" + id, name, current, PasswordUtil.hashPassword(password), name);
         try {
+            usernames.change(id, new ChangeUsernameReq("before_" + id, "during_" + id));
+            usernames.change(id, new ChangeUsernameReq("during_" + id, name));
             String token = postJson("/auth/login", Map.of("username", name, "password", password), null)
                     .path("accessToken").asText();
             String bearer = "Bearer " + token;
@@ -235,8 +283,10 @@ class WechatAuthHttpIntegrationTest {
                 assertThrows(ResponseStatusException.class, () -> attempts.requireEmailChange(id, previous, ticket));
                 current = next;
             }
-            assertEquals("2", jdbc.queryForObject("SELECT extra_data -> 'usernameChange' ->> 'count' FROM sys_user WHERE id=?", String.class, id));
+            assertEquals(0, usernames.status(id).remainingChanges());
+            assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM username_change_log WHERE user_id=?", Integer.class, id));
         } finally {
+            jdbc.update("DELETE FROM username_change_log WHERE user_id=?", id);
             jdbc.update("DELETE FROM login_log WHERE user_id=?", id);
             jdbc.update("DELETE FROM sys_user WHERE id=?", id);
         }

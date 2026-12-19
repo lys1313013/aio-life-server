@@ -43,7 +43,7 @@ class SecondaryPasswordTest {
         when(menus.findMatchedPaths(1L, "/finance")).thenReturn(Set.of("/finance"));
         service = new UserServiceImpl(mapper, mock(ApiKeyMapper.class), mock(LoginSessionService.class),
                 mock(LoginLogMapper.class), mock(IMailService.class), redis,
-                mock(UserSecondaryLockMenuMapper.class), menus, mock(UserAvatarFileService.class), authAttempts);
+                mock(UserSecondaryLockMenuMapper.class), menus, mock(UserAvatarFileService.class), authAttempts, mock(UsernameChangeService.class));
         user = new UserEntity();
         user.setId(1L);
         user.setEmail("fixture@example.com");

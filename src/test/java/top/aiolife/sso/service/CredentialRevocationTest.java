@@ -107,7 +107,7 @@ class CredentialRevocationTest {
         var implementation = new UserServiceImpl(userMapper, apiKeyMapper, mock(LoginSessionService.class),
                 mock(LoginLogMapper.class), mock(IMailService.class), mock(RedisUtil.class),
                 mock(UserSecondaryLockMenuMapper.class), mock(SecondaryLockMenuResolver.class),
-                mock(UserAvatarFileService.class), authAttempts);
+                mock(UserAvatarFileService.class), authAttempts, mock(UsernameChangeService.class));
         var proxy = new ProxyFactory(implementation);
         proxy.setProxyTargetClass(true);
         var interceptor = new TransactionInterceptor();

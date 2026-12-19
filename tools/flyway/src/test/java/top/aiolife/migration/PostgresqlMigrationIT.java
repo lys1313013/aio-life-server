@@ -3,6 +3,7 @@ package top.aiolife.migration;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import org.flywaydb.core.Flyway;
@@ -57,7 +58,26 @@ class PostgresqlMigrationIT {
                         VALUES (82,1,1,'已有书名',CURRENT_TIMESTAMP,3)
                         """);
             }
-            assertEquals(pending.length, beforeCount + titleQueueCount + flyway.migrate().migrationsExecuted);
+            var beforeLog = Flyway.configure().configuration(configuration).target("20261217.01").load();
+            int beforeLogCount = beforeLog.migrate().migrationsExecuted;
+            try (var connection = DriverManager.getConnection(url, "postgres", "isolated-fixture");
+                 var statement = connection.createStatement()) {
+                statement.execute("""
+                        INSERT INTO sys_user(id, username, nickname, extra_data) VALUES
+                        (91,'unchanged','甲','{}'),
+                        (92,'renamed','乙','{"usernameChange":{"year":2026,"count":2},"other":{"nested":[1,true]}}'),
+                        (93,'other','丙','{"usernameChange":{"year":2025,"count":3}}'),
+                        (94,'untouched','丁','{"theme":"dark"}')
+                        """);
+                assertThrows(Exception.class, flyway::migrate);
+                assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('username_change_log')").getFirst().getFirst());
+                assertEquals("2", SchemaSnapshot.rows(connection,
+                        "SELECT extra_data #>> '{usernameChange,count}' FROM sys_user WHERE id=92").getFirst().getFirst());
+                statement.execute("""
+                        UPDATE sys_user SET extra_data='{"usernameChange":{"year":2025,"count":1}}' WHERE id=93
+                        """);
+            }
+            assertEquals(pending.length, beforeCount + titleQueueCount + beforeLogCount + flyway.migrate().migrationsExecuted);
             assertEquals(latestVersion, flyway.info().current().getVersion());
             assertEquals(0, flyway.migrate().migrationsExecuted);
             try (var connection = DriverManager.getConnection(url,"postgres","isolated-fixture")) {
@@ -74,7 +94,30 @@ class PostgresqlMigrationIT {
                 assertEquals("第一条\n第二条\n第三条", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=21").getFirst().getFirst());
                 assertEquals("", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=22").getFirst().getFirst());
                 assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('thought_rela_event')").getFirst().getFirst());
-                assertEquals(73, snapshot.sections().get("tables").size());
+                assertEquals(74, snapshot.sections().get("tables").size());
+                assertEquals(List.of(List.of("unchanged", "0"), List.of("renamed", "2"), List.of("other", "1")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT u.username, COUNT(l.id) FROM sys_user u
+                                LEFT JOIN username_change_log l ON l.user_id=u.id AND l.create_user=u.id
+                                  AND l.change_year=CASE WHEN u.id=93 THEN 2025 ELSE 2026 END
+                                  AND l.old_username IS NULL AND l.new_username IS NULL AND l.change_time IS NULL
+                                WHERE u.id IN (91,92,93) GROUP BY u.id ORDER BY u.id
+                                """));
+                assertEquals("4", SchemaSnapshot.rows(connection, """
+                        SELECT COUNT(*) FROM sys_user
+                        WHERE (id IN (91,93) AND extra_data='{}'::jsonb)
+                           OR (id=92 AND extra_data='{"other":{"nested":[1,true]}}'::jsonb)
+                           OR (id=94 AND extra_data='{"theme":"dark"}'::jsonb)
+                        """).getFirst().getFirst());
+                try (var statement = connection.createStatement()) {
+                    var invalidExtension = assertThrows(SQLException.class,
+                            () -> statement.execute("UPDATE sys_user SET extra_data='[]' WHERE id=91"));
+                    assertEquals("23514", invalidExtension.getSQLState());
+                    var missingDetails = assertThrows(SQLException.class, () -> statement.execute("""
+                            INSERT INTO username_change_log(id,user_id,create_user,change_year) VALUES (1,91,91,2026)
+                            """));
+                    assertEquals("23514", missingDetails.getSQLState());
+                }
                 assertTrue(snapshot.sections().get("columns").stream().allMatch(c -> c.get(9)!=null && !c.get(9).isBlank()));
                 assertEquals("0", SchemaSnapshot.rows(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='sys_dict_data' AND column_name='dict_type'").getFirst().getFirst());
                 assertEquals("1", SchemaSnapshot.rows(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='sys_dict_type' AND column_name='id'").getFirst().getFirst());
@@ -96,7 +139,7 @@ class PostgresqlMigrationIT {
                 assertEquals("31", SchemaSnapshot.rows(connection, "SELECT count(*) FROM sys_region WHERE parent_code IS NULL").getFirst().getFirst());
                 assertEquals("3196", SchemaSnapshot.rows(connection, "SELECT count(*) FROM university").getFirst().getFirst());
                 assertEquals("500", SchemaSnapshot.rows(connection, "SELECT count(*) FROM ranking_list_item WHERE is_deleted=0").getFirst().getFirst());
-                assertEquals("111", SchemaSnapshot.rows(connection, "SELECT count(*) FROM query_schema_relation WHERE is_deleted=0").getFirst().getFirst());
+                assertEquals("112", SchemaSnapshot.rows(connection, "SELECT count(*) FROM query_schema_relation WHERE is_deleted=0").getFirst().getFirst());
                 Path contract = temporary.resolve("contract.json");
                 SchemaContract.write(contract,root,latestVersion.getVersion(),connection);
                 SchemaContract.read(contract,root).check(connection);

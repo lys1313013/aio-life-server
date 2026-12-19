@@ -39,6 +39,8 @@ class AccountErasureMapperTest {
                 if (columns.contains("is_deleted")) jdbc.update("UPDATE \"" + table + "\" SET is_deleted=1 WHERE user_id=7");
             }
         }
+        jdbc.execute("CREATE TABLE username_change_log (id BIGINT, user_id BIGINT, create_user BIGINT)");
+        jdbc.update("INSERT INTO username_change_log VALUES (1,7,7),(2,7,8),(3,8,7)");
         jdbc.update("INSERT INTO sys_user(id,username,email,is_deleted,erasure_requested_at) VALUES(7,'fixture','fixture@example.test',0,?)", LocalDateTime.now());
         jdbc.update("INSERT INTO attachment(id,user_id,create_user,biz_type) VALUES(11,7,7,'avatar'),(12,8,8,'avatar'),(13,NULL,7,'bank_card_template_face')");
         var config = new Configuration(new Environment("fixture", new JdbcTransactionFactory(), source));
@@ -57,6 +59,7 @@ class AccountErasureMapperTest {
             jdbc.update("UPDATE login_log SET username='fixture', created_at=? WHERE user_id=8", now.minusDays(1));
             jdbc.update("INSERT INTO login_log(id, username, created_at) VALUES(4,'fixture',?)", now.minusMinutes(1));
             mapper.purgePersonalRecords(7, "fixture@example.test");
+            assertEquals(List.of(3L), jdbc.queryForList("SELECT id FROM username_change_log", Long.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM login_log WHERE id=4", Integer.class));
             for (var table : tables.entrySet()) if (table.getValue().contains("user_id")) {
                 assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM \"" + table.getKey() + "\" WHERE user_id=7", Long.class), table.getKey());

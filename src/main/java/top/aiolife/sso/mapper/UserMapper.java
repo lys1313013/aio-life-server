@@ -1,5 +1,6 @@
 package top.aiolife.sso.mapper;
 
+import java.time.LocalDateTime;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Select;
@@ -19,30 +20,28 @@ public interface UserMapper extends BaseMapper<UserEntity> {
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     UserEntity selectForAuthUpdate(@Param("id") long id);
 
-    record UsernameState(String username, Integer changeYear, Integer changeCount) {}
+    /** 只锁定有效用户并取改名前的真实账号。 */
+    @Select("SELECT username FROM sys_user WHERE id = #{id} AND is_deleted = 0 FOR UPDATE")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    String lockUsername(@Param("id") long id);
 
-    /** 仅取账号修改节点。写请求串行读取最新状态，不能复用之前的查询缓存。 */
+    record UsernameState(String username, int changeCount) {}
+
+    /** 在同一快照内读取当前账号和年度自助修改次数。写入方先单独锁定用户行。 */
     @Select("""
-            <script>
-            SELECT username,
-                   CAST(extra_data -> 'usernameChange' ->> 'year' AS INTEGER) AS change_year,
-                   CAST(extra_data -> 'usernameChange' ->> 'count' AS INTEGER) AS change_count
-            FROM sys_user WHERE id = #{id} AND is_deleted = 0
-            <if test="lock">FOR UPDATE</if>
-            </script>
+            SELECT u.username, (
+                SELECT COUNT(*) FROM username_change_log l
+                WHERE l.user_id = u.id AND l.create_user = u.id AND l.change_year = #{year}
+            ) AS change_count
+            FROM sys_user u WHERE u.id = #{id} AND u.is_deleted = 0
             """)
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    UsernameState usernameState(@Param("id") long id, @Param("lock") boolean lock);
+    UsernameState usernameState(@Param("id") long id, @Param("year") int year);
 
-    /** 同一条语句修改登录账号和计数，保留其他扩展属性。 */
     @Update("""
             UPDATE sys_user
-            SET username = #{username},
-                extra_data = jsonb_set(extra_data, '{usernameChange}',
-                    jsonb_build_object('year', #{year}, 'count', #{count})),
-                update_user = #{id}, update_time = LOCALTIMESTAMP
+            SET username = #{username}, update_user = #{id}, update_time = #{now}
             WHERE id = #{id} AND is_deleted = 0
             """)
-    int changeUsername(@Param("id") long id, @Param("username") String username,
-                       @Param("year") int year, @Param("count") int count);
+    int changeUsername(@Param("id") long id, @Param("username") String username, @Param("now") LocalDateTime now);
 }

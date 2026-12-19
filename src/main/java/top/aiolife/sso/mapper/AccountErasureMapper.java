@@ -57,6 +57,9 @@ public interface AccountErasureMapper {
     @Delete("DELETE FROM message WHERE receiver_id = #{userId} OR sender_id = #{userId}")
     int purgeMessages(@Param("userId") long userId, @Param("email") String email);
 
+    @Delete("DELETE FROM username_change_log WHERE user_id = #{userId}")
+    int purgeUsernameChanges(@Param("userId") long userId);
+
     /** 登录账号可被重新使用，有明确用户 ID 的日志始终按 ID 判断归属。 */
     @Delete("""
             DELETE FROM login_log WHERE user_id = #{userId}
@@ -215,6 +218,7 @@ public interface AccountErasureMapper {
         purgeImageTasks(userId, email);
         purgeMessages(userId, email);
         purgeLoginLogs(userId, email);
+        purgeUsernameChanges(userId);
         purgeMailLogs(userId, email);
         purgeFiles(userId, email);
         purgeUserThirdPartyAccount(userId, email);

@@ -60,6 +60,7 @@ import top.aiolife.sso.service.AuthAttemptStore.EmailPurpose;
 import top.aiolife.sso.service.LoginSessionService;
 import top.aiolife.sso.service.LegalPolicyService;
 import top.aiolife.sso.service.UserAvatarFileService;
+import top.aiolife.sso.service.UsernameChangeService;
 import top.aiolife.sso.util.PasswordUtil;
 
 /**
@@ -84,6 +85,7 @@ public class UserServiceImpl implements IUserService {
     private final SecondaryLockMenuResolver secondaryLockMenuResolver;
     private final UserAvatarFileService avatarFiles;
     private final AuthAttemptStore authAttempts;
+    private final UsernameChangeService usernameChanges;
 
     @Override
     public UserLoginVO login(LoginReq loginReq, String ip) {
@@ -215,6 +217,7 @@ public class UserServiceImpl implements IUserService {
         userEntity.setPassword(null);
         clearExternalCredentials(userEntity);
         userEntity.setUpdateTime(LocalDateTime.now());
+        String oldUsername = null;
         try {
             if (userEntity.getNickname() != null || userEntity.getIntroduction() != null
                     || userEntity.getUsername() != null || userEntity.getEmail() != null || userEntity.getRole() != null) {
@@ -231,14 +234,22 @@ public class UserServiceImpl implements IUserService {
                     }
                     userMapper.updateById(userEntity);
                 } else {
-                    userMapper.update(userEntity, new LambdaUpdateWrapper<UserEntity>()
+                    if (username != null) {
+                        oldUsername = userMapper.lockUsername(userEntity.getId());
+                        if (oldUsername == null) throw new IllegalArgumentException("账号不存在或已删除");
+                    }
+                    int updated = userMapper.update(userEntity, new LambdaUpdateWrapper<UserEntity>()
                             .eq(UserEntity::getId, userEntity.getId())
                             .set(username != null, UserEntity::getUsername, username)
                             .set(email != null, UserEntity::getEmail, email));
+                    if (username != null && updated != 1) throw new IllegalStateException("账号修改失败，请重试");
                 }
             }
         } catch (DuplicateKeyException e) {
             throw new IllegalStateException("用户名或邮箱已被占用");
+        }
+        if (oldUsername != null && !oldUsername.equals(userEntity.getUsername())) {
+            usernameChanges.recordAdminChange(userEntity.getId(), oldUsername, userEntity.getUsername(), userEntity.getUpdateUser());
         }
         if (avatarFileIdSpecified) avatarFiles.replace(userEntity.getId(), avatarFileId);
     }
