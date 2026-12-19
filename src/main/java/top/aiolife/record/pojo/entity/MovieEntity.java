@@ -26,7 +26,6 @@ public class MovieEntity extends BaseEntity {
 
     private String director;
 
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String url;
 
     @JsonIgnore

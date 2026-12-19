@@ -1,7 +1,7 @@
 package top.aiolife.capture.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,8 +21,8 @@ public final class CaptureValues {
             if (required) throw bad(key + "不能为空");
             return null;
         }
-        if (!v.isTextual()) throw bad(key + "必须为字符串");
-        String s = v.textValue().trim();
+        if (!v.isString()) throw bad(key + "必须为字符串");
+        String s = v.stringValue().trim();
         if (s.length() > max || (required && s.isEmpty())) throw bad(key + "长度不正确");
         return s;
     }
@@ -82,8 +82,8 @@ public final class CaptureValues {
 
     public static void fields(JsonNode n, String... allowed) {
         Set<String> keys = Set.of(allowed);
-        n.fieldNames()
-                .forEachRemaining(
+        n.propertyNames()
+                .forEach(
                         k -> {
                             if (!keys.contains(k)) throw bad("不支持的字段：" + k);
                         });

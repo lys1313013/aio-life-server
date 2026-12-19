@@ -11,6 +11,7 @@ import top.aiolife.core.pojo.entity.BaseEntity;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
@@ -125,34 +126,47 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
     @Transactional(rollbackFor = Exception.class)
     public void updateRecord(ReadRecordReq req) {
         Long userId = StpUtil.getLoginIdAsLong();
-        ReadRecordEntity entity = this.getById(req.getId());
-        if (entity == null || !entity.getUserId().equals(userId)) {
+        ReadRecordEntity existing = this.getById(req.getId());
+        if (existing == null || !existing.getUserId().equals(userId)) {
             throw new IllegalArgumentException("记录不存在或无权限");
         }
-        if (req.getUrl() == null) req.setUrl(entity.getUrl());
-        var source = DoubanSourceGuard.optionalSubject(req.getUrl(), DoubanSubjectUrl.MediaType.BOOK);
-        if (source != null) {
+        String url = req.hasField("url") ? req.getUrl() : existing.getUrl();
+        var source = DoubanSourceGuard.optionalSubject(url, DoubanSubjectUrl.MediaType.BOOK);
+        if (req.hasField("url") && source != null) {
             BaseEntity duplicate = doubanSources.lockExisting(userId, source);
             if (duplicate != null && !duplicate.getId().equals(req.getId())) {
                 throw new IllegalArgumentException("该豆瓣条目已存在，不能重复关联");
             }
             req.setUrl(source.canonicalUrl());
         }
-        if (source == null) ensureCoverUploaded(req, true);
+        if (source == null && !req.hasFileId()) ensureCoverUploaded(req, true);
 
-        
+        var entity = new ReadRecordEntity();
         BeanUtil.copyProperties(req, entity);
         entity.fillUpdateCommonField(userId);
-        
-        if (entity.getStatus() == ProgressStatusEnum.IN_PROGRESS && entity.getStartDate() == null) {
-            entity.setStartDate(LocalDate.now());
+        if (req.getStatus() != existing.getStatus()) {
+            if (req.getStatus() == ProgressStatusEnum.IN_PROGRESS && !req.hasField("startDate")
+                    && existing.getStartDate() == null) {
+                entity.setStartDate(LocalDate.now());
+            }
+            if (req.getStatus() == ProgressStatusEnum.COMPLETED && !req.hasField("finishDate")
+                    && existing.getFinishDate() == null) {
+                entity.setFinishDate(LocalDate.now());
+            }
         }
-        if (entity.getStatus() == ProgressStatusEnum.COMPLETED && entity.getFinishDate() == null) {
-            entity.setFinishDate(LocalDate.now());
+
+        var wrapper = new LambdaUpdateWrapper<ReadRecordEntity>()
+                .eq(ReadRecordEntity::getId, req.getId())
+                .eq(ReadRecordEntity::getUserId, userId)
+                .set(req.hasField("author") && req.getAuthor() == null, ReadRecordEntity::getAuthor, null)
+                .set(req.hasField("url") && req.getUrl() == null, ReadRecordEntity::getUrl, null)
+                .set(req.hasField("startDate") && req.getStartDate() == null, ReadRecordEntity::getStartDate, null)
+                .set(req.hasField("finishDate") && req.getFinishDate() == null, ReadRecordEntity::getFinishDate, null)
+                .set(req.hasField("remark") && req.getRemark() == null, ReadRecordEntity::getRemark, null);
+        if (!this.update(entity, wrapper)) throw new IllegalArgumentException("记录不存在或无权限");
+        if (req.hasFileId()) {
+            images.replace(userId, AttachmentBizType.READ_RECORD, entity.getId(), req.getFileId());
         }
-        
-        this.updateById(entity);
-        images.replace(userId, AttachmentBizType.READ_RECORD, entity.getId(), req.getFileId());
     }
 
     @Override

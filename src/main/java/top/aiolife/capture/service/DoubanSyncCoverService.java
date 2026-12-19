@@ -23,7 +23,7 @@ public class DoubanSyncCoverService {
         if (uploaded == null || uploaded.getId() == null || uploaded.getId().isBlank()) {
             throw new IllegalStateException("封面上传未返回文件ID");
         }
-        access.file(user, uploaded.getId(), AttachmentBizType.MOVIE.getBizType());
+        access.file(user, uploaded.getId(), AttachmentBizType.MOVIE);
         return uploaded.getId();
     }
 }

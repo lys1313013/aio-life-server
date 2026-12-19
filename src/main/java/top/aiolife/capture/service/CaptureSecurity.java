@@ -1,15 +1,18 @@
 package top.aiolife.capture.service;
 
-import static top.aiolife.capture.service.CaptureValues.*;
+import static top.aiolife.capture.service.CaptureValues.bad;
+import static top.aiolife.capture.service.CaptureValues.text;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import tools.jackson.databind.JsonNode;
 
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
 
-import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.core.id.AttachmentKey;
+import top.aiolife.record.enums.AttachmentBizType;
+import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.service.UserDictDataService;
@@ -26,7 +29,13 @@ public class CaptureSecurity {
     private final UserDictDataService dicts;
     private final WardrobeCategoryMapper categories;
 
-    public void file(long user, String id, String biz) {
+    public String fileId(long user, JsonNode fields, AttachmentBizType type) {
+        String id = text(fields, "fileId", false, 36);
+        file(user, id, type);
+        return id;
+    }
+
+    public void file(long user, String id, AttachmentBizType type) {
         if (id == null || id.isBlank()) return;
         AttachmentKey.require(id);
         AttachmentEntity f =
@@ -34,7 +43,7 @@ public class CaptureSecurity {
                         new LambdaQueryWrapper<AttachmentEntity>()
                                 .eq(AttachmentEntity::getFileKey, id)
                                 .eq(AttachmentEntity::getUserId, user));
-        if (f == null || !biz.equals(f.getBizType())) throw bad("图片不存在、业务类型不匹配或无权使用");
+        if (f == null || !type.getBizType().equals(f.getBizType())) throw bad("图片不存在、业务类型不匹配或无权使用");
     }
 
     public List<UserDictDataEntity> dictionaries(long user, String type) {

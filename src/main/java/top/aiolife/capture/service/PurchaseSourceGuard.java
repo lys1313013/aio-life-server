@@ -1,7 +1,7 @@
 package top.aiolife.capture.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import top.aiolife.record.mapper.IDeviceMapper;
@@ -27,8 +27,8 @@ public class PurchaseSourceGuard {
     public record Asset(String kind, String id, String productId) {}
 
     public Map<SourceUnit, List<Asset>> find(long user, JsonNode order, boolean lock) {
-        String platform = order.path("platform").asText();
-        String orderId = order.path("orderNo").asText();
+        String platform = order.path("platform").asString();
+        String orderId = order.path("orderNo").asString();
         var result = new LinkedHashMap<SourceUnit, List<Asset>>();
         if (orderId.isBlank()) return result;
         if (lock && users.selectForAuthUpdate(user) == null) throw CaptureValues.missing();

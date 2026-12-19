@@ -1,9 +1,9 @@
 package top.aiolife.record.service.impl;
 
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.record.service.RecordImageService;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import top.aiolife.record.pojo.req.MovieReq;
 import top.aiolife.record.pojo.vo.AttachmentVO;
@@ -21,7 +21,7 @@ class MovieServiceImplRexxarTest {
 
     private final IAttachmentService fileService = mock(IAttachmentService.class);
     private final MovieServiceImpl movieService = new MovieServiceImpl(fileService, mock(RecordImageService.class));
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
     @Test
     void applyRexxarData_解析当前CoverImage结构() throws Exception {

@@ -1,13 +1,14 @@
 package top.aiolife.capture;
 
-import top.aiolife.record.service.RecordImageService;
-
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 
 import top.aiolife.capture.service.CaptureRequests;
 import top.aiolife.capture.service.CaptureValues;
@@ -16,7 +17,7 @@ import top.aiolife.capture.service.PurchaseCaptureService;
 import java.math.BigDecimal;
 
 class CaptureValidationTest {
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = JsonMapper.builderWithJackson2Defaults().build();
     private final PurchaseCaptureService service =
             new PurchaseCaptureService(null, null, null, null, null, json, null);
 
@@ -33,7 +34,7 @@ class CaptureValidationTest {
         var out = service.normalize(order(), true);
         assertEquals(
                 "https://details.jd.com/normal/item.action?orderid=1234",
-                out.path("sourceUrl").asText());
+                out.path("sourceUrl").asString());
         assertFalse(out.toString().contains("PRIVATE"));
     }
 
@@ -50,9 +51,23 @@ class CaptureValidationTest {
     }
 
     @Test
+    void 长ID只接受字符串且可选字段区分缺省空值和错误类型() {
+        var input = json.createObjectNode();
+        assertNull(CaptureValues.id(input, "id", false));
+        assertNull(CaptureValues.id(input.putNull("id"), "id", false));
+        assertThrows(ResponseStatusException.class, () -> CaptureValues.id(input, "id", true));
+        input.put("id", Long.toString(Long.MAX_VALUE));
+        assertEquals(Long.MAX_VALUE, CaptureValues.id(input, "id", true));
+        input.put("id", Long.MAX_VALUE);
+        assertThrows(ResponseStatusException.class, () -> CaptureValues.id(input, "id", true));
+        input.putArray("id");
+        assertThrows(ResponseStatusException.class, () -> CaptureValues.id(input, "id", false));
+    }
+
+    @Test
     void 重复商品身份和分摊不匹配被拒绝() throws Exception {
         var input = order();
-        ((com.fasterxml.jackson.databind.node.ArrayNode) input.get("items"))
+        ((ArrayNode) input.get("items"))
                 .add(input.get("items").get(0).deepCopy());
         assertThrows(RuntimeException.class, () -> service.normalize(input, true));
         var other = order();

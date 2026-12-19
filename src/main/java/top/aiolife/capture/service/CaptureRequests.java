@@ -2,9 +2,9 @@ package top.aiolife.capture.service;
 
 import static top.aiolife.capture.service.CaptureValues.*;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -73,7 +73,7 @@ public class CaptureRequests {
                         + ":"
                         + scope
                         + ":"
-                        + hash(json.getNodeFactory().textNode(requestKey));
+                        + hash(json.stringNode(requestKey));
         String hash = hash(request);
         Instant expiry = Instant.now().plus(RETENTION);
         ObjectNode pending =
@@ -98,14 +98,14 @@ public class CaptureRequests {
             }
             if (cached == null) throw conflict("无法确认上次提交结果，请先核对原业务记录，不要自动换键重试");
             JsonNode state = read(cached);
-            if (!hash.equals(state.path("hash").asText())) throw conflict("同一幂等键不能提交不同内容");
-            if (!"completed".equals(state.path("state").asText()))
+            if (!hash.equals(state.path("hash").asString(""))) throw conflict("同一幂等键不能提交不同内容");
+            if (!"completed".equals(state.path("state").asString("")))
                 throw conflict("上次提交正在处理或结果待确认，请先检查原业务记录，不要自动重复创建");
             return new Attempt(
                     key,
                     null,
                     hash,
-                    Instant.parse(state.path("expiresAt").asText()),
+                    Instant.parse(state.path("expiresAt").asString("")),
                     state.path("result"));
         }
         Attempt attempt = new Attempt(key, serialized, hash, expiry, null);
@@ -189,12 +189,11 @@ public class CaptureRequests {
 
     private String canonical(JsonNode n) {
         if (n.isObject()) {
-            var names = new java.util.ArrayList<String>();
-            n.fieldNames().forEachRemaining(names::add);
+            var names = new java.util.ArrayList<>(n.propertyNames());
             names.sort(String::compareTo);
             return "{"
                     + names.stream()
-                            .map(k -> json.valueToTree(k).toString() + ":" + canonical(n.get(k)))
+                            .map(k -> json.stringNode(k).toString() + ":" + canonical(n.get(k)))
                             .collect(java.util.stream.Collectors.joining(","))
                     + "}";
         }

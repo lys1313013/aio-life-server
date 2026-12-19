@@ -1,5 +1,6 @@
 package top.aiolife.record.service.impl;
 
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import top.aiolife.record.api.BaseIntegrationTest;
@@ -69,5 +70,47 @@ class ReadRecordServiceImplIntegrationTest extends BaseIntegrationTest {
         assertNotNull(updated.getUpdateTime(), "updateTime 不应为空");
         assertFalse(updated.getUpdateTime().isBefore(updated.getCreateTime()),
                 "updateTime 不应早于 createTime");
+    }
+
+    @Test
+    void 状态切换保留历史日期并区分显式清空和自动补齐() {
+        var create = new ReadRecordReq();
+        create.setTitle("局部更新测试");
+        create.setType(1);
+        create.setStatus(ProgressStatusEnum.NOT_STARTED);
+        create.setCurrentProgress(10);
+        create.setRemark("保留原备注");
+        create.setUrl("https://example.com/work");
+        var previous = LocalDate.of(2025, 1, 2);
+        create.setStartDate(previous);
+        var id = readRecordService.saveRecord(create);
+
+        var status = new ReadRecordReq();
+        status.setId(id);
+        status.setStatus(ProgressStatusEnum.IN_PROGRESS);
+        readRecordService.updateRecord(status);
+        var first = readRecordService.getById(id);
+        assertEquals(previous, first.getStartDate());
+        assertEquals(create.getUrl(), first.getUrl());
+        assertEquals(create.getRemark(), first.getRemark());
+
+        status.setStatus(ProgressStatusEnum.COMPLETED);
+        readRecordService.updateRecord(status);
+        assertNotNull(readRecordService.getById(id).getFinishDate());
+
+        var clear = new ReadRecordReq();
+        clear.setId(id);
+        clear.setFinishDate(null);
+        clear.setCurrentProgress(0);
+        clear.setUrl(null);
+        clear.setRemark(null);
+        readRecordService.updateRecord(clear);
+        readRecordService.updateRecord(status);
+        var saved = readRecordService.getById(id);
+        assertNull(saved.getFinishDate());
+        assertNull(saved.getUrl());
+        assertNull(saved.getRemark());
+        assertEquals(0, saved.getCurrentProgress());
+        assertEquals(previous, saved.getStartDate());
     }
 }

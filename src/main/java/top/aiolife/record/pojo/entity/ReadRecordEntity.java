@@ -31,7 +31,6 @@ public class ReadRecordEntity extends BaseEntity {
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate markedDate;
 
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String url;
 
     @JsonIgnore

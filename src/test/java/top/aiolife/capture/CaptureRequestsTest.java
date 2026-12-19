@@ -4,7 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +21,7 @@ import top.aiolife.capture.service.CaptureRequests;
 import java.util.concurrent.atomic.AtomicReference;
 
 class CaptureRequestsTest {
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = JsonMapper.builderWithJackson2Defaults().build();
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
 
     @SuppressWarnings("unchecked")
@@ -63,7 +64,7 @@ class CaptureRequestsTest {
             sync.afterCommit();
             sync.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
         }
-        assertEquals("unconfirmed", result.path("retryStatus").asText());
+        assertEquals("unconfirmed", result.path("retryStatus").asString());
         assertFalse(result.has("replayExpiresAt"));
         assertTrue(result.path("warnings").size() > 0);
         assertNotNull(pending.get());

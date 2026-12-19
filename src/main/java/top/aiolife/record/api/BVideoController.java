@@ -83,9 +83,8 @@ public class BVideoController {
     @PutMapping("/{id}")
     public ApiResponse<Boolean> update(@CurrentUserId String userId, @PathVariable String id,
                                        @Valid @RequestBody BVideoUpdateReq entityReq) {
-        BVideoEntity entity = RecordApiConvertor.INSTANCE.fromBVideoUpdateReq(entityReq);
         return ApiResponse.success(bVideoService.updateForUser(
-                IdCodec.decode(userId), IdCodec.decode(id), entity));
+                IdCodec.decode(userId), IdCodec.decode(id), entityReq));
     }
 
     @Operation(summary = "删除哔哩哔哩视频记录")
@@ -132,12 +131,11 @@ public class BVideoController {
         return ApiResponse.success();
     }
 
-    @Operation(summary = "同步视频观看进度")
+    @Operation(summary = "同步视频观看进度", description = "已有视频仅同步传入的当前集、已观看时长和封面，并记录最近观看时间。新增视频还需要标题、链接和时长。")
     @PostMapping("/syncProgress")
     public ApiResponse<Boolean> syncProgress(@CurrentUserId String userId,
                                              @Valid @RequestBody BVideoProgressReq entityReq) {
-        BVideoEntity entity = RecordApiConvertor.INSTANCE.fromBVideoProgressReq(entityReq);
-        bVideoService.syncProgress(IdCodec.decode(userId), entity);
+        bVideoService.syncProgress(IdCodec.decode(userId), entityReq);
         return ApiResponse.success();
     }
 }

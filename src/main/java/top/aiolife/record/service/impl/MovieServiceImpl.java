@@ -18,8 +18,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
@@ -46,11 +44,14 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> implements IMovieService {
+    private static final JsonMapper MOVIE_JSON = JsonMapper.builderWithJackson2Defaults().build();
 
     private final IAttachmentService fileService;
     private final RecordImageService images;
@@ -136,13 +137,13 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
     @Transactional(rollbackFor = Exception.class)
     public void updateRecord(MovieReq req) {
         Long userId = StpUtil.getLoginIdAsLong();
-        MovieEntity entity = this.getById(req.getId());
-        if (entity == null || !entity.getUserId().equals(userId)) {
+        MovieEntity existing = this.getById(req.getId());
+        if (existing == null || !existing.getUserId().equals(userId)) {
             throw new IllegalArgumentException("记录不存在或无权限");
         }
-        if (req.getUrl() == null) req.setUrl(entity.getUrl());
-        var source = DoubanSourceGuard.optionalSubject(req.getUrl(), DoubanSubjectUrl.MediaType.MOVIE);
-        if (source != null) {
+        String url = req.hasField("url") ? req.getUrl() : existing.getUrl();
+        var source = DoubanSourceGuard.optionalSubject(url, DoubanSubjectUrl.MediaType.MOVIE);
+        if (req.hasField("url") && source != null) {
             BaseEntity duplicate = doubanSources.lockExisting(userId, source);
             if (duplicate != null && !duplicate.getId().equals(req.getId())) {
                 throw new IllegalArgumentException("该豆瓣条目已存在，不能重复关联");
@@ -150,27 +151,38 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
             req.setUrl(source.canonicalUrl());
         }
         validateRating(req.getRating());
-        if (source == null) ensureCoverUploaded(req, true);
+        if (source == null && !req.hasFileId()) ensureCoverUploaded(req, true);
 
+        var entity = new MovieEntity();
         BeanUtil.copyProperties(req, entity);
         entity.fillUpdateCommonField(userId);
-
-        if (entity.getStatus() == ProgressStatusEnum.IN_PROGRESS && entity.getStartDate() == null) {
-            entity.setStartDate(LocalDate.now());
+        if (req.getStatus() != existing.getStatus()) {
+            if (req.getStatus() == ProgressStatusEnum.IN_PROGRESS && !req.hasField("startDate")
+                    && existing.getStartDate() == null) {
+                entity.setStartDate(LocalDate.now());
+            }
+            if (req.getStatus() == ProgressStatusEnum.COMPLETED && !req.hasField("finishDate")
+                    && existing.getFinishDate() == null) {
+                entity.setFinishDate(LocalDate.now());
+            }
         }
-        if (entity.getStatus() == ProgressStatusEnum.COMPLETED && entity.getFinishDate() == null) {
-            entity.setFinishDate(LocalDate.now());
-        }
 
-        // 仅显式传入 rating 才更新评分；null 是清空，未传保留旧值。
-        LambdaUpdateWrapper<MovieEntity> wrapper = new LambdaUpdateWrapper<>();
-        wrapper.eq(MovieEntity::getId, req.getId()).eq(MovieEntity::getUserId, userId);
+        var wrapper = new LambdaUpdateWrapper<MovieEntity>()
+                .eq(MovieEntity::getId, req.getId())
+                .eq(MovieEntity::getUserId, userId)
+                .set(req.hasField("director") && req.getDirector() == null, MovieEntity::getDirector, null)
+                .set(req.hasField("url") && req.getUrl() == null, MovieEntity::getUrl, null)
+                .set(req.hasField("startDate") && req.getStartDate() == null, MovieEntity::getStartDate, null)
+                .set(req.hasField("finishDate") && req.getFinishDate() == null, MovieEntity::getFinishDate, null)
+                .set(req.hasField("remark") && req.getRemark() == null, MovieEntity::getRemark, null);
         if (req.isRatingProvided()) {
+            entity.setRating(null);
             wrapper.set(MovieEntity::getRating, req.getRating());
         }
-        entity.setRating(null); // 避免实体列与 wrapper 的评分 SET 重复。
         if (!this.update(entity, wrapper)) throw new IllegalArgumentException("记录不存在或无权限");
-        images.replace(userId, AttachmentBizType.MOVIE, entity.getId(), req.getFileId());
+        if (req.hasFileId()) {
+            images.replace(userId, AttachmentBizType.MOVIE, entity.getId(), req.getFileId());
+        }
     }
 
     private void validateRating(Integer rating) {
@@ -345,12 +357,12 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
                     .execute()
                     .body();
 
-            JsonNode root = new ObjectMapper().readTree(jsonStr);
-            if (root.has("code") && root.get("code").asInt() == 404) {
+            JsonNode root = MOVIE_JSON.readTree(jsonStr);
+            if (root.has("code") && root.get("code").asInt(0) == 404) {
                 return false;
             }
 
-            if (!root.hasNonNull("title") || root.path("title").asText().isBlank()) return false;
+            if (!root.hasNonNull("title") || root.path("title").asString("").isBlank()) return false;
             if ("tv".equals(type)) res.setType(2);
             applyRexxarData(root, res);
             return true;
@@ -365,7 +377,7 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
      */
     void applyRexxarData(JsonNode root, MovieReq res) {
         if (root.hasNonNull("title")) {
-            res.setTitle(root.get("title").asText());
+            res.setTitle(root.get("title").asString(""));
         }
 
         JsonNode pic = root.path("pic");
@@ -382,16 +394,16 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
         }
 
         if (root.has("directors") && root.get("directors").isArray() && root.get("directors").size() > 0) {
-            res.setDirector(root.get("directors").get(0).get("name").asText());
+            res.setDirector(root.get("directors").get(0).get("name").asString(""));
         }
 
         readCast(root.path("actors"), res);
         // 时长或集数
-        if (root.has("episodes_count") && root.get("episodes_count").asInt() > 0) {
-            res.setTotalProgress(root.get("episodes_count").asInt());
+        if (root.has("episodes_count") && root.get("episodes_count").asInt(0) > 0) {
+            res.setTotalProgress(root.get("episodes_count").asInt(0));
             res.setType(2); // 电视剧
         } else if (!Integer.valueOf(2).equals(res.getType()) && root.has("durations") && root.get("durations").isArray() && root.get("durations").size() > 0) {
-            String durationStr = root.get("durations").get(0).asText();
+            String durationStr = root.get("durations").get(0).asString("");
             Matcher m = Pattern.compile("(\\d+)").matcher(durationStr);
             if (m.find()) {
                 res.setTotalProgress(Integer.parseInt(m.group(1)));
@@ -401,9 +413,9 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
 
     private void readCast(JsonNode people, MovieReq result) {
         if (!people.isArray()) return;
-        var names = new ObjectMapper().createArrayNode();
+        var names = MOVIE_JSON.createArrayNode();
         for (var person : people) {
-            String name = person.path("name").asText("").trim();
+            String name = person.path("name").asString("").trim();
             if (!name.isEmpty()) names.add(name);
         }
         if (!names.isEmpty()) result.setCastNamesJson(names.toString());
@@ -411,8 +423,8 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
 
     private String firstText(JsonNode... nodes) {
         for (JsonNode node : nodes) {
-            if (node != null && node.isTextual() && StrUtil.isNotBlank(node.asText())) {
-                return node.asText();
+            if (node != null && node.isString() && StrUtil.isNotBlank(node.asString(""))) {
+                return node.asString("");
             }
         }
         return null;
@@ -450,21 +462,21 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
             return;
         }
         try {
-            JsonNode rootNode = new ObjectMapper().readTree(jsonLd.data());
+            JsonNode rootNode = MOVIE_JSON.readTree(jsonLd.data());
             
             readCast(rootNode.path("actor"), res);
-            if ("TVSeries".equals(rootNode.path("@type").asText())) res.setType(2);
+            if ("TVSeries".equals(rootNode.path("@type").asString(""))) res.setType(2);
             if (rootNode.has("name") && StrUtil.isBlank(res.getTitle())) {
-                res.setTitle(rootNode.get("name").asText());
+                res.setTitle(rootNode.get("name").asString(""));
             }
             if (rootNode.has("image") && StrUtil.isBlank(res.getCoverImgUrl())) {
-                String imgUrl = rootNode.get("image").asText();
+                String imgUrl = rootNode.get("image").asString("");
                 res.setCoverImgUrl(imgUrl.replace("s/public", "l/public").replace("s/pic", "l/pic"));
             }
             if (rootNode.has("director")) {
                 JsonNode directors = rootNode.get("director");
                 if (directors.isArray() && !directors.isEmpty() && StrUtil.isBlank(res.getDirector())) {
-                    res.setDirector(directors.get(0).get("name").asText());
+                    res.setDirector(directors.get(0).get("name").asString(""));
                 }
             }
         } catch (Exception ex) {

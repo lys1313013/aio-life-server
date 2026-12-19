@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import top.aiolife.core.id.AttachmentKey;
 
 import java.util.List;
 
@@ -39,7 +40,7 @@ public final class CaptureSchemas {
         @Schema(description = "书籍1；影视1..5")
         private Integer type;
 
-        @Schema(description = "0或null表示尚未记录总进度")
+        @Schema(description = "0 表示尚未记录总进度，更新时省略保留，不可传 null")
         private Integer totalProgress;
 
         private Integer currentProgress;
@@ -57,7 +58,8 @@ public final class CaptureSchemas {
                 nullable = true)
         private Integer rating;
 
-        @Schema(description = "本人上传图片ID，空字符串清空；省略保留原图", maxLength = 32)
+        @Schema(description = "本人上传的 read_cover 或 movie_cover 图片 UUIDv4，空字符串或 null 清空，省略保留原图",
+                pattern = "^(?:" + AttachmentKey.PATTERN + ")?$", nullable = true)
         private String fileId;
     }
 
@@ -282,7 +284,8 @@ public final class CaptureSchemas {
         @Schema(description = "设备最多255字，衣物最多100字")
         private String name;
 
-        @Schema(description = "本人上传图片ID，业务类型device或wardrobe_item")
+        @Schema(description = "本人上传的 device_cover 或 wardrobe_item_cover 图片 UUIDv4，可不填",
+                pattern = "^(?:" + AttachmentKey.PATTERN + ")?$", nullable = true)
         private String fileId;
 
         @Schema(description = "设备类型，options.deviceTypes.id")

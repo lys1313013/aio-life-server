@@ -2,9 +2,9 @@ package top.aiolife.capture.service;
 
 import static top.aiolife.capture.service.CaptureValues.*;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import lombok.RequiredArgsConstructor;
 
@@ -58,7 +58,7 @@ public class PurchaseCaptureService {
         if (!draft.hasNonNull("paidAmount")) warnings.add("未识别实付金额，请核对并填写本次物品价格");
         if (!draft.hasNonNull("paidAt") && !draft.hasNonNull("orderedAt"))
             warnings.add("未识别购买日期，保存后将留空，可在设备或衣柜中补充");
-        if (!Set.of("paid", "completed").contains(draft.path("orderStatus").asText()))
+        if (!Set.of("paid", "completed").contains(draft.path("orderStatus").asString()))
             warnings.add("页面支付状态不明确或涉及退款/预售，请人工确认是否创建物品及其购买价格");
         BigDecimal total = BigDecimal.ZERO;
         boolean complete = true;
@@ -70,17 +70,17 @@ public class PurchaseCaptureService {
         BigDecimal paid = money(draft, "paidAmount", false);
         if (!complete || paid == null || total.compareTo(paid) != 0)
             warnings.add("请确认商品分摊金额，合计需等于页面实付（包含优惠、运费）");
-        if (draft.path("orderNo").asText().isBlank()) warnings.add("未识别订单ID，请补充后保存");
-        if (draft.path("items").findValuesAsText("sku").size() != draft.path("items").size())
+        if (draft.path("orderNo").asString().isBlank()) warnings.add("未识别订单ID，请补充后保存");
+        if (draft.path("items").findValuesAsString("sku").size() != draft.path("items").size())
             warnings.add("部分商品ID未识别，请补充后保存");
         var existing = out.putArray("existingAssets");
         var matches = sources.find(user, draft, false);
         for (var line : draft.path("items")) {
             for (int unit = 1; unit <= line.path("quantity").asInt(); unit++) {
-                var asset = findExistingAsset(matches, line.path("sourceItemId").asText(),
+                var asset = findExistingAsset(matches, line.path("sourceItemId").asString(),
                         unit, text(line, "sku", false, 100));
                 if (asset != null) {
-                    existing.addObject().put("sourceItemId", line.path("sourceItemId").asText())
+                    existing.addObject().put("sourceItemId", line.path("sourceItemId").asString())
                             .put("unitIndex", unit).put("kind", asset.kind()).put("id", asset.id());
                 }
             }
@@ -123,7 +123,7 @@ public class PurchaseCaptureService {
             if (!units.add(source + ":" + unit)) throw bad("同一商品件重复提交");
             JsonNode line = null;
             for (JsonNode candidate : order.path("items"))
-                if (source.equals(candidate.path("sourceItemId").asText())) line = candidate;
+                if (source.equals(candidate.path("sourceItemId").asString())) line = candidate;
             if (line == null || unit > line.path("quantity").intValue()) throw bad("商品件不存在或数量越界");
             String kind = choice(a, "kind", Set.of("device", "wardrobe"));
             ObjectNode f =
@@ -183,8 +183,8 @@ public class PurchaseCaptureService {
                 "remark");
         String name =
                 f.hasNonNull("name") ? text(f, "name", true, 255) : text(line, "title", true, 255);
-        String file = text(f, "fileId", false, 32);
-        access.file(user, file, "device".equals(kind) ? "device" : "wardrobe_item");
+        String file = access.fileId(user, f,
+                "device".equals(kind) ? AttachmentBizType.DEVICE : AttachmentBizType.WARDROBE_ITEM);
         LocalDateTime date = date(order, "paidAt", false);
         if (date == null) date = date(order, "orderedAt", false);
         LocalDate purchaseDate = date == null ? null : date.toLocalDate();
@@ -197,10 +197,10 @@ public class PurchaseCaptureService {
             if (f.hasNonNull("status")) choice(f, "status", Set.of("1", "2", "3", "4"));
             var d = new DeviceEntity();
             d.setUserId(user);
-            d.setSourcePlatform(order.path("platform").asText());
-            d.setSourceOrderId(order.path("orderNo").asText());
-            d.setSourceProductId(line.path("sku").asText());
-            d.setSourceItemId(line.path("sourceItemId").asText());
+            d.setSourcePlatform(order.path("platform").asString());
+            d.setSourceOrderId(order.path("orderNo").asString());
+            d.setSourceProductId(line.path("sku").asString());
+            d.setSourceItemId(line.path("sourceItemId").asString());
             d.setSourceUnitIndex(unit);
             d.setName(name);
             d.setSpec(text(line, "spec", false, 255));
@@ -221,10 +221,10 @@ public class PurchaseCaptureService {
         access.category(user, category);
         var w = new WardrobeItemEntity();
         w.setUserId(user);
-        w.setSourcePlatform(order.path("platform").asText());
-        w.setSourceOrderId(order.path("orderNo").asText());
-        w.setSourceProductId(line.path("sku").asText());
-        w.setSourceItemId(line.path("sourceItemId").asText());
+        w.setSourcePlatform(order.path("platform").asString());
+        w.setSourceOrderId(order.path("orderNo").asString());
+        w.setSourceProductId(line.path("sku").asString());
+        w.setSourceItemId(line.path("sourceItemId").asString());
         w.setSourceUnitIndex(unit);
         w.setName(name);
         w.setCategoryId(category);

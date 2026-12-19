@@ -6,6 +6,7 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.record.mapper.IBVideoMapper;
@@ -13,9 +14,12 @@ import top.aiolife.record.service.VideoCoverService;
 import top.aiolife.sso.service.SecondaryLockPolicy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -101,5 +105,37 @@ class BVideoLookupTest {
     @Test
     void testLookup_沿用视频业务二级锁路由() {
         assertEquals(Set.of("/record/videoWatch"), SecondaryLockPolicy.requestMenus("/b-video/by-bvid"));
+    }
+
+    @Test
+    void 更新和进度同步保留未传集数并允许清空笔记和归零() throws Exception {
+        insert(OWN_ID, 7, BVID, "in_progress", 0, "2026-10-28 10:00:00");
+        database.jdbc.update("UPDATE b_video SET notes='原笔记' WHERE id=?", OWN_ID);
+        try (var identity = mockStatic(StpUtil.class)) {
+            identity.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
+            identity.when(StpUtil::getLoginIdAsString).thenReturn("7");
+            mvc.perform(put("/b-video/{id}", OWN_ID).contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"notes":null,"status":"completed"}
+                            """)).andExpect(jsonPath("$.code").value(0));
+            var mapper = database.session.getMapper(IBVideoMapper.class);
+            var completed = mapper.selectById(OWN_ID);
+            assertEquals(600, completed.getWatchedDurationSeconds());
+            assertEquals(5, completed.getEpisodes());
+            assertEquals(2, completed.getCurrentEpisode());
+            assertNull(completed.getNotes());
+            mvc.perform(post("/b-video/syncProgress").contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"bvid":"%s","watchedDurationSeconds":0}
+                            """.formatted(BVID))).andExpect(jsonPath("$.code").value(0));
+            var reset = mapper.selectById(OWN_ID);
+            assertEquals(0, reset.getWatchedDurationSeconds());
+            assertEquals(2, reset.getCurrentEpisode());
+            mvc.perform(put("/b-video/{id}", OWN_ID).contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"status":"completed"}
+                            """)).andExpect(jsonPath("$.code").value(0));
+            assertEquals(0, mapper.selectById(OWN_ID).getWatchedDurationSeconds());
+        }
     }
 }

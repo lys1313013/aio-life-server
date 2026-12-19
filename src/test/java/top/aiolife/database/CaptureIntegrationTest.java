@@ -5,9 +5,10 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +20,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.server.ResponseStatusException;
 
 import top.aiolife.capture.service.CaptureRequests;
 import top.aiolife.capture.service.CaptureSecurity;
@@ -129,6 +131,16 @@ class CaptureIntegrationTest {
         return USER;
     }
 
+    private String unboundCover(AttachmentBizType type) {
+        var cover = new AttachmentEntity();
+        cover.setFileName("capture.png");
+        cover.setBizType(type.getBizType());
+        cover.setStorageObjectId(coverObject());
+        cover.fillCreateCommonField(USER);
+        fileMapper.insert(cover);
+        return cover.getFileKey();
+    }
+
     private ObjectNode order() {
         var n = json.createObjectNode();
         n.put("platform", "jd");
@@ -157,7 +169,7 @@ class CaptureIntegrationTest {
     }
 
     private void asset(ObjectNode req, String kind, int unit) {
-        var a = ((com.fasterxml.jackson.databind.node.ArrayNode) req.get("assets")).addObject();
+        var a = ((ArrayNode) req.get("assets")).addObject();
         a.put("sourceItemId", "line:0");
         a.put("unitIndex", unit);
         a.put("kind", kind);
@@ -186,8 +198,8 @@ class CaptureIntegrationTest {
         assertEquals(2, result.path("assets").size());
         assertFalse(result.has("id"));
         assertTrue(result.hasNonNull("replayExpiresAt"));
-        long deviceId = Long.parseLong(result.path("assets").get(0).path("id").asText());
-        long wardrobeId = Long.parseLong(result.path("assets").get(1).path("id").asText());
+        long deviceId = Long.parseLong(result.at("/assets/0/id").stringValue());
+        long wardrobeId = Long.parseLong(result.at("/assets/1/id").stringValue());
         assertEquals(new BigDecimal("5.01"), devices.selectById(deviceId).getPurchasePrice());
         assertEquals(new BigDecimal("5.00"), wardrobe.selectById(wardrobeId).getPurchasePrice());
         assertEquals("line:0", devices.selectById(deviceId).getSourceItemId());
@@ -200,6 +212,31 @@ class CaptureIntegrationTest {
                         new LambdaQueryWrapper<ExpenseEntity>()
                                 .eq(ExpenseEntity::getUserId, USER)));
         assertEquals(1, countDevices());
+    }
+
+    @Test
+    void 购物采集按业务类型绑定设备和衣物封面UUID() {
+        var req = request();
+        asset(req, "device", 1);
+        asset(req, "wardrobe", 2);
+        var device = unboundCover(AttachmentBizType.DEVICE);
+        var item = unboundCover(AttachmentBizType.WARDROBE_ITEM);
+        ((ObjectNode) req.at("/assets/0/fields")).put("fileId", device);
+        ((ObjectNode) req.at("/assets/1/fields")).put("fileId", item);
+        var result = purchases.commit(USER, req);
+        long deviceId = Long.parseLong(result.at("/assets/0/id").asString());
+        long itemId = Long.parseLong(result.at("/assets/1/id").asString());
+        assertEquals(device, images.find(USER, AttachmentBizType.DEVICE, deviceId));
+        assertEquals(item, images.find(USER, AttachmentBizType.WARDROBE_ITEM, itemId));
+    }
+
+    @Test
+    void 衣物不能使用设备封面UUID() {
+        var req = request();
+        asset(req, "wardrobe", 1);
+        ((ObjectNode) req.at("/assets/0/fields")).put("fileId", unboundCover(AttachmentBizType.DEVICE));
+        var error = assertThrows(ResponseStatusException.class, () -> purchases.commit(USER, req));
+        assertEquals("图片不存在、业务类型不匹配或无权使用", error.getReason());
     }
 
     @Test
@@ -224,7 +261,7 @@ class CaptureIntegrationTest {
         var req = request(); req.set("order", input); asset(req, "device", 1);
         assertThrows(RuntimeException.class, () -> purchases.commit(USER, req));
         assertFalse(result.has("expenseCandidates"));
-        assertFalse(result.path("draft").path("sourceUrl").asText().contains("PassKey"));
+        assertFalse(result.path("draft").path("sourceUrl").asString().contains("PassKey"));
     }
 
     @Test
@@ -260,12 +297,12 @@ class CaptureIntegrationTest {
     void 新请求键重新采集同订单商品返回原物品并保留编辑() {
         var req = request(); asset(req, "device", 1); asset(req, "wardrobe", 2);
         var saved = purchases.commit(USER, req);
-        long deviceId = Long.parseLong(saved.path("assets").get(0).path("id").asText());
+        long deviceId = Long.parseLong(saved.path("assets").get(0).path("id").asString());
         jdbc.update("UPDATE device SET name='服务器新名称' WHERE id=?", deviceId);
         var second = req.deepCopy(); second.put("idempotencyKey", UUID.randomUUID().toString());
         ((ObjectNode) second.path("assets").get(0)).put("kind", "wardrobe");
         var replay = purchases.commit(USER, second);
-        assertEquals("existing", replay.path("operation").asText());
+        assertEquals("existing", replay.path("operation").asString());
         assertEquals(saved.path("assets"), replay.path("assets"));
         assertEquals("服务器新名称", devices.selectById(deviceId).getName());
         var row = devices.selectById(deviceId);
@@ -282,12 +319,12 @@ class CaptureIntegrationTest {
         var first = request(); asset(first, "device", 1); purchases.commit(USER, first);
         var next = request(); asset(next, "device", 1); asset(next, "wardrobe", 2);
         var result = purchases.commit(USER, next);
-        assertEquals("mixed", result.path("operation").asText());
+        assertEquals("mixed", result.path("operation").asString());
         assertEquals(1, result.path("createdCount").asInt());
-        long id = Long.parseLong(result.path("assets").get(0).path("id").asText());
+        long id = Long.parseLong(result.path("assets").get(0).path("id").asString());
         devices.deleteById(id);
         var recreated = request(); asset(recreated, "device", 1);
-        assertNotEquals(Long.toString(id), purchases.commit(USER, recreated).path("assets").get(0).path("id").asText());
+        assertNotEquals(Long.toString(id), purchases.commit(USER, recreated).path("assets").get(0).path("id").asString());
     }
 
     @Test
@@ -300,7 +337,7 @@ class CaptureIntegrationTest {
             else if (field.equals("platform")) { order.put(field, "taobao"); order.put("sourceUrl", "https://trade.taobao.com/trade/detail/trade_item_detail.htm"); }
             else { ((ObjectNode) order.path("items").get(0)).put(field, "other-product");
                 if (field.equals("sourceItemId")) ((ObjectNode) req.path("assets").get(0)).put(field, "other-product"); }
-            assertEquals("created", purchases.commit(USER, req).path("operation").asText());
+            assertEquals("created", purchases.commit(USER, req).path("operation").asString());
         }
         var changed = request(); asset(changed, "device", 1);
         ((ObjectNode) changed.path("order").path("items").get(0)).put("sku", "other-product");
@@ -341,20 +378,20 @@ class CaptureIntegrationTest {
     @Test
     void 只选第二件重新采集保留件序号且第一件独立新增() {
         var first = request(); asset(first, "device", 2);
-        String id = purchases.commit(USER, first).path("assets").get(0).path("id").asText();
+        String id = purchases.commit(USER, first).path("assets").get(0).path("id").asString();
         var next = request(); asset(next, "device", 2);
-        assertEquals(id, purchases.commit(USER, next).path("assets").get(0).path("id").asText());
+        assertEquals(id, purchases.commit(USER, next).path("assets").get(0).path("id").asString());
         assertEquals(1, countDevices());
         var preview = purchases.preview(USER, order());
         assertEquals(1, preview.path("existingAssets").size());
         assertEquals(2, preview.path("existingAssets").get(0).path("unitIndex").asInt());
-        assertEquals(id, preview.path("existingAssets").get(0).path("id").asText());
+        assertEquals(id, preview.path("existingAssets").get(0).path("id").asString());
         var add = request(); asset(add, "device", 1); asset(add, "wardrobe", 2);
         ((ObjectNode) add.path("assets").get(1)).put("existingId", id);
         var result = purchases.commit(USER, add);
         assertEquals(1, result.path("createdCount").asInt());
-        assertNotEquals(id, result.path("assets").get(0).path("id").asText());
-        assertEquals(id, result.path("assets").get(1).path("id").asText());
+        assertNotEquals(id, result.path("assets").get(0).path("id").asString());
+        assertEquals(id, result.path("assets").get(1).path("id").asString());
         assertEquals(2, countDevices());
     }
 
@@ -366,7 +403,7 @@ class CaptureIntegrationTest {
         var firstLine = (ObjectNode) order.path("items").get(0);
         firstLine.put("spec", "红色");
         var secondLine = firstLine.deepCopy().put("sourceItemId", "line:1").put("spec", "蓝色");
-        ((com.fasterxml.jackson.databind.node.ArrayNode) order.path("items")).add(secondLine);
+        ((ArrayNode) order.path("items")).add(secondLine);
         asset(req, "device", 1);
         asset(req, "wardrobe", 1);
         ((ObjectNode) req.path("assets").get(1)).put("sourceItemId", "line:1");
@@ -388,7 +425,7 @@ class CaptureIntegrationTest {
     @Test
     void 已有物品不能借用到同商品的其他件() {
         var first = request(); asset(first, "device", 2);
-        String id = purchases.commit(USER, first).path("assets").get(0).path("id").asText();
+        String id = purchases.commit(USER, first).path("assets").get(0).path("id").asString();
         var next = request(); asset(next, "wardrobe", 1);
         ((ObjectNode) next.path("assets").get(0)).put("existingId", id);
         assertThrows(RuntimeException.class, () -> purchases.commit(USER, next));
@@ -410,7 +447,7 @@ class CaptureIntegrationTest {
     @Test
     void 保留物品已删除时拒绝自动补建() {
         var req = request(); asset(req, "device", 1);
-        String id = purchases.commit(USER, req).path("assets").get(0).path("id").asText();
+        String id = purchases.commit(USER, req).path("assets").get(0).path("id").asString();
         devices.deleteById(Long.parseLong(id));
         var next = request(); asset(next, "device", 1); asset(next, "wardrobe", 2);
         ((ObjectNode) next.path("assets").get(0)).put("existingId", id);
@@ -435,26 +472,77 @@ class CaptureIntegrationTest {
     }
 
     @Test
+    void 豆瓣手动采集带图后省略图片保留原图并支持显式清空() {
+        for (var type : List.of(AttachmentBizType.READ_RECORD, AttachmentBizType.MOVIE)) {
+            var req = book();
+            if (type == AttachmentBizType.MOVIE) req.put("url", "https://movie.douban.com/subject/999992/");
+            String cover = unboundCover(type);
+            ((ObjectNode) req.get("fields")).put("fileId", cover);
+            var created = douban.commit(USER, req);
+            long id = Long.parseLong(created.path("id").asString());
+            assertEquals(cover, images.find(USER, type, id));
+            var update = json.createObjectNode()
+                    .put("url", req.path("url").asString())
+                    .put("action", "update")
+                    .put("idempotencyKey", UUID.randomUUID().toString())
+                    .put("existingId", created.path("id").asString())
+                    .put("version", created.path("version").asString());
+            update.putObject("fields").put("remark", "只改备注");
+            var updated = douban.commit(USER, update);
+            assertEquals(cover, images.find(USER, type, id));
+            update.put("version", updated.path("version").asString());
+            update.put("idempotencyKey", UUID.randomUUID().toString());
+            update.putObject("fields").put("fileId", "");
+            douban.commit(USER, update);
+            assertNull(images.find(USER, type, id));
+        }
+    }
+
+    @Test
+    void 豆瓣局部更新允许清空可选值和重置进度但拒绝必填字段置空() {
+        var request = book();
+        var created = douban.commit(USER, request);
+        var update = json.createObjectNode()
+                .put("url", request.path("url").asString())
+                .put("action", "update")
+                .put("existingId", created.path("id").asString())
+                .put("version", created.path("version").asString());
+        for (String key : List.of("title", "type", "status", "totalProgress", "currentProgress")) {
+            update.put("idempotencyKey", UUID.randomUUID().toString());
+            update.putObject("fields").putNull(key);
+            assertThrows(ResponseStatusException.class, () -> douban.commit(USER, update));
+        }
+        update.put("idempotencyKey", UUID.randomUUID().toString());
+        update.putObject("fields").putNull("remark").put("currentProgress", 0).put("totalProgress", 0);
+        douban.commit(USER, update);
+        var row = reads.selectById(Long.parseLong(created.path("id").asString()));
+        assertNull(row.getRemark());
+        assertEquals(0, row.getCurrentProgress());
+        assertEquals(0, row.getTotalProgress());
+        assertEquals("模拟书籍", row.getTitle());
+    }
+
+    @Test
     void 豆瓣原表查重更新保留笔记且不依赖新表() {
         var req = book();
         var first = douban.commit(USER, req);
         var duplicate = douban.commit(USER, book());
         assertEquals(first.path("id"), duplicate.path("id"));
-        assertEquals("existing", duplicate.path("operation").asText());
-        var previewReq = json.createObjectNode().put("url", req.path("url").asText());
+        assertEquals("existing", duplicate.path("operation").asString());
+        var previewReq = json.createObjectNode().put("url", req.path("url").asString());
         previewReq.putObject("metadata").put("title", "DOM书名");
         var preview = douban.preview(USER, previewReq);
         verifyNoInteractions(readService);
         var update =
                 json.createObjectNode()
-                        .put("url", req.path("url").asText())
+                        .put("url", req.path("url").asString())
                         .put("action", "update")
                         .put("idempotencyKey", UUID.randomUUID().toString())
-                        .put("existingId", first.path("id").asText())
-                        .put("version", preview.path("existing").path("version").asText());
+                        .put("existingId", first.path("id").asString())
+                        .put("version", preview.path("existing").path("version").asString());
         update.putObject("fields").put("status", "on_hold");
         douban.commit(USER, update);
-        var row = reads.selectById(Long.parseLong(first.path("id").asText()));
+        var row = reads.selectById(Long.parseLong(first.path("id").asString()));
         assertEquals(15, row.getCurrentProgress());
         assertEquals("保留笔记", row.getRemark());
     }
@@ -466,13 +554,13 @@ class CaptureIntegrationTest {
         var created = douban.commit(USER, req);
         var update =
                 json.createObjectNode()
-                        .put("url", req.path("url").asText())
+                        .put("url", req.path("url").asString())
                         .put("action", "update")
                         .put("idempotencyKey", UUID.randomUUID().toString())
-                        .put("existingId", created.path("id").asText())
-                        .put("version", created.path("version").asText());
+                        .put("existingId", created.path("id").asString())
+                        .put("version", created.path("version").asString());
         update.putObject("fields").put("status", "on_hold");
-        assertEquals("updated", douban.commit(USER, update).path("operation").asText());
+        assertEquals("updated", douban.commit(USER, update).path("operation").asString());
     }
 
     @Test
@@ -531,9 +619,9 @@ class CaptureIntegrationTest {
     void 原生看过直接创建电影并填满进度重复同状态不修改() {
         var request = nativeSync("completed");
         var first = douban.sync(USER, request);
-        long id = Long.parseLong(first.path("id").asText());
+        long id = Long.parseLong(first.path("id").asString());
         var row = movieMapper.selectById(id);
-        assertEquals("created", first.path("operation").asText());
+        assertEquals("created", first.path("operation").asString());
         assertEquals(12, row.getCurrentProgress());
         assertNotNull(row.getFinishDate());
         assertNull(row.getRating());
@@ -541,7 +629,7 @@ class CaptureIntegrationTest {
         // 用明显旧的审计时间证明同状态无SQL更新，而非依赖秒级时间碰巧相同。
         jdbc.update("UPDATE movie SET update_time='2020-01-01 00:00:00' WHERE id=?", id);
         var unchanged = douban.sync(USER, nativeSync("completed"));
-        assertEquals("unchanged", unchanged.path("operation").asText());
+        assertEquals("unchanged", unchanged.path("operation").asString());
         assertEquals(first.path("id"), unchanged.path("id"));
         assertEquals(
                 LocalDateTime.of(2020, 1, 1, 0, 0), movieMapper.selectById(id).getUpdateTime());
@@ -574,12 +662,12 @@ class CaptureIntegrationTest {
         cover.fillCreateCommonField(USER);
         fileMapper.insert(cover);
         var completed = douban.sync(USER, nativeSync("completed"));
-        assertEquals("updated", completed.path("operation").asText());
+        assertEquals("updated", completed.path("operation").asString());
         var row = movieMapper.selectById(movie.getId());
         assertEquals(14, row.getCurrentProgress());
         assertNotNull(row.getFinishDate());
         var waiting = douban.sync(USER, nativeSync("not_started"));
-        assertEquals("updated", waiting.path("operation").asText());
+        assertEquals("updated", waiting.path("operation").asString());
         row = movieMapper.selectById(movie.getId());
         assertEquals(0, row.getCurrentProgress());
         assertNull(row.getFinishDate());
@@ -622,7 +710,7 @@ class CaptureIntegrationTest {
         movieMapper.insert(foreign);
         try {
             var own = douban.sync(USER, nativeSync("completed"));
-            assertNotEquals(foreign.getId().toString(), own.path("id").asText());
+            assertNotEquals(foreign.getId().toString(), own.path("id").asString());
             assertEquals(
                     ProgressStatusEnum.NOT_STARTED,
                     movieMapper.selectById(foreign.getId()).getStatus());
@@ -639,9 +727,9 @@ class CaptureIntegrationTest {
         when(fileService.uploadFromUrl(anyString(), eq(AttachmentBizType.MOVIE)))
                 .thenThrow(new IllegalStateException("模拟封面不可用"));
         var result = douban.sync(USER, request);
-        assertEquals("created", result.path("operation").asText());
+        assertEquals("created", result.path("operation").asString());
         assertFalse(result.path("warnings").isEmpty());
-        var row = movieMapper.selectById(Long.parseLong(result.path("id").asText()));
+        var row = movieMapper.selectById(Long.parseLong(result.path("id").asString()));
         assertEquals(ProgressStatusEnum.COMPLETED, row.getStatus());
         assertNull(images.find(USER, AttachmentBizType.MOVIE, row.getId()));
         assertEquals(result, douban.sync(USER, request));
@@ -673,7 +761,7 @@ class CaptureIntegrationTest {
         var request = nativeSync("not_started");
         request.remove("metadata");
         var result = douban.sync(USER, request);
-        var row = movieMapper.selectById(Long.parseLong(result.path("id").asText()));
+        var row = movieMapper.selectById(Long.parseLong(result.path("id").asString()));
         assertEquals("解析取得的名称", row.getTitle());
         assertEquals(8, row.getTotalProgress());
         assertEquals(0, row.getCurrentProgress());
@@ -716,12 +804,12 @@ class CaptureIntegrationTest {
     @Test
     void 取消标记逻辑删除保留个人数据并可重放和重新标记() {
         var created = douban.sync(USER, nativeSync("completed"));
-        long id = Long.parseLong(created.path("id").asText());
+        long id = Long.parseLong(created.path("id").asString());
         jdbc.update("UPDATE movie SET remark='保留的个人笔记',rating=4 WHERE id=?", id);
         var remove = nativeSync("removed");
         remove.remove("metadata");
         var result = douban.sync(USER, remove);
-        assertEquals("deleted", result.path("operation").asText());
+        assertEquals("deleted", result.path("operation").asString());
         assertEquals(created.path("id"), result.path("id"));
         assertNull(movieMapper.selectById(id));
         assertEquals(
@@ -734,14 +822,14 @@ class CaptureIntegrationTest {
                 4, jdbc.queryForObject("SELECT rating FROM movie WHERE id=?", Integer.class, id));
         assertEquals(result, douban.sync(USER, remove));
         var absent = douban.sync(USER, nativeSync("removed"));
-        assertEquals("absent", absent.path("operation").asText());
+        assertEquals("absent", absent.path("operation").asString());
         assertTrue(absent.path("id").isNull());
         var marked = douban.sync(USER, nativeSync("not_started"));
-        assertEquals("created", marked.path("operation").asText());
+        assertEquals("created", marked.path("operation").asString());
         assertNotEquals(created.path("id"), marked.path("id"));
         // 延迟重放旧删除请求只返回旧结果，绝不能删除随后重新标记的新记录。
         assertEquals(result, douban.sync(USER, remove));
-        assertNotNull(movieMapper.selectById(Long.parseLong(marked.path("id").asText())));
+        assertNotNull(movieMapper.selectById(Long.parseLong(marked.path("id").asString())));
         verifyNoInteractions(fileService, movieService);
     }
 
@@ -759,7 +847,7 @@ class CaptureIntegrationTest {
             var request = nativeSync("removed");
             request.remove("metadata");
             var result = douban.sync(USER, request);
-            assertEquals("absent", result.path("operation").asText());
+            assertEquals("absent", result.path("operation").asString());
             assertTrue(result.path("id").isNull());
             assertNotNull(movieMapper.selectById(foreign.getId()));
             verifyNoInteractions(fileService, movieService);

@@ -6,9 +6,9 @@ import static top.aiolife.capture.service.CaptureValues.*;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import lombok.RequiredArgsConstructor;
 
@@ -71,7 +71,7 @@ public class DoubanCaptureService {
                         : json.createObjectNode();
         fields(metadata, "title", "author", "director", "type", "totalProgress", "coverImgUrl");
         var warnings = json.createArrayNode();
-        if (!metadata.hasNonNull("title") || metadata.path("title").asText().isBlank()) {
+        if (!metadata.hasNonNull("title") || metadata.path("title").asString("").isBlank()) {
             try {
                 Object parsed =
                         book(subject)
@@ -109,6 +109,9 @@ public class DoubanCaptureService {
         String action = choice(request, "action", Set.of("create", "update"));
         ObjectNode patch = object(request.path("fields"), "fields");
         fields(patch, EDITABLE);
+        for (String key : Set.of("title", "type", "status", "currentProgress", "totalProgress")) {
+            if (patch.path(key).isNull()) throw bad(key + "不可为 null");
+        }
         var key = requests.begin(user, "douban", request);
         JsonNode replay = requests.replay(key);
         if (replay != null) return replay;
@@ -126,7 +129,6 @@ public class DoubanCaptureService {
             if (!version(found).equals(text(request, "version", true, 64)))
                 throw conflict("记录已变化，请重新预览");
         }
-        fillImage(found);
         ObjectNode merged = found == null ? json.createObjectNode() : recordFields(found);
         patch.properties().forEach(e -> merged.set(e.getKey(), e.getValue()));
         String title = text(merged, "title", true, 255);
@@ -142,33 +144,34 @@ public class DoubanCaptureService {
                 merged.hasNonNull("currentProgress")
                         ? integer(merged, "currentProgress", 0, 1000000)
                         : 0;
-        Integer total =
+        int total =
                 merged.hasNonNull("totalProgress")
                         ? integer(merged, "totalProgress", 0, 1000000)
-                        : null;
-        if (total != null && total > 0 && current > total) throw bad("当前进度不能超过总进度");
+                        : 0;
+        if (total > 0 && current > total) throw bad("当前进度不能超过总进度");
         text(merged, "remark", false, 1000);
         text(merged, book(subject) ? "author" : "director", false, 100);
         if (book(subject) && patch.has("rating")) throw bad("书籍不支持个人影视评分");
         if (merged.hasNonNull("rating")) integer(merged, "rating", 1, 5);
-        String file = text(merged, "fileId", false, 32);
-        access.file(user, file, book(subject) ? "read" : "movie");
+        boolean updateCover = patch.has("fileId");
+        String file = updateCover ? access.fileId(user, patch,
+                book(subject) ? AttachmentBizType.READ_RECORD : AttachmentBizType.MOVIE) : null;
+        boolean updateStatus = found == null || patch.has("status");
         if (book(subject)) {
             ReadRecordEntity entity =
                     found == null ? new ReadRecordEntity() : (ReadRecordEntity) found;
-            entity.setTitle(title);
+            if (patch.has("title")) entity.setTitle(title);
             entity.setType(type);
-            entity.setUrl(subject.canonicalUrl());
+            if (found == null) entity.setUrl(subject.canonicalUrl());
             entity.setStatus(ProgressStatusEnum.fromCode(status));
             entity.setCurrentProgress(current);
             entity.setTotalProgress(total);
-            entity.setAuthor(text(merged, "author", false, 100));
-            entity.setRemark(text(merged, "remark", false, 1000));
-            entity.setFileId(file);
+            if (patch.has("author")) entity.setAuthor(text(patch, "author", false, 100));
+            if (patch.has("remark")) entity.setRemark(text(patch, "remark", false, 1000));
             entity.setUserId(user);
-            if (entity.getStatus() == ProgressStatusEnum.IN_PROGRESS
+            if (updateStatus && entity.getStatus() == ProgressStatusEnum.IN_PROGRESS
                     && entity.getStartDate() == null) entity.setStartDate(LocalDate.now());
-            if (entity.getStatus() == ProgressStatusEnum.COMPLETED
+            if (updateStatus && entity.getStatus() == ProgressStatusEnum.COMPLETED
                     && entity.getFinishDate() == null) entity.setFinishDate(LocalDate.now());
             if (found == null) {
                 entity.fillCreateCommonField(user);
@@ -179,30 +182,28 @@ public class DoubanCaptureService {
                         new LambdaUpdateWrapper<ReadRecordEntity>()
                                 .eq(ReadRecordEntity::getId, entity.getId())
                                 .eq(ReadRecordEntity::getUserId, user)
-                                .set(entity.getRemark() == null, ReadRecordEntity::getRemark, null)
-                                .set(total == null, ReadRecordEntity::getTotalProgress, null)
-                                .set(entity.getAuthor() == null, ReadRecordEntity::getAuthor, null);
+                                .set(patch.path("remark").isNull(), ReadRecordEntity::getRemark, null)
+                                .set(patch.path("author").isNull(), ReadRecordEntity::getAuthor, null);
                 readMapper.update(entity, w);
             }
-            images.replace(user, AttachmentBizType.READ_RECORD, entity.getId(), file);
+            if (updateCover) images.replace(user, AttachmentBizType.READ_RECORD, entity.getId(), file);
             return requests.finish(
                     key, result(subject, entity, found == null ? "created" : "updated"));
         }
         MovieEntity entity = found == null ? new MovieEntity() : (MovieEntity) found;
-        entity.setTitle(title);
+        if (patch.has("title")) entity.setTitle(title);
         entity.setType(type);
-        entity.setUrl(subject.canonicalUrl());
+        if (found == null) entity.setUrl(subject.canonicalUrl());
         entity.setStatus(ProgressStatusEnum.fromCode(status));
         entity.setCurrentProgress(current);
         entity.setTotalProgress(total);
-        entity.setDirector(text(merged, "director", false, 100));
-        entity.setRemark(text(merged, "remark", false, 1000));
-        entity.setFileId(file);
-        entity.setRating(merged.hasNonNull("rating") ? merged.get("rating").intValue() : null);
+        if (patch.has("director")) entity.setDirector(text(patch, "director", false, 100));
+        if (patch.has("remark")) entity.setRemark(text(patch, "remark", false, 1000));
+        if (patch.has("rating")) entity.setRating(patch.hasNonNull("rating") ? patch.get("rating").intValue() : null);
         entity.setUserId(user);
-        if (entity.getStatus() == ProgressStatusEnum.IN_PROGRESS && entity.getStartDate() == null)
+        if (updateStatus && entity.getStatus() == ProgressStatusEnum.IN_PROGRESS && entity.getStartDate() == null)
             entity.setStartDate(LocalDate.now());
-        if (entity.getStatus() == ProgressStatusEnum.COMPLETED && entity.getFinishDate() == null)
+        if (updateStatus && entity.getStatus() == ProgressStatusEnum.COMPLETED && entity.getFinishDate() == null)
             entity.setFinishDate(LocalDate.now());
         if (found == null) {
             entity.fillCreateCommonField(user);
@@ -213,13 +214,12 @@ public class DoubanCaptureService {
                     new LambdaUpdateWrapper<MovieEntity>()
                             .eq(MovieEntity::getId, entity.getId())
                             .eq(MovieEntity::getUserId, user)
-                            .set(entity.getRating() == null, MovieEntity::getRating, null)
-                            .set(entity.getRemark() == null, MovieEntity::getRemark, null)
-                            .set(total == null, MovieEntity::getTotalProgress, null)
-                            .set(entity.getDirector() == null, MovieEntity::getDirector, null);
+                            .set(patch.path("rating").isNull(), MovieEntity::getRating, null)
+                            .set(patch.path("remark").isNull(), MovieEntity::getRemark, null)
+                            .set(patch.path("director").isNull(), MovieEntity::getDirector, null);
             movieMapper.update(entity, w);
         }
-        images.replace(user, AttachmentBizType.MOVIE, entity.getId(), file);
+        if (updateCover) images.replace(user, AttachmentBizType.MOVIE, entity.getId(), file);
         return requests.finish(key, result(subject, entity, found == null ? "created" : "updated"));
     }
 
@@ -286,7 +286,7 @@ public class DoubanCaptureService {
             operation = "updated";
         } else {
             ObjectNode draft = metadata.deepCopy();
-            if (!draft.hasNonNull("title") || draft.path("title").asText().isBlank()) {
+            if (!draft.hasNonNull("title") || draft.path("title").asString("").isBlank()) {
                 try {
                     JsonNode parsed =
                             json.valueToTree(movies.parseDoubanMetadata(subject.canonicalUrl()));
@@ -294,7 +294,7 @@ public class DoubanCaptureService {
                             new String[] {
                                 "title", "director", "type", "totalProgress", "coverImgUrl"
                             }) {
-                        if ((!draft.hasNonNull(field) || draft.path(field).asText().isBlank())
+                        if ((!draft.hasNonNull(field) || draft.path(field).asString("").isBlank())
                                 && parsed.hasNonNull(field)) {
                             draft.set(field, parsed.get(field));
                         }

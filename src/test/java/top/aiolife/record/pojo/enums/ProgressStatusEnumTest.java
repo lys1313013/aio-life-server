@@ -1,13 +1,13 @@
 package top.aiolife.record.pojo.enums;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ProgressStatusEnumTest {
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
     @Test
     void testJson_使用小写语义Code序列化与反序列化() throws Exception {

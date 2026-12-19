@@ -1,6 +1,8 @@
 package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import top.aiolife.record.pojo.req.BVideoUpdateReq;
+import top.aiolife.record.pojo.req.BVideoProgressReq;
 import java.util.List;
 import java.util.Map;
 import top.aiolife.core.resq.PageResp;
@@ -25,13 +27,13 @@ public interface IBVideoService extends IService<BVideoEntity> {
 
     void createForUser(long userId, BVideoEntity entity);
 
-    boolean updateForUser(long userId, long id, BVideoEntity entity);
+    boolean updateForUser(long userId, long id, BVideoUpdateReq request);
 
     boolean deleteForUser(long userId, long id);
 
     void tagForUser(long userId, BVideoEntity entity);
 
-    void syncProgress(long userId, BVideoEntity entity);
+    void syncProgress(long userId, BVideoProgressReq request);
 
     List<BVideoCoverVO> listCovers(long userId, List<Long> ids);
 
