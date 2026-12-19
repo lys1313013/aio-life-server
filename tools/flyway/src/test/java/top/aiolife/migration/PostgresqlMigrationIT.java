@@ -82,13 +82,52 @@ class PostgresqlMigrationIT {
             try (var connection = DriverManager.getConnection(url, "postgres", "isolated-fixture");
                  var statement = connection.createStatement()) {
                 statement.execute("INSERT INTO wardrobe_category(id,name,user_id,parent_id) VALUES(901,'个人分类',91,1)");
-                assertEquals(pending.length, beforeCount + titleQueueCount + beforeLogCount
-                        + beforeWardrobeCount + flyway.migrate().migrationsExecuted);
+                int beforeHousehold = Flyway.configure().configuration(configuration).target("20261219.02").load()
+                        .migrate().migrationsExecuted;
+                statement.execute("INSERT INTO user_dict_data(id,user_id,dict_type,dict_label) VALUES(917,91,'device_type','相机')");
+                int beforeHouseholdIcon = Flyway.configure().configuration(configuration).target("20261219.04").load()
+                        .migrate().migrationsExecuted;
+                assertEquals("lucide:shopping-bag", SchemaSnapshot.rows(connection,
+                        "SELECT meta->>'icon' FROM sys_menu WHERE path='/household'").getFirst().getFirst());
+                int beforeDeviceIcon = Flyway.configure().configuration(configuration).target("20261219.05").load()
+                        .migrate().migrationsExecuted;
+                assertEquals("mdi:monitor-dashboard", SchemaSnapshot.rows(connection,
+                        "SELECT meta->>'icon' FROM sys_menu WHERE path='/my-hub/device'").getFirst().getFirst());
+                String deviceAttributes = """
+                        SELECT meta - 'icon', COALESCE(icon_color, ''), visible_clients
+                        FROM sys_menu WHERE path='/my-hub/device' AND is_deleted=0
+                        """;
+                assertEquals(1, statement.executeUpdate(
+                        "UPDATE sys_menu SET icon_color='#6084B6' WHERE path='/my-hub/device' AND is_deleted=0"));
+                var originalDevice = SchemaSnapshot.rows(connection, deviceAttributes);
+                int beforeDeviceColor = Flyway.configure().configuration(configuration).target("20261219.06").load()
+                        .migrate().migrationsExecuted;
+                assertEquals("svg:device-desktop-phone", SchemaSnapshot.rows(connection,
+                        "SELECT meta->>'icon' FROM sys_menu WHERE path='/my-hub/device'").getFirst().getFirst());
+                assertEquals(originalDevice, SchemaSnapshot.rows(connection, deviceAttributes));
+                assertEquals(pending.length, beforeCount + titleQueueCount + beforeLogCount + beforeWardrobeCount
+                        + beforeHousehold + beforeHouseholdIcon + beforeDeviceIcon + beforeDeviceColor
+                        + flyway.migrate().migrationsExecuted);
+                assertEquals(List.of(List.of("svg:device-desktop-phone", "3")), SchemaSnapshot.rows(connection, """
+                        SELECT meta->>'icon', visible_clients FROM sys_menu
+                        WHERE path='/my-hub/device' AND is_deleted=0 AND icon_color IS NULL
+                        """));
                 assertEquals(List.of(List.of("/system", "admin", "3", "system/wardrobe-categories/index")),
                         SchemaSnapshot.rows(connection, """
                                 SELECT p.path,m.roles,m.visible_clients,m.component
                                 FROM sys_menu m JOIN sys_menu p ON p.id=m.parent_id
                                 WHERE m.path='/system/wardrobe-categories' AND m.is_deleted=0
+                                """));
+                assertEquals("相机", SchemaSnapshot.rows(connection,
+                        "SELECT dict_label FROM user_dict_data WHERE id=917 AND parent_id IS NULL").getFirst().getFirst());
+                assertEquals("口腔护理", SchemaSnapshot.rows(connection, """
+                        SELECT p.dict_label FROM user_dict_data c JOIN user_dict_data p ON c.parent_id=p.id
+                        WHERE c.dict_type='household_type' AND c.dict_label='牙膏' AND p.parent_id IS NULL
+                        """).getFirst().getFirst());
+                assertEquals(List.of(List.of("3", "生活用品", "svg:household", "#687BD1")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT visible_clients, meta->>'title', meta->>'icon', icon_color
+                                FROM sys_menu WHERE path='/household' AND is_deleted=0
                                 """));
                 assertEquals("个人分类", SchemaSnapshot.rows(connection,
                         "SELECT name FROM wardrobe_category WHERE user_id=91 AND parent_id=1").getFirst().getFirst());
@@ -109,7 +148,7 @@ class PostgresqlMigrationIT {
                 assertEquals("第一条\n第二条\n第三条", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=21").getFirst().getFirst());
                 assertEquals("", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=22").getFirst().getFirst());
                 assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('thought_rela_event')").getFirst().getFirst());
-                assertEquals(74, snapshot.sections().get("tables").size());
+                assertEquals(75, snapshot.sections().get("tables").size());
                 assertEquals(List.of(List.of("unchanged", "0"), List.of("renamed", "2"), List.of("other", "1")),
                         SchemaSnapshot.rows(connection, """
                                 SELECT u.username, COUNT(l.id) FROM sys_user u

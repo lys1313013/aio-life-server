@@ -35,6 +35,12 @@
 
 [20261219.04](migrations/V20261219_04__expand_wardrobe_categories.sql) 补齐衣橱公共预设。标准目录共 13 个一级分类、140 个二级分类。已有库按公共 ID 和同级名称补缺，保留管理员调整、软删除记录、个人分类与衣物引用。同名公共父级有多个有效候选时跳过该组，个人分类不作为公共父级。[迁移测试](../tools/flyway/src/test/java/top/aiolife/migration/WardrobeCategoryMigrationIT.java)
 
+[20261219.05](migrations/V20261219_05__refresh_household_menu_icon.sql) 将生活用品的默认购物袋换为洗护套装，未设置颜色时使用蓝紫色 `#687BD1`。先发布包含 `svg:household` 的 Web 和移动端，再升级菜单。
+
+[20261219.06](migrations/V20261219_06__refresh_device_menu_icon.sql) 将设备菜单的默认图标换为电脑与手机，保留已有颜色。先发布包含 `svg:device-desktop-phone` 的 Web 和移动端，再升级菜单。
+
+[20261219.07](migrations/V20261219_07__use_theme_color_for_device_menu.sql) 清空设备菜单中电脑与手机图标的固定颜色，让菜单、首页卡片和快捷导航跟随客户端主题。
+
 已有数据库按[合并前版本升级与登记](../docs/数据库初始化与验证.md#已有库升级与登记)执行。后续增量使用高于 `20261120.01` 的新版本。
 
 [20261124.01](migrations/V20261124_01__refresh_tablet_device_icon.sql) 将原平板预设替换为 `svg:ipad`，客户端需包含新资产。
