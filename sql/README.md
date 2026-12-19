@@ -25,6 +25,8 @@
 
 [20261217.01](migrations/V20261217_01__add_user_extra_data.sql) 之后执行 [20261218.01](migrations/V20261218_01__username_change_log.sql)。停用旧版账号写入后，迁移将已有年度自助改名次数逐条写入 `username_change_log`，未知的前后账号和具体时间留空，再从 `sys_user.extra_data` 中删除 `usernameChange`，保留其他扩展属性。改名计数无效时整笔回滚，须先核实数据。
 
+[20261218.02](migrations/V20261218_02__refresh_exercise_menu_icon.sql) 在 Web 和移动端包含 `tabler:run` 后执行。运动记录菜单的原图标 `mdi:run-fast` 更新为 `tabler:run`，空颜色补为 `#4D9470`，保留自定义图标和颜色。
+
 已有数据库按[合并前版本升级与登记](../docs/数据库初始化与验证.md#已有库升级与登记)执行。后续增量使用高于 `20261120.01` 的新版本。
 
 [20261124.01](migrations/V20261124_01__refresh_tablet_device_icon.sql) 将原平板预设替换为 `svg:ipad`，客户端需包含新资产。

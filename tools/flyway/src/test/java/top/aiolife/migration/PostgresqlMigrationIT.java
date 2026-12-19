@@ -136,6 +136,10 @@ class PostgresqlMigrationIT {
                         """));
                 assertEquals("lucide:code-2", SchemaSnapshot.rows(connection,
                         "SELECT meta ->> 'icon' FROM sys_menu WHERE path='/coding'").getFirst().getFirst());
+                assertEquals(List.of(List.of("tabler:run", "#4D9470", "运动", "false")), SchemaSnapshot.rows(connection, """
+                        SELECT meta ->> 'icon', icon_color, meta ->> 'title', meta ->> 'backTop'
+                        FROM sys_menu WHERE path = '/record/exercise' AND is_deleted = 0
+                        """));
                 assertEquals("31", SchemaSnapshot.rows(connection, "SELECT count(*) FROM sys_region WHERE parent_code IS NULL").getFirst().getFirst());
                 assertEquals("3196", SchemaSnapshot.rows(connection, "SELECT count(*) FROM university").getFirst().getFirst());
                 assertEquals("500", SchemaSnapshot.rows(connection, "SELECT count(*) FROM ranking_list_item WHERE is_deleted=0").getFirst().getFirst());
