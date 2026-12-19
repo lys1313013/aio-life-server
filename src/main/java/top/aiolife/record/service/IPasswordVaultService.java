@@ -3,6 +3,7 @@ package top.aiolife.record.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import java.util.List;
 import top.aiolife.record.pojo.entity.PasswordVaultEntity;
+import top.aiolife.record.pojo.req.PasswordVaultUpdateReq;
 
 /**
  * 密码库Service接口
@@ -18,7 +19,7 @@ public interface IPasswordVaultService extends IService<PasswordVaultEntity> {
 
     void createForUser(long userId, PasswordVaultEntity entity);
 
-    void updateForUser(long userId, long id, PasswordVaultEntity entity);
+    void updateForUser(long userId, long id, PasswordVaultUpdateReq request);
 
     void deleteForUser(long userId, long id);
 

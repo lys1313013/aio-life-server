@@ -31,7 +31,7 @@ public class BodyProfileService {
         return view(entity);
     }
 
-    /** 完整替换可空字段；版本冲突拒绝覆盖，避免其他终端的新数据被旧表单改写。 */
+    /** 按字段更新，版本冲突拒绝覆盖，避免其他终端的新数据被旧表单改写。 */
     @Transactional(rollbackFor = Exception.class)
     public BodyProfileVO save(long userId, BodyProfileSaveReq request) {
         var current = find(userId);
@@ -40,7 +40,18 @@ public class BodyProfileService {
         }
         var entity = BodyProfileConvertor.INSTANCE.toEntity(request);
         entity.setUserId(userId);
-        normalize(entity);
+        if (request.hasField("topSize")) entity.setTopSize(trim(entity.getTopSize()));
+        if (request.hasField("trousersSize")) entity.setTrousersSize(trim(entity.getTrousersSize()));
+        boolean writeShoeSystem = request.hasField("shoeSystem");
+        if (request.hasField("shoeSize")) {
+            if (entity.getShoeSize() == null) {
+                entity.setShoeSystem(null);
+                writeShoeSystem = true;
+            } else if (!writeShoeSystem && (current == null || current.getShoeSystem() == null)) {
+                entity.setShoeSystem("EU");
+                writeShoeSystem = true;
+            }
+        }
         if (current == null) {
             entity.setVersion(1);
             entity.fillCreateCommonField(userId);
@@ -50,13 +61,35 @@ public class BodyProfileService {
                 throw conflict();
             }
         } else {
-            entity.setId(current.getId());
             entity.setVersion(Math.incrementExact(current.getVersion()));
             entity.fillUpdateCommonField(userId);
             var wrapper = new LambdaUpdateWrapper<BodyProfileEntity>()
                     .eq(BodyProfileEntity::getUserId, userId)
-                    .eq(BodyProfileEntity::getVersion, request.getVersion());
-            if (mapper.update(entity, wrapper) != 1) throw conflict();
+                    .eq(BodyProfileEntity::getVersion, request.getVersion())
+                    .set(request.hasField("heightCm"), BodyProfileEntity::getHeightCm, entity.getHeightCm())
+                    .set(request.hasField("weightKg"), BodyProfileEntity::getWeightKg, entity.getWeightKg())
+                    .set(request.hasField("bodyFatPercent"), BodyProfileEntity::getBodyFatPercent, entity.getBodyFatPercent())
+                    .set(request.hasField("shoulderWidthCm"), BodyProfileEntity::getShoulderWidthCm, entity.getShoulderWidthCm())
+                    .set(request.hasField("chestCm"), BodyProfileEntity::getChestCm, entity.getChestCm())
+                    .set(request.hasField("upperArmCm"), BodyProfileEntity::getUpperArmCm, entity.getUpperArmCm())
+                    .set(request.hasField("forearmCm"), BodyProfileEntity::getForearmCm, entity.getForearmCm())
+                    .set(request.hasField("waistCm"), BodyProfileEntity::getWaistCm, entity.getWaistCm())
+                    .set(request.hasField("hipCm"), BodyProfileEntity::getHipCm, entity.getHipCm())
+                    .set(request.hasField("thighCm"), BodyProfileEntity::getThighCm, entity.getThighCm())
+                    .set(request.hasField("calfCm"), BodyProfileEntity::getCalfCm, entity.getCalfCm())
+                    .set(request.hasField("inseamCm"), BodyProfileEntity::getInseamCm, entity.getInseamCm())
+                    .set(request.hasField("gender"), BodyProfileEntity::getGender, entity.getGender())
+                    .set(request.hasField("measurementSide"), BodyProfileEntity::getMeasurementSide, entity.getMeasurementSide())
+                    .set(request.hasField("armState"), BodyProfileEntity::getArmState, entity.getArmState())
+                    .set(writeShoeSystem, BodyProfileEntity::getShoeSystem, entity.getShoeSystem())
+                    .set(request.hasField("topSize"), BodyProfileEntity::getTopSize, entity.getTopSize())
+                    .set(request.hasField("trousersSize"), BodyProfileEntity::getTrousersSize, entity.getTrousersSize())
+                    .set(request.hasField("shoeSize"), BodyProfileEntity::getShoeSize, entity.getShoeSize())
+                    .set(BodyProfileEntity::getVersion, entity.getVersion())
+                    .set(BodyProfileEntity::getUpdateTime, entity.getUpdateTime())
+                    .set(BodyProfileEntity::getUpdateUser, userId);
+            if (mapper.update(null, wrapper) != 1) throw conflict();
+            return get(userId);
         }
         return view(entity);
     }
@@ -74,16 +107,6 @@ public class BodyProfileService {
                     .divide(height.multiply(height), 1, RoundingMode.HALF_UP));
         }
         return response;
-    }
-
-    private void normalize(BodyProfileEntity entity) {
-        entity.setTopSize(trim(entity.getTopSize()));
-        entity.setTrousersSize(trim(entity.getTrousersSize()));
-        if (entity.getShoeSize() == null) {
-            entity.setShoeSystem(null);
-        } else if (entity.getShoeSystem() == null) {
-            entity.setShoeSystem("EU");
-        }
     }
 
     private String trim(String value) {

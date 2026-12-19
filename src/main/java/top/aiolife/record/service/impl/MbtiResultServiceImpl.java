@@ -2,14 +2,14 @@ package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
@@ -21,6 +21,7 @@ import top.aiolife.record.pojo.req.MbtiResultSaveReq;
 import top.aiolife.record.pojo.vo.MbtiResultDetailVO;
 import top.aiolife.record.service.IMbtiResultService;
 import top.aiolife.system.service.IntegrationSystemConfigService;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * MBTI测试结果服务实现
@@ -32,13 +33,13 @@ import top.aiolife.system.service.IntegrationSystemConfigService;
 @Service
 public class MbtiResultServiceImpl extends ServiceImpl<IMbtiResultMapper, MbtiResultEntity> implements IMbtiResultService {
 
-    private final RestTemplate restTemplate;
+    private final RestClient restClient;
     private final IntegrationSystemConfigService configuration;
     private final ObjectMapper objectMapper;
 
-    public MbtiResultServiceImpl(RestTemplate restTemplate, IntegrationSystemConfigService configuration,
+    public MbtiResultServiceImpl(RestClient restClient, IntegrationSystemConfigService configuration,
                                  ObjectMapper objectMapper) {
-        this.restTemplate = restTemplate;
+        this.restClient = restClient;
         this.configuration = configuration;
         this.objectMapper = objectMapper;
     }
@@ -59,7 +60,8 @@ public class MbtiResultServiceImpl extends ServiceImpl<IMbtiResultMapper, MbtiRe
                     .queryParam("api_key", "{key}").queryParam("lang", "cn").encode().buildAndExpand(mbtiApiKey).toUri();
             log.info("创建MBTI测试请求: {}/v1/new_test?lang=cn", mbtiBaseUrl);
 
-            Map<String, Object> response = restTemplate.getForObject(url, Map.class);
+            Map<String, Object> response = restClient.get().uri(url).retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {});
             log.info("创建MBTI测试响应: {}", response);
 
             Map<String, Object> result = new HashMap<>();
@@ -116,7 +118,8 @@ public class MbtiResultServiceImpl extends ServiceImpl<IMbtiResultMapper, MbtiRe
                     .queryParam("api_key", "{key}").queryParam("test_id", "{id}").encode().buildAndExpand(mbtiApiKey, testId).toUri();
             log.info("查询MBTI测试结果请求: {}/v1/check_test?test_id={}", mbtiBaseUrl, testId);
 
-            Map<String, Object> response = restTemplate.getForObject(url, Map.class);
+            Map<String, Object> response = restClient.get().uri(url).retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {});
             log.info("查询MBTI测试结果响应: {}", response);
 
             if (response != null && response.containsKey("data")) {

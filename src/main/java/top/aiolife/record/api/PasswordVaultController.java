@@ -81,8 +81,7 @@ public class PasswordVaultController {
     public ApiResponse<Boolean> update(@CurrentUserId String userId,
                                        @PathVariable String id,
                                        @Valid @RequestBody PasswordVaultUpdateReq entityReq) {
-        PasswordVaultEntity entity = RecordApiConvertor.INSTANCE.fromPasswordVaultUpdateReq(entityReq);
-        passwordVaultService.updateForUser(IdCodec.decode(userId), IdCodec.decode(id), entity);
+        passwordVaultService.updateForUser(IdCodec.decode(userId), IdCodec.decode(id), entityReq);
         return ApiResponse.success(true);
     }
 

@@ -47,7 +47,7 @@ public class CbtiAdminController {
         return ApiResponse.success(cbtiService.listPersonalitiesForAdmin());
     }
 
-    @Operation(summary = "管理员新增 CBTI 人格类型")
+    @Operation(summary = "管理员新增 CBTI 人格类型", description = "新增时必须填写人格代码 code")
     @PostMapping("/personalities")
     public ApiResponse<CbtiPersonalityAdminVO> create(@CurrentUserId String userId,
                                                       @Valid @RequestBody CbtiPersonalitySaveReq req) {

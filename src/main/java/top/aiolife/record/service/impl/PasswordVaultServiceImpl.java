@@ -1,6 +1,7 @@
 package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.query.QueryOrder;
 import top.aiolife.record.mapper.IPasswordVaultMapper;
 import top.aiolife.record.pojo.entity.PasswordVaultEntity;
+import top.aiolife.record.pojo.req.PasswordVaultUpdateReq;
 import top.aiolife.record.service.IPasswordVaultService;
 
 /**
@@ -57,18 +59,23 @@ public class PasswordVaultServiceImpl extends ServiceImpl<IPasswordVaultMapper, 
     }
 
     @Override
-    public void updateForUser(long userId, long id, PasswordVaultEntity entity) {
-        PasswordVaultEntity existing = baseMapper.selectById(id);
-        if (existing == null || !Long.valueOf(userId).equals(existing.getUserId())) {
+    public void updateForUser(long userId, long id, PasswordVaultUpdateReq request) {
+        var update = new LambdaUpdateWrapper<PasswordVaultEntity>()
+                .eq(PasswordVaultEntity::getId, id)
+                .eq(PasswordVaultEntity::getUserId, userId)
+                .set(request.getTitle() != null, PasswordVaultEntity::getTitle, request.getTitle())
+                .set(request.hasField("website"), PasswordVaultEntity::getWebsite, request.getWebsite())
+                .set(request.hasField("category"), PasswordVaultEntity::getCategory, request.getCategory())
+                .set(request.hasField("username"), PasswordVaultEntity::getUsername, request.getUsername())
+                .set(request.getPassword() != null, PasswordVaultEntity::getPassword, request.getPassword())
+                .set(request.getSalt() != null, PasswordVaultEntity::getSalt, request.getSalt())
+                .set(request.hasField("remark"), PasswordVaultEntity::getRemark, request.getRemark())
+                .set(request.getFavorite() != null, PasswordVaultEntity::getFavorite, request.getFavorite())
+                .set(PasswordVaultEntity::getUpdateUser, userId)
+                .set(PasswordVaultEntity::getUpdateTime, LocalDateTime.now());
+        if (baseMapper.update(null, update) != 1) {
             throw new ApiException(ResponseCodeConst.COMMON_FAIL, "记录不存在或无权限操作");
         }
-        entity.setId(id);
-        // 防止请求方篡改记录归属
-        entity.setUserId(null);
-        entity.setCreateUser(null);
-        entity.setUpdateUser(userId);
-        entity.setUpdateTime(LocalDateTime.now());
-        baseMapper.updateById(entity);
     }
 
     @Override

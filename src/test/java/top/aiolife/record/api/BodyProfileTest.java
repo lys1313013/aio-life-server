@@ -12,7 +12,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
@@ -65,21 +64,30 @@ class BodyProfileTest {
         assertEquals(new BigDecimal("22.7"), first.getBmi());
         assertEquals("EU", first.getShoeSystem());
         assertEquals("L", first.getTopSize());
-        var update = request(first.getVersion());
+        var update = new BodyProfileSaveReq();
+        update.setVersion(first.getVersion());
         update.setWeightKg(new BigDecimal("80"));
         var second = service.save(1, update);
         assertEquals(first.getId(), second.getId());
         assertEquals(2, second.getVersion());
         assertEquals(new BigDecimal("25.2"), second.getBmi());
         var persisted = service.get(1);
-        assertNull(persisted.getUpperArmCm());
-        assertNull(persisted.getTopSize());
-        assertNull(persisted.getShoeSize());
-        assertNull(persisted.getShoeSystem());
+        assertEquals(new BigDecimal("32.5"), persisted.getUpperArmCm());
+        assertEquals("L", persisted.getTopSize());
+        assertEquals("42", persisted.getShoeSize());
+        assertEquals("EU", persisted.getShoeSystem());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM user_body_profile", Integer.class));
         update.setVersion(second.getVersion());
         update.setHeightCm(null);
+        update.setUpperArmCm(null);
+        update.setTopSize(null);
+        update.setShoeSize(null);
         assertNull(service.save(1, update).getBmi());
+        var cleared = service.get(1);
+        assertNull(cleared.getUpperArmCm());
+        assertNull(cleared.getTopSize());
+        assertNull(cleared.getShoeSize());
+        assertNull(cleared.getShoeSystem());
     }
 
     @Test void testOwner_不同用户不可互相读取或覆盖() {
@@ -105,12 +113,12 @@ class BodyProfileTest {
 
     @Test void testJson_ID为字符串而BMI和版本为数值() throws Exception {
         var response = service.save(1, request(0));
-        var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+        var json = JsonConfig.apiMapper();
         var tree = json.readTree(json.writeValueAsString(response));
-        assertTrue(tree.get("id").isTextual());
+        assertTrue(tree.get("id").isString());
         assertTrue(tree.get("version").isInt());
         assertTrue(tree.get("bmi").isNumber());
-        assertTrue(tree.get("updateTime").isTextual());
+        assertTrue(tree.get("updateTime").isString());
         assertFalse(tree.has("userId"));
         assertFalse(tree.has("createUser"));
     }

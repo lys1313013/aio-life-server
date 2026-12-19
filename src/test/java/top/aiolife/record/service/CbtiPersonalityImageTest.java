@@ -1,9 +1,8 @@
 package top.aiolife.record.service;
 
+import tools.jackson.databind.json.JsonMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -36,7 +35,7 @@ class CbtiPersonalityImageTest {
     private final MinioUtil minio = mock(MinioUtil.class);
     private final CbtiConfig config = new CbtiConfig();
     private final CbtiServiceImpl service = new CbtiServiceImpl(personalities, mock(ICbtiResultMapper.class),
-            attachments, storage, new ObjectMapper(), minio, config);
+            attachments, storage, JsonMapper.builderWithJackson2Defaults().build(), minio, config);
 
     private CbtiPersonalityEntity personality() {
         var entity = new CbtiPersonalityEntity();
@@ -102,7 +101,7 @@ class CbtiPersonalityImageTest {
 
         service.uploadPersonalityImage(1L, "SUDO", new MockMultipartFile("file", "sudo.png", "image/png", ImageFixtures.image("png")));
 
-        verify(attachments).update(isNull(), any(Wrapper.class));
+        verify(attachments).update(isNull(), notNull());
         verify(attachments).insert(any(AttachmentEntity.class));
     }
 
@@ -120,7 +119,7 @@ class CbtiPersonalityImageTest {
         service.uploadPersonalityImage(1L, "SUDO", new MockMultipartFile("file", "sudo.png", "image/png", ImageFixtures.image("png")));
 
         verify(attachments, never()).insert(any(AttachmentEntity.class));
-        verify(attachments, never()).update(isNull(), any(Wrapper.class));
+        verify(attachments, never()).update(isNull(), notNull());
     }
 
     @Test

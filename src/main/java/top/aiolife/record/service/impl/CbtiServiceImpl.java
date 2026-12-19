@@ -2,10 +2,6 @@ package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -41,6 +37,10 @@ import top.aiolife.record.pojo.req.CbtiPersonalitySaveReq;
 import top.aiolife.record.pojo.vo.CbtiPersonalityAdminVO;
 import top.aiolife.record.service.ICbtiService;
 import top.aiolife.record.service.VideoCoverStorage;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * CBTI 服务实现类
@@ -295,30 +295,41 @@ public class CbtiServiceImpl implements ICbtiService {
         }
 
         CbtiPersonalityEntity entity = new CbtiPersonalityEntity();
-        fillEntity(entity, req, code, "新增失败: ");
+        fillEntity(entity, req, code);
         entity.fillCreateCommonField(userId);
         cbtiPersonalityMapper.insert(entity);
         return toAdminVO(entity, null);
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public CbtiPersonalityAdminVO updatePersonality(long userId, long id, CbtiPersonalitySaveReq req) {
         validateSaveReqForUpdate(req);
-
-        CbtiPersonalityEntity exist = cbtiPersonalityMapper.selectById(id);
-        if (exist == null || !Objects.equals(exist.getIsDeleted(), 0)) {
-            throw new ApiException(ResponseCodeConst.PARAM_FAIL, "记录不存在");
-        }
-
         String code = normalizeCode(req.getCode());
-        if (StringUtils.hasText(code) && existsCode(code, id)) {
+        if (code != null && existsCode(code, id)) {
             throw new ApiException(ResponseCodeConst.PARAM_FAIL, "code 已存在");
         }
 
-        fillEntity(exist, req, StringUtils.hasText(code) ? code : exist.getCode(), "更新失败: ");
-        exist.fillUpdateCommonField(userId);
-        cbtiPersonalityMapper.updateById(exist);
-        return toAdminVO(exist, loadImageUrls(List.of(exist)).get(exist.getId()));
+        var update = new LambdaUpdateWrapper<CbtiPersonalityEntity>()
+                .eq(CbtiPersonalityEntity::getId, id)
+                .set(code != null, CbtiPersonalityEntity::getCode, code)
+                .set(CbtiPersonalityEntity::getName, req.getName())
+                .set(CbtiPersonalityEntity::getVector, jsonField(req.getVector()))
+                .set(req.hasField("motto"), CbtiPersonalityEntity::getMotto, req.getMotto())
+                .set(req.hasField("color"), CbtiPersonalityEntity::getColor, req.getColor())
+                .set(req.hasField("description"), CbtiPersonalityEntity::getDescription, req.getDescription())
+                .set(req.hasField("techStack"), CbtiPersonalityEntity::getTechStack, req.getTechStack())
+                .set(req.hasField("spirit"), CbtiPersonalityEntity::getSpirit, req.getSpirit())
+                .set(req.hasField("strengths"), CbtiPersonalityEntity::getStrengths, jsonField(req.getStrengths()))
+                .set(req.hasField("weaknesses"), CbtiPersonalityEntity::getWeaknesses, jsonField(req.getWeaknesses()))
+                .set(req.getIsSpecial() != null, CbtiPersonalityEntity::getIsSpecial, Boolean.TRUE.equals(req.getIsSpecial()) ? 1 : 0)
+                .set(CbtiPersonalityEntity::getUpdateTime, LocalDateTime.now())
+                .set(CbtiPersonalityEntity::getUpdateUser, userId);
+        if (cbtiPersonalityMapper.update(null, update) != 1) {
+            throw new ApiException(ResponseCodeConst.PARAM_FAIL, "记录不存在");
+        }
+        var saved = cbtiPersonalityMapper.selectById(id);
+        return toAdminVO(saved, loadImageUrls(List.of(saved)).get(id));
     }
 
     @Override
@@ -475,7 +486,7 @@ public class CbtiServiceImpl implements ICbtiService {
         if (req == null) {
             throw new IllegalArgumentException("请求体不能为空");
         }
-        if (!isUpdate && !StringUtils.hasText(req.getCode())) {
+        if ((!isUpdate || req.getCode() != null) && !StringUtils.hasText(req.getCode())) {
             throw new IllegalArgumentException("code 不能为空");
         }
         if (StringUtils.hasText(req.getCode()) && req.getCode().length() > 20) {
@@ -489,7 +500,7 @@ public class CbtiServiceImpl implements ICbtiService {
         }
     }
 
-    private void fillEntity(CbtiPersonalityEntity entity, CbtiPersonalitySaveReq req, String code, String errorPrefix) {
+    private void fillEntity(CbtiPersonalityEntity entity, CbtiPersonalitySaveReq req, String code) {
         entity.setCode(code);
         entity.setName(req.getName());
         entity.setMotto(req.getMotto());
@@ -499,12 +510,17 @@ public class CbtiServiceImpl implements ICbtiService {
         entity.setSpirit(req.getSpirit());
         entity.setIsSpecial(Boolean.TRUE.equals(req.getIsSpecial()) ? 1 : 0);
 
+        entity.setVector(jsonField(req.getVector()));
+        entity.setStrengths(jsonField(Objects.requireNonNullElse(req.getStrengths(), List.of())));
+        entity.setWeaknesses(jsonField(Objects.requireNonNullElse(req.getWeaknesses(), List.of())));
+    }
+
+    private String jsonField(List<?> values) {
+        if (values == null) return null;
         try {
-            entity.setVector(objectMapper.writeValueAsString(req.getVector()));
-            entity.setStrengths(objectMapper.writeValueAsString(Objects.requireNonNullElse(req.getStrengths(), List.of())));
-            entity.setWeaknesses(objectMapper.writeValueAsString(Objects.requireNonNullElse(req.getWeaknesses(), List.of())));
-        } catch (JsonProcessingException e) {
-            throw new ApiException(ResponseCodeConst.COMMON_FAIL, errorPrefix + e.getMessage());
+            return objectMapper.writeValueAsString(values);
+        } catch (JacksonException e) {
+            throw new ApiException(ResponseCodeConst.COMMON_FAIL, "人格数据序列化失败");
         }
     }
 
@@ -636,11 +652,10 @@ public class CbtiServiceImpl implements ICbtiService {
         try {
             Map<String, String> files = new HashMap<>();
             for (JsonNode item : readJsonResource(PERSONALITIES_RESOURCE)) {
-                JsonNode code = item.get("code");
-                JsonNode image = item.get("image");
-                if (code != null && image != null
-                        && StringUtils.hasText(code.asText()) && StringUtils.hasText(image.asText())) {
-                    files.put(code.asText(), image.asText());
+                String code = item.path("code").asString("");
+                String image = item.path("image").asString("");
+                if (StringUtils.hasText(code) && StringUtils.hasText(image)) {
+                    files.put(code, image);
                 }
             }
             return files;

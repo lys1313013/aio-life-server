@@ -1,14 +1,17 @@
 package top.aiolife.record.pojo.req;
 
+import top.aiolife.core.web.UpdateFields;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
 
-/** 完整替换当前档案；可空业务字段传 null 表示清空。无用户、ID 或审计入参。 */
+/** 按版本更新当前档案，省略保留，传 null 清空。无用户、ID 或审计入参。 */
 @Getter
+@EqualsAndHashCode(callSuper = true)
 @Setter
-public class BodyProfileSaveReq {
+public class BodyProfileSaveReq extends UpdateFields {
     @NotNull(message = "请先读取当前档案")
     @Min(0)
     private Integer version;
@@ -80,4 +83,24 @@ public class BodyProfileSaveReq {
     @Pattern(regexp = "[0-9]{1,3}(\\.[0-9])?", message = "选项或鞋码格式不正确")
     @DecimalMin(value = "0.1", message = "请填写有效鞋码")
     private String shoeSize;
+
+    public void setHeightCm(BigDecimal value) { this.heightCm = provided("heightCm", value); }
+    public void setWeightKg(BigDecimal value) { this.weightKg = provided("weightKg", value); }
+    public void setBodyFatPercent(BigDecimal value) { this.bodyFatPercent = provided("bodyFatPercent", value); }
+    public void setShoulderWidthCm(BigDecimal value) { this.shoulderWidthCm = provided("shoulderWidthCm", value); }
+    public void setChestCm(BigDecimal value) { this.chestCm = provided("chestCm", value); }
+    public void setUpperArmCm(BigDecimal value) { this.upperArmCm = provided("upperArmCm", value); }
+    public void setForearmCm(BigDecimal value) { this.forearmCm = provided("forearmCm", value); }
+    public void setWaistCm(BigDecimal value) { this.waistCm = provided("waistCm", value); }
+    public void setHipCm(BigDecimal value) { this.hipCm = provided("hipCm", value); }
+    public void setThighCm(BigDecimal value) { this.thighCm = provided("thighCm", value); }
+    public void setCalfCm(BigDecimal value) { this.calfCm = provided("calfCm", value); }
+    public void setInseamCm(BigDecimal value) { this.inseamCm = provided("inseamCm", value); }
+    public void setGender(String value) { this.gender = provided("gender", value); }
+    public void setMeasurementSide(String value) { this.measurementSide = provided("measurementSide", value); }
+    public void setArmState(String value) { this.armState = provided("armState", value); }
+    public void setShoeSystem(String value) { this.shoeSystem = provided("shoeSystem", value); }
+    public void setTopSize(String value) { this.topSize = provided("topSize", value); }
+    public void setTrousersSize(String value) { this.trousersSize = provided("trousersSize", value); }
+    public void setShoeSize(String value) { this.shoeSize = provided("shoeSize", value); }
 }

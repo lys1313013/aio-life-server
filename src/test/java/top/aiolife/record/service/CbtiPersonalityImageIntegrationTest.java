@@ -1,6 +1,8 @@
 package top.aiolife.record.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.exc.InvalidNullException;
+import top.aiolife.config.JsonConfig;
+import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +22,7 @@ import top.aiolife.record.mapper.ICbtiPersonalityMapper;
 import top.aiolife.record.mapper.ICbtiResultMapper;
 import top.aiolife.record.mapper.PublicImageMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
+import top.aiolife.record.pojo.req.CbtiPersonalitySaveReq;
 import top.aiolife.record.service.impl.CbtiServiceImpl;
 import top.aiolife.support.AttachmentDatabaseFixture;
 import top.aiolife.system.mapper.StorageObjectMapper;
@@ -46,13 +49,41 @@ class CbtiPersonalityImageIntegrationTest extends AttachmentDatabaseFixture {
         var storage = proxy(new VideoCoverStorage(mapper(StorageObjectMapper.class), mock(StorageObjectLock.class),
                 mock(MinioUtil.class), new MinioConfig()));
         var service = proxy(new CbtiServiceImpl(mapper(ICbtiPersonalityMapper.class), mapper(ICbtiResultMapper.class),
-                mapper(IAttachmentMapper.class), storage, new ObjectMapper(), minio, new CbtiConfig()));
+                mapper(IAttachmentMapper.class), storage, JsonMapper.builderWithJackson2Defaults().build(), minio, new CbtiConfig()));
         controller = new CbtiAdminController(service);
     }
 
     @AfterEach
     void 清理人格夹具() {
         jdbc.update("DELETE FROM cbti_personality WHERE id IN (?, ?)", SUDO, JAVA);
+    }
+
+    @Test
+    void 更新人格保留省略字段并区分空集合显式清空与关闭开关() throws Exception {
+        jdbc.update("""
+                UPDATE cbti_personality SET is_special=1, motto='格言', spirit='精神',
+                    strengths='["优势"]'::jsonb, weaknesses='["弱点"]'::jsonb WHERE id=?
+                """, SUDO);
+        var json = JsonConfig.apiMapper();
+        var change = json.readValue("""
+                {"name":"新名字","vector":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"motto":null}
+                """, CbtiPersonalitySaveReq.class);
+        var updated = controller.update("42", "1", change).getData();
+        assertEquals("SUDO", updated.getCode());
+        assertTrue(updated.getIsSpecial());
+        assertNull(updated.getMotto());
+        assertEquals("精神", updated.getSpirit());
+        assertEquals(List.of("优势"), updated.getStrengths());
+
+        change.setIsSpecial(false);
+        change.setStrengths(List.of());
+        change.setWeaknesses(null);
+        var cleared = controller.update("42", "1", change).getData();
+        assertFalse(cleared.getIsSpecial());
+        assertEquals(List.of(), cleared.getStrengths());
+        assertNull(cleared.getWeaknesses());
+        assertThrows(InvalidNullException.class,
+                () -> json.readValue("{\"isSpecial\":null}", CbtiPersonalitySaveReq.class));
     }
 
     @Test
