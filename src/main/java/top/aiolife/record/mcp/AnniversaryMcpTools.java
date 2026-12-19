@@ -1,7 +1,7 @@
 package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.stp.StpUtil;
-import dev.langchain4j.agent.tool.Tool;
+import top.aiolife.mcp.annotation.McpTool;
 import lombok.RequiredArgsConstructor;
 import org.springframework.util.StringUtils;
 import top.aiolife.mcp.annotation.McpToolProvider;
@@ -36,7 +36,7 @@ public class AnniversaryMcpTools {
 
     private final IAnniversaryRecordService anniversaryRecordService;
 
-    @Tool("查询纪念日/倒数日，daysRemaining 由后端计算（正数=还有 N 天，负数=已过 N 天），纪念日按下一次发生计算并跨年生效，供 AI 主动提醒临近日子")
+    @McpTool("查询纪念日/倒数日，daysRemaining 由后端计算（正数=还有 N 天，负数=已过 N 天），纪念日按下一次发生计算并跨年生效，供 AI 主动提醒临近日子")
     public List<AnniversaryMcpVO> anniversary_query(AnniversaryQueryMcpReq req) {
         long userId = StpUtil.getLoginIdAsLong();
 

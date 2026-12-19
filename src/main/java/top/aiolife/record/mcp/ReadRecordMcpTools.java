@@ -1,6 +1,6 @@
 package top.aiolife.record.mcp;
 
-import dev.langchain4j.agent.tool.Tool;
+import top.aiolife.mcp.annotation.McpTool;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +32,7 @@ public class ReadRecordMcpTools {
 
     private final ReadRecordController readRecordController;
 
-    @Tool("分页查询阅读记录，供 AI 感知读书进度，status 以中文语义返回")
+    @McpTool("分页查询阅读记录，供 AI 感知读书进度，status 以中文语义返回")
     public ReadRecordPageMcpVO read_record_query(ReadRecordQueryMcpReq req) {
         ReadRecordQuery query = new ReadRecordQuery();
         query.setTitle(req.getTitle());

@@ -1,16 +1,13 @@
 package top.aiolife.mcp.registry;
 
-import dev.langchain4j.agent.tool.Tool;
-import dev.langchain4j.agent.tool.ToolSpecification;
-import dev.langchain4j.agent.tool.ToolSpecifications;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
-import top.aiolife.mcp.adapter.LangChain4jToolSchemaAdapter;
+import top.aiolife.mcp.adapter.McpToolSchemaAdapter;
+import top.aiolife.mcp.annotation.McpTool;
 import top.aiolife.mcp.annotation.McpToolProvider;
 
 import jakarta.annotation.PostConstruct;
@@ -31,7 +28,7 @@ import java.util.Objects;
 public class McpToolRegistry {
 
     private final ApplicationContext applicationContext;
-    private final LangChain4jToolSchemaAdapter schemaAdapter;
+    private final McpToolSchemaAdapter schemaAdapter;
 
     private final Map<String, RegisteredMcpTool> registeredTools = new LinkedHashMap<>();
 
@@ -53,23 +50,22 @@ public class McpToolRegistry {
     private void registerTools(Object bean) {
         Class<?> targetClass = AopUtils.getTargetClass(Objects.requireNonNull(bean));
         for (Method method : targetClass.getDeclaredMethods()) {
-            if (method.getAnnotation(Tool.class) == null) {
+            McpTool metadata = method.getAnnotation(McpTool.class);
+            if (metadata == null) {
                 continue;
             }
             if (method.getParameterCount() > 1) {
                 throw new IllegalStateException("MCP 工具目前最多支持单个入参方法: " + method);
             }
-            ToolSpecification toolSpecification = ToolSpecifications.toolSpecificationFrom(method);
-            String toolName = toolSpecification.name();
-            String description = toolSpecification.description();
-            McpSchema.Tool mcpTool = schemaAdapter.toMcpTool(toolName, description, method, toolSpecification);
+            String toolName = method.getName();
+            String description = metadata.value();
+            McpSchema.Tool mcpTool = schemaAdapter.toMcpTool(method, description);
             RegisteredMcpTool registeredMcpTool = new RegisteredMcpTool(
                     toolName,
                     description,
                     bean,
                     method,
                     method.getParameterCount() > 0 ? method.getParameterTypes()[0] : null,
-                    toolSpecification,
                     mcpTool
             );
             RegisteredMcpTool existing = registeredTools.putIfAbsent(toolName, registeredMcpTool);
@@ -89,7 +85,6 @@ public class McpToolRegistry {
             Object bean,
             Method method,
             Class<?> inputType,
-            ToolSpecification toolSpecification,
             McpSchema.Tool mcpTool) {
     }
 }

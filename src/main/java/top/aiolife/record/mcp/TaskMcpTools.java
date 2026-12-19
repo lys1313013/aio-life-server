@@ -1,7 +1,7 @@
 package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.stp.StpUtil;
-import dev.langchain4j.agent.tool.Tool;
+import top.aiolife.mcp.annotation.McpTool;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import top.aiolife.core.constant.ResponseCodeConst;
@@ -28,7 +28,7 @@ import top.aiolife.record.service.ITaskService;
 public class TaskMcpTools {
     private final ITaskService tasks;
 
-    @Tool("分页查询当前用户的项目，返回 items/total。新增任务时可选用其中的项目 ID")
+    @McpTool("分页查询当前用户的项目，返回 items/total。新增任务时可选用其中的项目 ID")
     public PageResp<TaskProjectVO> task_project_list(TaskListMcpReq req) {
         var query = new TaskProjectPageQuery();
         query.setPage(req.getPage() == null ? 1 : req.getPage());
@@ -37,7 +37,7 @@ public class TaskMcpTools {
         return tasks.projects(StpUtil.getLoginIdAsLong(), query);
     }
 
-    @Tool("分页查询当前用户的全部任务，包含独立任务与项目任务。根据 items/total 继续翻页，修改前读取任务 id 和 version")
+    @McpTool("分页查询当前用户的全部任务，包含独立任务与项目任务。根据 items/total 继续翻页，修改前读取任务 id 和 version")
     public PageResp<TaskVO> task_list(TaskListMcpReq req) {
         var query = new TaskPageQuery();
         query.setPage(req.getPage() == null ? 1 : req.getPage());
@@ -46,7 +46,7 @@ public class TaskMcpTools {
         return tasks.tasks(StpUtil.getLoginIdAsLong(), query);
     }
 
-    @Tool("创建待开始的任务。省略 projectId 创建独立任务，返回创建后的任务")
+    @McpTool("创建待开始的任务。省略 projectId 创建独立任务，返回创建后的任务")
     public TaskVO task_save(TaskSaveMcpReq req) {
         var task = new TaskCreateReq();
         task.setTitle(req.getTitle());
@@ -60,7 +60,7 @@ public class TaskMcpTools {
         return tasks.create(StpUtil.getLoginIdAsLong(), task);
     }
 
-    @Tool("更新已有任务并返回最新任务。id、version 必填，title/status/priority/isStarred 至少传一项，省略或 null 保留原值")
+    @McpTool("更新已有任务并返回最新任务。id、version 必填，title/status/priority/isStarred 至少传一项，省略保留，不接受 null")
     public TaskVO task_update(TaskUpdateMcpReq req) {
         if (req.getTitle() == null && req.getPriority() == null && req.getStatus() == null && req.getIsStarred() == null) {
             throw new IllegalArgumentException("至少提供一个要修改的任务字段");

@@ -1,7 +1,5 @@
 package top.aiolife.mcp.adapter;
 
-import dev.langchain4j.agent.tool.ToolSpecification;
-import dev.langchain4j.model.output.structured.Description;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springframework.stereotype.Component;
 import jakarta.validation.constraints.Max;
@@ -11,6 +9,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import io.swagger.v3.oas.annotations.media.Schema;
+import top.aiolife.mcp.annotation.McpDescription;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
@@ -30,42 +29,37 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
- * LangChain4j 工具 schema 适配器
+ * 依据方法参数、字段说明和校验约束构建 MCP SDK 工具定义。
  *
  * @author Lys
  * @date 2026/04/25
  */
 @Component
-public class LangChain4jToolSchemaAdapter {
+public class McpToolSchemaAdapter {
 
-    public McpSchema.Tool toMcpTool(String name,
-                                    String description,
-                                    Method method,
-                                    ToolSpecification toolSpecification) {
+    public McpSchema.Tool toMcpTool(Method method, String description) {
+        String name = method.getName();
         Map<String, Object> schemaMap;
         if (method.getParameterCount() == 0) {
             schemaMap = objectSchema(Map.of(), List.of(), false);
         } else {
-            schemaMap = buildSchema(method.getGenericParameterTypes()[0], "");
+            schemaMap = buildSchema(method.getGenericParameterTypes()[0]);
         }
-        return McpSchema.Tool.builder()
-                .name(name)
+        return McpSchema.Tool.builder(name, schemaMap)
                 .title(name)
-                .description(description != null ? description : toolSpecification.description())
-                .inputSchema(schemaMap)
+                .description(description)
                 .annotations(new McpSchema.ToolAnnotations(name, false, false, false, false, null))
-                .meta(toolSpecification.metadata())
+                .meta(Map.of())
                 .build();
     }
 
-    private Map<String, Object> buildSchema(Type type, String path) {
+    private Map<String, Object> buildSchema(Type type) {
         if (type instanceof GenericArrayType genericArrayType) {
             Map<String, Object> schema = new LinkedHashMap<>();
             schema.put("type", "array");
-            schema.put("items", buildSchema(genericArrayType.getGenericComponentType(), appendArray(path)));
+            schema.put("items", buildSchema(genericArrayType.getGenericComponentType()));
             return schema;
         }
 
@@ -97,7 +91,7 @@ public class LangChain4jToolSchemaAdapter {
         if (rawClass.isArray()) {
             Map<String, Object> schema = new LinkedHashMap<>();
             schema.put("type", "array");
-            schema.put("items", buildSchema(rawClass.getComponentType(), appendArray(path)));
+            schema.put("items", buildSchema(rawClass.getComponentType()));
             return schema;
         }
         if (Collection.class.isAssignableFrom(rawClass)) {
@@ -107,7 +101,7 @@ public class LangChain4jToolSchemaAdapter {
             }
             Map<String, Object> schema = new LinkedHashMap<>();
             schema.put("type", "array");
-            schema.put("items", buildSchema(itemType, appendArray(path)));
+            schema.put("items", buildSchema(itemType));
             return schema;
         }
         if (Map.class.isAssignableFrom(rawClass) || Object.class.equals(rawClass)) {
@@ -117,11 +111,10 @@ public class LangChain4jToolSchemaAdapter {
         Map<String, Object> properties = new LinkedHashMap<>();
         List<String> required = new ArrayList<>();
         for (Field field : collectFields(rawClass)) {
-            String fieldPath = path.isEmpty() ? field.getName() : path + "." + field.getName();
-            Map<String, Object> fieldSchema = buildSchema(field.getGenericType(), fieldPath);
-            Description desc = field.getAnnotation(Description.class);
-            if (desc != null && desc.value().length > 0) {
-                fieldSchema.put("description", String.join("\n", desc.value()));
+            Map<String, Object> fieldSchema = buildSchema(field.getGenericType());
+            McpDescription desc = field.getAnnotation(McpDescription.class);
+            if (desc != null) {
+                fieldSchema.put("description", desc.value());
             }
             Schema declared = field.getAnnotation(Schema.class);
             if (declared != null) {
@@ -184,10 +177,6 @@ public class LangChain4jToolSchemaAdapter {
         schema.put("additionalProperties", additionalProperties);
         schema.put("definitions", Map.of());
         return schema;
-    }
-
-    private String appendArray(String path) {
-        return path.isEmpty() ? "[]" : path + "[]";
     }
 
     private Class<?> rawClass(Type type) {

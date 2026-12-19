@@ -2,7 +2,7 @@ package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.bean.BeanUtil;
-import dev.langchain4j.agent.tool.Tool;
+import top.aiolife.mcp.annotation.McpTool;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -32,7 +32,7 @@ public class RecordMcpTools {
     private final ITimeTrackerCategoryService timeTrackerCategoryService;
     private final SecondaryLockGuard secondaryLockGuard;
 
-    @Tool("查询指定日期范围内的所有时间记录，包含时迹描述（备注），以及仅有运动名称和运动次数的运动明细")
+    @McpTool("查询指定日期范围内的所有时间记录，包含时迹描述（备注），以及仅有运动名称和运动次数的运动明细")
     public List<TimeRecordDateRangeVO> time_record_queryByDateRange(TimeRecordDateRangeMcpReq req) {
         long userId = StpUtil.getLoginIdAsLong();
         var records = timeRecordService.queryByDateRangeForAI(userId, req.getStartDate(), req.getEndDate());
@@ -42,7 +42,7 @@ public class RecordMcpTools {
         return records;
     }
 
-    @Tool("新增时迹；省略起止分钟时追加今天末条记录之后至当前时刻。补记历史日期或指定时段须同时提供 startMinute/endMinute（0–1439，闭区间）")
+    @McpTool("新增时迹；省略起止分钟时追加今天末条记录之后至当前时刻。补记历史日期或指定时段须同时提供 startMinute/endMinute（0–1439，闭区间）")
     public String time_record_save(TimeRecordSaveMcpReq req) {
         TimeRecordReq actualReq = new TimeRecordReq();
         BeanUtil.copyProperties(req, actualReq);
@@ -90,7 +90,7 @@ public class RecordMcpTools {
                 startTimeStr, endTimeStr, endMinute - startMinute + 1);
     }
 
-    @Tool("修改当前用户已有时迹。id 必填，其余字段至少提供一个非 null 值。只更新提供的非 null 字段。已有运动明细随日期迁移，阅读／观影关联保持原值")
+    @McpTool("修改当前用户已有时迹。id 必填，至少提供一个修改字段。省略保留，不接受 null，标题和描述用空字符串清空。已有运动明细随日期迁移，阅读／观影关联保持原值")
     public boolean time_record_update(TimeRecordUpdateMcpReq req) {
         if (req.getCategoryId() == null && req.getDate() == null && req.getStartMinute() == null
                 && req.getEndMinute() == null && req.getTitle() == null && req.getDescription() == null) {
@@ -107,13 +107,13 @@ public class RecordMcpTools {
         return true;
     }
 
-    @Tool("保存一条闪念，可填写备注")
+    @McpTool("保存一条闪念，可填写备注")
     public boolean thought_save(ThoughtSaveReq req) {
         thoughtCreationService.create(StpUtil.getLoginIdAsLong(), req);
         return true;
     }
 
-    @Tool("查询用户的所有时迹分类（含合并的公共分类）")
+    @McpTool("查询用户的所有时迹分类（含合并的公共分类）")
     public List<TimeTrackerCategoryMcpVO> time_tracker_category_list() {
         var items = RecordApiConvertor.INSTANCE.toTimeTrackerCategoryVOList(
                 timeTrackerCategoryService.listUserVisibleCategories(StpUtil.getLoginIdAsLong()));

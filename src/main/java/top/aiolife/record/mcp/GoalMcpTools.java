@@ -6,7 +6,7 @@ import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.query.QueryOrder;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import dev.langchain4j.agent.tool.Tool;
+import top.aiolife.mcp.annotation.McpTool;
 import lombok.RequiredArgsConstructor;
 import org.springframework.util.StringUtils;
 import top.aiolife.mcp.annotation.McpToolProvider;
@@ -38,7 +38,7 @@ public class GoalMcpTools {
 
     private final IGoalService goalService;
 
-    @Tool("分页查询目标列表及进度，返回中文语义的目标类型与状态，含父子层级（parentId）与子目标完成情况，供 AI 感知用户正在追求什么")
+    @McpTool("分页查询目标列表及进度，返回中文语义的目标类型与状态，含父子层级（parentId）与子目标完成情况，供 AI 感知用户正在追求什么")
     public GoalPageMcpVO goal_query(GoalQueryMcpReq req) {
         long userId = StpUtil.getLoginIdAsLong();
 
@@ -95,7 +95,7 @@ public class GoalMcpTools {
                 .build();
     }
 
-    @Tool("更新目标进展：修改当前进度值和/或状态（in_progress/completed/on_hold），目标须属于当前用户；已完成时自动记录完成时间并补齐进度，进行中时清除完成时间")
+    @McpTool("更新目标进展：修改当前进度值和/或状态（in_progress/completed/on_hold），省略保留，不接受 null，目标须属于当前用户；已完成时自动记录完成时间并补齐进度，进行中时清除完成时间")
     public String goal_progress_update(GoalProgressUpdateMcpReq req) {
         if (req.getGoalId() == null) {
             throw new IllegalArgumentException("目标ID不能为空");

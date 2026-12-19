@@ -1,12 +1,11 @@
 package top.aiolife.mcp.invoker;
 
 import jakarta.validation.Validator;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.mcp.auth.McpSaTokenScope;
 import top.aiolife.mcp.registry.McpToolRegistry;
 import top.aiolife.sso.service.SecondaryLockGuard;
@@ -76,7 +75,7 @@ public class McpToolInvoker {
         return tool.method().invoke(tool.bean(), input);
     }
 
-    private String toJson(Object result) throws JsonProcessingException {
+    private String toJson(Object result) {
         if (result instanceof String value) {
             return value;
         }

@@ -1,6 +1,6 @@
 package top.aiolife.record.mcp;
 
-import dev.langchain4j.agent.tool.Tool;
+import top.aiolife.mcp.annotation.McpTool;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +32,7 @@ public class MovieMcpTools {
 
     private final MovieController movieController;
 
-    @Tool("分页查询观影记录，供 AI 感知观影进度，status 以中文语义返回")
+    @McpTool("分页查询观影记录，供 AI 感知观影进度，status 以中文语义返回")
     public MoviePageMcpVO movie_query(MovieQueryMcpReq req) {
         MovieQuery query = new MovieQuery();
         query.setTitle(req.getTitle());

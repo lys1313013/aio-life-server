@@ -1,6 +1,6 @@
 package top.aiolife.record.mcp;
 
-import cn.dev33.satoken.context.SaTokenContext;
+import cn.dev33.satoken.context.SaTokenContextForReadOnly;
 import cn.dev33.satoken.context.model.SaRequest;
 import cn.dev33.satoken.context.model.SaResponse;
 import cn.dev33.satoken.context.model.SaStorage;
@@ -9,7 +9,7 @@ import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
 
-public class DummySaTokenContext implements SaTokenContext {
+public class DummySaTokenContext implements SaTokenContextForReadOnly {
     private final SaStorage storage = new SaStorage() {
         private final Map<String, Object> map = new HashMap<>();
         @Override public Object getSource() { return map; }
@@ -37,5 +37,5 @@ public class DummySaTokenContext implements SaTokenContext {
     @Override
     public SaStorage getStorage() { return storage; }
     @Override
-    public boolean matchPath(String pattern, String path) { return false; }
+    public boolean isValid() { return true; }
 }

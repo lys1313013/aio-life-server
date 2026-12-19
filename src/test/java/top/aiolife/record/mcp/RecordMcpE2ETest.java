@@ -2,11 +2,10 @@ package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.context.SaTokenContext;
-import cn.dev33.satoken.context.second.SaTokenSecondContext;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
-import cn.dev33.satoken.dao.SaTokenDaoRedisJackson;
-import cn.dev33.satoken.spring.SaTokenContextForSpringInJakartaServlet;
+import cn.dev33.satoken.dao.SaTokenDaoForRedisTemplate;
+import cn.dev33.satoken.context.SaTokenContextForThreadLocal;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
 import io.modelcontextprotocol.client.McpClient;
@@ -16,7 +15,9 @@ import io.modelcontextprotocol.spec.McpSchema;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -35,7 +36,6 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Primary;
-import top.aiolife.config.SaTokenConfig;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.mcp.auth.McpSaTokenScope;
 import top.aiolife.record.api.*;
@@ -57,10 +57,6 @@ import top.aiolife.record.service.ITaskService;
 import top.aiolife.record.service.ITimeRecordService;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
 import top.aiolife.record.service.ThoughtCreationService;
-import top.aiolife.sso.interceptor.ApiKeyInterceptor;
-import top.aiolife.sso.interceptor.SecondaryLockInterceptor;
-import top.aiolife.sso.interceptor.UserLastActiveInterceptor;
-import top.aiolife.sso.service.AccountStatusGuard;
 import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.sso.util.SecondaryLockSession;
 
@@ -68,8 +64,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = RecordMcpE2ETest.MinimalTestApp.class, properties = {
         "spring.main.allow-bean-definition-overriding=true",
-        "sa-token.is-read-redis=false",
-        "sa-token.is-write-redis=false",
         "server.servlet.context-path=/"
 })
 public class RecordMcpE2ETest {
@@ -89,13 +83,12 @@ public class RecordMcpE2ETest {
     private McpSyncClient mcpClient;
     private StpLogic originalStpLogic;
     private SaTokenContext originalSaTokenContext;
-    private SaTokenSecondContext originalSaTokenSecondContext;
 
     @Configuration
     @EnableAutoConfiguration(exclude = {
             DataSourceAutoConfiguration.class,
             DataSourceTransactionManagerAutoConfiguration.class,
-            SaTokenDaoRedisJackson.class
+            SaTokenDaoForRedisTemplate.class
     })
     @ComponentScan(basePackages = {
             "top.aiolife.mcp",
@@ -185,27 +178,16 @@ public class RecordMcpE2ETest {
         originalStpLogic = StpUtil.getStpLogic();
         // Spring 可能复用测试上下文，但 SaManager 的全局状态会被其他测试替换。
         originalSaTokenContext = SaManager.getSaTokenContext();
-        originalSaTokenSecondContext = SaManager.getSaTokenSecondContext();
-        SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
-        // MCP 工具在工作线程执行，复用生产环境的线程本地上下文。
-        new SaTokenConfig(Mockito.mock(ApiKeyInterceptor.class), Mockito.mock(SecondaryLockInterceptor.class),
-                Mockito.mock(UserLastActiveInterceptor.class), Mockito.mock(AccountStatusGuard.class)).initSecondContext();
+        SaManager.setSaTokenContext(new SaTokenContextForThreadLocal());
+        // 只模拟 HTTP 入口的登录结果。工作线程通过真实的身份切换读取用户 ID。
         StpLogic mockLogic = new StpLogic("login") {
             @Override
-            public long getLoginIdAsLong() {
-                return 1L;
-            }
-            @Override
             public Object getLoginIdDefaultNull() {
-                return 1L;
+                return isSwitch() ? super.getLoginIdDefaultNull() : 1L;
             }
             @Override
             public String getTokenValue() {
                 return isSwitch() ? null : "mcp-login-session";
-            }
-            @Override
-            public void checkLogin() {
-                // 不做任何检查
             }
         };
         StpUtil.setStpLogic(mockLogic);
@@ -225,8 +207,11 @@ public class RecordMcpE2ETest {
             // StpUtil 是全局状态，不能让 MCP 的测试身份影响后续真实鉴权测试。
             StpUtil.setStpLogic(originalStpLogic);
             SaManager.setSaTokenContext(originalSaTokenContext);
-            SaManager.setSaTokenSecondContext(originalSaTokenSecondContext);
         }
+    }
+
+    private McpSchema.CallToolResult callTool(String name, Map<String, Object> arguments) {
+        return mcpClient.callTool(new McpSchema.CallToolRequest(name, arguments, null));
     }
 
     @Test
@@ -260,21 +245,21 @@ public class RecordMcpE2ETest {
             assertEquals("string", schema.get("type"));
             assertEquals("^[1-9][0-9]*$", schema.get("pattern"));
         }
-        var thought = mcpClient.callTool(new McpSchema.CallToolRequest("thought_save", Map.of()));
+        var thought = callTool("thought_save", Map.of());
         assertTrue(thought.isError());
         assertTrue(((McpSchema.TextContent) thought.content().getFirst()).text().contains("content"));
-        var priority = mcpClient.callTool(new McpSchema.CallToolRequest("task_save",
-                Map.of("projectId", "9007199254740993", "title", "模拟待办", "priority", 3)));
+        var priority = callTool("task_save",
+                Map.of("projectId", "9007199254740993", "title", "模拟待办", "priority", 3));
         assertTrue(priority.isError());
         assertTrue(((McpSchema.TextContent) priority.content().getFirst()).text().contains("priority"));
-        var numericId = mcpClient.callTool(new McpSchema.CallToolRequest("task_update",
-                Map.of("id", 9007199254740993L, "version", 0, "status", 2)));
+        var numericId = callTool("task_update",
+                Map.of("id", 9007199254740993L, "version", 0, "status", 2));
         assertTrue(numericId.isError());
         for (var args : List.of(Map.<String, Object>of("id", "1", "version", 0),
                 Map.<String, Object>of("id", "1", "priority", 0),
                 Map.<String, Object>of("id", "1", "version", 0, "status", 3),
                 Map.<String, Object>of("id", "1", "version", 0, "isStarred", 2))) {
-            assertTrue(mcpClient.callTool(new McpSchema.CallToolRequest("task_update", args)).isError());
+            assertTrue(callTool("task_update", args).isError());
         }
         Mockito.verifyNoInteractions(taskService);
     }
@@ -284,14 +269,21 @@ public class RecordMcpE2ETest {
         TaskVO task = new TaskVO();
         task.setId(2112457917496135682L);
         task.setVersion(1);
+        task.setPlannedDate(LocalDate.of(2026, 11, 21));
+        task.setStartTime(LocalDateTime.of(2026, 11, 21, 8, 30));
         Mockito.when(taskService.state(Mockito.eq(1L), Mockito.eq(task.getId()), Mockito.any())).thenReturn(task);
         mcpClient.initialize();
-        var result = mcpClient.callTool(new McpSchema.CallToolRequest("task_update",
-                Map.of("id", "2112457917496135682", "version", 0, "isStarred", 0, "status", 0)));
+        var result = callTool("task_update",
+                Map.of("id", "2112457917496135682", "version", 0, "isStarred", 0, "status", 0));
 
         assertFalse(result.isError());
         String content = ((McpSchema.TextContent) result.content().getFirst()).text();
-        assertTrue(content.contains("\"2112457917496135682\""), content);
+        var json = JsonConfig.apiMapper().readTree(content);
+        assertEquals("2112457917496135682", json.path("id").stringValue());
+        assertTrue(json.path("version").isIntegralNumber());
+        assertEquals(1, json.path("version").intValue());
+        assertEquals("2026-11-21", json.path("plannedDate").stringValue());
+        assertEquals("2026-11-21 08:30:00", json.path("startTime").stringValue());
         var captured = ArgumentCaptor.forClass(TaskStateReq.class);
         Mockito.verify(taskService).state(Mockito.eq(1L), Mockito.eq(task.getId()), captured.capture());
         assertEquals(0, captured.getValue().getVersion());
@@ -304,8 +296,8 @@ public class RecordMcpE2ETest {
         Mockito.when(taskService.state(Mockito.anyLong(), Mockito.anyLong(), Mockito.any()))
                 .thenThrow(new IllegalArgumentException("任务不存在或无权限"));
         mcpClient.initialize();
-        var result = mcpClient.callTool(new McpSchema.CallToolRequest(
-                "task_update", Map.of("id", "2112457917496135682", "version", 0, "isStarred", 1)));
+        var result = callTool(
+                "task_update", Map.of("id", "2112457917496135682", "version", 0, "isStarred", 1));
 
         assertTrue(result.isError());
         assertTrue(((McpSchema.TextContent) result.content().getFirst()).text().contains("无权限"));
@@ -314,15 +306,17 @@ public class RecordMcpE2ETest {
     @Test
     void testCallTimeRecordSaveTool() {
         Mockito.doAnswer(call -> {
+            assertTrue(StpUtil.isSwitch());
+            assertEquals(1L, StpUtil.getLoginIdAsLong());
             assertEquals(SecondaryLockSession.hash("mcp-login-session"), SecondaryLockSession.currentHash());
             return null;
         }).when(secondaryLockGuard).checkTool("time_record_save");
         mcpClient.initialize();
 
-        McpSchema.CallToolResult result = mcpClient.callTool(new McpSchema.CallToolRequest(
+        McpSchema.CallToolResult result = callTool(
                 "time_record_save",
                 Map.of("date", "2026-05-21", "title", "Test", "startMinute", 600, "endMinute", 659)
-        ));
+        );
 
         assertNotNull(result);
         if (result.isError()) {
@@ -345,8 +339,8 @@ public class RecordMcpE2ETest {
         Map<?, ?> idSchema = assertInstanceOf(Map.class, properties.get("id"));
         assertEquals("string", idSchema.get("type"));
 
-        var result = mcpClient.callTool(new McpSchema.CallToolRequest(tool.name(),
-                Map.of("id", "9007199254740993", "date", "2026-11-21", "startMinute", 0, "description", "")));
+        var result = callTool(tool.name(),
+                Map.of("id", "9007199254740993", "date", "2026-11-21", "startMinute", 0, "description", ""));
 
         assertFalse(result.isError(), () -> result.content().toString());
         assertEquals("true", ((McpSchema.TextContent) result.content().getFirst()).text());
@@ -366,13 +360,18 @@ public class RecordMcpE2ETest {
         Mockito.clearInvocations(timeRecordService);
         mcpClient.initialize();
         String id = "9007199254740993";
+        var nullMinute = new HashMap<String, Object>();
+        nullMinute.put("id", id);
+        nullMinute.put("startMinute", null);
+        nullMinute.put("title", "通勤");
         for (Map<String, Object> arguments : List.<Map<String, Object>>of(
+                nullMinute,
                 Map.of("title", "通勤"), Map.of("id", 9007199254740993L, "title", "通勤"),
                 Map.of("id", id), Map.of("id", id, "startMinute", -1), Map.of("id", id, "endMinute", 1440),
                 Map.of("id", id, "startMinute", 0.5), Map.of("id", id, "endMinute", "599"),
                 Map.of("id", id, "categoryId", "9223372036854775808"), Map.of("id", id, "date", "2026-02-30"),
                 Map.of("id", id, "exercises", List.of()))) {
-            var result = mcpClient.callTool(new McpSchema.CallToolRequest("time_record_update", arguments));
+            var result = callTool("time_record_update", arguments);
             assertTrue(result.isError(), () -> "应拒绝参数 " + arguments);
         }
         Mockito.verifyNoInteractions(timeRecordService);
@@ -382,10 +381,10 @@ public class RecordMcpE2ETest {
     void testCallTimeRecordQueryByDateRange() {
         mcpClient.initialize();
 
-        McpSchema.CallToolResult result = mcpClient.callTool(new McpSchema.CallToolRequest(
+        McpSchema.CallToolResult result = callTool(
                 "time_record_queryByDateRange",
                 Map.of("startDate", "2026-05-01", "endDate", "2026-05-21")
-        ));
+        );
 
         assertNotNull(result);
         if (result.isError()) {

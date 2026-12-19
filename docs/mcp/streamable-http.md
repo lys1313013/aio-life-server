@@ -82,7 +82,7 @@ curl -X POST 'http://localhost:45678/api/mcp' \
 
 ## 新增工具
 
-1. 定义 `@McpToolProvider` 类，在方法上使用 LangChain4j `@Tool`，参数 DTO 字段使用 `@Description`。
-2. 注册器 `McpToolRegistry` 自动扫描；当前方法只允许零参数或单参数，不依赖 Controller 的 `@McpOperation`。
+1. 定义 `@McpToolProvider` 类，用 `@McpTool("工具说明")` 标记方法。方法名就是客户端调用的工具名。
+2. 方法只接受零个参数或一个 DTO。DTO 字段使用 `@McpDescription` 和实际需要的校验注解，未指定说明时沿用 `@Schema` 的描述。`McpToolRegistry` 扫描方法，由 `McpToolSchemaAdapter` 直接构建官方 SDK 的 `McpSchema.Tool` 和输入 Schema。
 3. 复用已有 Service／Controller 业务规则，确保当前用户、菜单二级锁、逻辑删除及关联归属一致。
 4. 通过 `tools/list` 核对名称及 Schema，并验证成功、错误、用户隔离和长 ID。源码注册成功不等于真实客户端或发布环境已验证。

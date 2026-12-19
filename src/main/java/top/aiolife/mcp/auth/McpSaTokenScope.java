@@ -1,10 +1,10 @@
 package top.aiolife.mcp.auth;
 
-import cn.dev33.satoken.context.SaHolder;
-import cn.dev33.satoken.context.SaTokenContextForThreadLocalStorage;
+import cn.dev33.satoken.context.SaTokenContextForThreadLocalStaff;
 import cn.dev33.satoken.context.model.SaRequest;
 import cn.dev33.satoken.context.model.SaResponse;
 import cn.dev33.satoken.context.model.SaStorage;
+import cn.dev33.satoken.context.model.SaTokenContextModelBox;
 import cn.dev33.satoken.stp.StpUtil;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -55,58 +55,36 @@ public final class McpSaTokenScope {
             return supplier.get();
         }
 
-        SaTokenContextForThreadLocalStorage.Box originalBox = SaTokenContextForThreadLocalStorage.getBox();
-        SaTokenContextForThreadLocalStorage.setBox(SimpleSaRequest.INSTANCE, SimpleSaResponse.INSTANCE, new SimpleSaStorage());
+        // 每次工具调用使用独立的 Storage，即便复用同一份 Servlet 请求也不能继承外层身份或摘要。
+        SaTokenContextModelBox originalBox = SaTokenContextForThreadLocalStaff.getModelBoxOrNull();
+        var storage = new SimpleSaStorage();
+        SaTokenContextForThreadLocalStaff.setModelBox(SimpleSaRequest.INSTANCE, SimpleSaResponse.INSTANCE, storage);
         try {
-            SaStorage storage = SaHolder.getStorage();
-            String key = SecondaryLockSession.MCP_SESSION_HASH;
-            Object previousHash = storage.get(key);
-            if (sessionHash == null) storage.delete(key);
-            else storage.set(key, sessionHash);
+            if (sessionHash != null) storage.set(SecondaryLockSession.MCP_SESSION_HASH, sessionHash);
+            StpUtil.switchTo(loginId);
             try {
-                return runWithSwitchLoginId(loginId, supplier);
+                return supplier.get();
             } finally {
-                if (previousHash == null) storage.delete(key);
-                else storage.set(key, previousHash);
+                StpUtil.endSwitch();
             }
         } finally {
+            storage.delete(SecondaryLockSession.MCP_SESSION_HASH);
             restoreOriginalBox(originalBox);
         }
     }
 
-    private static <T> T runWithSwitchLoginId(Object loginId, ThrowingSupplier<T> supplier) throws Exception {
-        final Holder<T> holder = new Holder<>();
-        final Holder<Exception> exceptionHolder = new Holder<>();
-        StpUtil.switchTo(loginId, () -> {
-            try {
-                holder.value = supplier.get();
-            } catch (Exception exception) {
-                exceptionHolder.value = exception;
-            }
-        });
-        if (exceptionHolder.value != null) {
-            throw exceptionHolder.value;
-        }
-        return holder.value;
-    }
-
-    private static void restoreOriginalBox(SaTokenContextForThreadLocalStorage.Box originalBox) {
+    private static void restoreOriginalBox(SaTokenContextModelBox originalBox) {
         if (originalBox == null) {
-            SaTokenContextForThreadLocalStorage.clearBox();
+            SaTokenContextForThreadLocalStaff.clearModelBox();
             return;
         }
-        SaTokenContextForThreadLocalStorage.boxThreadLocal.set(originalBox);
+        SaTokenContextForThreadLocalStaff.modelBoxThreadLocal.set(originalBox);
     }
 
     @FunctionalInterface
     public interface ThrowingSupplier<T> {
 
         T get() throws Exception;
-    }
-
-    private static final class Holder<T> {
-
-        private T value;
     }
 
     private static final class SimpleSaStorage implements SaStorage {
@@ -192,6 +170,11 @@ public final class McpSaTokenScope {
         @Override
         public String getMethod() {
             return "POST";
+        }
+
+        @Override
+        public String getHost() {
+            return null;
         }
 
         @Override

@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.query.QueryOrder;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import dev.langchain4j.agent.tool.Tool;
+import top.aiolife.mcp.annotation.McpTool;
 import lombok.RequiredArgsConstructor;
 import org.springframework.util.StringUtils;
 import top.aiolife.mcp.annotation.McpToolProvider;
@@ -36,7 +36,7 @@ public class BVideoMcpTools {
 
     private final IBVideoMapper bVideoMapper;
 
-    @Tool("分页查询B站学习视频，供 AI 感知视频学习进度，status 以中文语义返回，progressPercentage 由后端计算")
+    @McpTool("分页查询B站学习视频，供 AI 感知视频学习进度，status 以中文语义返回，progressPercentage 由后端计算")
     public BVideoPageMcpVO b_video_query(BVideoQueryMcpReq req) {
         long userId = StpUtil.getLoginIdAsLong();
 
@@ -63,7 +63,7 @@ public class BVideoMcpTools {
                 .build();
     }
 
-    @Tool("B站学习统计：返回已学习/未学习/总时长、整体学习进度百分比及各状态数量，供 AI 了解整体学习投入")
+    @McpTool("B站学习统计：返回已学习/未学习/总时长、整体学习进度百分比及各状态数量，供 AI 了解整体学习投入")
     public BVideoStatisticsMcpVO b_video_statistics() {
         long userId = StpUtil.getLoginIdAsLong();
 

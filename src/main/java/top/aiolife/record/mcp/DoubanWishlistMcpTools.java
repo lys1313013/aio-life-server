@@ -2,7 +2,7 @@ package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.StrUtil;
-import dev.langchain4j.agent.tool.Tool;
+import top.aiolife.mcp.annotation.McpTool;
 import lombok.RequiredArgsConstructor;
 import top.aiolife.mcp.annotation.McpToolProvider;
 import top.aiolife.record.mcp.req.DoubanWishlistAddMcpReq;
@@ -28,7 +28,7 @@ public class DoubanWishlistMcpTools {
     private final IMovieService movieService;
     private final IReadRecordService readRecordService;
 
-    @Tool("根据豆瓣电影或书籍条目地址录入想看/想读记录，同一用户重复录入同一 subjectId 时返回已有记录。使用作品共享封面时，个人附件 fileId 可以为空。")
+    @McpTool("根据豆瓣电影或书籍条目地址录入想看/想读记录，同一用户重复录入同一 subjectId 时返回已有记录。使用作品共享封面时，个人附件 fileId 可以为空。")
     public DoubanWishlistAddMcpVO douban_wishlist_add(DoubanWishlistAddMcpReq req) {
         if (req == null) {
             throw new IllegalArgumentException("请求参数不能为空");

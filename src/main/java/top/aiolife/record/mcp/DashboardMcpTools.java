@@ -1,7 +1,7 @@
 package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.stp.StpUtil;
-import dev.langchain4j.agent.tool.Tool;
+import top.aiolife.mcp.annotation.McpTool;
 import lombok.RequiredArgsConstructor;
 import top.aiolife.mcp.annotation.McpToolProvider;
 import top.aiolife.record.mcp.vo.DashboardCardMcpVO;
@@ -17,7 +17,7 @@ public class DashboardMcpTools {
 
     private final List<DashboardCardProvider> providers;
 
-    @Tool("读取当前用户的仪表盘卡片信息，返回所有可见卡片的类型、标题、当前值和总量")
+    @McpTool("读取当前用户的仪表盘卡片信息，返回所有可见卡片的类型、标题、当前值和总量")
     public List<DashboardCardMcpVO> dashboard_cards() {
         long userId = StpUtil.getLoginIdAsLong();
         return providers.stream()
