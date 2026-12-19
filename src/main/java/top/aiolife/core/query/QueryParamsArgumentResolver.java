@@ -1,9 +1,10 @@
 package top.aiolife.core.query;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JavaType;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Conventions;
 import org.springframework.core.MethodParameter;
@@ -17,7 +18,6 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -68,7 +68,7 @@ public class QueryParamsArgumentResolver implements HandlerMethodArgumentResolve
                     .readValue(tree);
             // 分页边界始终生效，不能依赖每个 Controller 都记得添加 @Valid。
             if (argument instanceof PaginationRequest pagination) pagination.validatePagination();
-        } catch (IOException | IllegalArgumentException exception) {
+        } catch (JacksonException | IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "查询参数格式错误", exception);
         }
         for (Annotation annotation : parameter.getParameterAnnotations()) {

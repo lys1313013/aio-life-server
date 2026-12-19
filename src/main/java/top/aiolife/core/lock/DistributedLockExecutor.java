@@ -14,6 +14,11 @@ public class DistributedLockExecutor {
 
     private final RedissonClient redissonClient;
 
+    /** 只观察当前锁状态，不占用锁。需要互斥的操作仍须使用 tryRun。 */
+    public boolean isLocked(String key) {
+        return redissonClient.getLock(key).isLocked();
+    }
+
     public boolean tryRun(String key, Runnable action) {
         RLock lock = redissonClient.getLock(key);
         if (!lock.tryLock()) {

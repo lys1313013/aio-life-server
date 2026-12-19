@@ -1,6 +1,6 @@
 package top.aiolife.core.resq;
 
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.annotation.JsonSerialize;
 import java.util.List;
 import java.util.function.Function;
 import lombok.AllArgsConstructor;

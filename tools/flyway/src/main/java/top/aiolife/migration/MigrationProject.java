@@ -1,5 +1,6 @@
 package top.aiolife.migration;
 
+import org.flywaydb.core.api.CoreLocationPrefix;
 import org.flywaydb.core.api.configuration.Configuration;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,9 +19,9 @@ public final class MigrationProject {
     }
     public static Path root(Configuration configuration) {
         var locations = configuration.getLocations();
-        if (locations.length != 1 || !locations[0].isFileSystem())
+        if (locations.length != 1 || !CoreLocationPrefix.isFileSystem(locations[0]) || locations[0].getPathRegex() != null)
             throw new IllegalArgumentException("Use the project's single filesystem migration location");
-        Path sql = Path.of(locations[0].getPath()).toAbsolutePath().normalize();
+        Path sql = Path.of(locations[0].getRootPath()).toAbsolutePath().normalize();
         if (!sql.endsWith(Path.of("sql", "migrations")))
             throw new IllegalArgumentException("Migration location must end in sql/migrations");
         return sql.getParent().getParent();

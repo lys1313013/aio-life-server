@@ -1,16 +1,18 @@
 package top.aiolife.core.redis;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
-import org.springframework.stereotype.Component;
-
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.TimeoutUtils;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.types.Expiration;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 类功能描述
@@ -43,8 +45,8 @@ public class RedisUtil {
     public void setObject(String key, Object value, long timeout, TimeUnit unit) {
         try {
             String json = objectMapper.writeValueAsString(value);
-            stringRedisTemplate.opsForValue().set(key, json, timeout, unit);
-        } catch (JsonProcessingException e) {
+            stringRedisTemplate.opsForValue().set(key, json, Expiration.from(timeout, unit));
+        } catch (JacksonException e) {
             log.error("Redis序列化失败", e);
         }
     }
@@ -59,7 +61,7 @@ public class RedisUtil {
         }
         try {
             return objectMapper.readValue(json, clazz);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Redis反序列化失败", e);
             return null;
         }
@@ -84,14 +86,14 @@ public class RedisUtil {
      * @param unit    时间单位
      */
     public void set(String key, String value, long timeout, TimeUnit unit) {
-        stringRedisTemplate.opsForValue().set(key, value, timeout, unit);
+        stringRedisTemplate.opsForValue().set(key, value, Expiration.from(timeout, unit));
     }
 
     /**
      * 仅在 key 不存在时写入。
      */
     public boolean setIfAbsent(String key, String value, long timeout, TimeUnit unit) {
-        return Boolean.TRUE.equals(stringRedisTemplate.opsForValue().setIfAbsent(key, value, timeout, unit));
+        return Boolean.TRUE.equals(stringRedisTemplate.opsForValue().setIfAbsent(key, value, Expiration.from(timeout, unit)));
     }
 
     /**
@@ -145,7 +147,7 @@ public class RedisUtil {
      * @return 是否设置成功
      */
     public Boolean expire(String key, long timeout, TimeUnit unit) {
-        return stringRedisTemplate.expire(key, timeout, unit);
+        return stringRedisTemplate.expire(key, Expiration.milliseconds(TimeoutUtils.toMillis(timeout, unit)));
     }
 
     /**
@@ -163,6 +165,19 @@ public class RedisUtil {
             return List.of();
         }
         return stringRedisTemplate.opsForSet().pop(key, count);
+    }
+
+    /** 按输入顺序批量读取毫秒级剩余时间，只读且不续期。 */
+    public List<Long> remainingMillis(List<String> keys) {
+        if (keys.isEmpty()) return List.of();
+        var serializer = stringRedisTemplate.getStringSerializer();
+        var results = stringRedisTemplate.executePipelined((RedisCallback<Object>) connection -> {
+            for (String key : keys) {
+                connection.keyCommands().pTtl(serializer.serialize(key));
+            }
+            return null;
+        });
+        return results.stream().map(value -> value instanceof Long millis ? millis : 0L).toList();
     }
 
     /**

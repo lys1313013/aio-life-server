@@ -140,6 +140,8 @@ python3 scripts/generate-api-contracts.py --check
 
 ## 使用 Docker 部署
 
+从 Sa-Token 1.40 升级到 1.46 时，应同时切换所有后端实例。新版 Redis 会话使用 `aio:sa:v2:` 前缀，用户需重新登录一次。旧会话无法由新版本反序列化，保留到自然过期即可，无需清空 Redis。请勿同时对外运行两个版本，否则各版本的会话撤销不能互相生效。
+
 先在容器可达的 PostgreSQL / Redis 中准备业务账号和当前数据库结构。`.env` 使用不含 `export` 的 `KEY=value` 格式；容器内 `localhost` 指自身，依赖地址须对应实际容器网络或宿主机入口。
 
 ```bash

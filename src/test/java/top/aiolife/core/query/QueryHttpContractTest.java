@@ -1,7 +1,7 @@
 package top.aiolife.core.query;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -15,8 +15,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import top.aiolife.config.JsonConfig;
@@ -43,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class QueryHttpContractTest {
 
-    private final ObjectMapper mapper = new JsonConfig().jacksonObjectMapper(Jackson2ObjectMapperBuilder.json());
+    private final JsonMapper mapper = JsonConfig.apiMapper();
 
     private MockMvc mvc(Object controller) {
         return MockMvcBuilders.standaloneSetup(controller)
@@ -51,7 +50,7 @@ class QueryHttpContractTest {
                         new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
                         new top.aiolife.core.web.CurrentTokenArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
                 .build();
     }
 
@@ -279,12 +278,11 @@ class QueryHttpContractTest {
     }
 
     @Test
-    void testNotification_GET不触发发送() throws Exception {
-        LeetcodeAdminController controller = mock(LeetcodeAdminController.class);
-        MockMvc mvc = mvc(controller);
-        mvc.perform(get("/leetcode/notifyTodayQuestion")).andExpect(status().isMethodNotAllowed());
+    void testNotification_力扣已移除每日一题发送入口() throws Exception {
+        var controller = mock(LeetcodeController.class);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mvc.perform(get("/leetcode/notifyTodayQuestion")).andExpect(status().isNotFound());
+        mvc.perform(post("/leetcode/notifyTodayQuestion")).andExpect(status().isNotFound());
         verifyNoInteractions(controller);
-        mvc.perform(post("/leetcode/notifyTodayQuestion")).andExpect(status().isOk());
-        verify(controller).notifyTodayQuestion();
     }
 }

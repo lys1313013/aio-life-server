@@ -6,6 +6,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SchemaTest {
+    @Test void 工具只接受单一且不含通配符的迁移目录() {
+        var root = MigrationProject.root();
+        String location = "filesystem:" + root.resolve("sql/migrations");
+        assertEquals(root, MigrationProject.root(Flyway.configure().locations(location)));
+        for (String invalid : List.of("classpath:sql/migrations", location + "/*", location + "/other")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> MigrationProject.root(Flyway.configure().locations(invalid)));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> MigrationProject.root(Flyway.configure().locations(location, "classpath:sql/other")));
+    }
+
     @Test void versionBoundaries() {
         assertThrows(IllegalArgumentException.class, () -> SchemaSnapshot.Version.parse("17.7"));
         assertEquals(new SchemaSnapshot.Version(18, 0, 0), SchemaSnapshot.Version.parse("18.0"));

@@ -8,6 +8,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SchemaContractTest {
+    @Test void v6迁移设置摘要保留原JSON缩进和分隔符() {
+        var settings = new TreeMap<String, String>();
+        settings.put("flyway.encoding", "UTF-8");
+        settings.put("flyway.locations.location", "filesystem:sql/migrations");
+        assertEquals(String.join(System.lineSeparator(),
+                "{", "  \"flyway.encoding\" : \"UTF-8\",",
+                "  \"flyway.locations.location\" : \"filesystem:sql/migrations\"", "}"),
+                SchemaContract.JSON.writeValueAsString(settings));
+    }
+
     private SchemaSnapshot fixture() {
         Map<String, List<List<String>>> sections = new HashMap<>();
         sections.put("tables", List.of(List.of("t", "p", "UTF8", "中文表")));

@@ -28,6 +28,17 @@ class DistributedLockExecutorTest {
     }
 
     @Test
+    void isLocked_只读检查不参与锁竞争且失败不得返回空闲() {
+        when(client.getLock("key")).thenReturn(lock);
+        when(lock.isLocked()).thenReturn(true, false).thenThrow(new IllegalStateException("Redis unavailable"));
+        assertTrue(executor.isLocked("key"));
+        assertFalse(executor.isLocked("key"));
+        assertThrows(IllegalStateException.class, () -> executor.isLocked("key"));
+        verify(lock, times(3)).isLocked();
+        verifyNoMoreInteractions(lock);
+    }
+
+    @Test
     void tryRun_竞争失败不执行也不解锁() {
         when(client.getLock("key")).thenReturn(lock);
         assertFalse(executor.tryRun("key", action));

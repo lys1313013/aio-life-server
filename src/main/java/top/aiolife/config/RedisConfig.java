@@ -1,6 +1,9 @@
 package top.aiolife.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
 import org.springframework.cache.annotation.CachingConfigurer;
@@ -12,17 +15,16 @@ import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
-import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
+import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
-
-import java.time.Duration;
-import java.util.List;
-import java.util.Map;
-import top.aiolife.record.pojo.vo.TimeRecordListVO;
-import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
+import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.pojo.vo.TimeRecordListVO;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 import top.aiolife.record.service.UserDictDataCache;
 
@@ -42,22 +44,30 @@ public class RedisConfig implements CachingConfigurer {
      */
     @Bean
     public RedisCacheManager cacheManager(RedisConnectionFactory factory, ObjectMapper objectMapper) {
+        // 通用缓存保留 @class，独立于业务列表和 HTTP 的无类型标记 JSON。
+        var defaultSerializer = GenericJacksonJsonRedisSerializer.builder(JsonMapper::builderWithJackson2Defaults)
+                .enableDefaultTyping(BasicPolymorphicTypeValidator.builder()
+                        .allowIfSubType("top.aiolife.")
+                        .allowIfSubType(Collection.class)
+                        .allowIfSubType(Map.class)
+                        .build())
+                .build();
         RedisCacheConfiguration cacheConfiguration = RedisCacheConfiguration.defaultCacheConfig()
                 .computePrefixWith(name -> name + ":") // 替换默认的 "::" 分隔符为 ":"
                 .entryTtl(Duration.ofHours(1)) // 默认缓存1小时
                 .disableCachingNullValues()
                 .serializeKeysWith(RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
-                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(new GenericJackson2JsonRedisSerializer()));
+                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(defaultSerializer));
 
-        var daySerializer = new Jackson2JsonRedisSerializer<List<TimeRecordListVO>>(objectMapper,
+        var daySerializer = new JacksonJsonRedisSerializer<List<TimeRecordListVO>>(objectMapper,
                 objectMapper.getTypeFactory().constructCollectionType(List.class, TimeRecordListVO.class));
         var dayConfiguration = cacheConfiguration.entryTtl(Duration.ofHours(1))
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(daySerializer));
-        var dictSerializer = new Jackson2JsonRedisSerializer<List<UserDictDataEntity>>(objectMapper,
+        var dictSerializer = new JacksonJsonRedisSerializer<List<UserDictDataEntity>>(objectMapper,
                 objectMapper.getTypeFactory().constructCollectionType(List.class, UserDictDataEntity.class));
         var dictConfiguration = cacheConfiguration.entryTtl(Duration.ofMinutes(60))
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(dictSerializer));
-        var categorySerializer = new Jackson2JsonRedisSerializer<List<TimeTrackerCategoryEntity>>(objectMapper,
+        var categorySerializer = new JacksonJsonRedisSerializer<List<TimeTrackerCategoryEntity>>(objectMapper,
                 objectMapper.getTypeFactory().constructCollectionType(List.class, TimeTrackerCategoryEntity.class));
         var categoryConfiguration = cacheConfiguration.entryTtl(Duration.ofMinutes(5))
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(categorySerializer));

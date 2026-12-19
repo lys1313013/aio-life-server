@@ -1,7 +1,6 @@
 package top.aiolife.core.query;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -12,6 +11,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.core.exception.ExceptionHandle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -22,8 +22,7 @@ class QueryParamsValidationTest {
 
     private MockMvc mvc(QueryController controller) {
         return MockMvcBuilders.standaloneSetup(controller)
-                .setCustomArgumentResolvers(new QueryParamsArgumentResolver(
-                        new ObjectMapper().findAndRegisterModules()))
+                .setCustomArgumentResolvers(new QueryParamsArgumentResolver(JsonConfig.apiMapper()))
                 .setControllerAdvice(new ExceptionHandle())
                 .build();
     }

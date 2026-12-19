@@ -1,25 +1,21 @@
 package top.aiolife.config;
 
 import cn.dev33.satoken.context.SaHolder;
-import cn.dev33.satoken.context.SaTokenContextForThreadLocal;
-import cn.dev33.satoken.context.model.SaRequest;
-import cn.dev33.satoken.context.model.SaResponse;
-import cn.dev33.satoken.context.model.SaStorage;
-import cn.dev33.satoken.context.second.SaTokenSecondContext;
 import cn.dev33.satoken.interceptor.SaInterceptor;
-import cn.dev33.satoken.SaManager;
 import top.aiolife.record.api.PublicImageController;
 import top.aiolife.sso.api.QrLoginController;
 import top.aiolife.sso.query.QueryAccessController;
 import top.aiolife.sso.api.WechatAuthController;
 import top.aiolife.sso.api.WechatWebLoginController;
 import top.aiolife.sso.util.RequestLoginContext;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.lang.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.http.CacheControl;
+import java.time.Duration;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import top.aiolife.sso.api.BrowserExtensionAuthController;
 import top.aiolife.sso.interceptor.ApiKeyInterceptor;
@@ -41,41 +37,20 @@ public class SaTokenConfig implements WebMvcConfigurer {
     // 仅内置品牌图片公开；图标清单及会员平台接口仍须登录。
     private static final String PUBLIC_MEMBERSHIP_ICON_PATH = "/membership/provider-icons/*";
 
+    // 仅公开内置徽章 PNG，目录、用户进度和已读接口均需登录。
+    private static final String BADGE_IMAGE = "/achievement-badges/*.png";
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        registry.addResourceHandler("/achievement-badges/**")
+                .addResourceLocations("classpath:/achievements/badges/")
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic());
+    }
+
     private final ApiKeyInterceptor apiKeyInterceptor;
     private final SecondaryLockInterceptor secondaryLockInterceptor;
     private final UserLastActiveInterceptor userLastActiveInterceptor;
     private final AccountStatusGuard accountStatusGuard;
-
-    @PostConstruct
-    public void initSecondContext() {
-        SaTokenContextForThreadLocal threadLocalContext = new SaTokenContextForThreadLocal();
-        SaManager.setSaTokenSecondContext(new SaTokenSecondContext() {
-            @Override
-            public SaRequest getRequest() {
-                return threadLocalContext.getRequest();
-            }
-
-            @Override
-            public SaResponse getResponse() {
-                return threadLocalContext.getResponse();
-            }
-
-            @Override
-            public SaStorage getStorage() {
-                return threadLocalContext.getStorage();
-            }
-
-            @Override
-            public boolean matchPath(String pattern, String path) {
-                return threadLocalContext.matchPath(pattern, path);
-            }
-
-            @Override
-            public boolean isValid() {
-                return threadLocalContext.isValid();
-            }
-        });
-    }
 
     @Override
     public void addInterceptors(@NonNull InterceptorRegistry registry) {
@@ -84,7 +59,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                 .addPathPatterns("/**")
                 .excludePathPatterns(PUBLIC_OPENAPI_PATHS)
                 .excludePathPatterns(PublicImageController.PATH)
-                .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH)
+                .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH, BADGE_IMAGE)
                 .excludePathPatterns(WechatAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QrLoginController.PUBLIC_PATHS)
                 .excludePathPatterns(BrowserExtensionAuthController.PUBLIC_PATHS)
@@ -110,7 +85,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
         })).addPathPatterns("/**")
                 .excludePathPatterns(PUBLIC_OPENAPI_PATHS)
                 .excludePathPatterns(PublicImageController.PATH)
-                .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH)
+                .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH, BADGE_IMAGE)
                 .excludePathPatterns(WechatAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QrLoginController.PUBLIC_PATHS)
                 .excludePathPatterns(BrowserExtensionAuthController.PUBLIC_PATHS)
@@ -131,7 +106,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                 .addPathPatterns("/**")
                 .excludePathPatterns(PUBLIC_OPENAPI_PATHS)
                 .excludePathPatterns(PublicImageController.PATH)
-                .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH)
+                .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH, BADGE_IMAGE)
                 .excludePathPatterns(WechatAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QrLoginController.PUBLIC_PATHS)
                 .excludePathPatterns(BrowserExtensionAuthController.PUBLIC_PATHS)

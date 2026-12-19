@@ -1,17 +1,20 @@
 package top.aiolife.migration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.util.Map;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 由隔离 PostgreSQL 执行迁移产生的结构契约，绑定 SQL 和校验器源码。 */
 public record SchemaContract(int format, String schemaVersion, String postgresqlVersion,
                              Map<String, String> sources, SchemaSnapshot schema, Map<String, String> toolSources) {
     public static final int FORMAT = 6;
-    public static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+    /** v6 契约的 flyway.settings 摘要包含缩进等 JSON 格式细节。 */
+    public static final JsonMapper JSON = JsonMapper.builderWithJackson2Defaults()
+            .enable(SerializationFeature.INDENT_OUTPUT)
+            .build();
     public static SchemaContract read(Path file, Path root) throws Exception {
         var contract = JSON.readValue(file.toFile(), SchemaContract.class);
         if (contract.format != FORMAT || contract.schemaVersion == null || contract.schemaVersion.isBlank())

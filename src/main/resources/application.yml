@@ -38,13 +38,8 @@ springdoc:
 spring:
   application:
     name: aio-life-server
-  http:
-    converters:
-      preferred-json-mapper: jackson2
-  jackson2:
+  jackson:
     date-format: yyyy-MM-dd HH:mm:ss
-    serialization:
-      write-dates-as-timestamps: false
   mvc:
     async:
       request-timeout: 300000
@@ -201,7 +196,7 @@ aio:
         api-key: ${AIO_LIFE_MBTI_API_KEY:}
         base-url: ${AIO_LIFE_MBTI_BASE_URL:https://api.devil.ai}
       # 仅首次初始化定时任务时读取；已有任务请在 Web 系统管理 → 定时任务中修改。
-      leetcode-corn: 0 30 23 * * ?
+      home-card-reminder-cron: ${AIO_LIFE_HOME_CARD_REMINDER_CRON:0 30 23 * * ?}
       auth:
         login:
           ip-limit: 60

@@ -3,13 +3,12 @@ package top.aiolife.config;
 import top.aiolife.record.service.RecordImageService;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.test.util.ReflectionTestUtils;
 import top.aiolife.bankcard.pojo.vo.BankCardCoverTemplateVO;
 import top.aiolife.membership.api.MembershipController;
@@ -33,8 +32,7 @@ import static org.mockito.Mockito.*;
 
 /** 使用当前 Mapper 聚合结果执行业务响应转换，再用生产 ObjectMapper 验证 JSON 数值契约。 */
 class CountResponseContractTest {
-    private final ObjectMapper mapper = new JsonConfig()
-            .jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+    private final ObjectMapper mapper = JsonConfig.apiMapper();
 
     @Test
     void 卡面使用数量为整数且ID保持字符串() {
@@ -43,8 +41,8 @@ class CountResponseContractTest {
                     "银行", "debit", null, 1, 0, "a".repeat(32), count);
             JsonNode json = mapper.valueToTree(cover.withPublicUrl("https://example.test/cover"));
             assertNumber(json.path("usageCount"), count);
-            assertEquals("9007199254740993", json.path("id").textValue());
-            assertEquals("9007199254740995", json.path("bankId").textValue());
+            assertEquals("9007199254740993", json.path("id").stringValue());
+            assertEquals("9007199254740995", json.path("bankId").stringValue());
         }
     }
 

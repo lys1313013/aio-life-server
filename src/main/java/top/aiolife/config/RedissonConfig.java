@@ -45,10 +45,10 @@ public class RedissonConfig {
                 .setSubscriptionConnectionMinimumIdleSize(1)
                 .setSubscriptionConnectionPoolSize(2);
         if (StringUtils.hasText(connection.getUsername())) {
-            server.setUsername(connection.getUsername());
+            config.setUsername(connection.getUsername());
         }
         if (StringUtils.hasText(connection.getPassword())) {
-            server.setPassword(connection.getPassword());
+            config.setPassword(connection.getPassword());
         }
         if (properties.getTimeout() != null) {
             server.setTimeout(Math.toIntExact(properties.getTimeout().toMillis()));

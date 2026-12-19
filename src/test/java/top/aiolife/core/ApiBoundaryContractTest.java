@@ -4,8 +4,8 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import java.lang.reflect.*;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -20,8 +20,7 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -53,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** 验证真实 HTTP 边界及所有 Controller 的类型，不连接外部服务。 */
 class ApiBoundaryContractTest {
-    private final ObjectMapper json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+    private final JsonMapper json = JsonConfig.apiMapper();
 
     @BeforeAll
     static void tables() {
@@ -101,7 +100,7 @@ class ApiBoundaryContractTest {
         var controller = new TaskController(service);
         var mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new top.aiolife.core.web.CurrentUserIdArgumentResolver())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsString).thenReturn("11");
             mvc.perform(put("/tasks/9007199254740993").contentType(MediaType.APPLICATION_JSON).content("""
@@ -129,7 +128,7 @@ class ApiBoundaryContractTest {
         when(service.create(eq(11L), any())).thenReturn(task);
         var mvc = MockMvcBuilders.standaloneSetup(new TaskController(service))
                 .setCustomArgumentResolvers(new top.aiolife.core.web.CurrentUserIdArgumentResolver())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsString).thenReturn("11");
             JsonNode response = json.readTree(mvc.perform(post("/tasks").contentType(MediaType.APPLICATION_JSON)
@@ -140,11 +139,11 @@ class ApiBoundaryContractTest {
             verify(service).create(eq(11L), argThat(req -> task.getProjectId().equals(req.getProjectId())));
             assertEquals(0, response.path("code").intValue());
             JsonNode data = response.path("data");
-            assertEquals("9007199254740993", data.path("id").asText());
-            assertTrue(data.path("id").isTextual());
-            assertEquals("9007199254740995", data.path("projectId").asText());
-            assertTrue(data.path("projectId").isTextual());
-            assertEquals("2026-12-19 10:00:00", data.path("createTime").asText());
+            assertEquals("9007199254740993", data.path("id").asString());
+            assertTrue(data.path("id").isString());
+            assertEquals("9007199254740995", data.path("projectId").asString());
+            assertTrue(data.path("projectId").isString());
+            assertEquals("2026-12-19 10:00:00", data.path("createTime").asString());
             for (String field : List.of("userId", "createUser", "updateUser", "updateTime", "isDeleted")) {
                 assertFalse(data.has(field), field);
             }
@@ -185,12 +184,12 @@ class ApiBoundaryContractTest {
         LocalDateTime time = LocalDateTime.of(2026, 10, 1, 12, 30);
         var expense = new ExpenseEntity(); expense.setCreateTime(time); expense.setUpdateTime(time);
         JsonNode expenseJson = json.valueToTree(RecordApiConvertor.INSTANCE.toExpenseVO(expense));
-        assertEquals("2026-10-01 12:30:00", expenseJson.path("createTime").asText());
-        assertEquals("2026-10-01 12:30:00", expenseJson.path("updateTime").asText());
+        assertEquals("2026-10-01 12:30:00", expenseJson.path("createTime").asString());
+        assertEquals("2026-10-01 12:30:00", expenseJson.path("updateTime").asString());
         var income = new IncomeEntity(); income.setUpdateTime(time);
-        assertEquals("2026-10-01 12:30:00", json.valueToTree(RecordApiConvertor.INSTANCE.toIncomeVO(income)).path("updateTime").asText());
+        assertEquals("2026-10-01 12:30:00", json.valueToTree(RecordApiConvertor.INSTANCE.toIncomeVO(income)).path("updateTime").asString());
         var thought = new ThoughtEntity(); thought.setCreateTime(time);
-        assertEquals("2026-10-01 12:30:00", json.valueToTree(RecordApiConvertor.INSTANCE.toThoughtRecordVO(thought)).path("createTime").asText());
+        assertEquals("2026-10-01 12:30:00", json.valueToTree(RecordApiConvertor.INSTANCE.toThoughtRecordVO(thought)).path("createTime").asString());
     }
 
     @Test
@@ -203,14 +202,18 @@ class ApiBoundaryContractTest {
         var movieController = new MovieController(movies, mock(IDoubanMovieImportService.class));
         JsonNode result = json.valueToTree(movieController.pageList(new MovieQuery()).getData());
         assertEquals(2, result.size());
-        assertEquals("9007199254740993", result.path("items").get(0).path("id").asText());
-        assertEquals(41, result.path("total").asInt());
+        assertEquals("9007199254740993", result.path("items").get(0).path("id").asString());
+        assertTrue(result.path("total").isIntegralNumber());
+        assertEquals(41, result.path("total").intValue());
         var reads = mock(IReadRecordService.class);
         var readPage = new Page<ReadRecordVO>(1, 20, 0);
         readPage.setRecords(List.of()); when(reads.pageList(any())).thenReturn(readPage);
         var readController = new ReadRecordController(reads);
         result = json.valueToTree(readController.pageList(new ReadRecordQuery()).getData());
-        assertEquals(2, result.size()); assertEquals(0, result.path("items").size()); assertEquals(0, result.path("total").asInt());
+        assertEquals(2, result.size());
+        assertEquals(0, result.path("items").size());
+        assertTrue(result.path("total").isIntegralNumber());
+        assertEquals(0, result.path("total").intValue());
     }
 
     @Test
@@ -236,7 +239,7 @@ class ApiBoundaryContractTest {
             assertFalse(list.get(0).has("imageObject")); assertFalse(list.get(0).has("imageUrl"));
             JsonNode result = json.valueToTree(controller.resultDetail("11", "1").getData());
             assertFalse(result.has("userId"));
-            assertEquals("fixture", result.path("personality").path("code").asText());
+            assertEquals("fixture", result.path("personality").path("code").asString());
             assertFalse(result.path("personality").has("createTime"));
             assertFalse(result.path("personality").has("isDeleted"));
             assertFalse(result.path("personality").has("imageObject"));

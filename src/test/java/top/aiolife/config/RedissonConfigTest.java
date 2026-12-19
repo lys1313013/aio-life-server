@@ -3,6 +3,7 @@ package top.aiolife.config;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.redisson.api.RedissonClient;
+import org.redisson.client.codec.StringCodec;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
@@ -31,11 +32,13 @@ class RedissonConfigTest {
         properties.getSsl().setEnabled(true);
         properties.setTimeout(Duration.ofSeconds(2));
         properties.setConnectTimeout(Duration.ofSeconds(4));
-        var server = config.createConfig(details, properties).useSingleServer();
+        var clientConfig = config.createConfig(details, properties);
+        var server = clientConfig.useSingleServer();
         assertEquals("rediss://redis.internal:6380", server.getAddress());
         assertEquals(3, server.getDatabase());
-        assertEquals("app", server.getUsername());
-        assertEquals("password", server.getPassword());
+        assertEquals("app", clientConfig.getUsername());
+        assertEquals("password", clientConfig.getPassword());
+        assertSame(StringCodec.INSTANCE, clientConfig.getCodec());
         assertEquals(2000, server.getTimeout());
         assertEquals(4000, server.getConnectTimeout());
     }
@@ -48,9 +51,10 @@ class RedissonConfigTest {
         when(standalone.getHost()).thenReturn("::1");
         when(standalone.getPort()).thenReturn(6379);
         when(details.getPassword()).thenReturn("");
-        var server = config.createConfig(details, new DataRedisProperties()).useSingleServer();
-        assertEquals("redis://[::1]:6379", server.getAddress());
-        assertNull(server.getPassword());
+        var clientConfig = config.createConfig(details, new DataRedisProperties());
+        assertEquals("redis://[::1]:6379", clientConfig.useSingleServer().getAddress());
+        assertNull(clientConfig.getUsername());
+        assertNull(clientConfig.getPassword());
     }
 
     @Test
