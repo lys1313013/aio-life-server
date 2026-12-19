@@ -33,6 +33,8 @@
 
 [20261219.03](migrations/V20261219_03__household_items.sql) 为用户字典增加可选父级，建立生活用品表、单图约束、双端菜单和 14 个公共一级分类、67 个二级分类。
 
+[20261219.04](migrations/V20261219_04__expand_wardrobe_categories.sql) 补齐衣橱公共预设。标准目录共 13 个一级分类、140 个二级分类。已有库按公共 ID 和同级名称补缺，保留管理员调整、软删除记录、个人分类与衣物引用。同名公共父级有多个有效候选时跳过该组，个人分类不作为公共父级。[迁移测试](../tools/flyway/src/test/java/top/aiolife/migration/WardrobeCategoryMigrationIT.java)
+
 已有数据库按[合并前版本升级与登记](../docs/数据库初始化与验证.md#已有库升级与登记)执行。后续增量使用高于 `20261120.01` 的新版本。
 
 [20261124.01](migrations/V20261124_01__refresh_tablet_device_icon.sql) 将原平板预设替换为 `svg:ipad`，客户端需包含新资产。
@@ -42,6 +44,10 @@
 ## 公共来源与后续维护
 
 `reference/banks/` 等目录保存公共来源快照与许可，不是可执行脚本。生成器只输出待审阅草稿，不覆盖已执行迁移。后续 SQL 按同类合并、异类分开维护，并遵守 Flyway 版本不可改写的约定。
+
+### 衣橱分类
+
+参考 [Google 中文商品分类](https://www.google.com/basepages/producttype/taxonomy-with-ids.zh-CN.txt) 的服饰与配饰、[优衣库中国商品导航](https://www.uniqlo.cn/c/4221230005.html) 和 [Shopify 产品分类与属性说明](https://help.shopify.com/zh-CN/manual/products/details/product-category)，按个人衣橱的两级结构整理。品牌、颜色、尺码、季节沿用衣物字段。同一件衣物优先选具体品类，例如单件西装外套归入外套，整套西装归入套装。下装中的裙子对应半身裙，连衣裙沿用已有的套装分组。
 
 ## 高校目录
 
