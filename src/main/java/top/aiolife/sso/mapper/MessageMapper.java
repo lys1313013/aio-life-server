@@ -5,12 +5,38 @@ import java.time.LocalDate;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 import top.aiolife.sso.pojo.entity.MessageEntity;
 import top.aiolife.sso.pojo.vo.MessageConversationVO;
 
 @Mapper
 public interface MessageMapper extends BaseMapper<MessageEntity> {
+    /** 同一条更新基于行内当前值计算双方标记，最后一位参与人删除时才全局软删。 */
+    String HIDE_FOR_PARTICIPANT = """
+        UPDATE message
+        SET sender_hidden = CASE WHEN sender_id = #{userId} THEN 1 ELSE sender_hidden END,
+            receiver_hidden = CASE WHEN receiver_id = #{userId} THEN 1 ELSE receiver_hidden END,
+            is_deleted = CASE WHEN (sender_id IS NULL OR sender_id = #{userId} OR sender_hidden = 1)
+                               AND (receiver_id = #{userId} OR receiver_hidden = 1) THEN 1 ELSE 0 END,
+            update_user = #{userId}, update_time = CURRENT_TIMESTAMP
+        WHERE is_deleted = 0 AND ((sender_id = #{userId} AND sender_hidden = 0)
+                               OR (receiver_id = #{userId} AND receiver_hidden = 0))
+        """;
+
+    @Update(HIDE_FOR_PARTICIPANT + " AND id = #{id}")
+    int hideMessage(@Param("userId") long userId, @Param("id") long id);
+
+    @Update(HIDE_FOR_PARTICIPANT + """
+        AND type = 1 AND ((sender_id = #{userId} AND receiver_id = #{peer})
+                       OR (receiver_id = #{userId} AND sender_id = #{peer}))
+        """)
+    int hideConversation(@Param("userId") long userId, @Param("peer") long peer);
+
+    @Update(HIDE_FOR_PARTICIPANT + " AND type = 0 AND receiver_id = #{userId}")
+    int hideSystemMessages(@Param("userId") long userId);
+
     /** 已软删的周报也算已投递，防止补跑恢复用户主动删除的消息。 */
     @Select("""
         SELECT u.id FROM sys_user u
@@ -34,7 +60,7 @@ public interface MessageMapper extends BaseMapper<MessageEntity> {
     @Select("""
         <script>
         SELECT id, weekly_snapshot FROM message
-        WHERE receiver_id = #{userId} AND type = 0 AND is_deleted = 0 AND weekly_start IS NOT NULL
+        WHERE receiver_id = #{userId} AND receiver_hidden = 0 AND type = 0 AND is_deleted = 0 AND weekly_start IS NOT NULL
           AND id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
         </script>
         """)
@@ -47,7 +73,8 @@ public interface MessageMapper extends BaseMapper<MessageEntity> {
                         WHEN m.sender_id = #{userId} THEN CAST(m.receiver_id AS varchar)
                         ELSE CAST(m.sender_id AS varchar) END AS peer
             FROM message m
-            WHERE m.is_deleted = 0 AND (m.sender_id = #{userId} OR m.receiver_id = #{userId})
+            WHERE m.is_deleted = 0 AND ((m.sender_id = #{userId} AND m.sender_hidden = 0)
+                                      OR (m.receiver_id = #{userId} AND m.receiver_hidden = 0))
         ), ranked AS (
             SELECT id, create_time, peer,
                    ROW_NUMBER() OVER (PARTITION BY peer ORDER BY id DESC) AS row_num,

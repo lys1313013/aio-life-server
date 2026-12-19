@@ -1,5 +1,6 @@
 package top.aiolife.sso.pojo.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -48,6 +49,15 @@ public class MessageEntity extends IdentityEntity {
 
     @TableField("is_read")
     private Boolean isRead;
+
+    /** 仅由消息删除语句原子更新，普通写操作不得覆盖另一方的可见性。 */
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    @JsonIgnore
+    private Boolean senderHidden;
+
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    @JsonIgnore
+    private Boolean receiverHidden;
 
     private Long createUser;
 

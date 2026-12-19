@@ -45,28 +45,48 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, MessageEntity
     }
 
     private LambdaQueryWrapper<MessageEntity> conversationQuery(long userId, Long peer) {
-        var query = new LambdaQueryWrapper<MessageEntity>();
-        if (peer == null) return query.eq(MessageEntity::getType, 0).eq(MessageEntity::getReceiverId, userId);
-        return query.eq(MessageEntity::getType, 1).and(pair -> pair
-                .nested(sent -> sent.eq(MessageEntity::getSenderId, userId).eq(MessageEntity::getReceiverId, peer))
-                .or(received -> received.eq(MessageEntity::getReceiverId, userId).eq(MessageEntity::getSenderId, peer)));
+        if (peer == null) return receivedMessages(userId).eq(MessageEntity::getType, 0);
+        return visibleMessages(userId, peer).eq(MessageEntity::getType, 1);
+    }
+
+    private LambdaQueryWrapper<MessageEntity> receivedMessages(long userId) {
+        return new LambdaQueryWrapper<MessageEntity>()
+                .eq(MessageEntity::getReceiverId, userId)
+                .eq(MessageEntity::getReceiverHidden, false);
+    }
+
+    /** peer 为空时包含全部会话，每个方向仅检查本人对应的删除标志。 */
+    private LambdaQueryWrapper<MessageEntity> visibleMessages(long userId, Long peer) {
+        return new LambdaQueryWrapper<MessageEntity>().and(pair -> pair
+                .nested(sent -> sent.eq(MessageEntity::getSenderId, userId)
+                        .eq(MessageEntity::getSenderHidden, false)
+                        .eq(peer != null, MessageEntity::getReceiverId, peer))
+                .or(received -> received.eq(MessageEntity::getReceiverId, userId)
+                        .eq(MessageEntity::getReceiverHidden, false)
+                        .eq(peer != null, MessageEntity::getSenderId, peer)));
+    }
+
+    private LambdaUpdateWrapper<MessageEntity> markReceivedRead(long userId) {
+        return new LambdaUpdateWrapper<MessageEntity>()
+                .eq(MessageEntity::getReceiverId, userId)
+                .eq(MessageEntity::getReceiverHidden, false)
+                .eq(MessageEntity::getIsRead, false)
+                .set(MessageEntity::getIsRead, true)
+                .set(MessageEntity::getUpdateTime, LocalDateTime.now())
+                .set(MessageEntity::getUpdateUser, userId);
     }
 
     @Override
     public void markConversationRead(long userId, Long peer) {
-        this.update(new LambdaUpdateWrapper<MessageEntity>()
-                .eq(MessageEntity::getReceiverId, userId)
+        this.update(markReceivedRead(userId)
                 .eq(MessageEntity::getType, peer == null ? 0 : 1)
-                .eq(peer != null, MessageEntity::getSenderId, peer)
-                .eq(MessageEntity::getIsRead, false)
-                .set(MessageEntity::getIsRead, true)
-                .set(MessageEntity::getUpdateTime, LocalDateTime.now())
-                .set(MessageEntity::getUpdateUser, userId));
+                .eq(peer != null, MessageEntity::getSenderId, peer));
     }
 
     @Override
     public void deleteConversation(long userId, Long peer) {
-        this.remove(conversationQuery(userId, peer));
+        if (peer == null) baseMapper.hideSystemMessages(userId);
+        else baseMapper.hideConversation(userId, peer);
     }
 
     @Override
@@ -87,58 +107,26 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, MessageEntity
     }
 
     private LambdaQueryWrapper<MessageEntity> userMessageQuery(Long userId, Boolean isRead) {
-        LambdaQueryWrapper<MessageEntity> wrapper = new LambdaQueryWrapper<>();
-        if (Boolean.FALSE.equals(isRead)) {
-            // 通知场景：只查当前用户作为接收者的未读消息
-            wrapper.eq(MessageEntity::getReceiverId, userId)
-                    .eq(MessageEntity::getIsRead, false);
-        } else {
-            wrapper.and(w -> w.eq(MessageEntity::getReceiverId, userId)
-                    .or()
-                    .eq(MessageEntity::getSenderId, userId));
-            if (isRead != null) {
-                wrapper.eq(MessageEntity::getIsRead, isRead);
-            }
-        }
+        // 未读通知仅统计本人收到的消息，其他筛选同时保留本人发出的消息。
+        var wrapper = Boolean.FALSE.equals(isRead) ? receivedMessages(userId) : visibleMessages(userId, null);
+        wrapper.eq(isRead != null, MessageEntity::getIsRead, isRead);
         return QueryOrder.descNullsLast(wrapper, MessageEntity::getCreateTime)
                 .orderByDesc(MessageEntity::getId);
     }
 
     @Override
     public void markAsRead(Long messageId, Long userId) {
-        MessageEntity entity = this.getById(messageId);
-        // 只有接收者可以标记为已读
-        if (entity != null && entity.getReceiverId().equals(userId)) {
-            entity.setIsRead(true);
-            entity.setUpdateTime(LocalDateTime.now());
-            this.updateById(entity);
-        }
+        this.update(markReceivedRead(userId).eq(MessageEntity::getId, messageId));
     }
 
     @Override
     public void markAllAsRead(Long userId) {
-        // 标记所有发送给该用户的未读消息
-        List<MessageEntity> messages = this.list(new LambdaQueryWrapper<MessageEntity>()
-                .eq(MessageEntity::getReceiverId, userId)
-                .eq(MessageEntity::getIsRead, false));
-
-        if (messages.isEmpty()) {
-            return;
-        }
-
-        for (MessageEntity message : messages) {
-            message.setIsRead(true);
-            message.setUpdateTime(LocalDateTime.now());
-        }
-        this.updateBatchById(messages);
+        this.update(markReceivedRead(userId));
     }
 
     @Override
     public long getUnreadCount(Long userId) {
-        // 统计作为接收者的未读消息
-        return this.count(new LambdaQueryWrapper<MessageEntity>()
-                .eq(MessageEntity::getReceiverId, userId)
-                .eq(MessageEntity::getIsRead, false));
+        return this.count(receivedMessages(userId).eq(MessageEntity::getIsRead, false));
     }
 
     @Override
@@ -211,12 +199,6 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, MessageEntity
 
     @Override
     public void deleteMessage(Long id, Long userId) {
-        LambdaQueryWrapper<MessageEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(MessageEntity::getId, id)
-                // 用户只能删除自己参与的消息（发送或接收）
-                .and(w -> w.eq(MessageEntity::getReceiverId, userId)
-                        .or()
-                        .eq(MessageEntity::getSenderId, userId));
-        this.remove(wrapper);
+        baseMapper.hideMessage(userId, id);
     }
 }
