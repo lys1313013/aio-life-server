@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import java.util.List;
-import java.util.Map;
+import top.aiolife.record.pojo.vo.DictTypeOptionVO;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,7 +38,7 @@ public class UserDictTypeController {
      */
     @Operation(summary = "查询用户字典类型")
     @GetMapping("/dictTypeEnum")
-    public ApiResponse<List<Map<String, String>>> dictTypeEnum() {
+    public ApiResponse<List<DictTypeOptionVO>> dictTypeEnum() {
         return ApiResponse.success(DictTypeEnum.toList());
     }
 
@@ -52,9 +52,9 @@ public class UserDictTypeController {
         // 1. 字典类型展示信息由枚举提供，不映射数据库实体。
         UserDictTypeVO typeVO = new UserDictTypeVO();
         typeVO.setDictType(dictType);
-        for (Map<String, String> map : DictTypeEnum.toList()) {
-            if (dictType.equals(map.get("value"))) {
-                typeVO.setDictName(map.get("label"));
+        for (DictTypeOptionVO map : DictTypeEnum.toList()) {
+            if (dictType.equals(map.getValue())) {
+                typeVO.setDictName(map.getLabel());
                 break;
             }
         }

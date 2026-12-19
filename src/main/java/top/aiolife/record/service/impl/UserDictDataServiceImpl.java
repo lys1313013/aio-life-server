@@ -12,6 +12,7 @@ import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.util.SysUtil;
+import top.aiolife.record.enums.DictTypeEnum;
 import top.aiolife.record.mapper.UserDictDataMapper;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.vo.UserDictDataSortVO;
@@ -67,6 +68,7 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
                 merged.setId(publicCategory.getId()); // 返回给前端的 ID 仍是公共分类 ID，便于前端统一更新
                 merged.setUserId(userId);
                 merged.setTemplateId(publicCategory.getId());
+                merged.setParentId(publicCategory.getParentId());
                 merged.setDictType(publicCategory.getDictType());
                 boolean readonly = Integer.valueOf(1).equals(publicCategory.getIsReadonly());
 
@@ -98,6 +100,12 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
                 .collect(Collectors.toList());
         result.addAll(privateCategories);
 
+        if (!includeDisabled && DictTypeEnum.supportsChildren(dictType)) {
+            Set<Long> roots = result.stream().filter(row -> row.getParentId() == null)
+                    .map(UserDictDataEntity::getId).collect(Collectors.toSet());
+            result.removeIf(row -> row.getParentId() != null && !roots.contains(row.getParentId()));
+        }
+
         // 5. 以 ID 打破相同 sort 的并列，确保内存分页在缓存返回顺序变化时仍稳定。
         result.sort(Comparator.comparing(UserDictDataEntity::getSortOrder, Comparator.nullsLast(Integer::compareTo))
                 .thenComparing(UserDictDataEntity::getId, Comparator.nullsLast(Long::compareTo)));
@@ -106,11 +114,14 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     @Override
-    public PageResp<UserDictDataEntity> pageVisibleDictData(long userId, String dictType, String dictLabel,
+    public PageResp<UserDictDataEntity> pageVisibleDictData(long userId, String dictType, String dictLabel, Long parentId,
                                                             Integer isEnabled, int page, int pageSize) {
         // 管控页需要看到所有记录（含已停用），方便用户改回启用或删除
         List<UserDictDataEntity> dataList = listUserVisibleDictData(userId, dictType, true);
 
+        if (parentId != null || DictTypeEnum.supportsChildren(dictType)) {
+            dataList = dataList.stream().filter(row -> Objects.equals(parentId, row.getParentId())).toList();
+        }
         if (SysUtil.isNotEmpty(dictLabel) || isEnabled != null) {
             dataList = dataList.stream().filter(item -> {
                 boolean match = true;
@@ -144,11 +155,13 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     @Override
-    public PageResp<UserDictDataEntity> pageBaseDictData(String dictType, String dictLabel,
+    public PageResp<UserDictDataEntity> pageBaseDictData(String dictType, String dictLabel, Long parentId,
                                                          Integer isEnabled, int page, int pageSize) {
         LambdaQueryWrapper<UserDictDataEntity> wrapper = new LambdaQueryWrapper<>();
         // 强制只能查询基础值（user_id 为空）
         wrapper.isNull(UserDictDataEntity::getUserId);
+        wrapper.isNull(parentId == null && DictTypeEnum.supportsChildren(dictType), UserDictDataEntity::getParentId);
+        wrapper.eq(parentId != null, UserDictDataEntity::getParentId, parentId);
         wrapper.eq(SysUtil.isNotEmpty(dictType), UserDictDataEntity::getDictType, dictType);
         IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(dictLabel), dictLabel, UserDictDataEntity::getDictLabel);
         wrapper.eq(isEnabled != null, UserDictDataEntity::getIsEnabled, isEnabled);
@@ -168,12 +181,52 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         if ("bank_card_tag".equals(type)) throw new IllegalArgumentException("请在银行卡页面管理标签");
     }
 
+    private void validateNewCategory(UserDictDataEntity row) {
+        if (DictTypeEnum.supportsChildren(row.getDictType())
+                && (row.getDictLabel() == null || row.getDictLabel().isBlank())) {
+            throw new IllegalArgumentException("请填写分类名称");
+        }
+        if (row.getParentId() == null) return;
+        if (!DictTypeEnum.supportsChildren(row.getDictType())) {
+            throw new IllegalArgumentException("该类型仅支持一级分类");
+        }
+        var parent = baseMapper.lockCategory(row.getParentId());
+        if (parent == null || parent.getTemplateId() != null || parent.getParentId() != null
+                || !row.getDictType().equals(parent.getDictType())
+                || (parent.getUserId() != null && !parent.getUserId().equals(row.getUserId()))) {
+            throw new IllegalArgumentException("请选择同类型的公共或本人一级分类");
+        }
+    }
+
+    /** 层级在新增时确定，编辑、开关及个人覆盖不改变原分类归属。 */
+    private void validateEdit(UserDictDataEntity target, UserDictDataEntity updates) {
+        if (updates.getDictType() != null && !Objects.equals(target.getDictType(), updates.getDictType())
+                && (DictTypeEnum.supportsChildren(target.getDictType())
+                    || DictTypeEnum.supportsChildren(updates.getDictType()))) {
+            throw new IllegalArgumentException("不能更改字典类型");
+        }
+        if (updates.getParentId() != null && !updates.getParentId().equals(target.getParentId())) {
+            throw new IllegalArgumentException("不能更改上级分类");
+        }
+        if (updates.getDictType() == null) updates.setDictType(target.getDictType());
+        updates.setParentId(null);
+    }
+
+    private void checkRemoval(UserDictDataEntity target) {
+        if (DictTypeEnum.supportsChildren(target.getDictType()) &&
+                (baseMapper.lockCategory(target.getId()) == null || baseMapper.hasReferences(target.getId()))) {
+            throw new IllegalArgumentException("分类不存在或仍有子分类、生活用品引用");
+        }
+    }
+
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void createDictData(UserDictDataEntity entity, Long userId) {
         rejectBankTag(entity.getDictType());
         entity.setId(null);
         entity.setUserId(userId);
         entity.setTemplateId(null);
+        validateNewCategory(entity);
         entity.setIsDeleted(0);
         entity.fillCreateCommonField(userId);
         
@@ -191,10 +244,12 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         }
 
         rejectBankTag(target.getDictType());
+        validateEdit(target, updates);
         if (target.getUserId() == null) {
             // 只读公共项只允许改状态，写入内容在加锁前即可确定。
             if (Integer.valueOf(1).equals(target.getIsReadonly())) {
                 UserDictDataEntity onlyStatusUpdate = new UserDictDataEntity();
+                onlyStatusUpdate.setDictType(target.getDictType());
                 onlyStatusUpdate.setIsEnabled(updates.getIsEnabled());
                 updates = onlyStatusUpdate;
             }
@@ -237,6 +292,7 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
             }
         } else if (target.getUserId().equals(userId)) {
             // 目标是当前用户的记录，直接物理删除或逻辑删除（已有 is_deleted 字段，使用 removeById 会触发逻辑删除）
+            checkRemoval(target);
             this.removeById(id);
         } else {
             throw new RuntimeException("无权删除此字典数据");
@@ -302,8 +358,10 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean createBaseDictData(UserDictDataEntity entity) {
         entity.setUserId(null);
+        validateNewCategory(entity);
         entity.fillCreateCommonField(null);
         boolean saved = this.save(entity);
         if (saved) dictDataCache.evictAfterCommit(null, entity.getDictType());
@@ -317,6 +375,7 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
             throw new RuntimeException("只能修改基础值");
         }
         updates.setId(id);
+        validateEdit(target, updates);
         updates.fillUpdateCommonField(null);
         boolean updated = this.updateById(updates);
         if (updated) dictDataCache.evictAfterCommit(null, target.getDictType(), updates.getDictType());
@@ -324,11 +383,13 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean deleteBaseDictData(Long id) {
         UserDictDataEntity target = this.getById(id);
         if (target == null || target.getUserId() != null) {
             throw new RuntimeException("只能删除基础值");
         }
+        checkRemoval(target);
         boolean deleted = this.removeById(id);
         if (deleted) dictDataCache.evictAfterCommit(null, target.getDictType());
         return deleted;
@@ -366,6 +427,11 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
                 .findFirst()
                 .orElseThrow(() -> new RuntimeException("目标字典数据不存在"));
 
+        if (!Objects.equals(draggedItem.getParentId(), targetItem.getParentId())) {
+            throw new IllegalArgumentException("只能在同一父分类下排序");
+        }
+        dictDataList = new ArrayList<>(dictDataList);
+        dictDataList.removeIf(item -> !Objects.equals(item.getParentId(), targetItem.getParentId()));
         dictDataList.remove(draggedItem);
         int targetIndex = dictDataList.indexOf(targetItem);
         int insertIndex = targetIndex + ("after".equals(position) ? 1 : 0);

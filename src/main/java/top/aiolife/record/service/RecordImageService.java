@@ -20,7 +20,7 @@ import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.record.mapper.RecordImageMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 
-/** 四类单图业务统一使用 attachment.biz_type/biz_id，不在业务表保存文件引用。 */
+/** 单图业务统一使用 attachment.biz_type/biz_id，不在业务表保存文件引用。 */
 @Service
 @RequiredArgsConstructor
 public class RecordImageService {
@@ -109,7 +109,8 @@ public class RecordImageService {
 
     private static void requireSupported(AttachmentBizType type) {
         if (type != AttachmentBizType.DEVICE && type != AttachmentBizType.MOVIE
-                && type != AttachmentBizType.READ_RECORD && type != AttachmentBizType.WARDROBE_ITEM) {
+                && type != AttachmentBizType.READ_RECORD && type != AttachmentBizType.WARDROBE_ITEM
+                && type != AttachmentBizType.HOUSEHOLD_ITEM) {
             throw new IllegalArgumentException("不支持的单图业务类型");
         }
     }

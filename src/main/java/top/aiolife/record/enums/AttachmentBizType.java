@@ -14,6 +14,7 @@ public enum AttachmentBizType {
     BANK_CARD_COVER("bank_card_face", "bank-card", AttachmentVisibility.PRIVATE),
     AVATAR("avatar", "avatar", AttachmentVisibility.PUBLIC),
     WARDROBE_ITEM("wardrobe_item_cover", "wardrobe", AttachmentVisibility.PRIVATE),
+    HOUSEHOLD_ITEM("household_item_cover", "household", AttachmentVisibility.PRIVATE),
     FEEDBACK("feedback", "feedback", AttachmentVisibility.PRIVATE),
     FEEDBACK_COMMENT("feedback_comment", "feedback", AttachmentVisibility.PRIVATE),
     MOVIE("movie_cover", "movie", AttachmentVisibility.PRIVATE),

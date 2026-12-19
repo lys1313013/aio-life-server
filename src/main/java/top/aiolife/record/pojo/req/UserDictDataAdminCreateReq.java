@@ -11,6 +11,9 @@ import lombok.Data;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class UserDictDataAdminCreateReq {
 
+    /** 上级分类 ID，一级分类为空。 */
+    private Long parentId;
+
     /**
      * 字典类型
      */

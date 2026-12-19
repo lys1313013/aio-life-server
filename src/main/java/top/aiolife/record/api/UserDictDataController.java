@@ -53,6 +53,7 @@ public class UserDictDataController {
                 IdCodec.decode(userId),
                 condition == null ? null : condition.getDictType(),
                 condition == null ? null : condition.getDictLabel(),
+                condition == null ? null : condition.getParentId(),
                 condition == null ? null : condition.getIsEnabled(),
                 query.getPage(),
                 query.getPageSize());

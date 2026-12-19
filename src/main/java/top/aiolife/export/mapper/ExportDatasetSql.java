@@ -50,6 +50,7 @@ public final class ExportDatasetSql {
             case "expense.pay_type_name" -> dictionaryLabel("pay_type_id", DictTypeEnum.PAY_TYPE);
             case "exercise_record.exercise_type_name" ->
                     dictionaryLabel("exercise_type_id", DictTypeEnum.EXERCISE_TYPE);
+            case "household_item.category_name" -> dictionaryLabel("type_id", DictTypeEnum.HOUSEHOLD_TYPE);
             case "device.device_type_name" -> dictionaryLabel("type", DictTypeEnum.DEVICE_TYPE);
             case "time_record.category_name" -> categoryName("time_tracker_category");
             case "wardrobe_item.category_name" -> categoryName("wardrobe_category");

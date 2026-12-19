@@ -37,6 +37,7 @@ public final class SecondaryLockPolicy {
             Map.entry("/finance/dashboard", List.of("/income/statistics", "/expense/statistics")),
             Map.entry("/my-hub/device", List.of("/device")),
             Map.entry("/wardrobe", List.of("/wardrobe")),
+            Map.entry("/household", List.of("/household")),
             Map.entry("/membership", List.of("/membership")),
             Map.entry("/coding/github", List.of("/github", "/dashboard/card/GITHUB")),
             Map.entry("/coding/leetcode", List.of("/leetcode", "/dashboard/card/LEETCODE")),

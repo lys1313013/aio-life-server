@@ -127,7 +127,7 @@ public interface RecordApiConvertor {
         return page == null ? null : page.map(this::toDeviceVO);
     }
 
-    @Mapping(target = "preset", expression = "java(entity.getUserId() == null)")
+    @Mapping(target = "preset", expression = "java(entity.getUserId() == null || entity.getTemplateId() != null)")
     UserDictDataVO toUserDictDataVO(UserDictDataEntity entity);
     List<UserDictDataVO> toUserDictDataVOList(List<UserDictDataEntity> entities);
 

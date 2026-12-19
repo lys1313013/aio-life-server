@@ -8,6 +8,9 @@ import lombok.Data;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class UserDictDataVO {
 
+    /** 上级分类 ID，一级分类为空。 */
+    private Long parentId;
+
     /** 是否为系统公共预设；预设不可删除，只能通过个人覆盖停用或改名。 */
     private Boolean preset;
 

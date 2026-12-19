@@ -29,7 +29,7 @@ public interface UserDictDataService extends IService<UserDictDataEntity> {
     /**
      * 分页查询当前用户可见字典数据，包含已停用项，支持标签与启用状态筛选。
      */
-    PageResp<UserDictDataEntity> pageVisibleDictData(long userId, String dictType, String dictLabel,
+    PageResp<UserDictDataEntity> pageVisibleDictData(long userId, String dictType, String dictLabel, Long parentId,
                                                      Integer isEnabled, int page, int pageSize);
 
     /**
@@ -40,7 +40,7 @@ public interface UserDictDataService extends IService<UserDictDataEntity> {
     /**
      * 管理员分页查询公共基础字典数据（user_id 为空）。
      */
-    PageResp<UserDictDataEntity> pageBaseDictData(String dictType, String dictLabel,
+    PageResp<UserDictDataEntity> pageBaseDictData(String dictType, String dictLabel, Long parentId,
                                                   Integer isEnabled, int page, int pageSize);
 
     /**

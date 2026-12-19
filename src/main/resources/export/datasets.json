@@ -2244,5 +2244,124 @@
         "type": "TEXT"
       }
     ]
+  },
+  {
+    "key": "household_item",
+    "title": "生活用品",
+    "table": "household_item",
+    "ownerColumn": "user_id",
+    "menus": [
+      "/household"
+    ],
+    "parents": [],
+    "columns": [
+      {
+        "key": "id",
+        "label": "用品 ID",
+        "type": "TEXT"
+      },
+      {
+        "key": "user_id",
+        "label": "所属用户 ID",
+        "type": "TEXT"
+      },
+      {
+        "key": "type_id",
+        "label": "用户字典 household_type 分类 ID",
+        "type": "TEXT"
+      },
+      {
+        "key": "name",
+        "label": "用品名称",
+        "type": "TEXT"
+      },
+      {
+        "key": "brand",
+        "label": "品牌",
+        "type": "TEXT"
+      },
+      {
+        "key": "spec",
+        "label": "规格",
+        "type": "TEXT"
+      },
+      {
+        "key": "color",
+        "label": "颜色或色号",
+        "type": "TEXT"
+      },
+      {
+        "key": "purchase_date",
+        "label": "购买日期",
+        "type": "TEXT"
+      },
+      {
+        "key": "purchase_price",
+        "label": "单件购买价",
+        "type": "DECIMAL"
+      },
+      {
+        "key": "purchase_place",
+        "label": "购买地点",
+        "type": "TEXT"
+      },
+      {
+        "key": "start_date",
+        "label": "开始使用或开封日期",
+        "type": "TEXT"
+      },
+      {
+        "key": "end_date",
+        "label": "结束使用日期",
+        "type": "TEXT"
+      },
+      {
+        "key": "expiry_date",
+        "label": "包装标注的到期日期",
+        "type": "TEXT"
+      },
+      {
+        "key": "after_open_months",
+        "label": "开封后有效月数",
+        "type": "NUMBER"
+      },
+      {
+        "key": "replacement_days",
+        "label": "建议更换天数",
+        "type": "NUMBER"
+      },
+      {
+        "key": "location",
+        "label": "存放位置",
+        "type": "TEXT"
+      },
+      {
+        "key": "status",
+        "label": "状态",
+        "type": "NUMBER"
+      },
+      {
+        "key": "remark",
+        "label": "备注",
+        "type": "TEXT"
+      },
+      {
+        "key": "create_time",
+        "label": "创建时间",
+        "type": "TEXT"
+      },
+      {
+        "key": "update_time",
+        "label": "更新时间",
+        "type": "TEXT"
+      }
+    ],
+    "relatedColumns": [
+      {
+        "key": "category_name",
+        "label": "分类名称",
+        "type": "TEXT"
+      }
+    ]
   }
 ]

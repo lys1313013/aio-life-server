@@ -48,6 +48,9 @@ class AccountErasureMapperTest {
             assertTrue(tables.containsKey(table), table);
             jdbc.update("INSERT INTO " + table + "(id,user_id,is_deleted) VALUES(4,7,0)");
         }
+        jdbc.execute("CREATE TABLE household_item (id BIGINT, user_id BIGINT, is_deleted SMALLINT)");
+        jdbc.update("INSERT INTO household_item VALUES(1,7,1),(2,8,0),(3,NULL,0),(4,7,0)");
+        tables.put("household_item", List.of("id", "user_id", "is_deleted"));
         jdbc.execute("CREATE TABLE username_change_log (id BIGINT, user_id BIGINT, create_user BIGINT)");
         jdbc.update("INSERT INTO username_change_log VALUES (1,7,7),(2,7,8),(3,8,7)");
         jdbc.update("INSERT INTO sys_user(id,username,email,is_deleted,erasure_requested_at) VALUES(7,'fixture','fixture@example.test',0,?)", LocalDateTime.now());

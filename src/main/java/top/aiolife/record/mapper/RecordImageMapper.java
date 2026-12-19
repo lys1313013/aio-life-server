@@ -16,6 +16,7 @@ public interface RecordImageMapper {
           <when test="bizType == 'movie_cover'">movie</when>
           <when test="bizType == 'read_cover'">read_record</when>
           <when test="bizType == 'wardrobe_item_cover'">wardrobe_item</when>
+          <when test="bizType == 'household_item_cover'">household_item</when>
         </choose>
         WHERE id=#{bizId} AND user_id=#{userId} AND is_deleted=0 FOR UPDATE
         </script>

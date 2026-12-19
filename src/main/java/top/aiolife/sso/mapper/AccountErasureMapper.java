@@ -185,6 +185,9 @@ public interface AccountErasureMapper {
     @Delete("DELETE FROM \"wardrobe_item\" WHERE user_id = #{userId}")
     int purgeWardrobeItem(@Param("userId") long userId, @Param("email") String email);
 
+    @Delete("DELETE FROM household_item WHERE user_id = #{userId}")
+    int purgeHouseholdItem(@Param("userId") long userId, @Param("email") String email);
+
     @Delete("DELETE FROM \"mbti_result\" WHERE user_id = #{userId}")
     int purgeMbtiResult(@Param("userId") long userId, @Param("email") String email);
 
@@ -258,6 +261,7 @@ public interface AccountErasureMapper {
         purgeNotificationDelivery(userId, email);
         purgeWardrobeCategory(userId, email);
         purgeWardrobeItem(userId, email);
+        purgeHouseholdItem(userId, email);
         purgeMbtiResult(userId, email);
         purgeCbtiResult(userId, email);
         purgeUserHomeCardPreference(userId, email);

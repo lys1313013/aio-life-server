@@ -57,7 +57,7 @@ public class AttachmentServiceImpl extends ServiceImpl<IAttachmentMapper,Attachm
             throw new IllegalArgumentException("CBTI 人格图片只能通过 CBTI 管理上传接口提交");
         if(template) StpUtil.checkRole("admin");
         var image=switch(bizType) {
-            case AVATAR,WARDROBE_ITEM,MOVIE,READ_RECORD,DEVICE,BANK_CARD_COVER,BANK_CARD_TEMPLATE_COVER -> FileContentPolicy.requireImage(bytes);
+            case AVATAR,WARDROBE_ITEM,HOUSEHOLD_ITEM,MOVIE,READ_RECORD,DEVICE,BANK_CARD_COVER,BANK_CARD_TEMPLATE_COVER -> FileContentPolicy.requireImage(bytes);
             default -> FileContentPolicy.detectImage(bytes);
         };
         if(template || bizType==AttachmentBizType.BANK_CARD_COVER) {

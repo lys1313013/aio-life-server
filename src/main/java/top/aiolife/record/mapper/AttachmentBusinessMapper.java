@@ -12,6 +12,7 @@ public interface AttachmentBusinessMapper {
           <when test="type=='movie_cover'">movie</when>
           <when test="type=='read_cover'">read_record</when>
           <when test="type=='wardrobe_item_cover'">wardrobe_item</when>
+          <when test="type=='household_item_cover'">household_item</when>
           <when test="type=='honor_record'">honor_record</when>
           <when test="type=='event_record'">event_record</when>
           <when test="type=='feedback'">feedback</when>

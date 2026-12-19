@@ -15,6 +15,9 @@ public class UserDictDataUpdateReq {
     @NotNull
     private Long id;
 
+    /** 上级分类 ID，一级分类为空。 */
+    private Long parentId;
+
     /**
      * 模板ID，指向被覆盖的公共字典ID
      */

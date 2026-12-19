@@ -1,0 +1,60 @@
+package top.aiolife.household.api;
+
+import lombok.RequiredArgsConstructor;
+import top.aiolife.core.query.CommonQuery;
+import top.aiolife.core.resq.PageResp;
+import top.aiolife.household.pojo.query.HouseholdQuery;
+import top.aiolife.household.pojo.req.HouseholdCreateReq;
+import top.aiolife.household.pojo.req.HouseholdItemReq;
+import top.aiolife.household.pojo.vo.HouseholdItemVO;
+import java.util.List;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import top.aiolife.core.id.IdCodec;
+import top.aiolife.core.query.QueryParams;
+import top.aiolife.core.resq.ApiResponse;
+import top.aiolife.core.web.CurrentUserId;
+import top.aiolife.household.service.HouseholdService;
+
+@RestController
+@RequestMapping("/household/items")
+@RequiredArgsConstructor
+public class HouseholdController {
+    private final HouseholdService service;
+
+    @GetMapping
+    @Operation(summary = "分页查询生活用品")
+    public ApiResponse<PageResp<HouseholdItemVO>> page(@CurrentUserId String user,
+            @QueryParams CommonQuery<HouseholdQuery> query) {
+        return ApiResponse.success(service.page(IdCodec.decode(user), query));
+    }
+
+    @PostMapping
+    @Operation(summary = "新增生活用品")
+    public ApiResponse<List<HouseholdItemVO>> create(@CurrentUserId String user,
+            @Valid @RequestBody HouseholdCreateReq form) {
+        return ApiResponse.success(service.create(IdCodec.decode(user), form));
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "更新生活用品")
+    public ApiResponse<HouseholdItemVO> update(@CurrentUserId String user, @PathVariable("id") String id,
+            @Valid @RequestBody HouseholdItemReq form) {
+        return ApiResponse.success(service.update(IdCodec.decode(user), IdCodec.decode(id), form));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "删除生活用品")
+    public ApiResponse<Boolean> remove(@CurrentUserId String user, @PathVariable("id") String id) {
+        service.remove(IdCodec.decode(user), IdCodec.decode(id));
+        return ApiResponse.success(true);
+    }
+}

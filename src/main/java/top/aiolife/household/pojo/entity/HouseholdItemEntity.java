@@ -1,0 +1,48 @@
+package top.aiolife.household.pojo.entity;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Getter;
+import lombok.Setter;
+import top.aiolife.core.pojo.entity.BaseEntity;
+
+/** 单件生活用品，编辑时允许清空可选属性。 */
+@Getter
+@Setter
+@TableName("household_item")
+public class HouseholdItemEntity extends BaseEntity {
+    private Long userId;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long typeId;
+    private String name;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String brand;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String spec;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String color;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private LocalDate purchaseDate;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private BigDecimal purchasePrice;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String purchasePlace;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private LocalDate startDate;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private LocalDate endDate;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private LocalDate expiryDate;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Integer afterOpenMonths;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Integer replacementDays;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String location;
+    private Integer status;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String remark;
+}

@@ -19,6 +19,9 @@ import top.aiolife.core.pojo.entity.BaseEntity;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class UserDictDataEntity extends BaseEntity {
 
+    /** 上级分类 ID，一级分类为空。 */
+    private Long parentId;
+
     /**
      * 所属用户ID
      */
