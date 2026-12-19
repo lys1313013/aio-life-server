@@ -63,6 +63,19 @@ class DistributedLockExecutorTest {
     }
 
     @Test
+    void tryRun_业务和解锁都失败时保留原始异常及解锁原因() {
+        acquired();
+        var failure = new IllegalArgumentException("business failure");
+        var unlockFailure = new IllegalStateException("Redis unavailable");
+        doThrow(failure).when(action).run();
+        doThrow(unlockFailure).when(lock).unlock();
+
+        assertSame(failure, assertThrows(IllegalArgumentException.class, () -> executor.tryRun("key", action)));
+        assertArrayEquals(new Throwable[]{unlockFailure}, failure.getSuppressed());
+        verify(lock).unlock();
+    }
+
+    @Test
     void tryRun_失去锁所有权不能解锁其他实例() {
         acquired();
         doThrow(new IllegalMonitorStateException("expired")).when(lock).unlock();

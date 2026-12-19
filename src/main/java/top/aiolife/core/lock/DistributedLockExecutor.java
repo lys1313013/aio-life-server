@@ -24,24 +24,31 @@ public class DistributedLockExecutor {
         if (!lock.tryLock()) {
             return false;
         }
-        boolean releaseAfterTransaction = false;
-        try {
+        try (var release = new LockRelease(lock)) {
             if (TransactionSynchronizationManager.isActualTransactionActive()
                     && TransactionSynchronizationManager.isSynchronizationActive()) {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int status) {
-                        unlockIfOwned(lock);
-                    }
-                });
-                releaseAfterTransaction = true;
+                TransactionSynchronizationManager.registerSynchronization(release);
+                release.deferred = true;
             }
             action.run();
             return true;
-        } finally {
-            if (!releaseAfterTransaction) {
-                unlockIfOwned(lock);
-            }
+        }
+    }
+
+    /** 事务回调和当前作用域只释放一次。业务与解锁同时失败时，保留业务异常为主异常。 */
+    @RequiredArgsConstructor
+    private static final class LockRelease implements TransactionSynchronization, AutoCloseable {
+        private final RLock lock;
+        private boolean deferred;
+
+        @Override
+        public void afterCompletion(int status) {
+            unlockIfOwned(lock);
+        }
+
+        @Override
+        public void close() {
+            if (!deferred) unlockIfOwned(lock);
         }
     }
 
