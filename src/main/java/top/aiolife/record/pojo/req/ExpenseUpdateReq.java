@@ -1,20 +1,23 @@
 package top.aiolife.record.pojo.req;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.Setter;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.Setter;
+import top.aiolife.core.web.UpdateFields;
 
 /** ExpenseUpdateReq：仅包含接口允许写入的字段。 */
-@Data
+@Getter
+@EqualsAndHashCode(callSuper = true)
+@Setter
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public class ExpenseUpdateReq {
+public class ExpenseUpdateReq extends UpdateFields {
 
     @NotNull
     private Long id;
@@ -24,11 +27,16 @@ public class ExpenseUpdateReq {
      */
     private BigDecimal transactionAmount;
 
+    /** 原交易累计退款金额（人民币元），未记录时为空，零表示未退款。 */
+    private BigDecimal refundAmount;
+
     /**
      * 记账金额，计入支出统计
      */
+    @JsonSetter(nulls = Nulls.FAIL)
     private BigDecimal bookkeepingAmount;
 
+    @JsonSetter(nulls = Nulls.FAIL)
     private Long expenseTypeId;
 
     /**
@@ -55,6 +63,7 @@ public class ExpenseUpdateReq {
      * 支出时间
      */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonSetter(nulls = Nulls.FAIL)
     private LocalDateTime expenseTime;
 
     /**
@@ -77,15 +86,43 @@ public class ExpenseUpdateReq {
      */
     private String transactionStatus;
 
-    @JsonIgnore
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    private boolean transactionAmountProvided;
-
     public void setTransactionAmount(BigDecimal transactionAmount) {
-        this.transactionAmount = transactionAmount;
-        this.transactionAmountProvided = true;
+        this.transactionAmount = provided("transactionAmount", transactionAmount);
     }
 
-    public boolean hasTransactionAmount() { return transactionAmountProvided; }
+    public void setRefundAmount(BigDecimal refundAmount) {
+        this.refundAmount = provided("refundAmount", refundAmount);
+    }
+
+    public void setPayTypeId(Long payTypeId) {
+        this.payTypeId = provided("payTypeId", payTypeId);
+    }
+
+    public void setCounterparty(String counterparty) {
+        this.counterparty = provided("counterparty", counterparty);
+    }
+
+    public void setCounterpartyAcct(String counterpartyAcct) {
+        this.counterpartyAcct = provided("counterpartyAcct", counterpartyAcct);
+    }
+
+    public void setRemark(String remark) {
+        this.remark = provided("remark", remark);
+    }
+
+    public void setTransactionId(String transactionId) {
+        this.transactionId = provided("transactionId", transactionId);
+    }
+
+    public void setExpenseDesc(String expenseDesc) {
+        this.expenseDesc = provided("expenseDesc", expenseDesc);
+    }
+
+    public void setMerchantOrderNo(String merchantOrderNo) {
+        this.merchantOrderNo = provided("merchantOrderNo", merchantOrderNo);
+    }
+
+    public void setTransactionStatus(String transactionStatus) {
+        this.transactionStatus = provided("transactionStatus", transactionStatus);
+    }
 }

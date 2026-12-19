@@ -27,9 +27,11 @@ import top.aiolife.record.mapper.IExpenseMapper;
 import top.aiolife.record.pojo.entity.ExpenseEntity;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.query.ExpenseQuery;
+import top.aiolife.record.pojo.req.ExpenseUpdateReq;
 import top.aiolife.record.pojo.vo.ExpStaByYearVO;
 import top.aiolife.record.pojo.vo.ExpStaticByYearVO;
 import top.aiolife.record.pojo.vo.ExpensePageVO;
+import top.aiolife.record.service.ExpenseRefund;
 import top.aiolife.record.service.IExpenseService;
 import top.aiolife.record.service.UserDictDataService;
 
@@ -97,7 +99,16 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
     }
 
     @Override
-    public boolean updateForUser(long userId, ExpenseEntity entity, boolean transactionAmountProvided) {
+    @Transactional
+    public boolean updateForUser(long userId, ExpenseUpdateReq request) {
+        var entity = RecordApiConvertor.INSTANCE.fromExpenseUpdateReq(request);
+        if (request.hasField("transactionAmount") || request.hasField("refundAmount")) {
+            var current = baseMapper.lockOwned(userId, request.getId());
+            if (current == null) return false;
+            ExpenseRefund.validate(
+                    request.hasField("transactionAmount") ? request.getTransactionAmount() : current.getTransactionAmount(),
+                    request.hasField("refundAmount") ? request.getRefundAmount() : current.getRefundAmount());
+        }
         entity.setUserId(userId);
         entity.setUpdateUser(userId);
         entity.setUpdateTime(LocalDateTime.now());
@@ -111,7 +122,26 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
             }
         }
         LambdaUpdateWrapper<ExpenseEntity> wrapper = new LambdaUpdateWrapper<>();
-        wrapper.set(transactionAmountProvided && entity.getTransactionAmount() == null, ExpenseEntity::getTransactionAmount, null);
+        wrapper.set(request.hasField("transactionAmount") && entity.getTransactionAmount() == null,
+                ExpenseEntity::getTransactionAmount, null);
+        wrapper.set(request.hasField("refundAmount") && entity.getRefundAmount() == null,
+                ExpenseEntity::getRefundAmount, null);
+        wrapper.set(request.hasField("payTypeId") && entity.getPayTypeId() == null,
+                ExpenseEntity::getPayTypeId, null);
+        wrapper.set(request.hasField("counterparty") && entity.getCounterparty() == null,
+                ExpenseEntity::getCounterparty, null);
+        wrapper.set(request.hasField("counterpartyAcct") && entity.getCounterpartyAcct() == null,
+                ExpenseEntity::getCounterpartyAcct, null);
+        wrapper.set(request.hasField("remark") && entity.getRemark() == null,
+                ExpenseEntity::getRemark, null);
+        wrapper.set(request.hasField("transactionId") && entity.getTransactionId() == null,
+                ExpenseEntity::getTransactionId, null);
+        wrapper.set(request.hasField("expenseDesc") && entity.getExpenseDesc() == null,
+                ExpenseEntity::getExpenseDesc, null);
+        wrapper.set(request.hasField("merchantOrderNo") && entity.getMerchantOrderNo() == null,
+                ExpenseEntity::getMerchantOrderNo, null);
+        wrapper.set(request.hasField("transactionStatus") && entity.getTransactionStatus() == null,
+                ExpenseEntity::getTransactionStatus, null);
         wrapper.eq(ExpenseEntity::getId, entity.getId());
         wrapper.eq(ExpenseEntity::getUserId, userId);
         return baseMapper.update(entity, wrapper) > 0;

@@ -1,6 +1,7 @@
 package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -24,6 +25,7 @@ import top.aiolife.record.mapper.IIncomeMapper;
 import top.aiolife.record.pojo.entity.IncomeEntity;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.query.IncomeQuery;
+import top.aiolife.record.pojo.req.IncomeUpdateReq;
 import top.aiolife.record.pojo.vo.IncStaByYearVO;
 import top.aiolife.record.pojo.vo.IncStaticByYearVO;
 import top.aiolife.record.pojo.vo.IncomePageVO;
@@ -95,12 +97,17 @@ public class IncomeServiceImpl extends ServiceImpl<IIncomeMapper, IncomeEntity> 
     }
 
     @Override
-    public boolean updateForUser(long userId, long incomeId, IncomeEntity entity) {
+    public boolean updateForUser(long userId, long incomeId, IncomeUpdateReq request) {
+        var entity = RecordApiConvertor.INSTANCE.fromIncomeUpdateReq(request);
         entity.setId(incomeId);
         entity.setUserId(null);
         entity.setUpdateUser(userId);
         entity.setUpdateTime(LocalDateTime.now());
-        LambdaQueryWrapper<IncomeEntity> wrapper = new LambdaQueryWrapper<>();
+        LambdaUpdateWrapper<IncomeEntity> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.set(request.hasField("remark") && entity.getRemark() == null,
+                IncomeEntity::getRemark, null);
+        wrapper.set(request.hasField("taxAmount") && entity.getTaxAmount() == null,
+                IncomeEntity::getTaxAmount, null);
         wrapper.eq(IncomeEntity::getId, incomeId);
         wrapper.eq(IncomeEntity::getUserId, userId);
         return baseMapper.update(entity, wrapper) > 0;

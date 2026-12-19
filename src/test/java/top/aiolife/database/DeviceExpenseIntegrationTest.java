@@ -1,13 +1,16 @@
 package top.aiolife.database;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import top.aiolife.config.JsonConfig;
+import tools.jackson.databind.exc.InvalidNullException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.record.api.DeviceController;
 import top.aiolife.record.api.ExpController;
 import top.aiolife.record.pojo.req.ExpenseUpdateReq;
+import top.aiolife.record.pojo.req.IncomeUpdateReq;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
@@ -95,7 +98,7 @@ class DeviceExpenseIntegrationTest {
         attachment.setStorageObjectId(123L);
         attachments.insert(attachment);
         String id = device.getId().toString();
-        var json = new ObjectMapper();
+        var json = JsonConfig.apiMapper();
         controller.update("1", id, json.readValue("{\"remark\":\"新备注\"}", DeviceUpdateReq.class));
         assertEquals(attachment.getFileKey(), deviceService.getOwnedOrNull(1L, device.getId()).getFileId());
         var invalid = new DeviceUpdateReq();
@@ -103,6 +106,101 @@ class DeviceExpenseIntegrationTest {
         assertThrows(ApiException.class, () -> controller.update("1", id, invalid));
         controller.update("1", id, json.readValue("{\"fileId\":null}", DeviceUpdateReq.class));
         assertNull(deviceService.getOwnedOrNull(1L, device.getId()).getFileId());
+    }
+
+    @Test void 设备清空退役日时使用合并后的购买日期且不回填已清空的值() throws Exception {
+        var controller = new DeviceController(deviceService, service);
+        var row = device(1L);
+        row.setPurchaseDate(LocalDate.of(2026, 1, 1));
+        row.setEndDate(LocalDate.of(2026, 2, 1));
+        row.setRemark("旧备注");
+        devices.updateById(row);
+        var json = JsonConfig.apiMapper();
+        String id = row.getId().toString();
+        var clear = json.readValue("""
+                {"purchaseDate":"2026-03-01","endDate":null,"purchasePrice":null}
+                """, DeviceUpdateReq.class);
+        assertTrue(controller.update("1", id, clear).getData());
+        var saved = devices.selectById(row.getId());
+        assertEquals(LocalDate.of(2026, 3, 1), saved.getPurchaseDate());
+        assertNull(saved.getEndDate());
+        assertNull(saved.getPurchasePrice());
+        assertEquals("旧备注", saved.getRemark());
+
+        var replace = json.readValue("""
+                {"endDate":"2026-04-01","purchasePrice":0,"remark":null}
+                """, DeviceUpdateReq.class);
+        assertTrue(controller.update("1", id, replace).getData());
+        saved = devices.selectById(row.getId());
+        assertEquals(LocalDate.of(2026, 4, 1), saved.getEndDate());
+        assertEquals(0, saved.getPurchasePrice().signum());
+        assertNull(saved.getRemark());
+        var omit = json.readValue("""
+                {"purchaseDate":null}
+                """, DeviceUpdateReq.class);
+        assertTrue(controller.update("1", id, omit).getData());
+        saved = devices.selectById(row.getId());
+        assertNull(saved.getPurchaseDate());
+        assertEquals(LocalDate.of(2026, 4, 1), saved.getEndDate());
+    }
+
+    @Test void 支出显式清空支付方式和备注并保留省略的导入信息() throws Exception {
+        var row = expense(1L);
+        var update = JsonConfig.apiMapper().readValue("""
+                {"payTypeId":null,"remark":null,"bookkeepingAmount":0}
+                """, ExpenseUpdateReq.class);
+        update.setId(row.getId());
+        assertTrue(expenseService.updateForUser(1L, update));
+        var saved = expenses.selectById(row.getId());
+        assertNull(saved.getPayTypeId());
+        assertNull(saved.getRemark());
+        assertEquals(0, saved.getBookkeepingAmount().signum());
+        assertEquals(row.getExpenseDesc(), saved.getExpenseDesc());
+        assertEquals(row.getCounterparty(), saved.getCounterparty());
+        assertEquals(row.getTransactionAmount(), saved.getTransactionAmount());
+    }
+
+    @Test void 局部更新非空字段允许省略但拒绝显式空值() {
+        var json = JsonConfig.apiMapper();
+        for (String field : List.of("name", "rating", "isPinned")) {
+            assertThrows(InvalidNullException.class, () -> json.readValue("{\"" + field + "\":null}", DeviceUpdateReq.class));
+        }
+        for (String field : List.of("bookkeepingAmount", "expenseTypeId", "expenseTime")) {
+            assertThrows(InvalidNullException.class, () -> json.readValue("{\"" + field + "\":null}", ExpenseUpdateReq.class));
+        }
+        for (String field : List.of("grossAmount", "incomeTypeId", "incomeDate")) {
+            assertThrows(InvalidNullException.class, () -> json.readValue("{\"" + field + "\":null}", IncomeUpdateReq.class));
+        }
+    }
+
+    @Test void 支出删除后保存备注或退款均返回业务失败() {
+        var controller = new ExpController(expenseService, service);
+        var row = expense(1L);
+        var update = new ExpenseUpdateReq();
+        update.setId(row.getId());
+        update.setRemark("新备注");
+        assertTrue(service.deleteExpenses(1L, List.of(row.getId())));
+
+        var missing = assertThrows(ApiException.class, () -> controller.update("1", update));
+        assertEquals(ResponseCodeConst.COMMON_FAIL, missing.getCode());
+        update.setRefundAmount(BigDecimal.ONE);
+        var missingOnLock = assertThrows(ApiException.class, () -> controller.update("1", update));
+        assertEquals(ResponseCodeConst.COMMON_FAIL, missingOnLock.getCode());
+    }
+
+    @Test void 设备更新成功返回真且删除后再次保存返回业务失败() {
+        var controller = new DeviceController(deviceService, service);
+        var row = device(1L);
+        var id = row.getId().toString();
+        var update = new DeviceUpdateReq();
+        update.setRemark("新备注");
+        var saved = controller.update("1", id, update);
+        assertEquals(ResponseCodeConst.SUCCESS, saved.getCode());
+        assertTrue(saved.getData());
+        assertTrue(service.deleteDevice(1L, row.getId()));
+
+        var missing = assertThrows(ApiException.class, () -> controller.update("1", id, update));
+        assertEquals(ResponseCodeConst.COMMON_FAIL, missing.getCode());
     }
 
     @Test void 无描述和备注时提供空的设备名称供填写() {
@@ -114,10 +212,52 @@ class DeviceExpenseIntegrationTest {
         assertEquals("", service.context(1L, row.getId()).getDefaults().getName());
     }
 
+    @Test void 退款按累计金额保存且统计不二次扣减并支持清空() throws Exception {
+        var controller = new ExpController(expenseService, service);
+        var request = draftExpense();
+        request.setTransactionAmount(new BigDecimal("60"));
+        request.setRefundAmount(new BigDecimal("17.50"));
+        controller.saveBatch("9081", List.of(request));
+        var page = expenseService.pageForUser(9081L, null, 1, 20);
+        var row = page.getItems().getFirst();
+        assertEquals(new BigDecimal("17.50"), row.getRefundAmount());
+        assertEquals("42.50", page.getTotalAmount());
+        var update = new ExpenseUpdateReq();
+        update.setId(row.getId());
+        update.setRemark("保留原退款");
+        assertTrue(controller.update("9081", update).getData());
+        assertEquals(row.getRefundAmount(), expenses.selectById(row.getId()).getRefundAmount());
+        update.setRefundAmount(new BigDecimal("60"));
+        update.setBookkeepingAmount(BigDecimal.ZERO);
+        assertTrue(controller.update("9081", update).getData());
+        assertEquals("0.00", expenseService.pageForUser(9081L, null, 1, 20).getTotalAmount());
+        var clear = JsonConfig.apiMapper().readValue("{\"refundAmount\":null}", ExpenseUpdateReq.class);
+        clear.setId(row.getId());
+        assertTrue(controller.update("9081", clear).getData());
+        assertNull(expenses.selectById(row.getId()).getRefundAmount());
+    }
+
+    @Test void 部分更新交易金额不能小于已保存的退款() {
+        var row = expense(1L);
+        row.setRefundAmount(new BigDecimal("10"));
+        expenses.updateById(row);
+        var change = new ExpenseUpdateReq();
+        change.setId(row.getId());
+        change.setTransactionAmount(new BigDecimal("9.99"));
+        assertThrows(ApiException.class, () -> expenseService.updateForUser(1L, change));
+    }
+
+    @Test void 批量支出拒绝超过两位小数的退款() {
+        var request = draftExpense();
+        request.setTransactionAmount(new BigDecimal("60"));
+        request.setRefundAmount(new BigDecimal("1.001"));
+        assertThrows(ApiException.class, () -> service.createExpenses(1L, List.of(draftExpense(), request)));
+    }
+
     @Test void 支出原始交易金额区分未提交零值与清空() throws Exception {
         var controller = new ExpController(expenseService, service);
         var row = expense(1L);
-        var json = new ObjectMapper();
+        var json = JsonConfig.apiMapper();
         var update = new ExpenseUpdateReq();
         update.setId(row.getId());
         update.setRemark("只改备注");

@@ -3,6 +3,7 @@ package top.aiolife.record.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 import top.aiolife.record.pojo.entity.WechatBillRuleEntity;
@@ -10,6 +11,10 @@ import top.aiolife.record.pojo.vo.WechatBillRuleVO;
 
 @Mapper
 public interface WechatBillRuleMapper extends BaseMapper<WechatBillRuleEntity> {
+    @Select("SELECT * FROM wechat_bill_rule WHERE id=#{id} AND is_deleted=0 FOR UPDATE")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    WechatBillRuleEntity lockById(long id);
+
     /** 管理员可修正指向停用项的规则。导入只使用有效公共支出类型。 */
     @Select("""
             <script>

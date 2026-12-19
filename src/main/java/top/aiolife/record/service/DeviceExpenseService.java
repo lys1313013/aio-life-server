@@ -44,6 +44,7 @@ public class DeviceExpenseService {
     public boolean createExpenses(long userId, List<ExpenseCreateReq> requests) {
         if (requests.isEmpty()) return true;
         for (var request : requests) {
+            ExpenseRefund.validate(request.getTransactionAmount(), request.getRefundAmount());
             if (request.getDeviceId() != null && request.getNewDevice() != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "已有设备与新建设备只能选择一种");
             }

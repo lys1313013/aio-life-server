@@ -31,6 +31,10 @@ public class ExpenseEntity extends IdentityEntity {
      * 支付平台原始交易金额；与记账金额可以不同
      */
     private BigDecimal transactionAmount;
+
+    /** 原交易累计退款金额（人民币元），未记录时为空，零表示未退款。 */
+    private BigDecimal refundAmount;
+
     /**
      * 记账金额，计入支出统计；退款或手工调整后可与原始交易金额不同
      */

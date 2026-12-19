@@ -18,6 +18,7 @@ import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.pojo.req.WechatBillRuleSaveReq;
+import top.aiolife.record.pojo.req.WechatBillRuleUpdateReq;
 import top.aiolife.record.pojo.vo.UserDictDataVO;
 import top.aiolife.record.pojo.vo.WechatBillRuleVO;
 import top.aiolife.record.service.WechatBillRuleService;
@@ -52,9 +53,9 @@ public class WechatBillRuleAdminController {
     @Operation(summary = "修改微信账单分类规则")
     @PutMapping("/{id}")
     public ApiResponse<WechatBillRuleVO> update(@PathVariable String id,
-                                                @Valid @RequestBody WechatBillRuleSaveReq request,
+                                                @Valid @RequestBody WechatBillRuleUpdateReq request,
                                                 @CurrentUserId String userId) {
-        return ApiResponse.success(service.save(IdCodec.decode(id), request, IdCodec.decode(userId)));
+        return ApiResponse.success(service.update(IdCodec.decode(id), request, IdCodec.decode(userId)));
     }
 
     @Operation(summary = "删除微信账单分类规则")

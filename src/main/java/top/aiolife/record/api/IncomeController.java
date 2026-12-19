@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import top.aiolife.core.constant.ResponseCodeConst;
+import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
@@ -62,9 +64,10 @@ public class IncomeController {
     @PutMapping("/{incomeId}")
     public ApiResponse<Boolean> update(@CurrentUserId String userId, @PathVariable String incomeId,
                                        @Valid @RequestBody IncomeUpdateReq entityReq) {
-        IncomeEntity entity = RecordApiConvertor.INSTANCE.fromIncomeUpdateReq(entityReq);
-        return ApiResponse.success(incomeService.updateForUser(
-                IdCodec.decode(userId), IdCodec.decode(incomeId), entity));
+        if (!incomeService.updateForUser(IdCodec.decode(userId), IdCodec.decode(incomeId), entityReq)) {
+            throw new ApiException(ResponseCodeConst.COMMON_FAIL, "收入记录不存在或已删除");
+        }
+        return ApiResponse.success(true);
     }
 
     @Operation(summary = "删除收入记录")

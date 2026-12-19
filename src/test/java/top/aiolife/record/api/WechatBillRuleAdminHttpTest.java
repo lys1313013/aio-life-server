@@ -2,10 +2,8 @@ package top.aiolife.record.api;
 
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.config.SaTokenConfig;
-import cn.dev33.satoken.context.SaTokenContext;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
-import cn.dev33.satoken.spring.SaTokenContextForSpringInJakartaServlet;
 import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
@@ -20,15 +18,16 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import top.aiolife.core.exception.ExceptionHandle;
 import top.aiolife.core.web.CurrentUserIdArgumentResolver;
+import top.aiolife.record.pojo.req.WechatBillRuleUpdateReq;
+import top.aiolife.record.service.WechatBillRuleService;
 import top.aiolife.sso.interceptor.ApiKeyInterceptor;
 import top.aiolife.sso.interceptor.SecondaryLockInterceptor;
 import top.aiolife.sso.interceptor.UserLastActiveInterceptor;
 import top.aiolife.sso.service.AccountStatusGuard;
-import top.aiolife.record.service.WechatBillRuleService;
+import top.aiolife.support.SaTokenServletFixture;
 
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -42,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** 使用生产 SaTokenConfig 路由规则、真实登录会话和角色校验。 */
 class WechatBillRuleAdminHttpTest {
+    private final SaTokenServletFixture servlet = new SaTokenServletFixture();
     private MockMvc mvc;
     private WechatBillRuleService service;
     private ApiKeyInterceptor keys;
@@ -49,12 +49,10 @@ class WechatBillRuleAdminHttpTest {
     private UserLastActiveInterceptor activity;
     private AccountStatusGuard accounts;
     private final StpLogic previousLogic = StpUtil.getStpLogic();
-    private final SaTokenContext previousContext = SaManager.getSaTokenContext();
     private final SaTokenDao previousDao = SaManager.getSaTokenDao();
     private final StpInterface previousRoles = SaManager.getStpInterface();
 
     @BeforeEach void setup() throws Exception {
-        SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
         SaManager.setSaTokenDao(new SaTokenDaoDefaultImpl());
         StpInterface roles = mock(StpInterface.class);
         when(roles.getRoleList(any(), any())).thenAnswer(call -> List.of("1".equals(call.getArgument(0).toString()) ? "admin" : "user"));
@@ -74,13 +72,14 @@ class WechatBillRuleAdminHttpTest {
 
         mvc = MockMvcBuilders.standaloneSetup(new WechatBillRuleAdminController(service),
                         new WechatBillRuleController(service))
+                .addFilters(servlet.install())
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle()).addInterceptors(registry.interceptors()).build();
     }
 
     @AfterEach void restore() {
         StpUtil.setStpLogic(previousLogic);
-        SaManager.setSaTokenContext(previousContext);
+        servlet.close();
         SaManager.setSaTokenDao(previousDao);
         SaManager.setStpInterface(previousRoles);
     }
@@ -112,6 +111,9 @@ class WechatBillRuleAdminHttpTest {
         verify(service).listRules(true);
         mvc.perform(put(path + "/9007199254740993").header("Authorization", admin)
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(jsonPath("$.code").value(0));
-        verify(service).save(eq(9007199254740993L), any(), eq(1L));
+        var update = new WechatBillRuleUpdateReq();
+        update.setKeyword("滴滴出行");
+        update.setExpenseTypeId(9007199254740995L);
+        verify(service).update(9007199254740993L, update, 1L);
     }
 }

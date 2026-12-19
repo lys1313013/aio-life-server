@@ -1,5 +1,6 @@
 package top.aiolife.record.api;
 
+import top.aiolife.config.JsonConfig;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,7 @@ import top.aiolife.core.query.CommonQuery;
 import top.aiolife.record.mapper.IIncomeMapper;
 import top.aiolife.record.pojo.entity.IncomeEntity;
 import top.aiolife.record.pojo.query.IncomeQuery;
+import top.aiolife.record.pojo.req.IncomeUpdateReq;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -41,6 +43,33 @@ class IncomeControllerIntegrationTest extends BaseIntegrationTest {
         assertSuccess(response);
         assertNotNull(response.getData());
         assertTrue(response.getData().getTotal() >= 1);
+    }
+
+    @Test
+    void 收入更新区分税额省略零值和清空() throws Exception {
+        long id = System.currentTimeMillis() % 1000000 + 900000L;
+        var row = createIncome(id);
+        row.setTaxAmount(new BigDecimal("2.00"));
+        row.setRemark("旧备注");
+        incomeMapper.insert(row);
+        var json = JsonConfig.apiMapper();
+        String user = TEST_USER_ID.toString();
+        String key = Long.toString(id);
+        assertSuccess(incomeController.update(user, key, json.readValue("""
+                {"remark":null,"grossAmount":0}
+                """, IncomeUpdateReq.class)));
+        var saved = incomeMapper.selectById(id);
+        assertNull(saved.getRemark());
+        assertEquals(0, saved.getGrossAmount().signum());
+        assertEquals(row.getTaxAmount(), saved.getTaxAmount());
+        assertSuccess(incomeController.update(user, key, json.readValue("""
+                {"taxAmount":0}
+                """, IncomeUpdateReq.class)));
+        assertEquals(0, incomeMapper.selectById(id).getTaxAmount().signum());
+        assertSuccess(incomeController.update(user, key, json.readValue("""
+                {"taxAmount":null}
+                """, IncomeUpdateReq.class)));
+        assertNull(incomeMapper.selectById(id).getTaxAmount());
     }
 
     @Test

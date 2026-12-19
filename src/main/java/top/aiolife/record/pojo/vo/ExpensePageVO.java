@@ -1,10 +1,10 @@
 package top.aiolife.record.pojo.vo;
 
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import top.aiolife.core.json.CountSerializer;
+import tools.jackson.databind.annotation.JsonSerialize;
 
 /** 同一筛选范围的总笔数、金额及当前页明细。 */
 @Getter

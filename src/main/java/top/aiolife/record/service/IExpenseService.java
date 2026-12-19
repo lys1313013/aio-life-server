@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import java.util.List;
 import top.aiolife.record.pojo.entity.ExpenseEntity;
 import top.aiolife.record.pojo.query.ExpenseQuery;
+import top.aiolife.record.pojo.req.ExpenseUpdateReq;
 import top.aiolife.record.pojo.vo.ExpStaticByYearVO;
 import top.aiolife.record.pojo.vo.ExpensePageVO;
 
@@ -19,7 +20,7 @@ public interface IExpenseService extends IService<ExpenseEntity> {
     ExpensePageVO pageForUser(long userId, ExpenseQuery condition, int page, int pageSize);
 
     /** 仅更新当前用户拥有的支出，审计时间由服务端维护。 */
-    boolean updateForUser(long userId, ExpenseEntity entity, boolean transactionAmountProvided);
+    boolean updateForUser(long userId, ExpenseUpdateReq request);
 
     /** 按年度和支出分类统计，分类名称取用户可见字典。 */
     List<ExpStaticByYearVO> statisticsByYear(long userId);

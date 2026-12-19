@@ -13,6 +13,7 @@ import top.aiolife.record.mapper.WechatBillRuleMapper;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.entity.WechatBillRuleEntity;
 import top.aiolife.record.pojo.req.WechatBillRuleSaveReq;
+import top.aiolife.record.pojo.req.WechatBillRuleUpdateReq;
 import top.aiolife.record.pojo.vo.UserDictDataVO;
 import top.aiolife.record.pojo.vo.WechatBillRuleVO;
 
@@ -34,6 +35,19 @@ public class WechatBillRuleService {
                 .eq(UserDictDataEntity::getDictType, DictTypeEnum.EXP_TYPE.getValue())
                 .orderByAsc(UserDictDataEntity::getSortOrder, UserDictDataEntity::getId));
         return RecordApiConvertor.INSTANCE.toUserDictDataVOList(types);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public WechatBillRuleVO update(long id, WechatBillRuleUpdateReq patch, long userId) {
+        var old = rules.lockById(id);
+        if (old == null) throw new IllegalArgumentException("规则不存在或已删除");
+        var request = new WechatBillRuleSaveReq();
+        request.setKeyword(patch.hasField("keyword") ? patch.getKeyword() : old.getKeyword());
+        request.setGoodsKeyword(patch.hasField("goodsKeyword") ? patch.getGoodsKeyword() : old.getGoodsKeyword());
+        request.setTransactionTypeKeyword(patch.hasField("transactionTypeKeyword")
+                ? patch.getTransactionTypeKeyword() : old.getTransactionTypeKeyword());
+        request.setExpenseTypeId(patch.getExpenseTypeId() == null ? old.getExpenseTypeId() : patch.getExpenseTypeId());
+        return save(id, request, userId);
     }
 
     @Transactional(rollbackFor = Exception.class)

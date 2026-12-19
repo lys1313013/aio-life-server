@@ -14,8 +14,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import top.aiolife.core.web.CurrentUserIdArgumentResolver;
@@ -92,11 +91,11 @@ class FinanceCalendarServiceTest {
     }
 
     @Test void HTTP日期校验身份隔离以及二级锁() throws Exception {
-        var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+        var json = JsonConfig.apiMapper();
         var mvc = MockMvcBuilders.standaloneSetup(new FinanceCalendarController(service))
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");
@@ -122,11 +121,11 @@ class FinanceCalendarServiceTest {
         assertEquals(5, week.buckets().size());
         assertEquals(new BigDecimal("191.00"), service.incomeCalendar(7, "month", "2026", today).amount());
         assertEquals(new BigDecimal("191.00"), service.incomeCalendar(7, "year", null, today).amount());
-        var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+        var json = JsonConfig.apiMapper();
         var mvc = MockMvcBuilders.standaloneSetup(new FinanceCalendarController(service))
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");
@@ -157,11 +156,11 @@ class FinanceCalendarServiceTest {
         assertEquals(List.of("2025年", "2026年"), year.buckets().stream().map(row -> row.label()).toList());
         assertEquals(new BigDecimal("-7.70"), year.buckets().getFirst().balance());
         assertEquals(new BigDecimal("158.90"), year.buckets().getLast().balance());
-        var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+        var json = JsonConfig.apiMapper();
         var mvc = MockMvcBuilders.standaloneSetup(new FinanceCalendarController(service))
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");

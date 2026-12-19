@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import java.util.List;
 import top.aiolife.record.pojo.entity.IncomeEntity;
 import top.aiolife.record.pojo.query.IncomeQuery;
+import top.aiolife.record.pojo.req.IncomeUpdateReq;
 import top.aiolife.record.pojo.vo.IncStaticByYearVO;
 import top.aiolife.record.pojo.vo.IncomePageVO;
 
@@ -22,7 +23,7 @@ public interface IIncomeService extends IService<IncomeEntity> {
     boolean createForUser(long userId, IncomeEntity entity);
 
     /** 仅更新当前用户拥有的收入，不允许修改归属。 */
-    boolean updateForUser(long userId, long incomeId, IncomeEntity entity);
+    boolean updateForUser(long userId, long incomeId, IncomeUpdateReq request);
 
     /** 仅逻辑删除当前用户拥有的收入。 */
     boolean deleteForUser(long userId, long incomeId);

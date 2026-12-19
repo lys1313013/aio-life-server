@@ -8,13 +8,13 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import top.aiolife.core.constant.ResponseCodeConst;
+import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.web.CurrentUserId;
-import top.aiolife.record.convertor.RecordApiConvertor;
-import top.aiolife.record.pojo.entity.ExpenseEntity;
 import top.aiolife.record.pojo.query.ExpenseQuery;
 import top.aiolife.record.pojo.req.CommonReq;
 import top.aiolife.record.pojo.req.ExpenseCreateReq;
@@ -63,9 +63,10 @@ public class ExpController {
     @PutMapping
     public ApiResponse<Boolean> update(@CurrentUserId String userId,
                                        @Valid @RequestBody ExpenseUpdateReq entityReq) {
-        ExpenseEntity entity = RecordApiConvertor.INSTANCE.fromExpenseUpdateReq(entityReq);
-        return ApiResponse.success(expenseService.updateForUser(
-                IdCodec.decode(userId), entity, entityReq.hasTransactionAmount()));
+        if (!expenseService.updateForUser(IdCodec.decode(userId), entityReq)) {
+            throw new ApiException(ResponseCodeConst.COMMON_FAIL, "支出记录不存在或已删除");
+        }
+        return ApiResponse.success(true);
     }
 
     @Operation(summary = "批量新增支出记录")
