@@ -5,13 +5,15 @@ import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.postgresql.ds.PGSimpleDataSource;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -70,6 +73,7 @@ import top.aiolife.record.mapper.AttachmentBusinessMapper;
 import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.mapper.IExpenseMapper;
+import top.aiolife.record.mapper.IExerciseRecordMapper;
 import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.record.mapper.RecordImageMapper;
 import top.aiolife.record.service.RecordImageService;
@@ -110,6 +114,8 @@ import top.aiolife.record.service.VideoCoverDownloader;
 import top.aiolife.record.service.VideoCoverService;
 import top.aiolife.record.service.VideoCoverStorage;
 import top.aiolife.record.service.impl.AttachmentServiceImpl;
+import top.aiolife.record.service.impl.ExerciseRecordServiceImpl;
+import top.aiolife.record.service.impl.TimeRecordServiceImpl;
 import top.aiolife.record.service.impl.MilestoneServicesImpl;
 import top.aiolife.record.service.impl.TimeTrackerCategoryServiceImpl;
 import top.aiolife.record.service.impl.WereadServiceImpl;
@@ -125,6 +131,7 @@ import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.service.UsernameChangeService;
 import top.aiolife.sso.mapper.UserSecondaryLockMenuMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
+import top.aiolife.sso.pojo.req.UpdateUserReq;
 import top.aiolife.sso.service.AuthAttemptStore;
 import top.aiolife.sso.service.LoginSessionService;
 import top.aiolife.sso.service.SecondaryLockMenuResolver;
@@ -169,6 +176,7 @@ class PostgresqlRegressionIntegrationTest {
                 BankCardTagMapper.class, BankCardTagRelMapper.class, BankCardCoverTemplateMapper.class,
                 UserThirdPartyAccountMapper.class, UserMapper.class, IDeviceMapper.class, IIncomeMapper.class, IExpenseMapper.class,
                 IMemoMapper.class, IMilestoneMapper.class, IGoalMapper.class, IHonorRecordMapper.class, ITaskMapper.class,
+                IExerciseRecordMapper.class,
                 top.aiolife.system.mapper.StorageObjectMapper.class, IBVideoMapper.class, IAttachmentMapper.class, RecordImageMapper.class, ImageImportTaskMapper.class, ITimeTrackerCategoryMapper.class,
                 ScheduledJobMapper.class, MessageMapper.class, AttachmentBusinessMapper.class, ITaskProjectMapper.class, ITaskStepMapper.class)) configuration.addMapper(mapper);
         var factory = new MybatisSqlSessionFactoryBean();
@@ -215,7 +223,96 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT is_read FROM message WHERE id=103", Integer.class));
         service.deleteConversation(42, 43L);
         assertTrue(service.conversation(42, 43L, null, 2).isEmpty());
+        assertEquals(List.of("system"), service.conversations(42L, 1, 10).getItems().stream()
+                .map(item -> item.getUserId()).toList());
+        assertEquals(1L, service.pageForUser(42, null, 1, 10).getTotal());
+        assertTrue(service.listByUserId(42L, true).isEmpty());
+        assertEquals(List.of(102L, 101L), service.conversation(43, 42L, null, 10).stream()
+                .map(item -> item.getId()).toList());
+        assertEquals(1L, service.getUnreadCount(43L));
+        assertEquals(1, service.conversations(43L, 1, 10).getItems().stream()
+                .filter(item -> "42".equals(item.getUserId())).findFirst().orElseThrow().getUnreadCount());
+        service.markAsRead(102L, 43L);
+        assertEquals(0L, service.getUnreadCount(43L));
+        assertTrue(service.conversation(42, 43L, null, 2).isEmpty());
+        jdbc.update("INSERT INTO message(id,sender_id,receiver_id,type,title) VALUES (105,43,42,1,'新消息')");
+        assertEquals(List.of(105L), service.conversation(42, 43L, null, 10).stream()
+                .map(item -> item.getId()).toList());
+        assertTrue(service.conversation(42, 43L, 105L, 10).isEmpty());
+        service.deleteConversation(43, 42L);
+        assertEquals(2, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM message WHERE id IN (101,102) AND is_deleted=1", Integer.class));
+        assertEquals(105L, service.conversation(42, 43L, null, 10).getFirst().getId());
         assertEquals(0, jdbc.queryForObject("SELECT is_deleted FROM message WHERE id=104", Integer.class));
+    }
+
+    @Test void 单条删除只影响本人且已读操作忽略已隐藏的消息() {
+        jdbc.update("""
+                INSERT INTO message(id,sender_id,receiver_id,type,title,content) VALUES
+                (111,42,43,1,'私信','上一条'),(112,43,42,1,'私信','最新一条')
+                """);
+        var service = new MessageServiceImpl(mock(MinioUtil.class));
+        ReflectionTestUtils.setField(service, "baseMapper", mapper(MessageMapper.class));
+        service.deleteMessage(112L, 44L);
+        assertEquals(1L, service.getUnreadCount(42L));
+        service.deleteMessage(112L, 42L);
+        service.deleteMessage(112L, 42L);
+        var summary = service.conversations(42L, 1, 10).getItems().getFirst();
+        assertEquals("上一条", summary.getLastMessage());
+        assertEquals(0, summary.getUnreadCount());
+        assertEquals(0L, service.getUnreadCount(42L));
+        assertTrue(service.listByUserId(42L, false).isEmpty());
+        assertEquals(List.of(111L), service.listByUserId(42L, null).stream().map(item -> item.getId()).toList());
+        assertEquals(2L, service.pageForUser(43, null, 1, 10).getTotal());
+        assertEquals(2L, service.adminPage(1, 10, 42L).getTotal());
+        service.markAsRead(112L, 42L);
+        service.markConversationRead(42, 43L);
+        service.markAllAsRead(42L);
+        assertFalse(service.conversation(43, 42L, null, 2).getFirst().getIsRead());
+        service.deleteMessage(112L, 43L);
+        assertEquals(1, jdbc.queryForObject("SELECT is_deleted FROM message WHERE id=112", Integer.class));
+        service.adminDelete(111L);
+        assertTrue(service.listByUserId(42L, null).isEmpty());
+        assertTrue(service.listByUserId(43L, null).isEmpty());
+    }
+
+    @Test void 双方并发删除同一消息保留各自标志并完成全局软删() throws Exception {
+        var service = new MessageServiceImpl(mock(MinioUtil.class));
+        ReflectionTestUtils.setField(service, "baseMapper", mapper(MessageMapper.class));
+        var tx = new TransactionTemplate(transactions);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        tx.executeWithoutResult(status -> jdbc.update(
+                "INSERT INTO message(id,sender_id,receiver_id,type,title) VALUES (119,42,43,1,'并发删除')"));
+        try {
+            assertEquals(List.of(true, true), race(tx, () -> service.deleteMessage(119L, 42L),
+                    () -> service.deleteConversation(43, 42L)));
+            assertEquals(1, jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM message WHERE id=119
+                    AND sender_hidden=1 AND receiver_hidden=1 AND is_deleted=1
+                    """, Integer.class));
+        } finally {
+            tx.executeWithoutResult(status -> jdbc.update("DELETE FROM message WHERE id=119"));
+        }
+    }
+
+    @Test void 自发消息和系统通知删除后不再可见且周报不补发() {
+        jdbc.update("""
+                INSERT INTO message(id,sender_id,receiver_id,type,title,weekly_start,weekly_snapshot) VALUES
+                (121,42,42,1,'自己',NULL,NULL),(122,NULL,42,0,'周报','2026-12-28','{}'),
+                (123,NULL,43,0,'他人通知',NULL,NULL)
+                """);
+        var messages = mapper(MessageMapper.class);
+        var service = new MessageServiceImpl(mock(MinioUtil.class));
+        ReflectionTestUtils.setField(service, "baseMapper", messages);
+        service.deleteMessage(121L, 42L);
+        assertEquals(1L, service.getUnreadCount(42L));
+        assertEquals(1, messages.weeklySnapshots(42L, List.of(122L)).size());
+        service.deleteConversation(42, null);
+        assertTrue(messages.weeklySnapshots(42L, List.of(122L)).isEmpty());
+        assertFalse(messages.weeklyRecipients(41L, LocalDate.of(2026, 12, 28)).contains(42L));
+        assertTrue(service.conversations(42L, 1, 10).getItems().isEmpty());
+        assertEquals(0L, service.adminPage(1, 10, 42L).getTotal());
+        assertEquals(1L, service.getUnreadCount(43L));
     }
 
     @Test void 已绑定回复的附件只允许活跃反馈的参与者和管理员读取() {
@@ -573,7 +670,7 @@ class PostgresqlRegressionIntegrationTest {
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
             assertTrue(controller.update("42", "1", change).getData());
-            assertFalse(controller.update("42", "2", change).getData());
+            assertThrows(ApiException.class, () -> controller.update("42", "2", change));
         }
         var saved = mapper(IIncomeMapper.class).selectById(1);
         assertEquals(new BigDecimal("200.00"), saved.getGrossAmount());
@@ -594,7 +691,8 @@ class PostgresqlRegressionIntegrationTest {
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
             assertEquals(0, controller.update("42", change).getCode());
-            change.setId(2L); controller.update("42", change);
+            change.setId(2L);
+            assertThrows(ApiException.class, () -> controller.update("42", change));
         }
         var saved = mapper(IExpenseMapper.class).selectById(1);
         assertEquals(new BigDecimal("200.00"), saved.getBookkeepingAmount());
@@ -689,14 +787,14 @@ class PostgresqlRegressionIntegrationTest {
         connection(2, 43, "weread", "{\"connectionVersion\":\"v2\"}");
         connection(3, 42, "github", "{}");
         var client = mock(WereadClient.class);
-        when(client.call(anyString(), anyString(), anyMap())).thenReturn(new ObjectMapper().readTree("{\"books\":[],\"hasMore\":0}"));
+        when(client.call(anyString(), anyString(), anyMap())).thenReturn(JsonMapper.builderWithJackson2Defaults().build().readTree("{\"books\":[],\"hasMore\":0}"));
         var service = weread(client);
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
             var result = service.sync(42L, "overall", 0);
             var stored = mapper(UserThirdPartyAccountMapper.class).selectById(1);
             var metadata = JSON.parseObject(stored.getMetaFields());
-            assertEquals(result.path("lastSyncTime").asText(), metadata.getString("lastSyncTime"));
+            assertEquals(result.path("lastSyncTime").asString(), metadata.getString("lastSyncTime"));
             assertTrue(metadata.getJSONObject("extra").getBooleanValue("keep"));
             assertTrue(updated("user_third_party_account", 1).isAfter(OLD_TIME));
             service.disconnect(42L);
@@ -731,7 +829,7 @@ class PostgresqlRegressionIntegrationTest {
                 mock(SecondaryLockMenuResolver.class), mock(UserAvatarFileService.class), mock(AuthAttemptStore.class), mock(UsernameChangeService.class));
         var change = new UserEntity(); change.setId(42L); change.setNickname("after"); change.setUpdateUser(99L);
         var created = mapper(UserMapper.class).selectById(42).getCreateTime();
-        users.updateUser(change, null, false);
+        users.updateUser(change, new UpdateUserReq());
         assertTrue(updated("sys_user", 42).isAfter(OLD_TIME));
         assertEquals(99L, mapper(UserMapper.class).selectById(42).getUpdateUser());
         assertEquals(created, mapper(UserMapper.class).selectById(42).getCreateTime());
@@ -838,6 +936,56 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(0, videos.insertIgnoreActive(video(2L, "BV1UPSERT")));
         assertEquals(1, videos.insertIgnoreActive(video(3L, "")));
         assertEquals(1, videos.insertIgnoreActive(video(4L, "")));
+    }
+
+    @Test void 按日删除等待并发修改后保留跨日时迹并清理当天新添明细() throws Exception {
+        var exercises = new ExerciseRecordServiceImpl(mock(UserDictDataService.class));
+        ReflectionTestUtils.setField(exercises, "baseMapper", mapper(IExerciseRecordMapper.class));
+        var records = new TimeRecordServiceImpl(mapper(ITimeRecordMapper.class), exercises,
+                null, null, null, null, null, null, null);
+        ReflectionTestUtils.setField(records, "baseMapper", mapper(ITimeRecordMapper.class));
+        ReflectionTestUtils.setField(records, "timeRecordCacheManager", new ConcurrentMapCacheManager());
+        var day = LocalDate.of(2026, 10, 20);
+        var tx = new TransactionTemplate(transactions);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        tx.executeWithoutResult(status -> jdbc.update("""
+                INSERT INTO time_record(id,user_id,date,start_minute,end_minute,duration_minutes)
+                VALUES (831,83,?,1,5,5),(832,83,?,6,9,4),(833,84,?,1,3,3)
+                """, day, day, day));
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var deleting = tx.execute(status -> {
+                jdbc.update("UPDATE time_record SET date=? WHERE id=831", day.plusDays(1));
+                mapper(ITimeRecordMapper.class).lockOwned(832L, 83L);
+                jdbc.update("""
+                        INSERT INTO exercise_record(id,user_id,time_record_id,exercise_type_id,exercise_date)
+                        VALUES (841,83,831,77,?),(842,83,832,77,?)
+                        """, day.plusDays(1), day);
+                var pid = new CompletableFuture<Integer>();
+                var future = worker.submit(() -> tx.executeWithoutResult(delete -> {
+                    pid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    records.removeByDate(day, 83L);
+                }));
+                // 确认删除方已经读到旧快照且正在等本事务，避免靠线程启动时机碰运气。
+                int waiter = pid.orTimeout(10, TimeUnit.SECONDS).join();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (!Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT pg_backend_pid() = ANY(pg_blocking_pids(?))", Boolean.class, waiter))) {
+                    if (future.isDone() || System.nanoTime() >= deadline) fail("删除事务没有等待时迹行锁");
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+                }
+                return future;
+            });
+            deleting.get(10, TimeUnit.SECONDS);
+            assertEquals(List.of(831L, 833L), jdbc.queryForList(
+                    "SELECT id FROM time_record WHERE id IN (831,832,833) AND is_deleted=0 ORDER BY id", Long.class));
+            assertEquals(List.of(841L), jdbc.queryForList(
+                    "SELECT id FROM exercise_record WHERE id IN (841,842) AND is_deleted=0", Long.class));
+        } finally {
+            tx.executeWithoutResult(status -> {
+                jdbc.update("DELETE FROM exercise_record WHERE id IN (841,842)");
+                jdbc.update("DELETE FROM time_record WHERE id IN (831,832,833)");
+            });
+        }
     }
 
     @Test void 公共时迹分类只能在同一上级下排序且保留个人覆盖() {

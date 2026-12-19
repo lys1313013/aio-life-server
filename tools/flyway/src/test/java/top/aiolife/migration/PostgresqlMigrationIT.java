@@ -116,9 +116,130 @@ class PostgresqlMigrationIT {
                         INSERT INTO wechat_bill_rule(id,keyword,expense_type_id,create_user,create_time,update_user,update_time,is_deleted)
                         VALUES (99,'高德打车',918,1,now(),1,now(),0),(100,'滴滴代驾',918,1,now(),1,now(),1)
                         """);
+                int beforePin = Flyway.configure().configuration(configuration).target("20261219.11").load()
+                        .migrate().migrationsExecuted;
+                for (String table : List.of("device", "wardrobe_item")) {
+                    statement.execute("INSERT INTO " + table + "(id,user_id,name) VALUES(9921,1,'保留原记录')");
+                }
+                int beforeFinanceIcons = Flyway.configure().configuration(configuration).target("20261219.12").load()
+                        .migrate().migrationsExecuted;
+                String financeAttributes = """
+                        SELECT path, meta - 'icon', visible_clients, roles FROM sys_menu
+                        WHERE path LIKE '/finance/%' ORDER BY path
+                        """;
+                String bankCard = "SELECT * FROM sys_menu WHERE path='/finance/bank-cards'";
+                var originalFinance = SchemaSnapshot.rows(connection, financeAttributes);
+                var originalBankCard = SchemaSnapshot.rows(connection, bankCard);
+                int beforeAchievements = Flyway.configure().configuration(configuration).target("20261220.01").load()
+                        .migrate().migrationsExecuted;
+                String records = """
+                        SELECT id, CASE WHEN id = 1510 THEN meta - 'icon' ELSE meta END
+                        FROM sys_menu WHERE parent_id = 1500 AND id <> 1513 ORDER BY id
+                        """;
+                var originalRecords = SchemaSnapshot.rows(connection, records);
+                int beforeRefund = Flyway.configure().configuration(configuration).target("20261220.02").load()
+                        .migrate().migrationsExecuted;
+                statement.execute("""
+                        INSERT INTO expense(id,user_id,expense_type_id,expense_time,transaction_amount,bookkeeping_amount,remark)
+                        VALUES (9922,1,81,now(),60,42.50,'保留手工调整')
+                        """);
+                int beforeMembershipPin = Flyway.configure().configuration(configuration).target("20261220.04").load()
+                        .migrate().migrationsExecuted;
+                statement.execute("""
+                        INSERT INTO membership_record(id,user_id,name,expiry_date,monthly_amount,auto_renew)
+                        VALUES (9923,1,'已有订阅','2027-01-01',12.50,1)
+                        """);
+                int beforeMessageVisibility = Flyway.configure().configuration(configuration).target("20261220.05").load()
+                        .migrate().migrationsExecuted;
+                statement.execute("""
+                        INSERT INTO message(id,sender_id,receiver_id,type,title,is_read,is_deleted) VALUES
+                          (9924,91,92,1,'保留私信',1,0), (9925,NULL,92,0,'已删除通知',0,1)
+                        """);
                 assertEquals(pending.length, beforeCount + titleQueueCount + beforeLogCount + beforeWardrobeCount
                         + beforeHousehold + beforeHouseholdIcon + beforeDeviceIcon + beforeDeviceColor
-                        + beforeWechatRules + beforeConditions + flyway.migrate().migrationsExecuted);
+                        + beforeWechatRules + beforeConditions + beforePin + beforeFinanceIcons + beforeAchievements + beforeRefund
+                        + beforeMembershipPin + beforeMessageVisibility + flyway.migrate().migrationsExecuted);
+                assertEquals(List.of(List.of("保留私信", "1", "0", "0", "0"), List.of("已删除通知", "0", "1", "0", "0")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT title,is_read,is_deleted,sender_hidden,receiver_hidden
+                                FROM message WHERE id IN (9924,9925) ORDER BY id
+                                """));
+                for (String flag : List.of("sender_hidden", "receiver_hidden")) {
+                    assertEquals("23514", assertThrows(SQLException.class, () -> statement.execute(
+                            "UPDATE message SET " + flag + "=2 WHERE id=9924")).getSQLState());
+                }
+                assertEquals(List.of(List.of("已有订阅", "12.50", "1", "0")), SchemaSnapshot.rows(connection,
+                        "SELECT name,monthly_amount,auto_renew,is_pinned FROM membership_record WHERE id=9923"));
+                assertEquals(1, statement.executeUpdate("UPDATE membership_record SET is_pinned=1 WHERE id=9923"));
+                assertEquals("23514", assertThrows(SQLException.class,
+                        () -> statement.execute("UPDATE membership_record SET is_pinned=2 WHERE id=9923")).getSQLState());
+                assertEquals(List.of(List.of("60.00", "42.50", "保留手工调整")), SchemaSnapshot.rows(connection,
+                        "SELECT transaction_amount,bookkeeping_amount,remark FROM expense WHERE id=9922 AND refund_amount IS NULL"));
+                statement.execute("UPDATE expense SET refund_amount=60 WHERE id=9922");
+                for (String invalid : List.of("-0.01", "60.01")) {
+                    assertEquals("23514", assertThrows(SQLException.class, () -> statement.execute(
+                            "UPDATE expense SET refund_amount=" + invalid + " WHERE id=9922")).getSQLState());
+                }
+                statement.execute("DELETE FROM expense WHERE id=9922");
+                assertEquals(originalRecords, SchemaSnapshot.rows(connection, records));
+                assertEquals(List.of(List.of("1513", "3", "my-hub/achievement/index", "成就图鉴", "ph:star-duotone")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT id, visible_clients, component, meta->>'title', meta->>'icon'
+                                FROM sys_menu WHERE path='/profile/achievement' AND is_deleted=0 AND roles IS NULL
+                                  AND parent_id IS NULL AND meta @> '{"hideInMenu":true}'
+                                """));
+                assertEquals(List.of(List.of("1510", "1500", "ph:trophy-duotone", "#C17A19")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT id, parent_id, meta->>'icon', icon_color
+                                FROM sys_menu WHERE path='/my-hub/honor' AND is_deleted=0
+                                """));
+                String award = "INSERT INTO user_achievement (id,user_id,badge_code,progress,checked_at,create_user,update_user) "
+                        + "VALUES (1,91,'01',0,now(),91,91)";
+                statement.execute(award);
+                assertEquals("23505", assertThrows(SQLException.class,
+                        () -> statement.execute(award.replace("(1,91", "(2,91"))).getSQLState());
+                assertEquals("23514", assertThrows(SQLException.class,
+                        () -> statement.execute("UPDATE user_achievement SET seen_at=now() WHERE id=1")).getSQLState());
+                statement.execute("DELETE FROM user_achievement WHERE id=1");
+                String day = "INSERT INTO achievement_day (id,user_id,platform,account_key,activity_date,activity_count,create_user,update_user) "
+                        + "VALUES (1,91,'leetcode','account1',current_date,1,91,91)";
+                statement.execute(day);
+                assertEquals("23505", assertThrows(SQLException.class,
+                        () -> statement.execute(day.replace("(1,91", "(2,91"))).getSQLState());
+                statement.execute(day.replace("(1,91", "(2,91").replace("account1","account2"));
+                statement.execute("DELETE FROM achievement_day WHERE id IN (1,2)");
+                assertEquals(originalFinance, SchemaSnapshot.rows(connection, financeAttributes));
+                assertEquals(originalBankCard, SchemaSnapshot.rows(connection, bankCard));
+                assertEquals(List.of(
+                        List.of("/finance/dashboard", "tabler:chart-donut-filled", "#7961D6"),
+                        List.of("/finance/expense", "svg:finance-sack-minus", "#E07148"),
+                        List.of("/finance/import", "svg:finance-bill-in", "#507FDC"),
+                        List.of("/finance/income", "svg:finance-sack-plus", "#CE900C")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT path, meta->>'icon', icon_color FROM sys_menu
+                                WHERE path IN ('/finance/dashboard','/finance/expense','/finance/import','/finance/income')
+                                  AND is_deleted=0 ORDER BY path
+                                """));
+                for (String table : List.of("device", "wardrobe_item")) {
+                    if ("wardrobe_item".equals(table)) {
+                        assertEquals("1", SchemaSnapshot.rows(connection,
+                                "SELECT status FROM wardrobe_item WHERE id=9921").getFirst().getFirst());
+                        statement.execute("UPDATE wardrobe_item SET status='4' WHERE id=9921");
+                        assertEquals("23514", assertThrows(SQLException.class,
+                                () -> statement.execute("UPDATE wardrobe_item SET status='5' WHERE id=9921")).getSQLState());
+                    }
+                    String read = "SELECT name,is_pinned,rating FROM " + table + " WHERE id=9921";
+                    assertEquals(List.of(List.of("保留原记录", "0", "0")), SchemaSnapshot.rows(connection, read));
+                    String update = "UPDATE " + table + " SET ";
+                    statement.execute(update + "is_pinned=1,rating=5 WHERE id=9921");
+                    for (String invalid : List.of("rating=-1", "rating=6", "is_pinned=2")) {
+                        assertEquals("23514", assertThrows(SQLException.class,
+                                () -> statement.execute(update + invalid + " WHERE id=9921")).getSQLState());
+                    }
+                    assertEquals(List.of(List.of("保留原记录", "1", "5")), SchemaSnapshot.rows(connection, read));
+                    statement.execute(update + "is_pinned=0,rating=0 WHERE id=9921");
+                    assertEquals(List.of(List.of("保留原记录", "0", "0")), SchemaSnapshot.rows(connection, read));
+                }
                 assertEquals(List.of(List.of("/system", "admin", "3", "system/wechat-bill-rules/index")),
                         SchemaSnapshot.rows(connection, """
                                 SELECT p.path,m.roles,m.visible_clients,m.component
@@ -189,7 +310,7 @@ class PostgresqlMigrationIT {
                 assertEquals("第一条\n第二条\n第三条", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=21").getFirst().getFirst());
                 assertEquals("", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=22").getFirst().getFirst());
                 assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('thought_rela_event')").getFirst().getFirst());
-                assertEquals(76, snapshot.sections().get("tables").size());
+                assertEquals(78, snapshot.sections().get("tables").size());
                 assertEquals(List.of(List.of("unchanged", "0"), List.of("renamed", "2"), List.of("other", "1")),
                         SchemaSnapshot.rows(connection, """
                                 SELECT u.username, COUNT(l.id) FROM sys_user u
