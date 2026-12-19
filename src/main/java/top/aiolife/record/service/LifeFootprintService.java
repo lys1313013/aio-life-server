@@ -76,17 +76,15 @@ public class LifeFootprintService {
         // 所有日期、地区和归属先通过校验；写入失败由外层事务一起回滚。
         for (var id : deletedIds) delete(userId, id);
         var saved = new ArrayList<LifeFootprintVO>();
-        for (var entity : prepared) {
+        for (int i = 0; i < prepared.size(); i++) {
+            var entity = prepared.get(i);
             if (entity.getId() == null) {
                 entity.fillCreateCommonField(userId);
                 mapper.insert(entity);
+                saved.add(LifeFootprintConvertor.INSTANCE.toVO(entity));
             } else {
-                entity.fillUpdateCommonField(userId);
-                if (mapper.update(entity, new LambdaUpdateWrapper<LifeFootprintEntity>()
-                        .eq(LifeFootprintEntity::getId, entity.getId())
-                        .eq(LifeFootprintEntity::getUserId, userId)) != 1) throw notFound();
+                saved.add(updatePrepared(userId, entity, items.get(i)));
             }
-            saved.add(LifeFootprintConvertor.INSTANCE.toVO(entity));
         }
         return saved;
     }
@@ -104,10 +102,33 @@ public class LifeFootprintService {
     public LifeFootprintVO update(long userId, long id, LifeFootprintSaveReq request) {
         var entity = prepare(request);
         entity.setId(id);
-        entity.setUserId(userId);
+        return updatePrepared(userId, entity, request);
+    }
+
+    /** 单条和批量走同一更新路径，可空字段仅在明确提交时落库。 */
+    private LifeFootprintVO updatePrepared(long userId, LifeFootprintEntity entity, LifeFootprintSaveReq request) {
         entity.fillUpdateCommonField(userId);
-        if (mapper.update(entity, new LambdaUpdateWrapper<LifeFootprintEntity>()
-                .eq(LifeFootprintEntity::getId, id).eq(LifeFootprintEntity::getUserId, userId)) != 1) throw notFound();
+        var update = new LambdaUpdateWrapper<LifeFootprintEntity>()
+                .eq(LifeFootprintEntity::getId, entity.getId())
+                .eq(LifeFootprintEntity::getUserId, userId)
+                .set(LifeFootprintEntity::getStartDate, entity.getStartDate())
+                .set(LifeFootprintEntity::getEndDate, entity.getEndDate())
+                .set(LifeFootprintEntity::getPlaceName, entity.getPlaceName())
+                .set(LifeFootprintEntity::getLongitude, entity.getLongitude())
+                .set(LifeFootprintEntity::getLatitude, entity.getLatitude())
+                .set(LifeFootprintEntity::getCoordinateSystem, entity.getCoordinateSystem())
+                .set(request.hasField("address"), LifeFootprintEntity::getAddress, entity.getAddress())
+                .set(request.hasField("city"), LifeFootprintEntity::getCity, entity.getCity())
+                .set(request.hasField("regionCode"), LifeFootprintEntity::getRegionCode, entity.getRegionCode())
+                .set(request.hasField("providerUid"), LifeFootprintEntity::getProviderUid, entity.getProviderUid())
+                .set(request.hasField("remark"), LifeFootprintEntity::getRemark, entity.getRemark())
+                .set(LifeFootprintEntity::getUpdateTime, entity.getUpdateTime())
+                .set(LifeFootprintEntity::getUpdateUser, userId);
+        if (mapper.update(null, update) != 1) throw notFound();
+        if (!request.hasField("address") || !request.hasField("city") || !request.hasField("regionCode")
+                || !request.hasField("providerUid") || !request.hasField("remark")) {
+            return get(userId, entity.getId());
+        }
         return LifeFootprintConvertor.INSTANCE.toVO(entity);
     }
 

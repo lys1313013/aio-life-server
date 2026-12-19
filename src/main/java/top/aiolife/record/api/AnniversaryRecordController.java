@@ -63,8 +63,7 @@ public class AnniversaryRecordController {
     @PutMapping
     public ApiResponse<AnniversaryRecordVO> updateAnniversaryRecord(
             @CurrentUserId String userId, @Valid @RequestBody AnniversaryRecordUpdateReq entityReq) {
-        AnniversaryRecordEntity entity = RecordApiConvertor.INSTANCE.fromAnniversaryRecordUpdateReq(entityReq);
-        entity = anniversaryRecordService.updateForUser(IdCodec.decode(userId), entity);
+        AnniversaryRecordEntity entity = anniversaryRecordService.updateForUser(IdCodec.decode(userId), entityReq);
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toAnniversaryRecordVO(entity));
     }
 

@@ -149,6 +149,20 @@ class HonorAttachmentPersistenceTest {
         assertEquals("原始荣誉", jdbc.queryForObject("SELECT title FROM honor_record WHERE id = 100", String.class));
     }
 
+    @Test
+    void 取消分类并设为私密时保留现有附件() {
+        jdbc.update("UPDATE honor_record SET category_id=11, is_public=1 WHERE id=100");
+        var update = new HonorRecordUpdateReq();
+        update.setId(100L);
+        update.setCategoryId(null);
+        update.setIsPublic(0);
+        var result = controller.updateHonorRecord("1", update).getData();
+        assertNull(result.getCategoryId());
+        assertEquals(0, result.getIsPublic());
+        assertEquals("原始荣誉", result.getTitle());
+        assertEquals(List.of("first", "second"), attachmentIds());
+    }
+
     private void save(List<String> fileIds) {
         var request = new HonorRecordEntity();
         request.setId(100L);

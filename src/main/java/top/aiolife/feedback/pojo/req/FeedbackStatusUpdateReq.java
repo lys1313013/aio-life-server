@@ -1,5 +1,6 @@
 package top.aiolife.feedback.pojo.req;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -16,5 +17,6 @@ public class FeedbackStatusUpdateReq {
     /**
      * PENDING / PROCESSING / RESOLVED / CLOSED / REJECTED
      */
+    @NotBlank
     private String status;
 }

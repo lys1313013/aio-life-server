@@ -1,5 +1,7 @@
 package top.aiolife.record.service.impl;
 
+import top.aiolife.record.convertor.RecordApiConvertor;
+import top.aiolife.record.pojo.req.HonorRecordUpdateReq;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -68,12 +70,18 @@ public class HonorRecordServiceImpl extends ServiceImpl<IHonorRecordMapper, Hono
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public HonorRecordEntity updateForUser(long userId, HonorRecordEntity entity) {
+    public HonorRecordEntity updateForUser(long userId, HonorRecordUpdateReq request) {
+        var entity = RecordApiConvertor.INSTANCE.fromHonorRecordUpdateReq(request);
         entity.fillUpdateCommonField(userId);
         entity.setUserId(null);
         LambdaUpdateWrapper<HonorRecordEntity> wrapper = new LambdaUpdateWrapper<>();
         wrapper.eq(HonorRecordEntity::getId, entity.getId());
-        wrapper.eq(HonorRecordEntity::getUserId, userId);
+        wrapper.eq(HonorRecordEntity::getUserId, userId)
+                .set(request.hasField("description") && request.getDescription() == null, HonorRecordEntity::getDescription, null)
+                .set(request.hasField("issuer") && request.getIssuer() == null, HonorRecordEntity::getIssuer, null)
+                .set(request.hasField("level") && request.getLevel() == null, HonorRecordEntity::getLevel, null)
+                .set(request.hasField("categoryId") && request.getCategoryId() == null, HonorRecordEntity::getCategoryId, null)
+                .set(request.hasField("customCategory") && request.getCustomCategory() == null, HonorRecordEntity::getCustomCategory, null);
         if (!update(entity, wrapper)) {
             throw new IllegalArgumentException("荣誉记录不存在或无权操作");
         }
@@ -90,7 +98,7 @@ public class HonorRecordServiceImpl extends ServiceImpl<IHonorRecordMapper, Hono
             fileService.update(removedFiles);
             fileService.bindBizId(fileIds, BIZ_TYPE, entity.getId());
         }
-        return entity;
+        return getOwned(userId, entity.getId());
     }
 
     @Override

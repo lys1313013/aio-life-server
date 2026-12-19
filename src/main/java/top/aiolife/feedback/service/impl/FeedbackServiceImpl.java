@@ -5,8 +5,8 @@ import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.query.QueryOrder;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -224,6 +224,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public FeedbackVO adminUpdateStatus(long adminId, long feedbackId, FeedbackStatusUpdateReq req) {
+        requireStatus(req.getStatus());
         FeedbackEntity feedback = loadFeedback(feedbackId);
 
         LambdaUpdateWrapper<FeedbackEntity> wrapper = new LambdaUpdateWrapper<>();
@@ -245,10 +246,11 @@ public class FeedbackServiceImpl implements IFeedbackService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void adminBatch(long adminId, FeedbackBatchReq req) {
-        if (req.getIdList() == null || req.getIdList().isEmpty()) {
-            return;
+        if (req.getIdList() == null || req.getIdList().isEmpty() || req.getIdList().stream().anyMatch(id -> id == null)) {
+            throw new IllegalArgumentException("请选择反馈");
         }
         String newStatus = "CLOSE".equals(req.getAction()) ? FeedbackStatus.CLOSED.name() : req.getAction();
+        requireStatus(newStatus);
 
         LambdaUpdateWrapper<FeedbackEntity> wrapper = new LambdaUpdateWrapper<>();
         wrapper.in(FeedbackEntity::getId, req.getIdList())
@@ -257,6 +259,13 @@ public class FeedbackServiceImpl implements IFeedbackService {
                 .set(FeedbackEntity::getUpdateTime, LocalDateTime.now())
                 .set(FeedbackEntity::getUpdateUser, adminId);
         feedbackMapper.update(null, wrapper);
+    }
+
+    private void requireStatus(String status) {
+        for (FeedbackStatus value : FeedbackStatus.values()) {
+            if (value.name().equals(status)) return;
+        }
+        throw new IllegalArgumentException("反馈状态无效");
     }
 
     @Override

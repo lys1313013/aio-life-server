@@ -1,6 +1,7 @@
 package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import top.aiolife.record.pojo.req.HonorRecordUpdateReq;
 import java.util.List;
 import top.aiolife.record.pojo.entity.HonorRecordEntity;
 
@@ -18,7 +19,7 @@ public interface IHonorRecordService extends IService<HonorRecordEntity> {
 
     HonorRecordEntity createForUser(long userId, HonorRecordEntity entity);
 
-    HonorRecordEntity updateForUser(long userId, HonorRecordEntity entity);
+    HonorRecordEntity updateForUser(long userId, HonorRecordUpdateReq request);
 
     void deleteForUser(long userId, List<String> ids);
 

@@ -1,5 +1,6 @@
 package top.aiolife.record.api;
 
+import tools.jackson.databind.node.ObjectNode;
 import top.aiolife.core.web.CurrentUserIdArgumentResolver;
 import top.aiolife.support.CurrentSchema;
 
@@ -17,7 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
@@ -113,9 +114,9 @@ class LifeFootprintTest {
         var req = request(); req.setEndDate("9999-12-31");
         var first = service.create(1, req);
         assertEquals(LifeFootprintDates.PRESENT, service.get(1, first.getId()).getEndDate());
-        var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+        var json = JsonConfig.apiMapper();
         var tree = json.readTree(json.writeValueAsString(first));
-        assertEquals("9999-12-31", tree.path("endDate").asText());
+        assertEquals("9999-12-31", tree.path("endDate").asString());
         assertFalse(tree.has("ongoing")); assertFalse(tree.has("requestKey"));
         req.setEndDate("2020-06-30");
         service.update(1, first.getId(), req);
@@ -124,11 +125,11 @@ class LifeFootprintTest {
 
     @Test void testJson_ID字符串坐标数值且不泄漏归属审计字段() throws Exception {
         var result = service.create(1, request());
-        var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+        var json = JsonConfig.apiMapper();
         var tree = json.readTree(json.writeValueAsString(result));
-        assertTrue(tree.path("id").isTextual()); assertTrue(tree.path("longitude").isNumber());
-        assertEquals("2016-09-01", tree.path("startDate").asText());
-        assertEquals("2020-06-30", tree.path("endDate").asText());
+        assertTrue(tree.path("id").isString()); assertTrue(tree.path("longitude").isNumber());
+        assertEquals("2016-09-01", tree.path("startDate").asString());
+        assertEquals("2020-06-30", tree.path("endDate").asString());
         assertFalse(tree.has("version"));
         assertFalse(tree.has("ongoing")); assertFalse(tree.has("requestKey"));
         assertFalse(tree.has("userId")); assertFalse(tree.has("createUser"));
@@ -136,13 +137,15 @@ class LifeFootprintTest {
 
     @Test void testHttp_校验坐标契约并使用登录身份() throws Exception {
         var business = mock(LifeFootprintService.class);
+        var json = JsonConfig.apiMapper();
         var mvc = MockMvcBuilders.standaloneSetup(new LifeFootprintController(business))
-                .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver()).build();
-        var json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+                .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");
-            var body = json.valueToTree(request()); ((com.fasterxml.jackson.databind.node.ObjectNode) body).put("userId", "8");
+            ObjectNode body = json.valueToTree(request());
+            body.put("userId", "8");
             mvc.perform(post("/life-footprints").contentType(MediaType.APPLICATION_JSON).content(body.toString()))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
             verify(business).create(eq(7L), any());

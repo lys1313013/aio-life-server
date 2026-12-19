@@ -51,8 +51,7 @@ public class MilestoneController {
     @PutMapping
     public ApiResponse<MilestoneVO> updateMilestone(@CurrentUserId String userId,
                                                     @Valid @RequestBody MilestoneUpdateReq request) {
-        MilestoneEntity entity = RecordApiConvertor.INSTANCE.fromMilestoneUpdateReq(request);
-        entity = milestoneService.updateForUser(IdCodec.decode(userId), entity, request.isEndDateProvided());
+        MilestoneEntity entity = milestoneService.updateForUser(IdCodec.decode(userId), request);
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toMilestoneVO(entity));
     }
 

@@ -7,12 +7,15 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
+import top.aiolife.core.web.UpdateFields;
 
 @Getter
+@EqualsAndHashCode(callSuper = true)
 @Setter
-public class LifeFootprintSaveReq {
+public class LifeFootprintSaveReq extends UpdateFields {
     @NotBlank @Pattern(regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}", message = "请填写完整日期 YYYY-MM-DD")
     private String startDate;
     @NotBlank @Pattern(regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}", message = "请填写完整日期 YYYY-MM-DD")
@@ -35,4 +38,10 @@ public class LifeFootprintSaveReq {
     private String providerUid;
     @Size(max = 5000)
     private String remark;
+
+    public void setAddress(String value) { this.address = provided("address", value); }
+    public void setCity(String value) { this.city = provided("city", value); }
+    public void setRegionCode(String value) { this.regionCode = provided("regionCode", value); }
+    public void setProviderUid(String value) { this.providerUid = provided("providerUid", value); }
+    public void setRemark(String value) { this.remark = provided("remark", value); }
 }

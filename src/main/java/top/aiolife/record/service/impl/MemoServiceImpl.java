@@ -1,6 +1,7 @@
 package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import java.time.LocalDateTime;
@@ -10,7 +11,9 @@ import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.query.QueryOrder;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.mapper.IMemoMapper;
+import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.MemoEntity;
+import top.aiolife.record.pojo.req.MemoUpdateReq;
 import top.aiolife.record.service.IMemoService;
 
 /**
@@ -57,16 +60,17 @@ public class MemoServiceImpl extends ServiceImpl<IMemoMapper, MemoEntity> implem
 
     @Override
     @Transactional
-    public void updateForUser(long userId, long id, MemoEntity entity) {
-        entity.setId(id);
-        entity.setUserId(userId);
+    public void updateForUser(long userId, long id, MemoUpdateReq request) {
+        MemoEntity entity = RecordApiConvertor.INSTANCE.fromMemoUpdateReq(request);
         entity.setUpdateUser(userId);
-        if (entity.getContent() != null || entity.getTitle() != null) {
+        if (request.hasField("content") || request.hasField("title")) {
             entity.setUpdateTime(LocalDateTime.now());
         }
-        LambdaQueryWrapper<MemoEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(MemoEntity::getId, id);
-        wrapper.eq(MemoEntity::getUserId, userId);
+        var wrapper = new LambdaUpdateWrapper<MemoEntity>()
+                .eq(MemoEntity::getId, id)
+                .eq(MemoEntity::getUserId, userId)
+                .set(request.hasField("title") && entity.getTitle() == null, MemoEntity::getTitle, null)
+                .set(request.hasField("content") && entity.getContent() == null, MemoEntity::getContent, null);
         if (baseMapper.update(entity, wrapper) == 0) {
             throw new IllegalArgumentException("笔记不存在或无权访问");
         }

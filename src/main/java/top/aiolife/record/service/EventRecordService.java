@@ -1,5 +1,7 @@
 package top.aiolife.record.service;
 
+import top.aiolife.record.convertor.RecordApiConvertor;
+import top.aiolife.record.pojo.req.EventRecordUpdateReq;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -55,19 +57,34 @@ public class EventRecordService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public EventRecordEntity update(EventRecordEntity entity, long userId) {
+    public EventRecordEntity update(EventRecordUpdateReq request, long userId) {
+        var entity = RecordApiConvertor.INSTANCE.fromEventRecordUpdateReq(request);
         entity.setUserId(null);
         entity.setCreateUser(null);
         entity.setCreateTime(null);
         entity.fillUpdateCommonField(userId);
-        var wrapper = new LambdaQueryWrapper<EventRecordEntity>()
+        var wrapper = new LambdaUpdateWrapper<EventRecordEntity>()
                 .eq(EventRecordEntity::getId, entity.getId())
-                .eq(EventRecordEntity::getUserId, userId);
+                .eq(EventRecordEntity::getUserId, userId)
+                .set(request.hasField("participants") && request.getParticipants() == null, EventRecordEntity::getParticipants, null)
+                .set(request.hasField("seatInfo") && request.getSeatInfo() == null, EventRecordEntity::getSeatInfo, null)
+                .set(request.hasField("durationMinutes") && request.getDurationMinutes() == null, EventRecordEntity::getDurationMinutes, null)
+                .set(request.hasField("rating") && request.getRating() == null, EventRecordEntity::getRating, null)
+                .set(request.hasField("review") && request.getReview() == null, EventRecordEntity::getReview, null)
+                .set(request.hasField("purchasePlatform") && request.getPurchasePlatform() == null, EventRecordEntity::getPurchasePlatform, null)
+                .set(request.hasField("orderNumber") && request.getOrderNumber() == null, EventRecordEntity::getOrderNumber, null);
         if (eventRecordMapper.update(entity, wrapper) == 0) {
             throw new IllegalArgumentException("活动记录不存在或无权操作");
         }
         syncFiles(entity, userId);
-        return entity;
+        var saved = eventRecordMapper.selectOne(new LambdaQueryWrapper<EventRecordEntity>()
+                .eq(EventRecordEntity::getId, entity.getId())
+                .eq(EventRecordEntity::getUserId, userId));
+        if (saved != null) {
+            saved.setFiles(fileService.getByBizIds(userId, BIZ_TYPE, List.of(saved.getId()))
+                    .getOrDefault(saved.getId(), List.of()));
+        }
+        return saved;
     }
 
     @Transactional(rollbackFor = Exception.class)

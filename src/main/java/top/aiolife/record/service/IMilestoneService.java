@@ -3,6 +3,7 @@ package top.aiolife.record.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import java.util.List;
 import top.aiolife.record.pojo.entity.MilestoneEntity;
+import top.aiolife.record.pojo.req.MilestoneUpdateReq;
 
 /**
  * 里程碑服务接口
@@ -16,7 +17,7 @@ public interface IMilestoneService extends IService<MilestoneEntity> {
 
     MilestoneEntity createForUser(long userId, MilestoneEntity entity);
 
-    MilestoneEntity updateForUser(long userId, MilestoneEntity entity, boolean endDateProvided);
+    MilestoneEntity updateForUser(long userId, MilestoneUpdateReq request);
 
     void deleteForUser(long userId, List<String> ids);
 }

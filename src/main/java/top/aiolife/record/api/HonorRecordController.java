@@ -58,8 +58,7 @@ public class HonorRecordController {
     @PutMapping
     public ApiResponse<HonorRecordVO> updateHonorRecord(@CurrentUserId String userId,
                                                         @Valid @RequestBody HonorRecordUpdateReq request) {
-        HonorRecordEntity entity = RecordApiConvertor.INSTANCE.fromHonorRecordUpdateReq(request);
-        entity = honorRecordService.updateForUser(IdCodec.decode(userId), entity);
+        HonorRecordEntity entity = honorRecordService.updateForUser(IdCodec.decode(userId), request);
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toHonorRecordVO(entity));
     }
 

@@ -13,12 +13,14 @@ import static org.junit.jupiter.api.Assertions.*;
 /** 真实 PostgreSQL 检查接口投影不泄露内部主键，首页图片使用 file_key。 */
 class AttachmentFileKeyIntegrationTest extends AttachmentDatabaseFixture {
     @Test void 同字节不同附件拥有独立标识且首页仅返回UUID() {
-        session.getConfiguration().addMapper(HomeSectionMapper.class);
+        if (!session.getConfiguration().hasMapper(HomeSectionMapper.class)) {
+            session.getConfiguration().addMapper(HomeSectionMapper.class);
+        }
         jdbc.execute("TRUNCATE device");
         jdbc.update("INSERT INTO storage_object(id,bucket,object_key,content_hash,file_size,content_type) VALUES(11,'fixture','objects/aa/" + "a".repeat(64) + ".png','" + "a".repeat(64) + "',68,'image/png')");
         var attachments = mapper(IAttachmentMapper.class);
         for (long business : List.of(101L, 102L)) {
-            jdbc.update("INSERT INTO device(id,user_id,name,status) VALUES(?,42,'fixture','1')", business);
+            jdbc.update("INSERT INTO device(id,user_id,name,status,is_pinned) VALUES(?,42,'fixture','1',1)", business);
             var file = new AttachmentEntity();
             file.fillCreateCommonField(42L);
             file.setBizType("device_cover"); file.setBizId(business); file.setStorageObjectId(11L);
@@ -35,7 +37,7 @@ class AttachmentFileKeyIntegrationTest extends AttachmentDatabaseFixture {
         var files = attachments.selectList(null);
         assertNotEquals(files.getFirst().getFileKey(), files.getLast().getFileKey());
         assertEquals(files.getFirst().getStorageObjectId(), files.getLast().getStorageObjectId());
-        var home = mapper(HomeSectionMapper.class).activeDevices(42);
+        var home = mapper(HomeSectionMapper.class).pinnedDevices(42);
         assertEquals(2, home.size());
         assertTrue(home.stream().allMatch(item -> files.stream().anyMatch(f -> f.getFileKey().equals(item.getFileId()))));
     }

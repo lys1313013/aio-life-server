@@ -3,6 +3,7 @@ package top.aiolife.record.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.entity.MemoEntity;
+import top.aiolife.record.pojo.req.MemoUpdateReq;
 
 /**
  * 备忘录Service接口
@@ -18,7 +19,7 @@ public interface IMemoService extends IService<MemoEntity> {
 
     MemoEntity createForUser(long userId, MemoEntity entity);
 
-    void updateForUser(long userId, long id, MemoEntity entity);
+    void updateForUser(long userId, long id, MemoUpdateReq request);
 
     void deleteForUser(long userId, long id);
 }

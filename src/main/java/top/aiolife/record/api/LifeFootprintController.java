@@ -50,7 +50,7 @@ public class LifeFootprintController {
         return ApiResponse.success(service.create(IdCodec.decode(userId), request));
     }
 
-    @Operation(summary = "批量新增生活足迹")
+    @Operation(summary = "批量保存生活足迹", description = "带 ID 的明细更新已有地点，未提供的可选字段保留原值，删除仅以 deletedIds 为准")
     @PostMapping("/batch")
     public ApiResponse<List<LifeFootprintVO>> saveBatch(@CurrentUserId String userId,
                                                         @Valid @RequestBody LifeFootprintBatchSaveReq request) {

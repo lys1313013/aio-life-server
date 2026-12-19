@@ -70,8 +70,7 @@ public class EventRecordController {
     @PutMapping
     public ApiResponse<EventRecordVO> updateEventRecord(@CurrentUserId String userId,
                                                         @Valid @RequestBody EventRecordUpdateReq entityReq) {
-        EventRecordEntity entity = RecordApiConvertor.INSTANCE.fromEventRecordUpdateReq(entityReq);
-        entity = eventRecords.update(entity, IdCodec.decode(userId));
+        EventRecordEntity entity = eventRecords.update(entityReq, IdCodec.decode(userId));
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toEventRecordVO(entity));
     }
 

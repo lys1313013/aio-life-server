@@ -11,7 +11,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.query.QueryOrder;
 import top.aiolife.record.mapper.IAnniversaryRecordMapper;
+import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.AnniversaryRecordEntity;
+import top.aiolife.record.pojo.req.AnniversaryRecordUpdateReq;
 import top.aiolife.record.service.IAnniversaryRecordService;
 
 /** 纪念日服务：固定顺序与业务写操作在同一用户锁和事务内保存。 */
@@ -61,14 +63,18 @@ public class AnniversaryRecordServiceImpl extends ServiceImpl<IAnniversaryRecord
 
     @Override
     @Transactional
-    public AnniversaryRecordEntity updateForUser(long userId, AnniversaryRecordEntity entity) {
+    public AnniversaryRecordEntity updateForUser(long userId, AnniversaryRecordUpdateReq request) {
+        AnniversaryRecordEntity entity = RecordApiConvertor.INSTANCE.fromAnniversaryRecordUpdateReq(request);
         lockOwner(userId);
         AnniversaryRecordEntity existing = owned(userId, entity.getId());
         applyPin(userId, entity, existing, entity.getIsPinned());
         entity.setUserId(null);
         entity.setUpdateUser(userId);
         entity.setUpdateTime(LocalDateTime.now());
-        baseMapper.update(entity, ownedUpdate(userId, entity.getId()));
+        baseMapper.update(entity, ownedUpdate(userId, entity.getId())
+                .set(request.hasField("remark") && entity.getRemark() == null, AnniversaryRecordEntity::getRemark, null)
+                .set(request.hasField("color") && entity.getColor() == null, AnniversaryRecordEntity::getColor, null)
+                .set(request.hasField("icon") && entity.getIcon() == null, AnniversaryRecordEntity::getIcon, null));
         return owned(userId, entity.getId());
     }
 

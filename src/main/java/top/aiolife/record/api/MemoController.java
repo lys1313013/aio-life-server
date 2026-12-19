@@ -66,8 +66,7 @@ public class MemoController {
     @PutMapping("/{id}")
     public ApiResponse<Boolean> update(@CurrentUserId String userId, @PathVariable String id,
                                        @Valid @RequestBody MemoUpdateReq entityReq) {
-        MemoEntity entity = RecordApiConvertor.INSTANCE.fromMemoUpdateReq(entityReq);
-        memoService.updateForUser(IdCodec.decode(userId), IdCodec.decode(id), entity);
+        memoService.updateForUser(IdCodec.decode(userId), IdCodec.decode(id), entityReq);
         return ApiResponse.success(true);
     }
 

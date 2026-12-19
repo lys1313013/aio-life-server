@@ -1,11 +1,11 @@
 package top.aiolife.record.api;
 
+import tools.jackson.databind.json.JsonMapper;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.baomidou.mybatisplus.core.MybatisXMLMapperBuilder;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -23,8 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -74,7 +73,7 @@ class PaginationOrderingSqlTest {
             .withStartupTimeout(Duration.ofMinutes(2));
     private static JdbcTemplate jdbc;
     private static SqlSession session;
-    private final ObjectMapper json = new JsonConfig().jacksonObjectMapper(Jackson2ObjectMapperBuilder.json());
+    private final JsonMapper json = JsonConfig.apiMapper();
 
     @BeforeAll
     static void 启动数据库() throws Exception {
@@ -129,7 +128,7 @@ class PaginationOrderingSqlTest {
                         new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
                         new top.aiolife.core.web.CurrentTokenArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
     }
 
     private void assertPages(Object controller, String path, String idField, List<String> expected) throws Exception {
@@ -145,7 +144,7 @@ class PaginationOrderingSqlTest {
                         .andExpect(jsonPath("$.data.total").value(5)).andReturn().getResponse().getContentAsByteArray());
                 JsonNode items = response.path("data").path("items");
                 assertEquals(page <= 2 ? 2 : page == 3 ? 1 : 0, items.size());
-                for (JsonNode item : items) ids.add(item.path(idField).asText());
+                for (JsonNode item : items) ids.add(item.path(idField).asString());
             }
         }
         assertEquals(expected, ids);
@@ -194,23 +193,25 @@ class PaginationOrderingSqlTest {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
                     .andReturn().getResponse().getContentAsByteArray()).path("data");
             var byType = new HashMap<String, JsonNode>();
-            for (JsonNode row : result) byType.put(row.path("type").asText(), row);
+            for (JsonNode row : result) byType.put(row.path("type").asString(), row);
             assertEquals(Set.of("", "81", "82"), byType.keySet());
             assertTrue(byType.get("").path("count").isIntegralNumber());
             assertEquals(1, byType.get("").path("count").asInt());
             assertEquals(0, byType.get("82").path("count").asInt());
             assertEquals(1, byType.get("81").path("usingCount").asInt());
-            assertEquals(0, new BigDecimal("12.30").compareTo(new BigDecimal(byType.get("").path("amount").asText())));
-            assertEquals(0, new BigDecimal("6.15").compareTo(new BigDecimal(byType.get("").path("dailyCost").asText())));
+            assertEquals(0, new BigDecimal("12.30").compareTo(new BigDecimal(byType.get("").path("amount").asString())));
+            assertEquals(0, new BigDecimal("6.15").compareTo(new BigDecimal(byType.get("").path("dailyCost").asString())));
 
             JsonNode allResult = json.readTree(devices.perform(get("/device/statistics")).andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsByteArray()).path("data");
             byType.clear();
             for (JsonNode row : allResult) {
-                byType.put(row.path("type").asText(), row);
+                byType.put(row.path("type").asString(), row);
             }
             assertEquals(3, byType.get("").path("count").asInt());
-            assertEquals(0, new BigDecimal("37.30").compareTo(new BigDecimal(byType.get("").path("amount").asText())));
+            assertEquals(0, new BigDecimal("37.30").compareTo(new BigDecimal(byType.get("").path("amount").asString())));
+            assertEquals(0, new BigDecimal("6.15").compareTo(byType.get("").path("dailyCost").decimalValue()));
+            assertTrue(byType.get("82").path("dailyCost").isNull());
 
             login.when(StpUtil::getLoginIdAsString).thenReturn("99");
             devices.perform(get("/device/statistics")).andExpect(status().isOk())
@@ -250,11 +251,11 @@ class PaginationOrderingSqlTest {
                     .andExpect(jsonPath("$.code").value(0))
                     .andReturn().getResponse().getContentAsByteArray()).path("data");
             var byType = new HashMap<String, JsonNode>();
-            for (JsonNode row : stats) byType.put(row.path("type").asText(), row);
+            for (JsonNode row : stats) byType.put(row.path("type").asString(), row);
             assertEquals(2, byType.get("").get("count").asInt());
             assertEquals(2, byType.get("81").get("count").asInt());
             assertEquals(0, byType.get("82").get("count").asInt());
-            assertEquals(0, new BigDecimal("12.30").compareTo(new BigDecimal(byType.get("").get("amount").asText())));
+            assertEquals(0, new BigDecimal("12.30").compareTo(new BigDecimal(byType.get("").get("amount").asString())));
             devices.perform(get("/device/query").param("type", "82").param("minPrice", "10"))
                     .andExpect(jsonPath("$.data.total").value(3));
             devices.perform(get("/device/query").param("startDate", "2026-10-31"))

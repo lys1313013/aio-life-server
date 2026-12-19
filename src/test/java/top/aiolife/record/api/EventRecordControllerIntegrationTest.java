@@ -77,6 +77,23 @@ class EventRecordControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void 局部更新返回完整活动并保留其余字段() {
+        var original = createEventRecord(null);
+        original.setRating(4);
+        original.setDurationMinutes(45);
+        eventRecordMapper.insert(original);
+        var update = new EventRecordUpdateReq();
+        update.setId(original.getId());
+        update.setRating(null);
+        update.setDurationMinutes(0);
+        var saved = assertSuccessWithData(eventRecordController.updateEventRecord(String.valueOf(TEST_USER_ID), update));
+        assertEquals(original.getTitle(), saved.getTitle());
+        assertNull(saved.getRating());
+        assertEquals(0, saved.getDurationMinutes());
+        assertEquals(original.getParticipants(), saved.getParticipants());
+    }
+
+    @Test
     void testDelete_删除活动记录() {
         Long recordId = System.currentTimeMillis() % 1000000 + 900000L;
         eventRecordMapper.insert(createEventRecord(recordId));
