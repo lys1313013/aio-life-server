@@ -73,6 +73,19 @@ public class RecordImageService {
         return selected;
     }
 
+    /** 绑定与删除竞争时由同一行上的条件更新保护已绑定图片，物理对象仍由引用回收任务处理。 */
+    public void discardUnbound(long userId, AttachmentBizType type, String fileId) {
+        requireSupported(type);
+        AttachmentKey.require(fileId);
+        files.update(null, new LambdaUpdateWrapper<AttachmentEntity>()
+                .eq(AttachmentEntity::getFileKey, fileId)
+                .eq(AttachmentEntity::getUserId, userId)
+                .eq(AttachmentEntity::getBizType, type.getBizType())
+                .isNull(AttachmentEntity::getBizId)
+                .set(AttachmentEntity::getIsDeleted, 1).set(AttachmentEntity::getIsPublic, 0)
+                .set(AttachmentEntity::getUpdateUser, userId).set(AttachmentEntity::getUpdateTime, LocalDateTime.now()));
+    }
+
     /** 删除业务时在同一个业务记录行锁下软删附件，字节与成功来源继续保留。 */
     @Transactional(rollbackFor=Exception.class)
     public void delete(long userId,AttachmentBizType type,long bizId) {

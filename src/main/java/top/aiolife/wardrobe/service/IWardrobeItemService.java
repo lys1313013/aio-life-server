@@ -23,6 +23,9 @@ public interface IWardrobeItemService extends IService<WardrobeItemEntity> {
      */
     void updateItem(Long userId, WardrobeItemReq req);
 
+    /** 作废编辑页放弃的未绑定照片。 */
+    void discardPhoto(long userId, String fileId);
+
     /**
      * 删除衣物
      */

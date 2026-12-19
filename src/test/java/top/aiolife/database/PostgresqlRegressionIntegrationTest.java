@@ -131,6 +131,10 @@ import top.aiolife.sso.service.SecondaryLockMenuResolver;
 import top.aiolife.sso.service.UserAvatarFileService;
 import top.aiolife.support.CurrentSchema;
 import top.aiolife.sso.service.impl.UserServiceImpl;
+import top.aiolife.wardrobe.api.WardrobeController;
+import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
+import top.aiolife.wardrobe.service.IWardrobeCategoryService;
+import top.aiolife.wardrobe.service.impl.WardrobeItemServiceImpl;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -388,6 +392,27 @@ class PostgresqlRegressionIntegrationTest {
 
     private RecordImageService images() {
         return new RecordImageService(mapper(IAttachmentMapper.class), mapper(RecordImageMapper.class),org.mockito.Mockito.mock(top.aiolife.record.service.VideoCoverStorage.class));
+    }
+
+    @Test void 放弃衣物照片只作废本人的未绑定附件且可重复执行() {
+        var type = AttachmentBizType.WARDROBE_ITEM;
+        var service = images();
+        var files = mapper(IAttachmentMapper.class);
+        var controller = new WardrobeController(new WardrobeItemServiceImpl(
+                mock(WardrobeCategoryMapper.class), service), mock(IWardrobeCategoryService.class));
+        String key = testId("draft-photo");
+        assertThrows(IllegalArgumentException.class, () -> controller.discardPhoto("42", "invalid"));
+        file(key, type.getBizType(), 42, 811);
+        assertEquals(0, controller.discardPhoto("42", key).getCode());
+        assertEquals(811L, files.selectWithObjectByKey(key).getBizId());
+        jdbc.update("UPDATE attachment SET biz_id=NULL WHERE file_key=?", key);
+        assertEquals(0, controller.discardPhoto("43", key).getCode());
+        service.discardUnbound(42, AttachmentBizType.DEVICE, key);
+        assertNotNull(files.selectWithObjectByKey(key));
+        assertEquals(0, controller.discardPhoto("42", key).getCode());
+        assertEquals(0, controller.discardPhoto("42", key).getCode());
+        assertNull(files.selectWithObjectByKey(key));
+        assertEquals(1, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, key));
     }
 
     @Test void 四类业务图片从文件关联读取替换和清除() {

@@ -75,6 +75,13 @@ public class WardrobeController {
         return ApiResponse.success();
     }
 
+    @Operation(summary = "删除未保存的衣物照片", description = "仅作废当前用户尚未绑定的衣物附件，已绑定或重复删除不产生变更。")
+    @DeleteMapping("/draft-photos/{fileId}")
+    public ApiResponse<Void> discardPhoto(@CurrentUserId String userId, @PathVariable String fileId) {
+        wardrobeItemService.discardPhoto(IdCodec.decode(userId), fileId);
+        return ApiResponse.success();
+    }
+
     @Operation(summary = "删除衣物")
     @DeleteMapping("/items/{id}")
     public ApiResponse<Void> deleteItem(@CurrentUserId String userId, @PathVariable String id) {

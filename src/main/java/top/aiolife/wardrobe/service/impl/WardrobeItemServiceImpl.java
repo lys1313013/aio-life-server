@@ -37,6 +37,11 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
     private final RecordImageService images;
 
     @Override
+    public void discardPhoto(long userId, String fileId) {
+        images.discardUnbound(userId, AttachmentBizType.WARDROBE_ITEM, fileId);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public void saveItem(Long userId, WardrobeItemReq req) {
         WardrobeItemEntity entity = reqToEntity(req);
