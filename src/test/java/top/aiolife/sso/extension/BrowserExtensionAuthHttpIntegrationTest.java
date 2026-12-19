@@ -44,6 +44,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -122,6 +123,27 @@ class BrowserExtensionAuthHttpIntegrationTest {
         assertEquals("浏览器授权测试", credentials.path("displayName").asString());
         request("exchange", Map.of("code", code, "codeVerifier", VERIFIER), null)
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 插件可按BV号查找并移除本人的视频记录() throws Exception {
+        String token = bearer(exchange(authorize()));
+        String bvid = "BV1AbCdEfGh2";
+        responseData(mvc.perform(post("/b-video/tagVideo").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of(
+                        "bvid", bvid, "title", "分集视频", "url", "https://www.bilibili.com/video/" + bvid,
+                        "durationSeconds", 200, "watchedDurationSeconds", 100, "episodes", 2,
+                        "currentEpisode", 2, "status", "in_progress")))));
+        var record = responseData(mvc.perform(get("/b-video/by-bvid").param("bvid", bvid)
+                .header("Authorization", token)));
+        assertTrue(record.path("id").isString());
+        String id = record.path("id").asString();
+        mvc.perform(get("/b-video/{id}", id).header("Authorization", token))
+                .andExpect(status().isForbidden());
+        assertTrue(responseData(mvc.perform(delete("/b-video/{id}", id)
+                .header("Authorization", token))).asBoolean());
+        assertTrue(responseData(mvc.perform(get("/b-video/by-bvid").param("bvid", bvid)
+                .header("Authorization", token))).isNull());
     }
 
     @Test

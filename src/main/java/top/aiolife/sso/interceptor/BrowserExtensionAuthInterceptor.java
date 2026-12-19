@@ -26,6 +26,7 @@ public class BrowserExtensionAuthInterceptor implements HandlerInterceptor {
             "GET /capture/options", "POST /capture/douban/preview", "POST /capture/douban/commit",
             "POST /capture/douban/sync", "POST /capture/purchase/preview", "POST /capture/purchase/commit",
             "GET /b-video/by-bvid", "POST /b-video/tagVideo", "POST /b-video/syncProgress",
+            "DELETE /b-video/{id}",
             "POST /file/upload", "GET /device/{id}", "PUT /device/{id}",
             "GET /wardrobe/items/{id}", "PUT /wardrobe/items/{id}");
 
