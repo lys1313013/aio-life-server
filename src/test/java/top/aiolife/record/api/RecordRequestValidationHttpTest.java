@@ -1,7 +1,7 @@
 package top.aiolife.record.api;
 
+import tools.jackson.databind.json.JsonMapper;
 import cn.dev33.satoken.stp.StpUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Validation;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -12,14 +12,12 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ExceptionHandle;
-import top.aiolife.record.mapper.IExerciseRecordMapper;
 import top.aiolife.record.pojo.req.ExerciseRecordCreateReq;
 import top.aiolife.record.pojo.req.TaskCreateReq;
 import top.aiolife.record.pojo.req.TaskProjectCreateReq;
@@ -46,9 +44,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** 通过真实控制器、JSON 配置和 Bean Validation 验证请求边界；持久化层用 mock 隔离。 */
 class RecordRequestValidationHttpTest {
-    private final IExerciseRecordMapper exercises = mock(IExerciseRecordMapper.class);
+    private final IExerciseRecordService exercises = mock(IExerciseRecordService.class);
     private final ITimeRecordService timeRecords = mock(ITimeRecordService.class);
-    private final ObjectMapper json = new JsonConfig().jacksonObjectMapper(new Jackson2ObjectMapperBuilder());
+    private final JsonMapper json = JsonConfig.apiMapper();
     private MockMvc mvc;
     private ITaskService taskService;
     private MockedStatic<StpUtil> stpUtil;
@@ -61,12 +59,12 @@ class RecordRequestValidationHttpTest {
         stpUtil.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
         mvc = MockMvcBuilders.standaloneSetup(
                         new TaskController(taskService),
-                        new ExerciseRecordController(mock(IExerciseRecordService.class)),
+                        new ExerciseRecordController(exercises),
                         new TimeRecordController(timeRecords))
                 .setCustomArgumentResolvers(new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
                         new top.aiolife.core.web.CurrentTokenArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(json))
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json))
                 .build();
     }
 
@@ -99,6 +97,35 @@ class RecordRequestValidationHttpTest {
                     .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         }
         verifyNoInteractions(exercises, timeRecords);
+    }
+
+    @Test
+    void 时迹日期起止分钟与运动日期类型次数不能显式置空() throws Exception {
+        for (String field : List.of("startMinute", "endMinute", "date")) {
+            mvc.perform(put("/timeRecord/1").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"" + field + "\":null}"))
+                    .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
+        }
+        for (String field : List.of("exerciseTypeId", "exerciseCount", "exerciseDate")) {
+            mvc.perform(put("/exerciseRecord/1").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"" + field + "\":null}"))
+                    .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
+        }
+        verifyNoInteractions(timeRecords, exercises);
+    }
+
+    @Test
+    void 时迹新增和编辑都拒绝空明细及缺少类型的明细() throws Exception {
+        for (String item : List.of("null", "{\"id\":\"9007199254740993\",\"exerciseCount\":12}",
+                "{\"exerciseTypeId\":\"7\",\"exerciseCount\":null}")) {
+            for (var request : List.of(post("/timeRecord"), put("/timeRecord/1"))) {
+                mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content("""
+                        {"startMinute":10,"endMinute":20,"exercises":[%s]}
+                        """.formatted(item)))
+                        .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
+            }
+        }
+        verifyNoInteractions(timeRecords);
     }
 
     @Test

@@ -50,7 +50,6 @@
 
 - `POST /auth/sendEmailCode`：JSON 请求体 `{"email":"user@example.com"}`。
 - `POST /auth/sendResetPasswordCode`：JSON 请求体 `{"email":"user@example.com"}`。
-- `POST /leetcode/notifyTodayQuestion`：无需请求体，仍需登录。
 
 现有二级密码重置验证码接口已使用 POST，无需迁移。邮件验证码的业务校验、频率限制保持不变。
 

@@ -1,8 +1,5 @@
 package top.aiolife.docs.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import lombok.RequiredArgsConstructor;
@@ -14,9 +11,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import top.aiolife.docs.pojo.vo.DocumentationVO;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -46,7 +46,7 @@ public class DocumentationService {
     private final ObjectProvider<OpenApiWebMvcResource> openApiResource;
     private final ObjectProvider<MultipleOpenApiWebMvcResource> groupedResource;
     private final SpringDocConfigProperties properties;
-    private final ObjectMapper mapper;
+    private final JsonMapper mapper;
     private volatile Snapshot cached;
 
     public DocumentationVO.Catalog catalog(HttpServletRequest request) {
@@ -123,7 +123,7 @@ public class DocumentationService {
             int otherCount = (int) operations.values().stream().filter(item -> item.summary().modules().contains("other")).count();
             if (otherCount > 0) modules.add(new DocumentationVO.Module("other", "其他接口", "未分组的已启用接口", otherCount));
             return new Snapshot(document, Map.copyOf(operations), List.copyOf(modules));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("生成接口文档失败", e);
         }
     }
@@ -133,14 +133,14 @@ public class DocumentationService {
         document.path("paths").properties().forEach(path -> path.getValue().properties().forEach(method -> {
             if (!METHODS.contains(method.getKey())) return;
             JsonNode operation = method.getValue();
-            String id = operation.path("operationId").asText();
+            String id = operation.path("operationId").asString("");
             if (id.isBlank()) throw new IllegalStateException("接口缺少 operationId：" + path.getKey());
-            String name = operation.path("summary").asText("").strip();
-            if (name.isEmpty()) name = firstLine(operation.path("description").asText(id));
+            String name = operation.path("summary").asString("").strip();
+            if (name.isEmpty()) name = firstLine(operation.path("description").asString(id));
             var summary = new DocumentationVO.OperationSummary(id, name, method.getKey().toUpperCase(Locale.ROOT),
                     path.getKey(), List.copyOf(memberships.getOrDefault(id, List.of("other"))));
             String searchText = (id + " " + name + " " + path.getKey() + " " + method.getKey() + " "
-                    + operation.path("description").asText() + " " + operation.path("tags"))
+                    + operation.path("description").asString("") + " " + operation.path("tags"))
                     .toLowerCase(Locale.ROOT);
             if (result.put(id, new Entry(summary, searchText)) != null) {
                 throw new IllegalStateException("重复的 operationId：" + id);

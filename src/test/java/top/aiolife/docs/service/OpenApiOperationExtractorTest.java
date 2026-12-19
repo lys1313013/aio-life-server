@@ -1,18 +1,19 @@
 package top.aiolife.docs.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.docs.api.DocumentationController;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class OpenApiOperationExtractorTest {
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final JsonMapper mapper = JsonConfig.apiMapper();
 
     @Test
-    void 保留传递引用循环多态与路径参数并剔除无关定义() throws Exception {
+    void 保留传递引用循环多态与路径参数并剔除无关定义() {
         ObjectNode source = (ObjectNode) mapper.readTree("""
                 {
                   "openapi":"3.0.1", "info":{"title":"test","version":"1"},
@@ -55,7 +56,7 @@ class OpenApiOperationExtractorTest {
     }
 
     @Test
-    void 显式匿名覆盖全局鉴权且不携带无关组件() throws Exception {
+    void 显式匿名覆盖全局鉴权且不携带无关组件() {
         ObjectNode source = (ObjectNode) mapper.readTree("""
                 {"openapi":"3.0.1","security":[{"bearer":[]}],"paths":{"/login":{"post":{"security":[],"responses":{"200":{"description":"ok"}}}}},
                  "components":{"securitySchemes":{"bearer":{"type":"http","scheme":"bearer"}}}}
@@ -66,7 +67,7 @@ class OpenApiOperationExtractorTest {
     }
 
     @Test
-    void 缺失引用明确失败而不返回残缺文档() throws Exception {
+    void 缺失引用明确失败而不返回残缺文档() {
         ObjectNode source = (ObjectNode) mapper.readTree("""
                 {"paths":{"/test":{"get":{"responses":{"200":{"$ref":"#/components/responses/missing"}}}}}}
                 """);

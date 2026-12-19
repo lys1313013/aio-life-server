@@ -1,5 +1,6 @@
 package top.aiolife.core.exception;
 
+import tools.jackson.databind.exc.InvalidNullException;
 import java.util.Map;
 import jakarta.validation.ConstraintViolationException;
 import cn.dev33.satoken.exception.NotLoginException;
@@ -96,6 +97,12 @@ public class ExceptionHandle {
     /** 输入绑定错误不透传 Jackson 原文，避免泄露请求内容或内部类型。 */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ApiResponse<Object> handleUnreadableBody(HttpMessageNotReadableException e) {
+        if (e.getMostSpecificCause() instanceof InvalidNullException invalid) {
+            var property = invalid.getPropertyName();
+            String name = property == null ? null : property.getSimpleName();
+            String field = name == null || name.isBlank() ? "请求字段" : name;
+            return ApiResponse.error(ResponseCodeConst.PARAM_FAIL, field + " 不能为 null");
+        }
         return ApiResponse.error(ResponseCodeConst.PARAM_FAIL, "请求体格式错误，请检查字段类型和日期格式");
     }
 

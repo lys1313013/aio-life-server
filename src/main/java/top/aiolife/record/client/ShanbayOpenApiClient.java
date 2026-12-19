@@ -1,11 +1,9 @@
 package top.aiolife.record.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -15,6 +13,7 @@ import org.springframework.web.client.RestClientResponseException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
+import tools.jackson.databind.JsonNode;
 
 /** 扇贝官方 OpenAPI，仅使用用户授权的 API Key。 */
 @Component
@@ -28,7 +27,7 @@ public class ShanbayOpenApiClient {
 
     ShanbayOpenApiClient(RestClient.Builder builder) {
         this.client = builder.baseUrl("https://openapi.shanbay.com")
-                .configureMessageConverters(converters -> converters.withJsonConverter(new MappingJackson2HttpMessageConverter()))
+                .configureMessageConverters(converters -> converters.withJsonConverter(ThirdPartyJson.converter()))
                 .build();
     }
 
@@ -41,9 +40,9 @@ public class ShanbayOpenApiClient {
 
     public String verifyKey(String apiKey) {
         var account = get(apiKey, null, "/bayuser/user").orElseThrow();
-        String username = account.path("username").textValue();
+        String username = account.path("username").stringValue(null);
         if (!StringUtils.hasText(username)) {
-            username = account.path("id").textValue();
+            username = account.path("id").stringValue(null);
         }
         if (!StringUtils.hasText(username) || username.length() > 128) {
             throw new IllegalStateException("扇贝账号信息异常，请稍后重试");
@@ -54,7 +53,7 @@ public class ShanbayOpenApiClient {
     /** 空值表示用户还未设置当前词书。 */
     public Optional<String> currentBookId(String apiKey) {
         return get(apiKey, HttpStatus.NOT_FOUND, "/wordsapp/user_material_books/current").map(book -> {
-            String bookId = book.path("materialbook_id").textValue();
+            String bookId = book.path("materialbook_id").stringValue(null);
             if (bookId == null || !bookId.matches("[a-z]+")) {
                 throw new IllegalStateException("扇贝词书信息异常，请稍后重试");
             }

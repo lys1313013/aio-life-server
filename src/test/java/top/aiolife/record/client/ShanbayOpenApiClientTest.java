@@ -10,13 +10,18 @@ import org.springframework.web.client.RestClient;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.provider.impl.ShanbayCardProvider;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
+import top.aiolife.record.service.achievement.ShanbayAchievementSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -30,6 +35,7 @@ class ShanbayOpenApiClientTest {
 
     private MockRestServiceServer server;
     private ShanbayCardProvider provider;
+    private final ShanbayAchievementSource achievements = mock(ShanbayAchievementSource.class);
     private UserThirdPartyAccountEntity binding;
 
     @BeforeEach
@@ -39,7 +45,7 @@ class ShanbayOpenApiClientTest {
         var accounts = mock(IUserThirdPartyAccountService.class);
         binding = new UserThirdPartyAccountEntity();
         when(accounts.getBindByUserIdAndPlatform(42L, "shanbay")).thenReturn(binding);
-        provider = new ShanbayCardProvider(accounts, new ShanbayOpenApiClient(builder));
+        provider = new ShanbayCardProvider(accounts, new ShanbayOpenApiClient(builder), achievements);
     }
 
     @Test
@@ -58,7 +64,9 @@ class ShanbayOpenApiClientTest {
         assertEquals("准备中", pending.getValue());
         assertEquals("—", pending.getTotalValue());
         assertEquals(15, pending.getRefreshInterval());
+        verifyNoInteractions(achievements);
         var loaded = provider.getCard(42L);
+        verify(achievements).observe(eq(42L), eq(binding), eq("demo"), any(), eq(false));
         assertEquals("未打卡", loaded.getValue());
         assertEquals("#ff4d4f", loaded.getValueColor());
         assertEquals("0 分钟", loaded.getTotalValue());
@@ -78,6 +86,7 @@ class ShanbayOpenApiClientTest {
         var card = provider.getCard(42L);
         assertEquals("已打卡", card.getValue());
         assertEquals("#3fb27f", card.getValueColor());
+        verify(achievements).observe(eq(42L), eq(binding), eq("demo"), any(), eq(true));
         assertEquals("19 分钟", card.getTotalValue());
         server.verify();
     }

@@ -1,7 +1,7 @@
 package top.aiolife.docs.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
@@ -58,19 +58,19 @@ public final class OpenApiOperationExtractor {
 
     private static void collectReferences(JsonNode node, ArrayDeque<String> pending) {
         if (node.isObject()) {
-            if (node.path("$ref").isTextual()) pending.add(node.path("$ref").asText());
-            node.path("discriminator").path("mapping").elements().forEachRemaining(value -> {
-                if (value.isTextual()) {
-                    String reference = value.asText();
+            if (node.path("$ref").isString()) pending.add(node.path("$ref").asString());
+            node.path("discriminator").path("mapping").forEach(value -> {
+                if (value.isString()) {
+                    String reference = value.asString();
                     // OpenAPI 允许 discriminator mapping 使用裸 Schema 名称。
                     pending.add(reference.contains("/") || reference.contains(":") ? reference
                             : "#/components/schemas/" + escape(reference));
                 }
             });
-            node.path("security").elements().forEachRemaining(requirement -> requirement.fieldNames().forEachRemaining(name ->
+            node.path("security").forEach(requirement -> requirement.propertyNames().forEach(name ->
                     pending.add("#/components/securitySchemes/" + escape(name))));
         }
-        if (node.isContainerNode()) node.elements().forEachRemaining(child -> collectReferences(child, pending));
+        if (node.isContainer()) node.forEach(child -> collectReferences(child, pending));
     }
 
     private static String escape(String value) { return value.replace("~", "~0").replace("/", "~1"); }

@@ -1,7 +1,7 @@
 package top.aiolife.docs.pojo.vo;
 
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.List;
 import top.aiolife.core.json.CountSerializer;
 

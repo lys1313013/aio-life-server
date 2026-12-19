@@ -1,7 +1,7 @@
 package top.aiolife.config;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.annotation.Nulls;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverter;
 import io.swagger.v3.core.converter.ModelConverters;
@@ -26,18 +26,26 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ResolvableType;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.introspect.ClassIntrospector;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.core.json.CountSerializer;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.web.CurrentToken;
 import top.aiolife.core.web.CurrentUserId;
+import top.aiolife.core.web.UpdateFields;
 import top.aiolife.record.pojo.enums.GoalTypeEnum;
 import top.aiolife.sso.api.WechatAuthController;
 import top.aiolife.sso.api.WechatWebLoginController;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -83,12 +91,79 @@ public class OpenApiConfig {
                         PageResp.total 是例外，以 JSON 整数返回；未提供总数时保留 null。
                         日期格式以字段说明和示例为准；@QueryParams 的筛选条件平铺到 URL，不发送 GET 请求体。
                         数组查询参数使用重复键，如 statuses=in_progress&statuses=on_hold。
+                        局部更新省略字段保留原值，只有 nullable 为 true 时才可传 null。完整替换和状态操作遵循各自说明。
                         文档只包含当前应用已启用的 Controller；泛型 Map/Object 的业务字段仍需参考接口说明。
                         """))
                 .components(new Components().addSecuritySchemes(BEARER_AUTH,
                         new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer")
                                 .description("登录 Token 或 ak- 开头的 API Key；二者选一，均放在 Authorization: Bearer 后")))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH));
+    }
+
+    /** OpenAPI 3.0 的 required 表示必须提交，nullable 表示接受 null，两者独立。 */
+    @Bean
+    public GlobalOpenApiCustomizer updateRequestOpenApiCustomizer(
+            @Qualifier("requestMappingHandlerMapping") ObjectProvider<RequestMappingHandlerMapping> mappings,
+            JsonMapper mapper) {
+        return openApi -> {
+            var components = openApi.getComponents();
+            if (openApi.getPaths() == null || components == null || components.getSchemas() == null) return;
+            Set<String> visited = new HashSet<>();
+            var introspector = mapper.deserializationConfig().classIntrospectorInstance();
+            mappings.getObject().getHandlerMethods().forEach((mapping, handler) -> {
+                var methods = mapping.getMethodsCondition().getMethods();
+                for (var parameter : handler.getMethodParameters()) {
+                    if (!parameter.hasParameterAnnotation(RequestBody.class)) continue;
+                    if (!methods.contains(RequestMethod.PUT)
+                            && !UpdateFields.class.isAssignableFrom(parameter.getParameterType())) continue;
+                    JavaType type = mapper.constructType(parameter.getGenericParameterType());
+                    for (String path : mapping.getPatternValues()) {
+                        var item = openApi.getPaths().get(PathUtils.parsePath(path, new LinkedHashMap<>()));
+                        if (item == null) continue;
+                        for (var method : methods) {
+                            var operation = switch (method) {
+                                case PUT -> item.getPut();
+                                case POST -> item.getPost();
+                                default -> null;
+                            };
+                            if (operation == null || operation.getRequestBody() == null) continue;
+                            var content = operation.getRequestBody().getContent();
+                            if (content == null) continue;
+                            content.values().forEach(media ->
+                                    updateNullable(components, media.getSchema(), introspector, type, visited));
+                        }
+                    }
+                }
+            });
+        };
+    }
+
+    /** 沿真实引用处理嵌套 DTO，避免按 Java 简单类名猜测 Schema。Jackson 已合并父类和 setter 注解。 */
+    private static void updateNullable(Components components, Schema<?> reference, ClassIntrospector introspector,
+                                       JavaType type, Set<String> visited) {
+        if (reference == null) return;
+        if (type.isCollectionLikeType()) {
+            updateNullable(components, reference.getItems(), introspector, type.getContentType(), visited);
+            return;
+        }
+        String ref = reference.get$ref();
+        String prefix = "#/components/schemas/";
+        if (ref == null || !ref.startsWith(prefix) || !visited.add(ref)) return;
+        Schema<?> schema = components.getSchemas().get(ref.substring(prefix.length()));
+        if (schema == null || schema.getProperties() == null) return;
+        var description = introspector.introspectForDeserialization(type, introspector.introspectClassAnnotations(type));
+        for (var property : description.findProperties()) {
+            if (!property.couldDeserialize()) continue;
+            Schema<?> field = schema.getProperties().get(property.getName());
+            if (field == null) continue;
+            JavaType fieldType = property.getPrimaryType();
+            boolean required = schema.getRequired() != null && schema.getRequired().contains(property.getName());
+            if (!required && field.getType() != null && !fieldType.isPrimitive()
+                    && property.getMetadata().getValueNulls() != Nulls.FAIL) {
+                field.setNullable(true);
+            }
+            updateNullable(components, field, introspector, fieldType, visited);
+        }
     }
 
     @Bean
@@ -123,7 +198,7 @@ public class OpenApiConfig {
             // JsonNode 的响应字段由上游业务 JSON 决定，Jackson 的类型判断方法不是字段。
             var components = openApi.getComponents();
             if (components != null && components.getSchemas() != null) {
-                var jsonNode = components.getSchemas().get("JsonNode");
+                Schema<?> jsonNode = components.getSchemas().get("JsonNode");
                 if (jsonNode != null) jsonNode.setProperties(null);
             }
             if (openApi.getPaths() == null) return;
