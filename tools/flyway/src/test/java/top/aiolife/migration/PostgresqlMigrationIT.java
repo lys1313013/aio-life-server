@@ -167,11 +167,31 @@ class PostgresqlMigrationIT {
                         INSERT INTO user_achievement(id,user_id,badge_code,progress,checked_at,unlocked_at,create_user,update_user)
                         VALUES (9926,91,'02',10,now(),now(),91,91)
                         """);
+                int beforeRecordIcons = Flyway.configure().configuration(configuration).target("20261220.08").load()
+                        .migrate().migrationsExecuted;
+                String recordAttributes = """
+                        SELECT id, path, parent_id, roles, visible_clients, icon_color,
+                               CASE WHEN path IN ('/record/anniversary','/my-hub/honor','/record/read','/record/movie')
+                                    THEN meta - 'icon' ELSE meta END
+                        FROM sys_menu WHERE parent_id=1500 ORDER BY id
+                        """;
+                var originalAttributes = SchemaSnapshot.rows(connection, recordAttributes);
                 assertEquals(pending.length, beforeCount + titleQueueCount + beforeLogCount + beforeWardrobeCount
                         + beforeHousehold + beforeHouseholdIcon + beforeDeviceIcon + beforeDeviceColor
                         + beforeWechatRules + beforeConditions + beforePin + beforeFinanceIcons + beforeAchievements + beforeRefund
-                        + beforeMembershipPin + beforeMessageVisibility + beforeWear
+                        + beforeMembershipPin + beforeMessageVisibility + beforeWear + beforeRecordIcons
                         + flyway.migrate().migrationsExecuted);
+                assertEquals(originalAttributes, SchemaSnapshot.rows(connection, recordAttributes));
+                assertEquals(List.of(
+                        List.of("/my-hub/honor", "ph:trophy-bold"),
+                        List.of("/record/anniversary", "lucide:calendar-heart"),
+                        List.of("/record/movie", "svg:watch-display-play"),
+                        List.of("/record/read", "mdi:book-open-page-variant-outline")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT path, meta->>'icon' FROM sys_menu
+                                WHERE path IN ('/record/anniversary','/my-hub/honor','/record/read','/record/movie')
+                                  AND is_deleted=0 ORDER BY path COLLATE "C"
+                                """));
                 assertEquals(List.of(List.of("02", "10", "0")), SchemaSnapshot.rows(connection,
                         "SELECT badge_code, progress, is_worn FROM user_achievement WHERE id=9926"));
                 assertEquals(List.of(List.of("保留私信", "1", "0", "0", "0"), List.of("已删除通知", "0", "1", "0", "0")),
