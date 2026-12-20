@@ -14,6 +14,7 @@ import top.aiolife.support.AttachmentDatabaseFixture;
 import top.aiolife.wardrobe.convertor.WardrobeApiConvertor;
 import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
 import top.aiolife.wardrobe.mapper.WardrobeItemMapper;
+import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 import top.aiolife.wardrobe.pojo.req.WardrobeItemSaveReq;
 import top.aiolife.wardrobe.service.impl.WardrobeItemServiceImpl;
 
@@ -41,7 +42,7 @@ class ItemPreferencesTest extends AttachmentDatabaseFixture {
         clothing.setStatus("4");
         var req = WardrobeApiConvertor.INSTANCE.fromWardrobeItemSaveReq(clothing);
         wardrobe.saveItem(userId, req);
-        var row = wardrobe.listItems(userId, null, null, null).getFirst();
+        var row = wardrobe.listItems(userId, new WardrobeItemQuery()).getItems().getFirst();
         assertEquals(1, row.getIsPinned());
         assertEquals("4", row.getStatus());
         assertEquals(5, home.pinnedGarments(userId).getFirst().getRating());

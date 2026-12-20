@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import top.aiolife.core.constant.ItemRating;
 import top.aiolife.record.mapper.WardrobeAchievementMapper;
 
 /** 151–159。记录件数可按录入时间回算，后补的属性没有变更历史，按首次授予日纪念。 */
@@ -35,7 +36,7 @@ public class WardrobeAchievementSource implements AchievementSource {
             if (item.getColor() != null && !item.getColor().isBlank()) colors.add(item.getColor().strip());
             if (item.getSeason() != null) seasons.addAll(item.getSeason());
             photos += item.getPhotographed();
-            if (item.getRating() == 5) {
+            if (item.getRating() == ItemRating.MAX) {
                 favorites++;
                 if ("1".equals(item.getStatus()) && item.getPurchaseDate() != null
                         && !item.getPurchaseDate().plusYears(3).isAfter(today)) {

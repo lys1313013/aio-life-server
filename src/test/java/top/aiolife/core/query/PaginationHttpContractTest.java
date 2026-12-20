@@ -1,7 +1,6 @@
 package top.aiolife.core.query;
 
 import cn.dev33.satoken.stp.StpUtil;
-import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -11,24 +10,28 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.bankcard.api.BankCardCoverTemplateAdminController;
 import top.aiolife.bankcard.pojo.query.BankCardCoverQuery;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.core.exception.ExceptionHandle;
-import top.aiolife.record.api.ExerciseRecordController;
-import top.aiolife.record.api.MovieController;
-import top.aiolife.record.api.GitHubController;
-import top.aiolife.record.api.WereadController;
-import top.aiolife.record.pojo.query.WereadRecentQuery;
 import top.aiolife.record.api.EventRecordController;
+import top.aiolife.record.api.ExerciseRecordController;
+import top.aiolife.record.api.GitHubController;
+import top.aiolife.record.api.MovieController;
 import top.aiolife.record.api.ReadRecordController;
 import top.aiolife.record.api.TaskController;
+import top.aiolife.record.api.WereadController;
 import top.aiolife.record.pojo.query.MovieQuery;
 import top.aiolife.record.pojo.query.TaskPageQuery;
+import top.aiolife.record.pojo.query.WereadRecentQuery;
 import top.aiolife.record.service.EventRecordService;
 import top.aiolife.sso.api.MessageAdminController;
 import top.aiolife.sso.api.MessageController;
 import top.aiolife.sso.pojo.query.MessagePageQuery;
+import top.aiolife.wardrobe.api.WardrobeController;
+import top.aiolife.wardrobe.enums.WardrobeSort;
+import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.eq;
@@ -54,6 +57,7 @@ class PaginationHttpContractTest {
                 Arguments.of(GitHubController.class, "/github/recent-commits", 100),
                 Arguments.of(ReadRecordController.class, "/read-record/page", 200),
                 Arguments.of(TaskController.class, "/tasks", 200),
+                Arguments.of(WardrobeController.class, "/wardrobe/items", 200),
                 Arguments.of(TaskController.class, "/tasks/projects", 200),
                 Arguments.of(MessageController.class, "/message/page", 50),
                 Arguments.of(MessageAdminController.class, "/message/admin/list", 200),
@@ -91,6 +95,28 @@ class PaginationHttpContractTest {
             }
         }
         verifyNoInteractions(controller);
+    }
+
+    @Test
+    void 衣橱分页绑定多季和排序且拒绝未知值() throws Exception {
+        var controller = mock(WardrobeController.class);
+        var mvc = mvc(controller);
+        try (var login = mockStatic(StpUtil.class)) {
+            login.when(StpUtil::getLoginIdAsString).thenReturn("1");
+            mvc.perform(get("/wardrobe/items").param("sort", "0")).andExpect(status().isBadRequest());
+            mvc.perform(get("/wardrobe/items").param("sort", "UNKNOWN")).andExpect(status().isBadRequest());
+            mvc.perform(get("/wardrobe/items").param("season", "春", "未知")).andExpect(status().isBadRequest());
+            verifyNoInteractions(controller);
+            mvc.perform(get("/wardrobe/items").param("season", "春", "秋").param("sort", "RATING_DESC")
+                    .param("categoryId", "9007199254740993")).andExpect(status().isOk());
+        }
+        var query = ArgumentCaptor.forClass(WardrobeItemQuery.class);
+        verify(controller).listItems(eq("1"), query.capture());
+        assertEquals(1, query.getValue().getPage());
+        assertEquals(30, query.getValue().getPageSize());
+        assertEquals(9007199254740993L, query.getValue().getCategoryId());
+        assertEquals(List.of("春", "秋"), query.getValue().getSeason());
+        assertEquals(WardrobeSort.RATING_DESC, query.getValue().getSort());
     }
 
     @Test

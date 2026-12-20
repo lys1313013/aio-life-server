@@ -1,8 +1,5 @@
 package top.aiolife.wardrobe.service;
 
-import top.aiolife.record.enums.AttachmentBizType;
-import top.aiolife.record.service.RecordImageService;
-
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
@@ -30,16 +27,21 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.core.web.CurrentUserIdArgumentResolver;
+import top.aiolife.record.enums.AttachmentBizType;
+import top.aiolife.record.service.RecordImageService;
 import top.aiolife.support.CurrentSchema;
 import top.aiolife.wardrobe.api.WardrobeController;
 import top.aiolife.wardrobe.convertor.WardrobeApiConvertor;
+import top.aiolife.wardrobe.enums.WardrobeSort;
 import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
 import top.aiolife.wardrobe.mapper.WardrobeItemMapper;
 import top.aiolife.wardrobe.pojo.dto.WardrobeStatsAggregate;
 import top.aiolife.wardrobe.pojo.entity.WardrobeItemEntity;
+import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 import top.aiolife.wardrobe.pojo.req.CategoryReq;
 import top.aiolife.wardrobe.pojo.req.WardrobeCategorySaveReq;
 import top.aiolife.wardrobe.pojo.req.WardrobeItemSaveReq;
+import top.aiolife.wardrobe.pojo.vo.WardrobeItemVO;
 import top.aiolife.wardrobe.service.impl.WardrobeCategoryServiceImpl;
 import top.aiolife.wardrobe.service.impl.WardrobeItemServiceImpl;
 
@@ -254,8 +256,51 @@ class WardrobeStatsSqlTest {
 
         assertEquals(List.of("春", "冬"), mapper.selectById(entity.getId()).getSeason());
         assertEquals(List.of("春", "冬"), mapper.lockCaptureOrder(7L, "jd", "order-1").getFirst().getSeason());
-        assertEquals(1, service.listItems(7L, null, "冬", null).size());
-        assertEquals(0, service.listItems(7L, null, "夏", null).size());
+        var query = new WardrobeItemQuery();
+        query.setSeason(List.of("冬"));
+        assertEquals(List.of("春", "冬"), service.listItems(7L, query).getItems().getFirst().getSeason());
+        query.setSeason(List.of("夏"));
+        assertTrue(service.listItems(7L, query).getItems().isEmpty());
+    }
+
+    @Test
+    void 分页前排序并汇总筛选范围且仅统计本人未删除衣物() {
+        jdbc.update("""
+                INSERT INTO wardrobe_item(id,name,user_id,category_id,season,purchase_price,rating,is_deleted,create_time)
+                SELECT id, 'Coat', owner_id, category_id, seasons::jsonb, price, rating, deleted, '2026-01-01'::timestamp
+                FROM (VALUES
+                    (1,7,10,'["春","秋"]', 0, 5,0),
+                    (2,7,10,'["秋"]',    20, 2,0),
+                    (3,7,10,'["春"]',  NULL, 2,0),
+                    (4,7,10,'["秋"]',    30, 0,0),
+                    (5,7,10,'["冬"]',    99, 5,0),
+                    (6,8,10,'["秋"]',    99, 5,0),
+                    (7,7,10,'["春"]',    99, 5,1),
+                    (8,7,11,'["春"]',    99, 5,0)
+                ) AS t(id,owner_id,category_id,seasons,price,rating,deleted)
+                """);
+        var query = new WardrobeItemQuery();
+        query.setPageSize(2);
+        query.setCategoryId(10L);
+        query.setKeyword("coat");
+        query.setSeason(List.of("春", "秋"));
+        var expected = Map.of(
+                WardrobeSort.RATING_DESC, List.of(1L, 3L, 2L, 4L),
+                WardrobeSort.RATING_ASC, List.of(3L, 2L, 1L, 4L),
+                WardrobeSort.PRICE_DESC, List.of(4L, 2L, 1L, 3L),
+                WardrobeSort.PRICE_ASC, List.of(1L, 2L, 4L, 3L));
+        for (var entry : expected.entrySet()) {
+            query.setSort(entry.getKey());
+            for (int index = 0; index < 3; index++) {
+                query.setPage(index + 1);
+                var result = service.listItems(7L, query);
+                assertEquals(4L, result.getTotal());
+                assertEquals(0, BigDecimal.valueOf(50).compareTo(result.getTotalValue()));
+                assertEquals(Map.of("春", 2, "夏", 0, "秋", 2, "冬", 1), result.getSeasonCount());
+                assertEquals(entry.getValue().stream().skip(index * 2L).limit(2).toList(),
+                        result.getItems().stream().map(WardrobeItemVO::getId).toList());
+            }
+        }
     }
 
     @Test
@@ -362,7 +407,7 @@ class WardrobeStatsSqlTest {
     void getStats_数量超出响应范围时拒绝静默截断() {
         var mapper = mock(WardrobeItemMapper.class);
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
-        when(mapper.aggregateStats(7L)).thenReturn(new WardrobeStatsAggregate(
+        when(mapper.aggregateStats(7L, new WardrobeItemQuery())).thenReturn(new WardrobeStatsAggregate(
                 (long) Integer.MAX_VALUE + 1, BigDecimal.ZERO, 0, 0, 0, 0));
 
         assertThrows(ArithmeticException.class, () -> service.getStats(7L));

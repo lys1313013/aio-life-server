@@ -6,12 +6,15 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Result;
+import org.apache.ibatis.annotations.ResultMap;
 import org.apache.ibatis.annotations.Results;
 import org.apache.ibatis.annotations.Select;
+import top.aiolife.core.constant.ItemRating;
 import top.aiolife.core.mybatis.StringListJsonTypeHandler;
 import top.aiolife.wardrobe.pojo.dto.WardrobeCategoryCount;
 import top.aiolife.wardrobe.pojo.dto.WardrobeStatsAggregate;
 import top.aiolife.wardrobe.pojo.entity.WardrobeItemEntity;
+import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 
 /**
  * 衣柜衣物 Mapper
@@ -19,17 +22,61 @@ import top.aiolife.wardrobe.pojo.entity.WardrobeItemEntity;
 @Mapper
 public interface WardrobeItemMapper extends BaseMapper<WardrobeItemEntity> {
 
-    /** 保留多季节包含语义；空购入价仍计入衣物总数，均价不能使用 AVG(purchase_price)。 */
-    @Select("""
-            SELECT COUNT(*) AS totalCount, COALESCE(SUM(purchase_price), 0) AS totalValue,
-                   COALESCE(SUM(CASE WHEN jsonb_exists(season, '春') THEN 1 ELSE 0 END), 0) AS springCount,
-                   COALESCE(SUM(CASE WHEN jsonb_exists(season, '夏') THEN 1 ELSE 0 END), 0) AS summerCount,
-                   COALESCE(SUM(CASE WHEN jsonb_exists(season, '秋') THEN 1 ELSE 0 END), 0) AS autumnCount,
-                   COALESCE(SUM(CASE WHEN jsonb_exists(season, '冬') THEN 1 ELSE 0 END), 0) AS winterCount
+    String FILTER = """
             FROM wardrobe_item
             WHERE user_id = #{userId} AND is_deleted = 0
+            <if test="query.categoryId != null">AND category_id = #{query.categoryId}</if>
+            <if test="query.keyword != null and !query.keyword.isEmpty()">
+                AND (strpos(lower(name), lower(#{query.keyword})) > 0
+                  OR strpos(lower(color), lower(#{query.keyword})) > 0
+                  OR strpos(lower(brand), lower(#{query.keyword})) > 0)
+            </if>
+            """;
+
+    String SEASON_MATCH = """
+            <choose>
+              <when test="query.season != null and !query.season.isEmpty()">
+                jsonb_exists_any(season, ARRAY[
+                  <foreach collection="query.season" item="value" separator=",">#{value}</foreach>
+                ]::text[])
+              </when>
+              <otherwise>TRUE</otherwise>
+            </choose>
+            """;
+
+    /** 按分类和关键词统计各季件数，跨季衣物在筛选后的件数和总价中仅计一次。 */
+    @Select("""
+            <script>
+            SELECT COUNT(*) FILTER (WHERE matched) AS totalCount,
+                   COALESCE(SUM(purchase_price) FILTER (WHERE matched), 0) AS totalValue,
+                   COUNT(*) FILTER (WHERE jsonb_exists(season, '春')) AS springCount,
+                   COUNT(*) FILTER (WHERE jsonb_exists(season, '夏')) AS summerCount,
+                   COUNT(*) FILTER (WHERE jsonb_exists(season, '秋')) AS autumnCount,
+                   COUNT(*) FILTER (WHERE jsonb_exists(season, '冬')) AS winterCount
+            FROM (SELECT season, purchase_price,
+            """ + SEASON_MATCH + " AS matched " + FILTER + ") filtered </script>")
+    WardrobeStatsAggregate aggregateStats(@Param("userId") long userId, @Param("query") WardrobeItemQuery query);
+
+    String RATING_SORT_VALUE = "NULLIF(rating, " + ItemRating.UNRATED + ")";
+
+    /** 固定排序表达式，价格为零仍参与排序，同值按默认顺序稳定翻页。 */
+    @ResultMap("wardrobeItemResult")
+    @Select("<script> SELECT * " + FILTER + " AND " + SEASON_MATCH + """
+            ORDER BY
+            <choose>
+                <when test="query.sort != null and query.sort.name() == 'RATING_DESC'">
+            """ + RATING_SORT_VALUE + " DESC NULLS LAST, </when>" + """
+                <when test="query.sort != null and query.sort.name() == 'RATING_ASC'">
+            """ + RATING_SORT_VALUE + " ASC NULLS LAST, </when>" + """
+                <when test="query.sort != null and query.sort.name() == 'PRICE_DESC'">purchase_price DESC NULLS LAST,</when>
+                <when test="query.sort != null and query.sort.name() == 'PRICE_ASC'">purchase_price ASC NULLS LAST,</when>
+            </choose>
+            create_time DESC NULLS LAST, id DESC
+            LIMIT #{query.pageSize} OFFSET #{offset}
+            </script>
             """)
-    WardrobeStatsAggregate aggregateStats(@Param("userId") long userId);
+    List<WardrobeItemEntity> selectItemsPage(@Param("userId") long userId, @Param("query") WardrobeItemQuery query,
+                                             @Param("offset") long offset);
 
     /** 按 ID 聚合后再解析可见名称，避免数据库排序规则合并大小写或尾空格不同的名称。 */
     @Select("""

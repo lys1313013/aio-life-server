@@ -2,11 +2,11 @@ package top.aiolife.wardrobe.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import top.aiolife.wardrobe.pojo.entity.WardrobeItemEntity;
+import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 import top.aiolife.wardrobe.pojo.req.WardrobeItemReq;
+import top.aiolife.wardrobe.pojo.vo.WardrobeItemPageVO;
 import top.aiolife.wardrobe.pojo.vo.WardrobeItemVO;
 import top.aiolife.wardrobe.pojo.vo.WardrobeStatsVO;
-
-import java.util.List;
 
 /**
  * 衣柜衣物 Service
@@ -39,7 +39,7 @@ public interface IWardrobeItemService extends IService<WardrobeItemEntity> {
     /**
      * 查询衣物列表
      */
-    List<WardrobeItemVO> listItems(Long userId, Long categoryId, String season, String keyword);
+    WardrobeItemPageVO listItems(Long userId, WardrobeItemQuery query);
 
     /**
      * 获取统计数据

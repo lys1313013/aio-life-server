@@ -46,12 +46,11 @@ import top.aiolife.record.api.CbtiAdminController;
 import top.aiolife.record.api.SysFileController;
 import top.aiolife.record.api.TimeRecordController;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
+import top.aiolife.record.service.FileAccessService;
+import top.aiolife.record.service.FilePreviewGuard;
 import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.record.service.ICbtiService;
 import top.aiolife.record.service.ITimeRecordService;
-import top.aiolife.record.service.FilePreviewGuard;
-import top.aiolife.sso.util.SecondaryLockSession;
-import top.aiolife.record.service.FileAccessService;
 import top.aiolife.sso.interceptor.ApiKeyInterceptor;
 import top.aiolife.sso.interceptor.SecondaryLockInterceptor;
 import top.aiolife.sso.interceptor.UserLastActiveInterceptor;
@@ -62,8 +61,11 @@ import top.aiolife.sso.service.IApiKeyService;
 import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.sso.service.SecondaryLockMenuResolver;
 import top.aiolife.sso.service.UserLastActiveStore;
+import top.aiolife.sso.util.SecondaryLockSession;
 import top.aiolife.wardrobe.api.WardrobeController;
+import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 import top.aiolife.wardrobe.pojo.req.WardrobeItemReq;
+import top.aiolife.wardrobe.pojo.vo.WardrobeItemPageVO;
 import top.aiolife.wardrobe.pojo.vo.WardrobeItemVO;
 import top.aiolife.wardrobe.service.IWardrobeCategoryService;
 import top.aiolife.wardrobe.service.IWardrobeItemService;
@@ -143,10 +145,15 @@ class ApiToolsIntegrationTest {
         assertEquals(1, call("api_describe", id, false).at("/definition/paths").size());
         var item = new WardrobeItemVO();
         item.setId(9007199254740993L);
-        when(items.listItems(42L, null, null, "黑色")).thenReturn(List.of(item));
+        var query = new WardrobeItemQuery();
+        query.setKeyword("黑色");
+        var page = new WardrobeItemPageVO();
+        page.setItems(List.of(item));
+        page.setTotal(1L);
+        when(items.listItems(42L, query)).thenReturn(page);
         var result = call("api_query", Map.of("operationId", id.get("operationId"), "query", Map.of("keyword", "黑色")), false);
-        assertEquals("9007199254740993", result.at("/0/id").stringValue());
-        verify(items).listItems(42L, null, null, "黑色");
+        assertEquals("9007199254740993", result.at("/items/0/id").stringValue());
+        verify(items).listItems(42L, query);
     }
 
     @Test
@@ -214,7 +221,7 @@ class ApiToolsIntegrationTest {
             call("api_query", args, true);
             when(redis.hasKey(key)).thenReturn(false);
             assertTrue(client.callTool(request).isError());
-            verify(items, times(1)).listItems(42L, null, null, null);
+            verify(items, times(1)).listItems(42L, new WardrobeItemQuery());
         } finally {
             client.closeGracefully();
             StpUtil.getStpLogic().logoutByTokenValue(login);

@@ -2,29 +2,30 @@ package top.aiolife.wardrobe.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import top.aiolife.core.mybatis.IlikeQuery;
-import top.aiolife.core.mybatis.JsonbQuery;
-import top.aiolife.core.query.QueryOrder;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.service.RecordImageService;
-import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
 import top.aiolife.wardrobe.mapper.WardrobeItemMapper;
 import top.aiolife.wardrobe.pojo.entity.WardrobeCategoryEntity;
 import top.aiolife.wardrobe.pojo.entity.WardrobeItemEntity;
+import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 import top.aiolife.wardrobe.pojo.req.WardrobeItemReq;
+import top.aiolife.wardrobe.pojo.vo.WardrobeItemPageVO;
 import top.aiolife.wardrobe.pojo.vo.WardrobeItemVO;
 import top.aiolife.wardrobe.pojo.vo.WardrobeStatsVO;
 import top.aiolife.wardrobe.service.IWardrobeItemService;
-
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * 衣柜衣物 Service 实现
@@ -108,32 +109,30 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
     }
 
     @Override
-    public List<WardrobeItemVO> listItems(Long userId, Long categoryId, String season, String keyword) {
-        LambdaQueryWrapper<WardrobeItemEntity> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(WardrobeItemEntity::getUserId, userId);
-
-        if (categoryId != null) {
-            queryWrapper.eq(WardrobeItemEntity::getCategoryId, categoryId);
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public WardrobeItemPageVO listItems(Long userId, WardrobeItemQuery query) {
+        query.validatePagination();
+        long offset = (query.getPage() - 1L) * query.getPageSize();
+        var aggregate = baseMapper.aggregateStats(userId, query);
+        var page = new WardrobeItemPageVO();
+        page.setTotal(aggregate.totalCount());
+        page.setTotalValue(aggregate.totalValue());
+        page.setSeasonCount(aggregate.seasonCounts());
+        if (offset >= aggregate.totalCount()) {
+            page.setItems(List.of());
+            return page;
         }
-        if (season != null && !season.isEmpty()) {
-            JsonbQuery.arrayContains(queryWrapper, WardrobeItemEntity::getSeason, season);
-        }
-        if (keyword != null && !keyword.isEmpty()) {
-            queryWrapper.and(w -> IlikeQuery.anyOf(w, keyword,
-                    WardrobeItemEntity::getName, WardrobeItemEntity::getColor, WardrobeItemEntity::getBrand));
-        }
-
-        QueryOrder.descNullsLast(queryWrapper, WardrobeItemEntity::getCreateTime, WardrobeItemEntity::getId);
-        List<WardrobeItemEntity> list = this.list(queryWrapper);
+        var list = baseMapper.selectItemsPage(userId, query, offset);
         images.fill(userId, AttachmentBizType.WARDROBE_ITEM, list, WardrobeItemEntity::getId, WardrobeItemEntity::setFileId);
-        Map<Long, String> categoryNameMap = list.isEmpty() ? Collections.emptyMap() : getCategoryNameMap(userId);
-        return list.stream().map(item -> toVO(item, categoryNameMap)).collect(Collectors.toList());
+        var names = getCategoryNameMap(userId);
+        page.setItems(list.stream().map(item -> toVO(item, names)).toList());
+        return page;
     }
 
     @Override
     @Transactional(readOnly = true)
     public WardrobeStatsVO getStats(Long userId) {
-        var aggregate = baseMapper.aggregateStats(userId);
+        var aggregate = baseMapper.aggregateStats(userId, new WardrobeItemQuery());
         WardrobeStatsVO stats = new WardrobeStatsVO();
         stats.setTotalCount(Math.toIntExact(aggregate.totalCount()));
 
@@ -144,11 +143,7 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
             categoryCount.merge(name, Math.toIntExact(category.itemCount()), Math::addExact);
         }
         stats.setCategoryCount(categoryCount);
-        stats.setSeasonCount(Map.of(
-                "春", Math.toIntExact(aggregate.springCount()),
-                "夏", Math.toIntExact(aggregate.summerCount()),
-                "秋", Math.toIntExact(aggregate.autumnCount()),
-                "冬", Math.toIntExact(aggregate.winterCount())));
+        stats.setSeasonCount(aggregate.seasonCounts());
         stats.setTotalValue(aggregate.totalValue());
         stats.setAvgPurchasePrice(aggregate.totalCount() == 0 ? BigDecimal.ZERO
                 : aggregate.totalValue().divide(BigDecimal.valueOf(aggregate.totalCount()), 2, RoundingMode.HALF_UP));

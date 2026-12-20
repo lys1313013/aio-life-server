@@ -1,28 +1,28 @@
 package top.aiolife.config;
 
-import top.aiolife.record.service.RecordImageService;
-
 import cn.dev33.satoken.stp.StpUtil;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.bankcard.pojo.vo.BankCardCoverTemplateVO;
 import top.aiolife.membership.api.MembershipController;
-import top.aiolife.membership.pojo.dto.MembershipStatsAggregate;
 import top.aiolife.membership.mapper.IMembershipMapper;
+import top.aiolife.membership.pojo.dto.MembershipStatsAggregate;
 import top.aiolife.membership.service.MembershipProviderService;
 import top.aiolife.membership.service.MembershipRecordWriteService;
-import top.aiolife.sso.api.MessageController;
+import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.service.WeeklyAnalysisService;
+import top.aiolife.sso.api.MessageController;
 import top.aiolife.sso.service.IMessageService;
 import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
 import top.aiolife.wardrobe.mapper.WardrobeItemMapper;
 import top.aiolife.wardrobe.pojo.dto.WardrobeCategoryCount;
 import top.aiolife.wardrobe.pojo.dto.WardrobeStatsAggregate;
+import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 import top.aiolife.wardrobe.service.impl.WardrobeItemServiceImpl;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -82,7 +82,7 @@ class CountResponseContractTest {
         var items = mock(WardrobeItemMapper.class);
         var service = new WardrobeItemServiceImpl(categories, org.mockito.Mockito.mock(RecordImageService.class));
         ReflectionTestUtils.setField(service, "baseMapper", items);
-        when(items.aggregateStats(11L)).thenReturn(
+        when(items.aggregateStats(11L, new WardrobeItemQuery())).thenReturn(
                 new WardrobeStatsAggregate(2, new BigDecimal("40"), 2, 0, 2, 0),
                 new WardrobeStatsAggregate(0, BigDecimal.ZERO, 0, 0, 0, 0));
         when(items.aggregateCategoryCounts(11L))
