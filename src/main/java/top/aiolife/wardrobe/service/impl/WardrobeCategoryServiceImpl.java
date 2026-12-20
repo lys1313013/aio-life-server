@@ -17,6 +17,7 @@ import top.aiolife.wardrobe.pojo.req.CategoryReq;
 import top.aiolife.wardrobe.pojo.vo.CategoryVO;
 import top.aiolife.wardrobe.pojo.vo.WardrobePresetVO;
 import top.aiolife.wardrobe.service.IWardrobeCategoryService;
+import top.aiolife.wardrobe.service.WardrobeCategoryCache;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,6 +37,7 @@ import java.util.stream.Collectors;
 public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMapper, WardrobeCategoryEntity> implements IWardrobeCategoryService {
 
     private final WardrobeItemMapper itemMapper;
+    private final WardrobeCategoryCache categoryCache;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -46,6 +48,7 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
         entity.setUserId(userId);
         entity.fillCreateCommonField(userId);
         this.save(entity);
+        categoryCache.evictUserAfterCommit(userId);
     }
 
     @Override
@@ -65,6 +68,7 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
         if (req.hasField("parentId")) validateParent(req.getId(), req.getParentId(), userId);
         applyChanges(existing, req);
         updateCategoryRow(existing, userId);
+        categoryCache.evictUserAfterCommit(userId);
     }
 
     @Override
@@ -84,6 +88,7 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
         ensureNoChildren(id);
         ensureNoItems(id);
         this.removeById(id);
+        categoryCache.evictUserAfterCommit(userId);
     }
 
     @Override
@@ -118,6 +123,7 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
         } else {
             updateCategoryRow(entity, operatorId);
         }
+        categoryCache.evictAllAfterCommit();
         return WardrobeApiConvertor.INSTANCE.toPreset(entity);
     }
 
@@ -134,6 +140,7 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
                 .eq(WardrobeCategoryEntity::getId, id)
                 .isNull(WardrobeCategoryEntity::getUserId)
                 .set(WardrobeCategoryEntity::getIsDeleted, 1));
+        categoryCache.evictAllAfterCommit();
     }
 
     private WardrobeCategoryEntity requirePreset(Long id) {
@@ -196,6 +203,10 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
 
     @Override
     public List<CategoryVO> listCategories(Long userId) {
+        return categoryCache.list(userId, () -> loadCategories(userId));
+    }
+
+    private List<CategoryVO> loadCategories(Long userId) {
         LambdaQueryWrapper<WardrobeCategoryEntity> queryWrapper = visibleCategories(userId);
         QueryOrder.ascNullsFirst(queryWrapper, WardrobeCategoryEntity::getSortOrder);
 

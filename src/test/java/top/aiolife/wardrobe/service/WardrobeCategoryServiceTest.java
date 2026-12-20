@@ -5,6 +5,7 @@ import static top.aiolife.support.MockMatchers.anyWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.util.List;
+import java.util.function.Supplier;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,16 +22,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class WardrobeCategoryServiceTest {
 
     private WardrobeCategoryMapper categories;
     private WardrobeItemMapper items;
+    private WardrobeCategoryCache cache;
     private WardrobeCategoryServiceImpl service;
 
     @BeforeAll
@@ -44,7 +50,9 @@ class WardrobeCategoryServiceTest {
     void setUp() {
         categories = mock(WardrobeCategoryMapper.class);
         items = mock(WardrobeItemMapper.class);
-        service = new WardrobeCategoryServiceImpl(items);
+        cache = mock(WardrobeCategoryCache.class);
+        when(cache.list(anyLong(), any())).thenAnswer(call -> call.getArgument(1, Supplier.class).get());
+        service = new WardrobeCategoryServiceImpl(items, cache);
         ReflectionTestUtils.setField(service, "baseMapper", categories);
     }
 
@@ -55,6 +63,7 @@ class WardrobeCategoryServiceTest {
         var error = assertThrows(IllegalArgumentException.class, () -> service.removeCategory(1L, 11L));
 
         assertEquals("系统预设分类不可删除", error.getMessage());
+        verifyNoInteractions(cache);
         verify(categories, never()).deleteById(1L);
         verifyNoInteractions(items);
     }
@@ -102,6 +111,8 @@ class WardrobeCategoryServiceTest {
         service.removeCategory(1L, 11L);
 
         verify(categories).deleteById(1L);
+        verify(cache).evictUserAfterCommit(11L);
+        verifyNoMoreInteractions(cache);
     }
 
     @Test
@@ -133,6 +144,8 @@ class WardrobeCategoryServiceTest {
         service.saveCategory(11L, request("运动", 50L));
 
         verify(categories).insert(any(WardrobeCategoryEntity.class));
+        verify(cache).evictUserAfterCommit(11L);
+        verifyNoMoreInteractions(cache);
     }
 
     @Test
@@ -168,6 +181,19 @@ class WardrobeCategoryServiceTest {
         service.updateCategory(11L, request(1L, "上装", 50L));
 
         verify(categories).update(any(WardrobeCategoryEntity.class), anyWrapper());
+        verify(cache).evictUserAfterCommit(11L);
+        verifyNoMoreInteractions(cache);
+    }
+
+    @Test
+    void 管理员新增修改删除预设均使所有用户缓存失效() {
+        when(categories.selectById(1L)).thenReturn(category(1L, null, null));
+        service.savePreset(11L, null, request("运动", null));
+        service.savePreset(11L, 1L, request("通勤", null));
+        service.removePreset(11L, 1L);
+
+        verify(cache, times(3)).evictAllAfterCommit();
+        verifyNoMoreInteractions(cache);
     }
 
     @Test
@@ -179,6 +205,7 @@ class WardrobeCategoryServiceTest {
 
         var tree = service.listCategories(11L);
 
+        verify(cache).list(eq(11L), any());
         assertEquals(1, tree.size());
         assertEquals(2L, tree.getFirst().getChildren().getFirst().getId());
         assertEquals(3L, tree.getFirst().getChildren().getFirst().getChildren().getFirst().getId());

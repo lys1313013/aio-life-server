@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -149,7 +150,8 @@ class WardrobeStatsSqlTest {
                 (1,'上衣',NULL,NULL,NULL,0),(2,'公共',NULL,1,'shirt',8),(3,'个人',7,1,'shirt',8)
                 """);
         var mapper = session.getMapper(WardrobeCategoryMapper.class);
-        var categoriesService = new WardrobeCategoryServiceImpl(session.getMapper(WardrobeItemMapper.class));
+        var categoriesService = new WardrobeCategoryServiceImpl(session.getMapper(WardrobeItemMapper.class),
+                mock(WardrobeCategoryCache.class));
         ReflectionTestUtils.setField(categoriesService, "baseMapper", mapper);
         var json = JsonConfig.apiMapper();
         try {
@@ -181,7 +183,8 @@ class WardrobeStatsSqlTest {
     void 管理员仅维护公共分类且所有用户的子分类和衣物均受保护() {
         jdbc.update("INSERT INTO wardrobe_category(id,name,user_id) VALUES(1,'上衣',NULL),(2,'个人',7)");
         var mapper = session.getMapper(WardrobeCategoryMapper.class);
-        var presets = new WardrobeCategoryServiceImpl(session.getMapper(WardrobeItemMapper.class));
+        var presets = new WardrobeCategoryServiceImpl(session.getMapper(WardrobeItemMapper.class),
+                new WardrobeCategoryCache(mock(StringRedisTemplate.class), JsonConfig.apiMapper()));
         ReflectionTestUtils.setField(presets, "baseMapper", mapper);
         try {
             var req = new CategoryReq();

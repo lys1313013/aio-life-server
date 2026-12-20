@@ -15,6 +15,7 @@ import top.aiolife.export.storage.ExportArtifactStore;
 import top.aiolife.relationship.repository.PersonRepository;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 import top.aiolife.sso.mapper.AccountErasureMapper;
+import top.aiolife.wardrobe.service.WardrobeCategoryCache;
 
 /** 账号行锁防止多实例重复清理；外部删除幂等，失败保留任务和资源索引供重试。 */
 @Service
@@ -28,6 +29,7 @@ public class AccountErasureService {
     private final ObjectProvider<PersonRepository> people;
     private final CacheManager caches;
     private final TimeTrackerCategoryCache categoryCache;
+    private final WardrobeCategoryCache wardrobeCategoryCache;
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public void erase(long userId) throws Exception {
@@ -45,6 +47,7 @@ public class AccountErasureService {
         mapper.scrubAttachmentAudit(userId);
         if (mapper.finish(userId) != 1) throw new IllegalStateException("注销清理状态已变化");
         categoryCache.evictAfterCommit(userId);
+        wardrobeCategoryCache.evictUserAfterCommit(userId);
         for (String name : caches.getCacheNames()) {
             var cache = caches.getCache(name);
             if (cache != null) cache.evict(userId);

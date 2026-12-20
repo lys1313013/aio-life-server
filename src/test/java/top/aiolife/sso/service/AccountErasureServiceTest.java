@@ -13,6 +13,7 @@ import top.aiolife.relationship.repository.PersonRepository;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 import top.aiolife.sso.mapper.AccountErasureMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
+import top.aiolife.wardrobe.service.WardrobeCategoryCache;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -26,7 +27,9 @@ class AccountErasureServiceTest {
     @SuppressWarnings("unchecked") ObjectProvider<PersonRepository> people = mock(ObjectProvider.class);
     CacheManager caches = mock(CacheManager.class);
     TimeTrackerCategoryCache categoryCache = mock(TimeTrackerCategoryCache.class);
-    AccountErasureService service = new AccountErasureService(mapper, minio, config, locks, exports, people, caches, categoryCache);
+    WardrobeCategoryCache wardrobeCategoryCache = mock(WardrobeCategoryCache.class);
+    AccountErasureService service = new AccountErasureService(mapper, minio, config, locks, exports, people, caches,
+            categoryCache, wardrobeCategoryCache);
     @BeforeEach void setup() {
         var user = new UserEntity(); user.setId(7L); user.setEmail("fixture@example.test");
         when(mapper.lockPending(7L)).thenReturn(user);
@@ -39,6 +42,7 @@ class AccountErasureServiceTest {
         verify(mapper).purgePersonalRecords(7L,"fixture@example.test");
         verify(mapper).scrubObjectAudit(7L);verify(mapper).scrubSourceAudit(7L);verify(mapper).scrubAttachmentAudit(7L);
         verify(mapper).finish(7L);verify(categoryCache).evictAfterCommit(7L);
+        verify(wardrobeCategoryCache).evictUserAfterCommit(7L);
     }
     @Test void 导出任务未停止时不能删除文件或清理数据库() {
         when(mapper.runningExports(eq(7L), any())).thenReturn(1L);
