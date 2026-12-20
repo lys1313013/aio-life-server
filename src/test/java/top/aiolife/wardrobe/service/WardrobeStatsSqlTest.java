@@ -296,7 +296,7 @@ class WardrobeStatsSqlTest {
                 var result = service.listItems(7L, query);
                 assertEquals(4L, result.getTotal());
                 assertEquals(0, BigDecimal.valueOf(50).compareTo(result.getTotalValue()));
-                assertEquals(Map.of("春", 2, "夏", 0, "秋", 2, "冬", 1), result.getSeasonCount());
+                assertEquals(Map.of("春", 2, "夏", 0, "秋", 3, "冬", 1), result.getSeasonCount());
                 assertEquals(entry.getValue().stream().skip(index * 2L).limit(2).toList(),
                         result.getItems().stream().map(WardrobeItemVO::getId).toList());
             }
