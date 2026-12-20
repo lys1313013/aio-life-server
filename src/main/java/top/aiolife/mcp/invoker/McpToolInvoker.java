@@ -7,6 +7,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
 import tools.jackson.databind.ObjectMapper;
 import top.aiolife.mcp.auth.McpSaTokenScope;
+import top.aiolife.core.constant.ResponseCodeConst;
+import top.aiolife.core.exception.SecondaryLockRequiredException;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.mcp.registry.McpToolRegistry;
 import top.aiolife.sso.service.SecondaryLockGuard;
 
@@ -22,6 +25,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class McpToolInvoker {
 
+    private static final JsonMapper TOOL_INPUT = JsonMapper.builder().build();
     private final ObjectMapper objectMapper;
     private final Validator validator;
     private final SecondaryLockGuard secondaryLockGuard;
@@ -42,9 +46,9 @@ public class McpToolInvoker {
                     .build();
         } catch (InvocationTargetException exception) {
             Throwable targetException = exception.getTargetException();
-            return errorResult(targetException == null ? exception.getMessage() : targetException.getMessage());
+            return failure(tool, targetException == null ? exception : targetException);
         } catch (Exception exception) {
-            return errorResult(exception.getMessage());
+            return failure(tool, exception);
         }
     }
 
@@ -67,7 +71,15 @@ public class McpToolInvoker {
                 }
             }
         }
-        Object input = objectMapper.convertValue(arguments == null ? Map.of() : arguments, tool.inputType());
+        // 通用调用的嵌套参数需保持原始 JSON 类型，尤其不能先把数值 ID 序列化成字符串。
+        var inputMapper = tool.name().startsWith("api_") ? TOOL_INPUT : objectMapper;
+        Object input;
+        try {
+            input = inputMapper.convertValue(arguments == null ? Map.of() : arguments, tool.inputType());
+        } catch (IllegalArgumentException ex) {
+            if (inputMapper != TOOL_INPUT) throw ex;
+            throw new IllegalArgumentException("工具参数类型不匹配，请核对 inputSchema");
+        }
         var violations = validator.validate(input);
         if (!violations.isEmpty()) throw new IllegalArgumentException(violations.stream()
                 .map(value -> value.getPropertyPath() + ": " + value.getMessage()).sorted()
@@ -80,6 +92,22 @@ public class McpToolInvoker {
             return value;
         }
         return objectMapper.writeValueAsString(result);
+    }
+
+    private McpSchema.CallToolResult failure(McpToolRegistry.RegisteredMcpTool tool, Throwable error) {
+        if (error instanceof SecondaryLockRequiredException locked) {
+            return errorResult(toJson(Map.of("code", ResponseCodeConst.SECONDARY_LOCK_REQUIRED, "message", locked.getMessage(),
+                    "data", Map.of("menuPath", locked.getMenuPath()))));
+        }
+        if (tool.name().startsWith("api_")) {
+            if (error instanceof org.springframework.web.server.ResponseStatusException status) {
+                return errorResult(status.getReason());
+            }
+            if (!(error instanceof IllegalArgumentException)) {
+                return errorResult("通用工具执行失败，请核对操作。写入结果不明时请先查询，勿重复提交");
+            }
+        }
+        return errorResult(error.getMessage());
     }
 
     private McpSchema.CallToolResult errorResult(String errorMessage) {

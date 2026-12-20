@@ -101,8 +101,39 @@ public final class SecondaryLockPolicy {
         return result;
     }
 
+    /** 一个通用操作可能聚合多个模块的数据，除业务路由本身外还要校验来源菜单。 */
+    public static Set<String> relatedApiMenus(String path) {
+        if (under(path, "/timeRecord")) return Set.of("/record/exercise");
+        if (under(path, "/creative-works") || under(path, "/capture/douban")) {
+            return Set.of("/record/movie", "/record/read");
+        }
+        if (under(path, "/capture/purchase")) return Set.of("/wardrobe", "/my-hub/device");
+        if ("/capture/options".equals(path)) return Set.of("/record/movie", "/record/read", "/wardrobe", "/my-hub/device");
+        return Set.of();
+    }
+
+    /** 文件路径不含业务模块，下载按已有附件的用途检查，上传按请求用途检查。 */
+    public static String attachmentMenu(String type) {
+        if (type == null) throw new IllegalArgumentException("缺少文件业务类型");
+        return switch (type) {
+            case "wardrobe_item_cover" -> "/wardrobe";
+            case "household_item_cover" -> "/household";
+            case "bank_card_face", "bank_card_template_face" -> "/finance/bank-cards";
+            case "movie_cover" -> "/record/movie";
+            case "read_cover" -> "/record/read";
+            case "device_cover" -> "/my-hub/device";
+            case "honor_record" -> "/my-hub/honor";
+            case "event_record" -> "/record/event-records";
+            case "feedback", "feedback_comment" -> "/my-hub/feedback";
+            case "b_video_cover" -> "/record/videoWatch";
+            case "avatar", "cbti_personality_image" -> null;
+            default -> throw new IllegalArgumentException("未登记的文件业务类型");
+        };
+    }
+
     public static Set<String> toolMenus(String name) {
         Set<String> menus = new HashSet<>(switch (name) {
+            case "aio_life_skill", "api_search", "api_describe", "api_query", "api_write" -> Set.<String>of();
             case "task_list", "task_project_list", "task_save", "task_update" -> Set.of("/task/todo");
             case "goal_query", "goal_progress_update" -> Set.of("/task/goal");
             case "time_record_save", "time_record_update", "time_record_queryByDateRange" -> Set.of("/time/time-tracker", "/time/dashboard");

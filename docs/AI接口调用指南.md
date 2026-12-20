@@ -1,6 +1,16 @@
 # AI 接口调用指南
 
-后端使用 `springdoc-openapi` 从当前运行的 Controller、请求/响应类型及 JavaDoc 生成 OpenAPI 3.0 文档。AI 应先读取文档，再使用 HTTP 工具调用接口。文档本身不会为 AI 安装 HTTP 工具，也不替代现有 MCP。
+后端使用 `springdoc-openapi` 从当前运行的 Controller、请求/响应类型及 JavaDoc 生成 OpenAPI 3.0 文档。已连接业务 MCP 时，专用工具未覆盖的需求可通过 [四个通用工具](mcp/streamable-http.md#渐进式调用-rest) 在同一连接内搜索、查看并调用。直接使用 HTTP 时按下文渐进读取文档。
+
+## 获取 AIO Life API Skill
+
+匿名调用 `GET /api/docs/skills/aio-life-api/SKILL.md`，一次返回包含 YAML 元数据的 [SKILL.md](../src/main/resources/skills/aio-life-api/SKILL.md) 原文。响应类型为 `text/markdown; charset=UTF-8`，无需解析 JSON。
+
+```bash
+curl --fail --silent --show-error http://localhost:45678/api/docs/skills/aio-life-api/SKILL.md
+```
+
+已连接 `/api/mcp` 时可直接使用 [Skills over MCP、资源或只读工具](mcp/streamable-http.md#技能发现与读取) 获取同一份指南。使用自建服务时，调用业务接口前请将 `AIO_LIFE_API_BASE_URL` 指向对应服务的 `/api`，凭据单独配置。
 
 ## 渐进式读取（推荐）
 
@@ -72,7 +82,7 @@ curl --fail-with-body --silent --show-error --get \
   "${AIO_LIFE_API_BASE_URL}/goals"
 ```
 
-默认启用文档，可通过 `AIO_LIFE_OPENAPI_ENABLED=false` 同时关闭完整文档与渐进文档接口；本次仅集成机器可读文档，不包含 Swagger UI。
+默认启用文档，可通过 `AIO_LIFE_OPENAPI_ENABLED=false` 同时关闭完整文档、渐进文档和 API Skill 接口。服务不包含 Swagger UI。
 
 ## 可交给 AI 的调用规则
 

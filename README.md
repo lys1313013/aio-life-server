@@ -69,7 +69,7 @@ export AIO_LIFE_SERVER_BASE_URL='http://localhost:45678/api'
 | `AIO_LIFE_NOTIFICATION_ENCRYPTION_KEY` | 加密通知凭据、微信 AppSecret、地图及其他系统配置密钥；至少 16 位，保存加密数据后应保持稳定 |
 | `AIO_LIFE_NEO4J_ENABLED`、`AIO_LIFE_NEO4J_URI`、`AIO_LIFE_NEO4J_USERNAME`、`AIO_LIFE_NEO4J_PASSWORD` | 启用并连接关系图谱；开关默认 `false` |
 | `AIO_LIFE_SCHEDULING_ENABLED` | 定时调度总开关，默认 `true`；具体任务在 Web「系统管理 → 定时任务」维护 |
-| `AIO_LIFE_OPENAPI_ENABLED` | 机器可读 API 文档开关，默认 `true` |
+| `AIO_LIFE_OPENAPI_ENABLED` | 控制公开 OpenAPI、渐进文档、HTTP Skill 和四个需认证的通用 MCP 工具，默认 `true` |
 | `AIO_LIFE_QUERY_ACCESS_ENABLED`、`AIO_LIFE_QUERY_ACCESS_SERVICE_KEY`、`AIO_LIFE_QUERY_ACCESS_ALLOWED_APPS` | 对接独立 Query 服务；默认关闭，按 [Query README](https://github.com/lys1313013/aio-life-query/blob/main/README.md)配置双方凭据 |
 
 完整配置与默认值见 [application.yml](src/main/resources/application.yml)。真实密码、Token 和密钥不写入仓库。部署时替换开发默认密钥，保存好银行卡及通知加密主密钥；直接更换会使已有密文无法解密。公网 `AIO_LIFE_SERVER_BASE_URL` 必须包含 `/api`，例如 `https://aiolife.top/api`。
@@ -87,6 +87,7 @@ mvn spring-boot:run
 | 入口 | 默认地址 |
 | --- | --- |
 | 业务 API 前缀 | `http://localhost:45678/api` |
+| [AIO Life API Skill](src/main/resources/skills/aio-life-api/SKILL.md) | `http://localhost:45678/api/docs/skills/aio-life-api/SKILL.md` |
 | API 模块目录 | `http://localhost:45678/api/docs/catalog` |
 | 完整 OpenAPI JSON | `http://localhost:45678/api/v3/api-docs` |
 | MCP Streamable HTTP | `http://localhost:45678/api/mcp` |
@@ -134,7 +135,7 @@ python3 scripts/generate-api-contracts.py --check
 - 普通 JSON 响应为 `{ "code": 0, "message": null, "data": ... }`，只有整数 `code == 0` 表示业务成功。文件、流式响应和 MCP 按各自协议处理。
 - ID 在客户端全程保留字符串；`Long/long` 默认输出字符串，分页 `total` 有字段级数字序列化，不凭字段名推断类型。
 - 分页使用 `page/pageSize`，从第 1 页开始；日期、可空字段、数值范围及枚举按当前 DTO / OpenAPI 声明。
-- 查接口先读 `/docs/catalog`，再用 `/docs/operations` 搜索并获取单接口详情；MCP 使用 `tools/list` 发现当前工具和 `inputSchema`。
+- 查接口先读 `/docs/catalog`，再用 `/docs/operations` 搜索并获取单接口详情；MCP 使用 `tools/list` 发现当前工具和 `inputSchema`，通过 [Skills、资源或只读工具](docs/mcp/streamable-http.md#技能发现与读取) 获取调用指南。专用工具未覆盖时，可用 [四个通用 MCP 工具](docs/mcp/streamable-http.md#渐进式调用-rest) 在连接内搜索操作、读取单个契约并执行。
 
 完整约定见 [HTTP 接口请求约定](docs/HTTP接口请求约定.md)与 [AI 接口调用指南](docs/AI接口调用指南.md)。
 

@@ -13,11 +13,18 @@ import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.lang.reflect.Proxy;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -36,7 +43,11 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.io.ClassPathResource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.core.resq.ApiResponse;
+import top.aiolife.docs.service.ApiSkill;
 import top.aiolife.mcp.auth.McpSaTokenScope;
 import top.aiolife.record.api.*;
 import top.aiolife.record.mapper.IBVideoMapper;
@@ -99,7 +110,7 @@ public class RecordMcpE2ETest {
             }),
             @ComponentScan.Filter(type = FilterType.REGEX, pattern = "top\\.aiolife\\.sso\\..*")
     })
-    @Import(JsonConfig.class)
+    @Import({JsonConfig.class, ApiSkill.class})
     static class MinimalTestApp {
         @Bean
         public SecondaryLockGuard secondaryLockGuard() {
@@ -212,6 +223,130 @@ public class RecordMcpE2ETest {
 
     private McpSchema.CallToolResult callTool(String name, Map<String, Object> arguments) {
         return mcpClient.callTool(new McpSchema.CallToolRequest(name, arguments, null));
+    }
+
+    private static final String SKILL_URI = "skill://aio-life-api/SKILL.md";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private JsonNode modern(String method, Map<String, Object> params) throws Exception {
+        var arguments = new HashMap<>(params);
+        arguments.put("_meta", Map.of("io.modelcontextprotocol/protocolVersion", "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities", Map.of(),
+                "io.modelcontextprotocol/clientInfo", Map.of("name", "test", "version", "1.0")));
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json, text/event-stream")
+                .header("MCP-Protocol-Version", "2026-07-28")
+                .header("Mcp-Method", method);
+        if (params.containsKey("uri")) request.header("Mcp-Name", (String) params.get("uri"));
+        if (params.containsKey("name")) request.header("Mcp-Name", (String) params.get("name"));
+        var body = Map.of("jsonrpc", "2.0", "method", method, "params", arguments, "id", 17);
+        try (var client = HttpClient.newHttpClient()) {
+            var response = client.send(request.POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
+                    .build(), HttpResponse.BodyHandlers.ofString());
+            assertTrue(response.headers().firstValue("Mcp-Session-Id").isEmpty());
+            JsonNode rpc = JSON.readTree(response.body());
+            assertEquals(17, rpc.path("id").asInt(), response.body());
+            if (rpc.has("result")) {
+                assertEquals(200, response.statusCode());
+                assertEquals("complete", rpc.at("/result/resultType").asString(), response.body());
+            }
+            return rpc;
+        }
+    }
+
+    @Test
+    void 新协议发现技能并校验清单摘要与资源原文() throws Exception {
+        JsonNode discover = modern("server/discover", Map.of()).path("result");
+        assertEquals("2026-07-28", discover.at("/supportedVersions/0").asString());
+        assertTrue(discover.at("/capabilities/extensions/io.modelcontextprotocol~1skills").isObject());
+        assertTrue(discover.at("/capabilities/resources").isObject());
+        assertTrue(discover.at("/capabilities/tools").isObject());
+        JsonNode list = modern("skills/list", Map.of()).path("result");
+        JsonNode get = modern("skills/get", Map.of("uri", SKILL_URI)).path("result");
+        JsonNode read = modern("resources/read", Map.of("uri", SKILL_URI)).path("result");
+        for (JsonNode result : List.of(list, get, read)) {
+            assertTrue(result.path("ttlMs").isIntegralNumber());
+            assertEquals("private", result.path("cacheScope").asString());
+        }
+        JsonNode skill = list.at("/skills/0");
+        assertEquals(1, list.path("skills").size());
+        assertEquals(skill, get.path("skill"));
+        assertEquals(SKILL_URI, skill.path("uri").asString());
+        assertEquals("aio-life-api", skill.at("/frontmatter/name").asString());
+        assertFalse(list.toString().contains("# AIO Life 接口调用"));
+        var resource = modern("resources/list", Map.of()).at("/result/resources/0");
+        assertEquals(SKILL_URI, resource.path("uri").asString());
+        assertEquals("text/markdown", resource.path("mimeType").asString());
+        assertEquals(skill.at("/frontmatter/description"), resource.path("description"));
+        byte[] bytes = new ClassPathResource(ApiSkill.PATH).getContentAsByteArray();
+        assertEquals(SKILL_URI, read.at("/contents/0/uri").asString());
+        assertArrayEquals(bytes, read.at("/contents/0/text").asString().getBytes(StandardCharsets.UTF_8));
+        assertEquals(SKILL_URI, skill.at("/resources/0/uri").asString());
+        assertEquals(bytes.length, skill.at("/resources/0/size").asInt());
+        assertEquals("sha256:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)),
+                skill.at("/resources/0/digest").asString());
+    }
+
+    @Test
+    void 未知技能或资源拒绝读取() throws Exception {
+        for (String method : List.of("skills/get", "resources/read")) {
+            assertEquals(-32602, modern(method, Map.of("uri", "skill://other/SKILL.md")).at("/error/code").asInt());
+        }
+        assertEquals(-32602, modern("skills/get", Map.of()).at("/error/code").asInt());
+        assertEquals(-32602, modern("skills/list", Map.of("cursor", "invalid")).at("/error/code").asInt());
+    }
+
+    @Test
+    void 旧协议资源和只支持工具的客户端均能读取同一份技能() throws Exception {
+        var init = mcpClient.initialize();
+        assertTrue(init.instructions().contains(SKILL_URI));
+        var resource = mcpClient.listResources().resources().getFirst();
+        assertEquals(SKILL_URI, resource.uri());
+        var expected = new ClassPathResource(ApiSkill.PATH).getContentAsString(StandardCharsets.UTF_8);
+        var contents = mcpClient.readResource(resource).contents().getFirst();
+        assertEquals(expected, ((McpSchema.TextResourceContents) contents).text());
+        var tool = callTool("aio_life_skill", Map.of());
+        assertFalse(tool.isError());
+        assertEquals(expected, ((McpSchema.TextContent) tool.content().getFirst()).text());
+        assertEquals(expected, modern("tools/call", Map.of("name", "aio_life_skill")).at("/result/content/0/text").asString());
+    }
+
+    @Test
+    void 新协议保留业务工具及用户身份与二级锁() throws Exception {
+        mcpClient.initialize();
+        JsonNode tools = modern("tools/list", Map.of()).at("/result/tools");
+        var definitions = new HashMap<String, JsonNode>();
+        tools.forEach(tool -> {
+            String name = tool.path("name").asString();
+            if ("aio_life_skill".equals(name)) assertTrue(tool.at("/annotations/readOnlyHint").asBoolean());
+            definitions.put(name, tool.path("inputSchema"));
+        });
+        assertTrue(definitions.containsKey("aio_life_skill"));
+        var legacy = mcpClient.listTools().tools();
+        assertEquals(legacy.size(), definitions.size());
+        for (var tool : legacy) {
+            assertEquals(JSON.valueToTree(tool.inputSchema()), definitions.get(tool.name()), tool.name());
+        }
+        String name = "time_record_queryByDateRange";
+        var params = Map.<String, Object>of("name", name,
+                "arguments", Map.of("startDate", "2026-05-01", "endDate", "2026-05-07"));
+        Mockito.doAnswer(call -> {
+            assertEquals(1L, StpUtil.getLoginIdAsLong());
+            assertEquals(SecondaryLockSession.hash("mcp-login-session"), SecondaryLockSession.currentHash());
+            return null;
+        }).doThrow(new IllegalStateException("需要二级密码验证")).when(secondaryLockGuard).checkTool(name);
+        var result = modern("tools/call", params).path("result");
+        assertFalse(result.path("isError").asBoolean());
+        assertTrue(result.at("/content/0/text").asString().contains("完成开发与回归验证"));
+        var locked = modern("tools/call", params).path("result");
+        assertTrue(locked.path("isError").asBoolean());
+        assertEquals("需要二级密码验证", locked.at("/content/0/text").asString());
+        var invalid = modern("tools/call", Map.of("name", "task_update",
+                "arguments", Map.of("id", 123, "version", 0, "title", "test")));
+        assertTrue(invalid.at("/result/isError").asBoolean());
+        Mockito.verifyNoInteractions(taskService);
     }
 
     @Test

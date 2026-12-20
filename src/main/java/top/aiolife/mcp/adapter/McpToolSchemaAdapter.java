@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import io.swagger.v3.oas.annotations.media.Schema;
 import top.aiolife.mcp.annotation.McpDescription;
+import top.aiolife.mcp.annotation.McpTool;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
@@ -39,7 +40,7 @@ import java.util.Map;
 @Component
 public class McpToolSchemaAdapter {
 
-    public McpSchema.Tool toMcpTool(Method method, String description) {
+    public McpSchema.Tool toMcpTool(Method method, McpTool metadata) {
         String name = method.getName();
         Map<String, Object> schemaMap;
         if (method.getParameterCount() == 0) {
@@ -49,8 +50,8 @@ public class McpToolSchemaAdapter {
         }
         return McpSchema.Tool.builder(name, schemaMap)
                 .title(name)
-                .description(description)
-                .annotations(new McpSchema.ToolAnnotations(name, false, false, false, false, null))
+                .description(metadata.value())
+                .annotations(new McpSchema.ToolAnnotations(name, metadata.readOnly(), metadata.destructive(), false, false, null))
                 .meta(Map.of())
                 .build();
     }
@@ -104,7 +105,10 @@ public class McpToolSchemaAdapter {
             schema.put("items", buildSchema(itemType));
             return schema;
         }
-        if (Map.class.isAssignableFrom(rawClass) || Object.class.equals(rawClass)) {
+        if (Object.class.equals(rawClass)) {
+            return new LinkedHashMap<>();
+        }
+        if (Map.class.isAssignableFrom(rawClass)) {
             return objectSchema(Map.of(), List.of(), true);
         }
 

@@ -59,7 +59,7 @@ public class McpToolRegistry {
             }
             String toolName = method.getName();
             String description = metadata.value();
-            McpSchema.Tool mcpTool = schemaAdapter.toMcpTool(method, description);
+            McpSchema.Tool mcpTool = schemaAdapter.toMcpTool(method, metadata);
             RegisteredMcpTool registeredMcpTool = new RegisteredMcpTool(
                     toolName,
                     description,

@@ -41,6 +41,12 @@ public class SecondaryLockGuard {
         return blocked;
     }
 
+    /** 通用工具还要按最终业务路径检查锁，包含父菜单和路径与菜单相同的情况。 */
+    public void checkRequest(String path) {
+        long userId = StpUtil.getLoginIdAsLong();
+        checkCurrentSession(userId, menuResolver.findMatchedPaths(userId, path));
+    }
+
     public void checkTool(String name) {
         long userId = StpUtil.getLoginIdAsLong();
         checkCurrentSession(userId, menuResolver.findLockedMenus(userId, SecondaryLockPolicy.toolMenus(name)));

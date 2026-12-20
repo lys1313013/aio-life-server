@@ -14,4 +14,10 @@ public @interface McpTool {
 
     /** 供客户端发现工具时展示的说明。 */
     String value();
+
+    /** 明确声明只读时向客户端发送 readOnlyHint，权限仍由服务端检查。 */
+    boolean readOnly() default false;
+
+    /** 可能删除或覆盖数据的通用写入工具需向客户端明确提示。 */
+    boolean destructive() default false;
 }

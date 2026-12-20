@@ -20,6 +20,9 @@ import top.aiolife.sso.service.UserLastActiveStore;
 @RequiredArgsConstructor
 public class UserLastActiveInterceptor implements HandlerInterceptor {
 
+    /** 内部 MVC 分派的访问由外层请求统一记账。 */
+    public static final String INTERNAL_DISPATCH = UserLastActiveInterceptor.class.getName() + ".internalDispatch";
+
     private final UserLastActiveStore active;
 
     /**
@@ -36,8 +39,9 @@ public class UserLastActiveInterceptor implements HandlerInterceptor {
             Exception ex
     ) {
         try {
-            // API Key 不计入
-            if (Boolean.TRUE.equals(SaHolder.getStorage().get("IS_API_KEY_AUTH"))) {
+            // API Key 不计入。MCP 内部分派使用切换身份，真实登录请求仅在外层记录一次。
+            if (Boolean.TRUE.equals(request.getAttribute(INTERNAL_DISPATCH))
+                    || Boolean.TRUE.equals(SaHolder.getStorage().get("IS_API_KEY_AUTH"))) {
                 return;
             }
             if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {

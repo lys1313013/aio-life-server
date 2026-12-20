@@ -38,6 +38,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.util.ClassUtils;
@@ -47,6 +48,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.core.exception.ExceptionHandle;
 import top.aiolife.docs.api.DocumentationController;
+import top.aiolife.docs.mcp.ApiOperationRegistry;
+import top.aiolife.docs.service.ApiSkill;
 import top.aiolife.docs.service.DocumentationService;
 import top.aiolife.sso.interceptor.ApiKeyInterceptor;
 import top.aiolife.sso.interceptor.SecondaryLockInterceptor;
@@ -57,6 +60,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Answers.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
@@ -145,6 +149,27 @@ class OpenApiIntegrationTest {
         mappings.getHandlerMethods().keySet().forEach(mapping -> {
             mapping.getPatternValues().forEach(path -> assertFalse(path.startsWith("/llm/"), path));
         });
+    }
+
+    @Test
+    void 通用工具覆盖所有文档操作且限制有说明(@Autowired ApiOperationRegistry registry) throws Exception {
+        var result = mvc.perform(get("/api/v3/api-docs").contextPath("/api")).andExpect(status().isOk()).andReturn();
+        var inventory = registry.inventory(result.getRequest());
+        var ids = new HashSet<String>();
+        mapper.readTree(result.getResponse().getContentAsByteArray()).path("paths").forEach(path ->
+                path.forEach(operation -> ids.add(operation.path("operationId").asString())));
+        Files.createDirectories(Path.of("target/openapi"));
+        Files.writeString(Path.of("target/openapi/mcp-coverage.json"), mapper.writerWithDefaultPrettyPrinter()
+                .writeValueAsString(inventory));
+        assertTrue(ids.size() > 200);
+        assertEquals(ids, inventory.stream().map(ApiOperationRegistry.Summary::operationId)
+                .collect(java.util.stream.Collectors.toSet()));
+        for (var item : inventory) {
+            assertNotEquals("未唯一匹配业务路由", item.restriction(), item.operationId());
+            assertNotEquals("暂不支持此请求或响应类型", item.restriction(), item.operationId());
+            if (item.tool() == null) assertNotNull(item.restriction(), item.operationId());
+            else assertEquals("GET".equals(item.method()) ? "api_query" : "api_write", item.tool(), item.operationId());
+        }
     }
 
     @Test
@@ -324,6 +349,20 @@ class OpenApiIntegrationTest {
         assertTrue(mapper.readTree(result.getResponse().getContentAsByteArray()).has("openapi"));
         login.verify(StpUtil::getLoginIdAsLong, never());
         verify(apiKeyService, never()).getByApiKey(anyString());
+    }
+
+    @Test
+    void 匿名读取原始Skill且仅放行指定文件() throws Exception {
+        login.when(StpUtil::getLoginIdAsLong).thenThrow(new NotLoginException("未登录", "test", null));
+        byte[] skill = new ClassPathResource("skills/aio-life-api/SKILL.md").getContentAsByteArray();
+        mvc.perform(get("/api/docs/skills/aio-life-api/SKILL.md").contextPath("/api"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("text/markdown;charset=UTF-8"))
+                .andExpect(content().bytes(skill));
+        login.verify(StpUtil::getLoginIdAsLong, never());
+        for (String path : List.of("/docs/skills/other/SKILL.md", "/docs/skills/aio-life-api/other.md")) {
+            mvc.perform(get("/api" + path).contextPath("/api")).andExpect(status().isUnauthorized());
+        }
     }
 
     @Test
@@ -600,7 +639,7 @@ class OpenApiIntegrationTest {
     @ComponentScan(basePackages = "top.aiolife", useDefaultFilters = false,
             includeFilters = @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = RestController.class),
             excludeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = DocumentationController.class))
-    @Import({DocumentationController.class, DocumentationService.class, OpenApiConfig.class, JsonConfig.class, QueryParamsConfig.class, ExceptionHandle.class,
+    @Import({ApiSkill.class, ApiOperationRegistry.class, DocumentationController.class, DocumentationService.class, OpenApiConfig.class, JsonConfig.class, QueryParamsConfig.class, ExceptionHandle.class,
             SaTokenConfig.class, SaTokenContextRegister.class, ApiKeyInterceptor.class,
             SecondaryLockInterceptor.class, UserLastActiveInterceptor.class})
     static class DocumentationApplication {

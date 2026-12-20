@@ -80,7 +80,8 @@ public class OpenApiConfig {
     public OpenAPI aioLifeOpenAPI() {
         return new OpenAPI()
                 .info(new Info().title("AIO Life API").version("1.0.0").description("""
-                        AIO Life REST 接口。先读取 /api/docs/catalog，再通过 /api/docs/operations 搜索接口，
+                        AIO Life REST 接口。可从 /api/docs/skills/aio-life-api/SKILL.md 获取调用指南。
+                        按需读取 /api/docs/catalog，通过 /api/docs/operations 搜索接口，
                         按 operationId 读取 /api/docs/operations/{operationId} 的 definition 后构造请求。
                         文档可匿名读取，无需登录或 API Key；业务接口仍按各自的 security 定义鉴权。
                         业务接口鉴权：Authorization: Bearer <登录 Token 或 ak- 开头的 API Key>。

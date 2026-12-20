@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** 从 springdoc 实际输出构建只读索引，不调用本机 HTTP，也不另写接口清单。 */
 @Service
@@ -49,6 +50,10 @@ public class DocumentationService {
     private final JsonMapper mapper;
     private volatile Snapshot cached;
 
+    public List<DocumentationVO.OperationSummary> operations(HttpServletRequest request) {
+        return snapshot(request).operations().values().stream().map(Entry::summary).toList();
+    }
+
     public DocumentationVO.Catalog catalog(HttpServletRequest request) {
         Snapshot snapshot = snapshot(request);
         return new DocumentationVO.Catalog(snapshot.modules(), snapshot.operations().size());
@@ -56,6 +61,13 @@ public class DocumentationService {
 
     public DocumentationVO.OperationPage search(HttpServletRequest request, String keyword, String module,
                                                 String pageValue, String sizeValue) {
+        return search(request, keyword, module, pageValue, sizeValue, operation -> true);
+    }
+
+    /** 先过滤当前调用方可发现的操作，再计算精确总数并分页。 */
+    public DocumentationVO.OperationPage search(HttpServletRequest request, String keyword, String module,
+                                                String pageValue, String sizeValue,
+                                                Predicate<DocumentationVO.OperationSummary> visible) {
         int page = positiveInteger(pageValue, "page", Integer.MAX_VALUE);
         int pageSize = positiveInteger(sizeValue, "pageSize", 100);
         String query = keyword.strip().toLowerCase(Locale.ROOT);
@@ -68,6 +80,7 @@ public class DocumentationService {
         List<Entry> matches = snapshot.operations().values().stream()
                 .filter(item -> moduleId.isEmpty() || item.summary().modules().contains(moduleId))
                 .filter(item -> query.isEmpty() || item.searchText().contains(query))
+                .filter(item -> visible.test(item.summary()))
                 .sorted(Comparator.comparing(item -> item.summary().operationId()))
                 .toList();
         long offset = (long) (page - 1) * pageSize;
