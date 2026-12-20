@@ -155,10 +155,25 @@ class PostgresqlMigrationIT {
                         INSERT INTO message(id,sender_id,receiver_id,type,title,is_read,is_deleted) VALUES
                           (9924,91,92,1,'保留私信',1,0), (9925,NULL,92,0,'已删除通知',0,1)
                         """);
+                int beforeWear = Flyway.configure().configuration(configuration).target("20261220.07").load()
+                        .migrate().migrationsExecuted;
+                assertEquals(originalRecords, SchemaSnapshot.rows(connection, records));
+                assertEquals(List.of(List.of("1510", "1500", "ph:trophy-duotone", "#C17A19")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT id, parent_id, meta->>'icon', icon_color
+                                FROM sys_menu WHERE path='/my-hub/honor' AND is_deleted=0
+                                """));
+                statement.execute("""
+                        INSERT INTO user_achievement(id,user_id,badge_code,progress,checked_at,unlocked_at,create_user,update_user)
+                        VALUES (9926,91,'02',10,now(),now(),91,91)
+                        """);
                 assertEquals(pending.length, beforeCount + titleQueueCount + beforeLogCount + beforeWardrobeCount
                         + beforeHousehold + beforeHouseholdIcon + beforeDeviceIcon + beforeDeviceColor
                         + beforeWechatRules + beforeConditions + beforePin + beforeFinanceIcons + beforeAchievements + beforeRefund
-                        + beforeMembershipPin + beforeMessageVisibility + flyway.migrate().migrationsExecuted);
+                        + beforeMembershipPin + beforeMessageVisibility + beforeWear
+                        + flyway.migrate().migrationsExecuted);
+                assertEquals(List.of(List.of("02", "10", "0")), SchemaSnapshot.rows(connection,
+                        "SELECT badge_code, progress, is_worn FROM user_achievement WHERE id=9926"));
                 assertEquals(List.of(List.of("保留私信", "1", "0", "0", "0"), List.of("已删除通知", "0", "1", "0", "0")),
                         SchemaSnapshot.rows(connection, """
                                 SELECT title,is_read,is_deleted,sender_hidden,receiver_hidden
@@ -181,17 +196,11 @@ class PostgresqlMigrationIT {
                             "UPDATE expense SET refund_amount=" + invalid + " WHERE id=9922")).getSQLState());
                 }
                 statement.execute("DELETE FROM expense WHERE id=9922");
-                assertEquals(originalRecords, SchemaSnapshot.rows(connection, records));
                 assertEquals(List.of(List.of("1513", "3", "my-hub/achievement/index", "成就图鉴", "ph:star-duotone")),
                         SchemaSnapshot.rows(connection, """
                                 SELECT id, visible_clients, component, meta->>'title', meta->>'icon'
                                 FROM sys_menu WHERE path='/profile/achievement' AND is_deleted=0 AND roles IS NULL
                                   AND parent_id IS NULL AND meta @> '{"hideInMenu":true}'
-                                """));
-                assertEquals(List.of(List.of("1510", "1500", "ph:trophy-duotone", "#C17A19")),
-                        SchemaSnapshot.rows(connection, """
-                                SELECT id, parent_id, meta->>'icon', icon_color
-                                FROM sys_menu WHERE path='/my-hub/honor' AND is_deleted=0
                                 """));
                 String award = "INSERT INTO user_achievement (id,user_id,badge_code,progress,checked_at,create_user,update_user) "
                         + "VALUES (1,91,'01',0,now(),91,91)";
@@ -200,7 +209,12 @@ class PostgresqlMigrationIT {
                         () -> statement.execute(award.replace("(1,91", "(2,91"))).getSQLState());
                 assertEquals("23514", assertThrows(SQLException.class,
                         () -> statement.execute("UPDATE user_achievement SET seen_at=now() WHERE id=1")).getSQLState());
-                statement.execute("DELETE FROM user_achievement WHERE id=1");
+                assertEquals("23514", assertThrows(SQLException.class,
+                        () -> statement.execute("UPDATE user_achievement SET is_worn=1 WHERE id=1")).getSQLState());
+                statement.execute("UPDATE user_achievement SET is_worn=1 WHERE id=9926");
+                assertEquals("23505", assertThrows(SQLException.class, () -> statement.execute(
+                        "UPDATE user_achievement SET unlocked_at=now(), is_worn=1 WHERE id=1")).getSQLState());
+                statement.execute("DELETE FROM user_achievement WHERE id IN (1,9926)");
                 String day = "INSERT INTO achievement_day (id,user_id,platform,account_key,activity_date,activity_count,create_user,update_user) "
                         + "VALUES (1,91,'leetcode','account1',current_date,1,91,91)";
                 statement.execute(day);

@@ -21,4 +21,5 @@ public class UserAchievementEntity extends BaseEntity {
     private LocalDate reachedOn;
     private LocalDateTime unlockedAt;
     private LocalDateTime seenAt;
+    private Integer isWorn;
 }

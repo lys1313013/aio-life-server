@@ -33,7 +33,7 @@ class SecondaryLockBoundaryTest {
     @Test
     void achievement_图鉴路由受锁且后台回算不复用交互解锁() {
         String path = "/profile/achievement";
-        for (String api : List.of("/achievements", "/achievements/seen", "/achievements/refresh")) {
+        for (String api : List.of("/achievements", "/achievements/seen", "/achievements/refresh", "/achievements/01/wear")) {
             assertEquals(Set.of(path), SecondaryLockPolicy.requestMenus(api));
         }
         var locks = mock(UserSecondaryLockMenuMapper.class);

@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -13,10 +14,33 @@ import top.aiolife.record.pojo.entity.UserAchievementEntity;
 @Mapper
 public interface UserAchievementMapper extends BaseMapper<UserAchievementEntity> {
     @Select("""
-            SELECT id, user_id, badge_code, account_key, progress, checked_at, tracking_since, reached_on, unlocked_at, seen_at
+            SELECT id, user_id, badge_code, account_key, progress, checked_at, tracking_since, reached_on, unlocked_at, seen_at, is_worn
             FROM user_achievement WHERE user_id = #{userId} AND is_deleted = 0
             """)
     List<UserAchievementEntity> findByUser(@Param("userId") long userId);
+
+    /** 与进度回算保持相同的加锁顺序，串行化同一账号在不同设备上的选择。 */
+    @Select("""
+            SELECT u.id FROM sys_user u
+            JOIN user_achievement a ON a.user_id = u.id AND a.badge_code = #{code}
+            WHERE u.id = #{userId} AND u.is_deleted = 0 AND u.erasure_requested_at IS NULL
+                AND a.is_deleted = 0 AND a.unlocked_at IS NOT NULL
+            FOR UPDATE OF u
+            """)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    Long lockWearOwner(@Param("userId") long userId, @Param("code") String code);
+
+    @Select("""
+            SELECT badge_code FROM user_achievement
+            WHERE user_id = #{userId} AND is_deleted = 0 AND is_worn = 1
+            """)
+    String wornCode(@Param("userId") long userId);
+
+    @Update("""
+            UPDATE user_achievement SET is_worn = #{state}, update_user = #{userId}, update_time = CURRENT_TIMESTAMP
+            WHERE user_id = #{userId} AND badge_code = #{code} AND is_deleted = 0 AND unlocked_at IS NOT NULL
+            """)
+    int setWorn(@Param("userId") long userId, @Param("code") String code, @Param("state") int state);
 
     @Select("""
             SELECT id FROM sys_user WHERE id > #{afterId} AND is_deleted = 0 AND erasure_requested_at IS NULL

@@ -23,6 +23,7 @@ import top.aiolife.record.mapper.UserAchievementMapper;
 import top.aiolife.record.mapper.WardrobeAchievementMapper;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.req.AchievementSeenReq;
+import top.aiolife.record.pojo.req.AchievementWearReq;
 import top.aiolife.record.pojo.vo.AchievementItemVO;
 import top.aiolife.record.pojo.vo.AchievementOverviewVO;
 import top.aiolife.record.service.HomeSectionAccessGuard;
@@ -113,6 +114,26 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
 
     private static AchievementItemVO item(AchievementOverviewVO view, String code) {
         return view.items().stream().filter(it -> code.equals(it.code())).findFirst().orElseThrow();
+    }
+
+    @Test void wear_拒绝未获得与不可见徽章且不向其他账号或锁定来源回显() {
+        var request = new AchievementWearReq();
+        request.setWorn(true);
+        controller.refresh("51");
+        assertEquals("01", controller.wear("51", "01", request).getData().wornCode());
+        assertThrows(IllegalArgumentException.class, () -> controller.wear("52", "01", request));
+        assertThrows(IllegalArgumentException.class, () -> controller.wear("51", "02", request));
+        assertThrows(IllegalArgumentException.class, () -> controller.wear("51", "1", request));
+        assertNull(controller.overview("52").getData().wornCode());
+        assertEquals("01", controller.overview("51").getData().wornCode());
+        when(locks.blockedMenus(eq(51L), anySet(), anyBoolean())).thenReturn(Map.of("/record/read", "/record/read"));
+        assertNull(controller.overview("51").getData().wornCode());
+        assertThrows(IllegalArgumentException.class, () -> controller.wear("51", "01", request));
+        when(locks.blockedMenus(eq(51L), anySet(), anyBoolean())).thenReturn(Map.of());
+        assertEquals("01", controller.overview("51").getData().wornCode());
+        visible.remove("/record/read");
+        assertNull(controller.overview("51").getData().wornCode());
+        assertThrows(IllegalArgumentException.class, () -> controller.wear("51", "01", request));
     }
 
     @Test void refresh_首次授予过滤隐藏条件并维持已读和账号隔离() {

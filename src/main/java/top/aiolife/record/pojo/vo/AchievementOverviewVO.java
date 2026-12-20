@@ -9,4 +9,5 @@ public record AchievementOverviewVO(
         List<AchievementItemVO> items,
         boolean refreshing,
         @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime updatedAt,
-        List<String> failedSources) {}
+        List<String> failedSources,
+        String wornCode) {}

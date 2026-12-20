@@ -9,10 +9,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.record.mapper.UserAchievementMapper;
 import top.aiolife.record.pojo.entity.UserAchievementEntity;
 import top.aiolife.record.pojo.vo.AchievementItemVO;
 import top.aiolife.record.pojo.vo.AchievementOverviewVO;
+import top.aiolife.record.pojo.vo.AchievementWearVO;
 import top.aiolife.scheduling.service.ScheduledJobRules;
 
 /** 读取快照不发起第三方请求。授权后的刷新才触发计算，进度和通知均按本人隔离。 */
@@ -35,6 +37,7 @@ public class AchievementService {
         var stored = mapper.findByUser(userId).stream()
                 .collect(Collectors.toMap(UserAchievementEntity::getBadgeCode, Function.identity()));
         var items = new ArrayList<AchievementItemVO>(scope.catalog().size());
+        String wornCode = null;
         LocalDateTime updatedAt = null;
         for (var badge : scope.catalog()) {
             var row = stored.get(badge.code());
@@ -46,6 +49,7 @@ public class AchievementService {
             }
             LocalDate unlockedOn = unlockedOn(row);
             boolean unlocked = unlockedOn != null;
+            if (unlocked && Integer.valueOf(1).equals(row.getIsWorn())) wornCode = badge.code();
             boolean masked = badge.hidden() && !unlocked;
             if (!masked && row != null && (updatedAt == null || row.getCheckedAt().isAfter(updatedAt))) {
                 updatedAt = row.getCheckedAt();
@@ -57,7 +61,27 @@ public class AchievementService {
                     unlockedOn, unlocked && row.getSeenAt() == null, lock,
                     masked || row == null ? null : row.getTrackingSince(), AchievementAccess.menuPaths(badge)));
         }
-        return new AchievementOverviewVO(items, state.refreshing(), updatedAt, state.failedSources());
+        return new AchievementOverviewVO(items, state.refreshing(), updatedAt, state.failedSources(), wornCode);
+    }
+
+    /** 仅允许选择本人已获得且当前可见的徽章。旧设备摘下旧徽章时不覆盖更新的选择。 */
+    @Transactional
+    public AchievementWearVO wear(long userId, String code, boolean worn) {
+        var scope = access.resolve(userId, true);
+        if (!valid(scope, code) || mapper.lockWearOwner(userId, code) == null) {
+            throw new IllegalArgumentException("请选择已解锁且可访问的徽章");
+        }
+        String current = mapper.wornCode(userId);
+        if (worn != code.equals(current)) {
+            if (current != null && mapper.setWorn(userId, current, 0) != 1) {
+                throw new IllegalStateException("佩戴状态已变化，请重试");
+            }
+            if (worn && mapper.setWorn(userId, code, 1) != 1) {
+                throw new IllegalStateException("徽章不可用，请重试");
+            }
+            current = worn ? code : null;
+        }
+        return new AchievementWearVO(valid(scope, current) ? current : null);
     }
 
     private static LocalDate unlockedOn(UserAchievementEntity row) {

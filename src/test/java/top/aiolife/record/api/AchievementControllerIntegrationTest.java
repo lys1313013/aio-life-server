@@ -11,6 +11,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,6 +20,29 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AchievementControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
+
+    @Test
+    void wear_同账号读取佩戴选择且过期摘下请求不能撤销其他设备的新选择() throws Exception {
+        jdbc.update("INSERT INTO sys_user(id, username, nickname) VALUES (?, 'wear-fixture', '佩戴测试')", TEST_USER_ID);
+        jdbc.update("""
+                INSERT INTO user_achievement(id,user_id,badge_code,progress,checked_at,unlocked_at,create_user,update_user)
+                VALUES (812343,?,'01',1,now(),now(),?,?), (812344,?,'02',10,now(),now(),?,?)
+                """, TEST_USER_ID, TEST_USER_ID, TEST_USER_ID, TEST_USER_ID, TEST_USER_ID, TEST_USER_ID);
+        mvc.perform(get("/achievements")).andExpect(jsonPath("$.data.wornCode").isEmpty());
+        for (String code : new String[]{"01", "01", "02"}) {
+            mvc.perform(put("/achievements/{id}/wear", code).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"worn\":true}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data.wornCode").value(code));
+            mvc.perform(get("/achievements")).andExpect(jsonPath("$.data.wornCode").value(code));
+        }
+        mvc.perform(put("/achievements/01/wear").contentType(MediaType.APPLICATION_JSON).content("{\"worn\":false}"))
+                .andExpect(jsonPath("$.data.wornCode").value("02"));
+        mvc.perform(post("/achievements/refresh")).andExpect(jsonPath("$.data.wornCode").value("02"));
+        mvc.perform(put("/achievements/02/wear").contentType(MediaType.APPLICATION_JSON).content("{\"worn\":false}"))
+                .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data.wornCode").isEmpty());
+        mvc.perform(get("/achievements")).andExpect(jsonPath("$.data.wornCode").isEmpty());
+    }
 
     @Test
     void refresh_普通账号按历史日期解锁并在记录删除后保留已读徽章() throws Exception {
