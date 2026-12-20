@@ -1,18 +1,19 @@
 package top.aiolife.record.pojo.req;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
-import top.aiolife.core.id.AttachmentKey;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import lombok.Data;
-import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import lombok.Data;
+import top.aiolife.core.constant.ItemRating;
+import top.aiolife.core.id.AttachmentKey;
 
 /** DeviceCreateReq：仅包含接口允许写入的字段。 */
 @Data
@@ -32,8 +33,8 @@ public class DeviceCreateReq {
     private Integer isPinned;
 
     /** 喜爱度：0=未评分，1至5表示红心数量。 */
-    @Min(0)
-    @Max(5)
+    @Min(ItemRating.UNRATED)
+    @Max(ItemRating.MAX)
     private Integer rating;
 
     /**

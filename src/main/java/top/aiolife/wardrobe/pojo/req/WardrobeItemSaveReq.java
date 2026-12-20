@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.List;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import top.aiolife.core.constant.ItemRating;
 import top.aiolife.core.id.AttachmentKey;
 import top.aiolife.core.web.UpdateFields;
 
@@ -37,8 +38,8 @@ public class WardrobeItemSaveReq extends UpdateFields {
     private Integer isPinned;
 
     /** 喜爱度：0=未评分，1至5表示红心数量。 */
-    @Min(0)
-    @Max(5)
+    @Min(ItemRating.UNRATED)
+    @Max(ItemRating.MAX)
     @JsonSetter(nulls = Nulls.FAIL)
     private Integer rating;
 
