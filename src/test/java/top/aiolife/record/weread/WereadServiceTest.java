@@ -327,6 +327,25 @@ class WereadServiceTest {
     }
 
     @Test
+    void recent_只展示封面时首屏和翻页均跳过进度查询() throws Exception {
+        when(mapper.selectOne(any())).thenReturn(connection());
+        when(client.call(anyString(), eq("/shelf/sync"), anyMap())).thenReturn(json.readTree("""
+                {"books":[{"bookId":"a","readUpdateTime":200,"cover":"first"},
+                          {"bookId":"b","readUpdateTime":100,"cover":"second"}]}
+                """));
+        var first = service.recent(42L, null, 1, false);
+        assertEquals("first", first.books().getFirst().cover());
+        assertNull(first.books().getFirst().progress());
+        assertEquals("200:a", first.nextCursor());
+        var next = service.recent(42L, first.nextCursor(), 1, false);
+        assertEquals("second", next.books().getFirst().cover());
+        assertNull(next.books().getFirst().progress());
+        assertNull(next.nextCursor());
+        verify(client, times(1)).call(anyString(), eq("/shelf/sync"), anyMap());
+        verify(client, never()).call(anyString(), eq("/book/getprogress"), anyMap());
+    }
+
+    @Test
     void recent_按阅读时间排序去重并复用缓存() throws Exception {
         when(mapper.selectOne(any())).thenReturn(connection());
         when(client.call(anyString(), eq("/shelf/sync"), anyMap())).thenReturn(json.readTree("""
@@ -340,16 +359,16 @@ class WereadServiceTest {
         when(client.call(anyString(), eq("/book/getprogress"), anyMap())).thenReturn(json.readTree("{\"book\":{\"progress\":1}}"));
         try (MockedStatic<StpUtil> auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
-            var result = service.recent(42L, null, 6);
+            var result = service.recent(42L, null, 6, true);
             assertEquals(java.util.List.of("4", "3", "2", "1"), result.books().stream().map(book -> book.bookId()).toList());
             assertNull(result.nextCursor());
             assertEquals(1, result.books().getFirst().progress());
             assertNull(result.books().getFirst().deepLink());
-            service.recent(42L, null, 6); service.progress(42L,"4");
+            service.recent(42L, null, 6, true); service.progress(42L,"4");
             verify(client, times(1)).call(anyString(), eq("/shelf/sync"), anyMap());
             verify(client, times(4)).call(anyString(), eq("/book/getprogress"), anyMap());
             nanos.addAndGet(Duration.ofMinutes(5).plusSeconds(1).toNanos());
-            service.recent(42L, null, 6);
+            service.recent(42L, null, 6, true);
             verify(client, times(2)).call(anyString(), eq("/shelf/sync"), anyMap());
             verify(client, times(8)).call(anyString(), eq("/book/getprogress"), anyMap());
         }
@@ -370,31 +389,31 @@ class WereadServiceTest {
                 json.createObjectNode().set("book", json.createObjectNode().put("progress", 42)));
         try (MockedStatic<StpUtil> auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
-            var first = service.recent(42L, null, 6);
+            var first = service.recent(42L, null, 6, true);
             assertEquals(6, first.books().size());
             assertEquals("200:90071992547409105", first.nextCursor());
             verify(client, times(6)).call(anyString(), eq("/book/getprogress"), anyMap());
-            var second = service.recent(42L,first.nextCursor(), 6);
+            var second = service.recent(42L,first.nextCursor(), 6, true);
             assertEquals(6, second.books().size());
             assertEquals("90071992547409106", second.books().getFirst().bookId());
-            assertEquals(second, service.recent(42L,first.nextCursor(), 6));
+            assertEquals(second, service.recent(42L,first.nextCursor(), 6, true));
             verify(client, times(12)).call(anyString(), eq("/book/getprogress"), anyMap());
-            var last = service.recent(42L,second.nextCursor(), 6);
+            var last = service.recent(42L,second.nextCursor(), 6, true);
             assertEquals(1, last.books().size());
             assertNull(last.nextCursor());
             verify(client, times(13)).call(anyString(), eq("/book/getprogress"), anyMap());
             verify(client, times(1)).call(anyString(), eq("/shelf/sync"), anyMap());
-            assertTrue(service.recent(42L,"200:90071992547409112", 6).books().isEmpty());
+            assertTrue(service.recent(42L,"200:90071992547409112", 6, true).books().isEmpty());
         }
     }
 
     @Test
     void recent_无效游标和单批超限不调用外部接口() {
         for (String cursor : new String[]{"bad", "-1:book", "0:book", "9999999999999999999:book", "1:bad/id"}) {
-            assertThrows(IllegalArgumentException.class, () -> service.recent(42L,cursor, 6));
+            assertThrows(IllegalArgumentException.class, () -> service.recent(42L,cursor, 6, true));
         }
-        assertThrows(IllegalArgumentException.class, () -> service.recent(42L,null, 0));
-        assertThrows(IllegalArgumentException.class, () -> service.recent(42L,null, 21));
+        assertThrows(IllegalArgumentException.class, () -> service.recent(42L,null, 0, true));
+        assertThrows(IllegalArgumentException.class, () -> service.recent(42L,null, 21, true));
         verifyNoInteractions(client, mapper);
     }
 
@@ -402,12 +421,12 @@ class WereadServiceTest {
     void recent_未绑定及空书架不查询进度() throws Exception {
         try (MockedStatic<StpUtil> auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
-            assertFalse(service.recent(42L, null, 6).connected());
+            assertFalse(service.recent(42L, null, 6, true).connected());
             verifyNoInteractions(client);
             when(mapper.selectOne(any())).thenReturn(connection());
             when(client.call(anyString(), eq("/shelf/sync"), anyMap())).thenReturn(json.readTree("{\"books\":[]}"));
-            assertTrue(service.recent(42L, null, 6).connected());
-            assertTrue(service.recent(42L, null, 6).books().isEmpty());
+            assertTrue(service.recent(42L, null, 6, true).connected());
+            assertTrue(service.recent(42L, null, 6, true).books().isEmpty());
             verify(client, never()).call(anyString(), eq("/book/getprogress"), anyMap());
         }
     }
@@ -419,16 +438,16 @@ class WereadServiceTest {
         when(client.call(anyString(), eq("/shelf/sync"), anyMap())).thenReturn(json.readTree("{\"books\":[]}"));
         try (MockedStatic<StpUtil> auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
-            service.recent(42L, null, 6);
+            service.recent(42L, null, 6, true);
             var next = connection(); next.setMetaFields("{\"connectionVersion\":\"new-version\"}");
             when(mapper.selectOne(any())).thenReturn(next);
-            service.recent(42L, null, 6);
+            service.recent(42L, null, 6, true);
             var other = connection();
             other.setUserId(43L);
             other.setAccessTokenCiphertext(crypto.encrypt("user-bind", "wrk-test", "user_bind:43"));
             when(mapper.selectOne(any())).thenReturn(other);
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(43L);
-            service.recent(42L, null, 6);
+            service.recent(42L, null, 6, true);
             verify(client, times(3)).call(anyString(), eq("/shelf/sync"), anyMap());
         }
     }
@@ -439,7 +458,7 @@ class WereadServiceTest {
         when(client.call(anyString(), eq("/shelf/sync"), anyMap())).thenReturn(json.readTree("{\"books\":[]}"));
         try (MockedStatic<StpUtil> auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
-            assertThrows(IllegalStateException.class, () -> service.recent(42L, null, 6));
+            assertThrows(IllegalStateException.class, () -> service.recent(42L, null, 6, true));
         }
     }
 

@@ -21,5 +21,5 @@ public interface IWereadService {
     JsonNode notes(long userId, String bookId);
     JsonNode progress(long userId, String bookId);
     WereadBookLinkVO bookLink(long userId, String bookId);
-    WereadRecentVO recent(long userId, String cursor, int size);
+    WereadRecentVO recent(long userId, String cursor, int size, boolean includeProgress);
 }

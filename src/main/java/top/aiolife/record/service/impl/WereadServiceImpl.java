@@ -65,7 +65,7 @@ public class WereadServiceImpl implements IWereadService {
     }
 
     @Override
-    public WereadRecentVO recent(long userId, String cursor, int size) {
+    public WereadRecentVO recent(long userId, String cursor, int size, boolean includeProgress) {
         if (size < 1 || size > 20) throw new IllegalArgumentException("每批图书数量须在 1 到 20 之间");
         long beforeTime = Long.MAX_VALUE;
         String beforeId = "";
@@ -100,8 +100,15 @@ public class WereadServiceImpl implements IWereadService {
         List<WereadRecentVO.Book> result = new ArrayList<>();
         for (JsonNode book : books.stream().limit(size).toList()) {
             String id = book.path("bookId").asString("");
-            JsonNode progress = cachedCall(connection, "/book/getprogress", Map.of("bookId", id)).path("book").path("progress");
-            Integer percent = progress.isIntegralNumber() && progress.canConvertToInt() && progress.intValue() >= 0 && progress.intValue() <= 100 ? progress.intValue() : null;
+            Integer percent = null;
+            if (includeProgress) {
+                JsonNode progress = cachedCall(connection, "/book/getprogress", Map.of("bookId", id))
+                        .path("book").path("progress");
+                if (progress.isIntegralNumber() && progress.canConvertToInt()
+                        && progress.intValue() >= 0 && progress.intValue() <= 100) {
+                    percent = progress.intValue();
+                }
+            }
             result.add(new WereadRecentVO.Book(id, book.path("title").asString(""), book.path("author").asString(""),
                     book.path("cover").asString(""), book.path("readUpdateTime").asLong(0L), percent,
                     safeBookLink(book.path("deepLink").asString(""))));

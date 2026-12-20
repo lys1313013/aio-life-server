@@ -118,6 +118,11 @@ class PaginationHttpContractTest {
             verify(controller).recent(eq("1"), query.capture());
             assertEquals("123:book", query.getValue().getCursor());
             assertEquals(20, query.getValue().getPageSize());
+            assertEquals(Boolean.TRUE, query.getValue().getIncludeProgress());
+            clearInvocations(controller);
+            mvc.perform(get("/weread/recent").param("includeProgress", "false")).andExpect(status().isOk());
+            verify(controller).recent(eq("1"), query.capture());
+            assertEquals(Boolean.FALSE, query.getValue().getIncludeProgress());
             clearInvocations(controller);
             mvc.perform(get("/weread/recent").param("pageSize", "21")).andExpect(status().isBadRequest());
             mvc.perform(get("/weread/recent").param("size", "7")).andExpect(status().isBadRequest());

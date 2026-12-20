@@ -33,7 +33,8 @@ public class WereadController {
     @GetMapping("/recent")
     public ApiResponse<WereadRecentVO> recent(@CurrentUserId String userId,
             @Valid @QueryParams WereadRecentQuery query) {
-        return ApiResponse.success(service.recent(IdCodec.decode(userId), query.getCursor(), query.getPageSize()));
+        return ApiResponse.success(service.recent(IdCodec.decode(userId), query.getCursor(), query.getPageSize(),
+                query.getIncludeProgress()));
     }
 
     @Operation(summary = "查询微信读书连接状态")

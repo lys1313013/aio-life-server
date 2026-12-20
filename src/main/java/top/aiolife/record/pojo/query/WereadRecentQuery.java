@@ -14,4 +14,7 @@ public class WereadRecentQuery {
     @NotNull @Min(1) @Max(20)
     @Schema(description = "每批图书数量，最多 20", defaultValue = "6")
     private Integer pageSize = 6;
+    @NotNull
+    @Schema(description = "是否查询逐本阅读进度，关闭时书籍 progress 返回 null", defaultValue = "true")
+    private Boolean includeProgress = true;
 }
