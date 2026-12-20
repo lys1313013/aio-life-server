@@ -8,11 +8,16 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import top.aiolife.core.redis.RedisUtil;
+import top.aiolife.record.provider.impl.GithubCardProvider;
+import top.aiolife.scheduling.service.ScheduledJobRules;
 import top.aiolife.sso.service.SecondaryLockPolicy;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 
+import java.time.LocalDate;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -56,6 +61,71 @@ class CodingPlatformServiceTest {
                 .andExpect(jsonPath("$.variables.login").value("fixture-user"))
                 .andRespond(withSuccess("{\"data\":{\"user\":{\"contributionsCollection\":{\"contributionCalendar\":{\"weeks\":[],\"totalContributions\":0}}}}}", MediaType.APPLICATION_JSON));
         assertEquals(0, service.githubCalendar(11L).at("/data/user/contributionsCollection/contributionCalendar/totalContributions").asInt());
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 3})
+    void github_首页和提醒各查一次贡献日历且仅今日明确为零才提醒(int count) {
+        var today = LocalDate.now(ScheduledJobRules.ZONE);
+        var provider = githubCardWithDays("""
+                {"date":"%s","contributionCount":2},
+                {"date":"%s","contributionCount":%d},
+                {"date":"%s","contributionCount":0}
+                """.formatted(today.minusDays(1), today, count, today.plusDays(1)));
+
+        var card = provider.getCard(11L);
+        assertEquals(String.valueOf(count), card.getValue());
+        assertEquals(count == 0 ? "1 天" : "2 天", card.getTotalValue());
+        assertEquals(count == 0, provider.isPendingToday(11L));
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ",{\"date\":\"%s\"}", ",{\"date\":\"%s\",\"contributionCount\":null}",
+            ",{\"date\":\"%s\",\"contributionCount\":-1}", ",{\"date\":\"%s\",\"contributionCount\":\"0\"}"})
+    void github_今日缺失或计数无效不沿用昨日贡献也不提醒(String extra) {
+        var today = LocalDate.now(ScheduledJobRules.ZONE);
+        var provider = githubCardWithDays("""
+                {"date":"%s","contributionCount":4}
+                """.formatted(today.minusDays(1)) + extra.formatted(today));
+
+        var card = provider.getCard(11L);
+        assertEquals("待更新", card.getValue());
+        assertEquals("1 天", card.getTotalValue());
+        assertFalse(provider.isPendingToday(11L));
+        server.verify();
+    }
+
+    private GithubCardProvider githubCardWithDays(String days) {
+        String body = """
+                {"data":{"user":{"contributionsCollection":{"contributionCalendar":{
+                  "weeks":[{"contributionDays":[%s]}]
+                }}}}}
+                """.formatted(days);
+        server.expect(ExpectedCount.times(2), requestTo("https://api.github.com/graphql"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.variables.login").value("fixture-user"))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+        return new GithubCardProvider(bindings, mock(RedisUtil.class), service);
+    }
+
+    @Test
+    void github_日历请求失败或返回部分错误时跳过提醒() {
+        var provider = new GithubCardProvider(bindings, mock(RedisUtil.class), service);
+        server.expect(requestTo("https://api.github.com/graphql")).andRespond(withServerError());
+        server.expect(requestTo("https://api.github.com/graphql"))
+                .andRespond(withSuccess("{\"errors\":[{}],\"data\":null}", MediaType.APPLICATION_JSON));
+        assertEquals("获取失败", provider.getCard(11L).getValue());
+        assertFalse(provider.isPendingToday(11L));
+        server.verify();
+    }
+
+    @Test
+    void github_未绑定时不显示不提醒也不请求日历() {
+        var provider = new GithubCardProvider(bindings, mock(RedisUtil.class), service);
+        assertNull(provider.getCard(22L));
+        assertFalse(provider.isPendingToday(22L));
         server.verify();
     }
 

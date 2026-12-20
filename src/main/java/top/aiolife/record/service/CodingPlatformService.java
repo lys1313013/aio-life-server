@@ -42,7 +42,11 @@ public class CodingPlatformService {
     }
 
     public JsonNode githubCalendar(long userId) {
-        var bind = binding(userId, "github");
+        return githubCalendarForBinding(binding(userId, "github"));
+    }
+
+    /** 首页和提醒使用已读取的同一份绑定，避免重复查库或切换账号时混用数据。 */
+    public JsonNode githubCalendarForBinding(UserThirdPartyAccountEntity bind) {
         if (bind.getAccessToken() == null || bind.getAccessToken().isBlank()) {
             throw new IllegalArgumentException("请在账号绑定中配置 GitHub Token 后重试");
         }
