@@ -16,18 +16,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AchievementCatalogTest {
     @Test
     void catalog_每项有独立的透明徽章和有效的条件() throws Exception {
-        assertEquals(150, AchievementCatalog.all().size());
-        assertEquals(4, AchievementCatalog.all().stream().filter(AchievementDefinition::hidden).count());
+        assertEquals(168, AchievementCatalog.all().size());
+        assertEquals(6, AchievementCatalog.all().stream().filter(AchievementDefinition::hidden).count());
         var names = new HashSet<String>();
         var art = new HashSet<Integer>();
-        for (int i = 1; i <= 150; i++) {
+        for (int i = 1; i <= AchievementCatalog.all().size(); i++) {
             String code = String.format(Locale.ROOT, "%02d", i);
             var entry = AchievementCatalog.get(code);
             assertNotNull(entry, code);
             assertTrue(names.add(entry.name()), code);
             assertTrue(entry.target() > 0 && !entry.condition().isBlank() && !entry.unit().isBlank(), code);
-            assertEquals(i >= 63 && i <= 66, entry.hidden());
-            assertEquals(i >= 75, entry.platform() != null);
+            assertEquals((i >= 63 && i <= 66) || i == 159 || i == 168, entry.hidden());
+            assertEquals(i >= 75 && i <= 150, entry.platform() != null);
+            if (i >= 151 && i <= 159) assertEquals(List.of("/wardrobe"), entry.menuPaths());
+            if (i >= 160 && i <= 168) assertEquals(List.of("/my-hub/device"), entry.menuPaths());
             if (entry.platform() == null) assertTrue(!entry.menuPaths().isEmpty(), code);
             try (var in = new ClassPathResource("achievements/badges/" + code + ".png").getInputStream()) {
                 var image = ImageIO.read(in);

@@ -25,14 +25,22 @@ class AchievementControllerIntegrationTest extends BaseIntegrationTest {
         jdbc.update("INSERT INTO sys_user(id, username, nickname) VALUES (?, 'album-fixture', '图鉴测试')", TEST_USER_ID);
         jdbc.update("INSERT INTO thought(id, user_id, content, create_time) VALUES (812340, ?, '图鉴', DATE '2024-03-04')",
                 TEST_USER_ID);
+        jdbc.update("INSERT INTO wardrobe_item(id, user_id, name, create_time) VALUES (812341, ?, '衬衫', DATE '2024-03-05')",
+                TEST_USER_ID);
+        jdbc.update("INSERT INTO device(id, user_id, name, create_time) VALUES (812342, ?, '耳机', DATE '2024-03-06')",
+                TEST_USER_ID);
         String badge = "$.data.items[?(@.code == '36')]";
         mvc.perform(post("/achievements/refresh"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.items", hasSize(150)))
+                .andExpect(jsonPath("$.data.items", hasSize(168)))
+                .andExpect(jsonPath("$.data.items[?(@.category == '设备')]", hasSize(8)))
+                .andExpect(jsonPath("$.data.items[?(@.code == '160')].unlockedOn", contains("2024-03-06")))
+                .andExpect(jsonPath("$.data.items[?(@.category == '衣橱')]", hasSize(8)))
+                .andExpect(jsonPath("$.data.items[?(@.code == '151')].unlockedOn", contains("2024-03-05")))
                 .andExpect(jsonPath("$.data.failedSources").isEmpty())
                 .andExpect(jsonPath(badge + ".unlockedOn", contains("2024-03-04")))
                 .andExpect(jsonPath(badge + ".unread", contains(true)))
-                .andExpect(jsonPath("$.data.items[?(@.name == '隐藏成就')]", hasSize(4)));
+                .andExpect(jsonPath("$.data.items[?(@.name == '隐藏成就')]", hasSize(6)));
         mvc.perform(post("/achievements/seen").contentType(MediaType.APPLICATION_JSON).content("{\"codes\":[\"36\"]}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
         jdbc.update("UPDATE thought SET is_deleted=1 WHERE id=812340 AND user_id=?", TEST_USER_ID);

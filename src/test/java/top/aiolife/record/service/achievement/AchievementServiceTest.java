@@ -18,7 +18,9 @@ import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.record.api.AchievementController;
+import top.aiolife.record.mapper.DeviceAchievementMapper;
 import top.aiolife.record.mapper.UserAchievementMapper;
+import top.aiolife.record.mapper.WardrobeAchievementMapper;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.req.AchievementSeenReq;
 import top.aiolife.record.pojo.vo.AchievementItemVO;
@@ -42,6 +44,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,6 +56,8 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
     private final AchievementAccount accounts = mock(AchievementAccount.class);
     private final AchievementAccess access = new AchievementAccess(menus, locks, accounts);
     private final AchievementSource local = mock(AchievementSource.class);
+    private final DeviceAchievementMapper devices = mock(DeviceAchievementMapper.class);
+    private final WardrobeAchievementMapper wardrobe = mock(WardrobeAchievementMapper.class);
     private final ExternalAchievementSource github = mock(ExternalAchievementSource.class);
     private final LocalDate past = LocalDate.of(2021, 1, 1);
     private final HashSet<String> visible = new HashSet<>();
@@ -79,7 +84,9 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
                 "01", new AchievementProgress(3, past),
                 "02", new AchievementProgress(3, null),
                 "63", new AchievementProgress(1, past)));
-        refresh = new AchievementRefresh(List.of(local, github), accounts, awards, redis());
+        refresh = new AchievementRefresh(List.of(local, new WardrobeAchievementSource(wardrobe),
+                        new DeviceAchievementSource(devices), github),
+                accounts, awards, redis());
         controller = new AchievementController(new AchievementService(access, refresh, awards));
     }
 
@@ -110,7 +117,7 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
 
     @Test void refresh_首次授予过滤隐藏条件并维持已读和账号隔离() {
         var before = controller.overview("51").getData();
-        assertEquals(150, before.items().size());
+        assertEquals(168, before.items().size());
         assertEquals("", item(before, "63").condition());
         assertNull(item(before, "63").target());
         assertNull(item(before, "63").current());
@@ -136,6 +143,41 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
         assertTrue(item(view, "63").unread());
         mark.setCodes(List.of("01", "01"));
         assertThrows(IllegalArgumentException.class, () -> controller.seen("51", mark));
+    }
+
+    @Test void refresh_衣橱锁定或无菜单权限不查询衣物且解锁后可整批已读() {
+        when(locks.blockedMenus(eq(51L), anySet(), anyBoolean()))
+                .thenReturn(Map.of("/wardrobe", "/wardrobe"));
+        var locked = controller.refresh("51").getData();
+        assertEquals("/wardrobe", item(locked, "151").lockedMenuPath());
+        assertNull(item(locked, "159").current());
+        visible.remove("/wardrobe");
+        var hidden = controller.refresh("51").getData();
+        assertTrue(hidden.items().stream().noneMatch(it -> it.menuPaths().contains("/wardrobe")));
+        verify(wardrobe, never()).garments(anyLong(), any());
+
+        visible.add("/wardrobe");
+        when(locks.blockedMenus(eq(51L), anySet(), anyBoolean())).thenReturn(Map.of());
+        var view = controller.refresh("51").getData();
+        verify(wardrobe).garments(eq(51L), any());
+        var mark = new AchievementSeenReq();
+        mark.setCodes(view.items().stream().map(AchievementItemVO::code).toList());
+        assertEquals(168, mark.getCodes().size());
+        controller.seen("51", mark);
+        assertFalse(item(controller.overview("51").getData(), "01").unread());
+    }
+
+    @Test void refresh_设备锁定或无权限不读取设备且不影响衣橱() {
+        when(locks.blockedMenus(eq(51L), anySet(), anyBoolean()))
+                .thenReturn(Map.of("/my-hub/device", "/my-hub/device"));
+        var locked = controller.refresh("51").getData();
+        assertEquals("/my-hub/device", item(locked, "160").lockedMenuPath());
+        assertNull(item(locked, "168").current());
+        verify(wardrobe).garments(eq(51L), any());
+        visible.remove("/my-hub/device");
+        var hidden = controller.refresh("51").getData();
+        assertTrue(hidden.items().stream().noneMatch(it -> it.menuPaths().contains("/my-hub/device")));
+        verify(devices, never()).devices(anyLong(), any());
     }
 
     @Test void overview_授权变化后跨模块和已获快照同样脱敏() {

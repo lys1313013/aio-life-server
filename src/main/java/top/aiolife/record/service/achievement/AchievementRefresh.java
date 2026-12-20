@@ -110,6 +110,9 @@ public class AchievementRefresh {
             var values = new LinkedHashMap<String, AchievementProgress>();
             for (var source : sources) {
                 if (source instanceof ExternalAchievementSource) continue;
+                String menu = source.requiredMenu();
+                if (menu != null && scope.catalog().stream().noneMatch(badge ->
+                        badge.menuPaths().contains(menu) && scope.lock(badge) == null)) continue;
                 try {
                     values.putAll(source.evaluate(scope.userId(), now.toLocalDate()));
                 } catch (RuntimeException ex) {

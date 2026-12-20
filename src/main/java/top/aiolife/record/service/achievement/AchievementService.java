@@ -68,7 +68,8 @@ public class AchievementService {
 
     public void markSeen(long userId, List<String> codes) {
         var scope = access.resolve(userId, true);
-        if (codes == null || codes.isEmpty() || codes.size() > 150 || new HashSet<>(codes).size() != codes.size()
+        if (codes == null || codes.isEmpty() || codes.size() > scope.catalog().size()
+                || new HashSet<>(codes).size() != codes.size()
                 || codes.stream().anyMatch(code -> !valid(scope, code))) {
             throw new IllegalArgumentException("请提交当前可见且不重复的成就编号");
         }

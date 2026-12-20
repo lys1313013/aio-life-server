@@ -16,8 +16,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import top.aiolife.record.mapper.DeviceAchievementMapper;
 import top.aiolife.record.mapper.IGoalMapper;
 import top.aiolife.record.mapper.LifeAchievementMapper;
+import top.aiolife.record.mapper.WardrobeAchievementMapper;
 import top.aiolife.record.pojo.entity.GoalEntity;
 import top.aiolife.record.pojo.req.GoalUpdateReq;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
@@ -41,6 +43,8 @@ class LifeAchievementSourceTest {
             .withStartupTimeout(Duration.ofMinutes(2));
     private static JdbcTemplate jdbc;
     private static LifeAchievementSource source;
+    private static DeviceAchievementSource devices;
+    private static WardrobeAchievementSource wardrobe;
     private static IGoalMapper goals;
 
     @BeforeAll
@@ -56,12 +60,16 @@ class LifeAchievementSourceTest {
         var config = new MybatisConfiguration();
         config.setMapUnderscoreToCamelCase(true);
         config.addMapper(LifeAchievementMapper.class);
+        config.addMapper(DeviceAchievementMapper.class);
+        config.addMapper(WardrobeAchievementMapper.class);
         config.addMapper(IGoalMapper.class);
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(db);
         factory.setConfiguration(config);
         var session = new SqlSessionTemplate(factory.getObject());
         source = new LifeAchievementSource(session.getMapper(LifeAchievementMapper.class));
+        devices = new DeviceAchievementSource(session.getMapper(DeviceAchievementMapper.class));
+        wardrobe = new WardrobeAchievementSource(session.getMapper(WardrobeAchievementMapper.class));
         goals = session.getMapper(IGoalMapper.class);
     }
 
@@ -197,6 +205,130 @@ class LifeAchievementSourceTest {
         var empty = source.evaluate(777, TODAY);
         assertEquals(22, empty.size());
         assertTrue(empty.values().stream().allMatch(row -> row.current() == 0 && row.reachedOn() == null));
+    }
+
+    @Test
+    void 衣橱按录入日回算并去重分类颜色季节且只计自己的有效照片() {
+        jdbc.update("""
+                INSERT INTO wardrobe_category(id,name,user_id,is_deleted)
+                SELECT 81000+i, '分类'||i, CASE WHEN i=1 THEN NULL WHEN i=6 THEN 999 ELSE 151 END,
+                       CASE WHEN i=7 THEN 1 ELSE 0 END FROM generate_series(1,7) i
+                """);
+        jdbc.update("""
+                INSERT INTO wardrobe_item(id,user_id,name,create_time,category_id,color,season,rating)
+                SELECT 82000+i,151,'衣物',DATE '2026-01-01'+((i-1)/2),81001+(i%7),
+                       CASE WHEN i=8 THEN ' 1 ' WHEN i>8 THEN '　' ELSE i::text END,
+                       CASE WHEN i=1 THEN '["春","夏"]'::jsonb WHEN i=2 THEN '["夏","秋","冬"]'::jsonb END,
+                       CASE WHEN i<=5 THEN 5 ELSE 4 END FROM generate_series(1,50) i
+                """);
+        jdbc.update("""
+                INSERT INTO wardrobe_item(id,user_id,name,create_time,is_deleted) VALUES
+                (82100,151,'删除','2025-01-01',1),(82101,999,'他人','2025-01-01',0),(82102,151,'未来','2026-12-21',0)
+                """);
+        jdbc.update("""
+                INSERT INTO attachment(id,user_id,biz_type,biz_id,file_key,storage_object_id,is_deleted)
+                SELECT 83000+i,CASE WHEN i=11 THEN 999 ELSE 151 END,'wardrobe_item_cover',
+                       CASE WHEN i<>12 THEN 82000+i END,gen_random_uuid(),84000+i,CASE WHEN i=13 THEN 1 ELSE 0 END
+                FROM generate_series(1,13) i
+                """);
+        var result = wardrobe.evaluate(151, TODAY);
+        check(result, "151", 50, "2026-01-01");
+        check(result, "152", 50, "2026-01-05");
+        check(result, "153", 50, "2026-01-25");
+        check(result, "154", 5, null);
+        check(result, "155", 7, null);
+        check(result, "156", 4, null);
+        check(result, "157", 10, null);
+        check(result, "158", 5, null);
+        check(result, "159", 0, null);
+        var empty = wardrobe.evaluate(777, TODAY);
+        assertEquals(9, empty.size());
+        assertTrue(empty.values().stream().allMatch(row -> row.current() == 0 && row.reachedOn() == null));
+    }
+
+    @Test
+    void 旧衣知己要求同件衣物在购入满三周年时仍在使用且有五颗心() {
+        jdbc.update("""
+                INSERT INTO wardrobe_item(id,user_id,name,create_time,purchase_date,rating,status) VALUES
+                (85101,159,'风衣','2026-01-01','2023-12-20',5,'1'),
+                (85102,159,'围巾','2026-01-01','2020-01-01',5,'4'),
+                (85103,159,'衬衫','2026-01-01','2020-01-01',4,'1'),
+                (85104,159,'手套','2026-01-01',NULL,5,'1')
+                """);
+        check(wardrobe.evaluate(159, TODAY.minusDays(1)), "159", 0, null);
+        check(wardrobe.evaluate(159, TODAY), "159", 1, null);
+        jdbc.update("UPDATE wardrobe_item SET status='3' WHERE id=85101");
+        check(wardrobe.evaluate(159, TODAY), "159", 0, null);
+    }
+
+    @Test
+    void 设备按录入日回算且只计有效类型非空配置和本人已绑定照片() {
+        jdbc.update("""
+                INSERT INTO user_dict_data(id,user_id,dict_type,dict_label,is_deleted)
+                SELECT 86000+i,CASE WHEN i=1 THEN NULL WHEN i=6 THEN 999 ELSE 160 END,
+                       CASE WHEN i=8 THEN 'other' ELSE 'device_type' END,'类型'||i,CASE WHEN i=7 THEN 1 ELSE 0 END
+                FROM generate_series(1,8) i
+                """);
+        jdbc.update("""
+                INSERT INTO device(id,user_id,name,create_time,type,spec)
+                SELECT 87000+i,160,'设备',DATE '2026-01-01'+((i-1)/2),(86001+i%8)::text,
+                       CASE WHEN i<=3 THEN '16 GB' WHEN i<=5 THEN '　 ' END
+                FROM generate_series(1,10) i
+                """);
+        jdbc.update("""
+                INSERT INTO device(id,user_id,name,create_time,is_deleted) VALUES
+                (87100,160,'删除','2025-01-01',1),(87101,999,'他人','2025-01-01',0),(87102,160,'未来','2026-12-21',0)
+                """);
+        jdbc.update("""
+                INSERT INTO attachment(id,user_id,biz_type,biz_id,file_key,storage_object_id,is_deleted)
+                SELECT 88000+i,CASE WHEN i=6 THEN 999 ELSE 160 END,'device_cover',
+                       CASE WHEN i<>7 THEN 87000+i END,gen_random_uuid(),89000+i,CASE WHEN i=8 THEN 1 ELSE 0 END
+                FROM generate_series(1,8) i
+                """);
+        var result = devices.evaluate(160, TODAY);
+        check(result, "160", 10, "2026-01-01");
+        check(result, "161", 10, "2026-01-05");
+        check(result, "162", 5, null);
+        check(result, "163", 3, null);
+        check(result, "164", 5, null);
+        var empty = devices.evaluate(777, TODAY);
+        assertEquals(9, empty.size());
+        assertTrue(empty.values().stream().allMatch(row -> row.current() == 0 && row.reachedOn() == null));
+    }
+
+    @Test
+    void 设备按单台最长时长及最早达成日计算且未来退役日不提前授予() {
+        jdbc.update("""
+                INSERT INTO device(id,user_id,name,create_time,purchase_date,end_date,purchase_price,status,rating)
+                VALUES (89001,165,'电脑','2026-01-01','2021-12-20','2026-12-21',NULL,'1',5),
+                       (89002,165,'耳机','2026-01-01','2019-01-01','2022-01-01',0,'2',5),
+                       (89003,165,'闲置','2026-01-01','2015-01-01',NULL,10,'4',5),
+                       (89004,165,'未来','2026-01-01','2027-01-01',NULL,10,'1',5)
+                """);
+        check(devices.evaluate(165, TODAY.minusDays(1)), "168", 0, null);
+        var result = devices.evaluate(165, TODAY);
+        check(result, "165", 1826, LocalDate.of(2019, 1, 1).plusDays(1000).toString());
+        check(result, "166", 0, null);
+        check(result, "167", 1, "2022-01-01");
+        check(result, "168", 1, null);
+        check(devices.evaluate(165, TODAY.plusDays(1)), "168", 0, null);
+    }
+
+    @Test
+    void 日均一元按原价判断并在实际退役日停止计时() {
+        jdbc.update("""
+                INSERT INTO device(id,user_id,name,create_time,purchase_date,end_date,purchase_price,status)
+                VALUES (89101,166,'手机','2025-12-20','2025-12-20','2026-12-21',365.01,'1'),
+                       (89102,166,'手表','2025-12-20','2025-12-20','2026-12-19',1,'2')
+                """);
+        var before = devices.evaluate(166, TODAY);
+        check(before, "165", 365, null);
+        check(before, "166", 0, null);
+        check(before, "167", 0, null);
+        var retired = devices.evaluate(166, TODAY.plusDays(10));
+        check(retired, "165", 366, null);
+        check(retired, "166", 1, "2026-12-21");
+        check(retired, "167", 1, "2026-12-21");
     }
 
     private static void check(Map<String, AchievementProgress> result, String code, int current, String day) {

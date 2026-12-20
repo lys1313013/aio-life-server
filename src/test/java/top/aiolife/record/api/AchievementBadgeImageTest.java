@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AchievementBadgeImageTest {
     @Test
     void image_图鉴内置图片可匿名读取并启用公开缓存(@Autowired MockMvc mvc) throws Exception {
-        for (String code : new String[]{"01", "150"}) {
+        for (String code : new String[]{"01", "150", "151", "159", "160", "168"}) {
             mvc.perform(get("/achievement-badges/" + code + ".png"))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.IMAGE_PNG))
