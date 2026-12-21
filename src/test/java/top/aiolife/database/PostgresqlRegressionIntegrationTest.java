@@ -185,7 +185,7 @@ class PostgresqlRegressionIntegrationTest {
                 BankCardTagMapper.class, BankCardTagRelMapper.class, BankCardCoverTemplateMapper.class,
                 UserThirdPartyAccountMapper.class, UserMapper.class, IDeviceMapper.class, IIncomeMapper.class, IExpenseMapper.class,
                 IMemoMapper.class, IMilestoneMapper.class, IGoalMapper.class, IHonorRecordMapper.class, ITaskMapper.class,
-                IExerciseRecordMapper.class, IThoughtMapper.class,
+                IExerciseRecordMapper.class, ITimeRecordMapper.class, IThoughtMapper.class,
                 top.aiolife.system.mapper.StorageObjectMapper.class, IBVideoMapper.class, IAttachmentMapper.class, RecordImageMapper.class, ImageImportTaskMapper.class, ITimeTrackerCategoryMapper.class,
                 ScheduledJobMapper.class, MessageMapper.class, AttachmentBusinessMapper.class, ITaskProjectMapper.class, ITaskStepMapper.class)) configuration.addMapper(mapper);
         var factory = new MybatisSqlSessionFactoryBean();
