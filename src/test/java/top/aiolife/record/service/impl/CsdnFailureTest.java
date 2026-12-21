@@ -1,5 +1,6 @@
 package top.aiolife.record.service.impl;
 
+import top.aiolife.support.RedisReadFixture;
 import org.jsoup.Connection;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,7 @@ class CsdnFailureTest {
         when(connection.get()).thenThrow(new IOException("fixture timeout"));
         try (var jsoup = mockStatic(Jsoup.class)) {
             jsoup.when(() -> Jsoup.connect("https://blog.csdn.net/fixture")).thenReturn(connection);
-            var service = new CsdnServiceImpl();
+            var service = new CsdnServiceImpl(RedisReadFixture.cache());
             assertEquals("CSDN 统计请求失败，请稍后重试", assertThrows(IllegalStateException.class,
                     () -> service.getCsdnStats("fixture")).getMessage());
             assertEquals("CSDN 文章请求失败，请稍后重试", assertThrows(IllegalStateException.class,

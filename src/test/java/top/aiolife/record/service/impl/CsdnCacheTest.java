@@ -1,5 +1,6 @@
 package top.aiolife.record.service.impl;
 
+import top.aiolife.support.RedisReadFixture;
 import org.jsoup.Connection;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -24,7 +25,7 @@ class CsdnCacheTest {
         var second = connection();
         when(first.get()).thenReturn(homepage(100));
         when(second.get()).thenReturn(homepage(200));
-        var service = new CsdnServiceImpl();
+        var service = new CsdnServiceImpl(RedisReadFixture.cache());
 
         try (var jsoup = mockStatic(Jsoup.class)) {
             jsoup.when(() -> Jsoup.connect("https://blog.csdn.net/first")).thenReturn(first);
@@ -46,7 +47,7 @@ class CsdnCacheTest {
     @Test
     void 三十秒后重新抓取且读取缓存不延长有效期() throws IOException {
         var nanos = new AtomicLong();
-        var service = new CsdnServiceImpl(nanos::get);
+        var service = new CsdnServiceImpl(RedisReadFixture.cache(nanos::get));
         var connection = connection();
         when(connection.get()).thenReturn(homepage(100), homepage(200));
 
@@ -64,7 +65,7 @@ class CsdnCacheTest {
 
     @Test
     void 统计和文章并发只发起一次抓取() throws Exception {
-        var service = new CsdnServiceImpl();
+        var service = new CsdnServiceImpl(RedisReadFixture.cache());
         var connection = connection();
         var ready = new CountDownLatch(2);
         var start = new CountDownLatch(1);
@@ -102,7 +103,7 @@ class CsdnCacheTest {
 
     @Test
     void 失败不缓存且下次成功后两个接口共享结果() throws IOException {
-        var service = new CsdnServiceImpl();
+        var service = new CsdnServiceImpl(RedisReadFixture.cache());
         var connection = connection();
         var error = new IOException("fixture timeout");
         when(connection.get()).thenThrow(error).thenReturn(homepage(100));

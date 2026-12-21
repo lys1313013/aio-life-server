@@ -1,5 +1,7 @@
 package top.aiolife.database;
 
+import top.aiolife.config.JsonConfig;
+import top.aiolife.support.RedisReadFixture;
 import cn.dev33.satoken.stp.StpUtil;
 import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -760,7 +762,7 @@ class PostgresqlRegressionIntegrationTest {
     }
 
     private WereadServiceImpl weread(WereadClient client) {
-        return new WereadServiceImpl(mapper(UserThirdPartyAccountMapper.class), client, new WereadReadCache(),
+        return new WereadServiceImpl(mapper(UserThirdPartyAccountMapper.class), client, new WereadReadCache(RedisReadFixture.cache(), JsonConfig.apiMapper()),
                 new top.aiolife.record.notification.NotificationCryptoService("synthetic-test-master-key"));
     }
     private void connection(long id, long owner, String platform, String meta) {

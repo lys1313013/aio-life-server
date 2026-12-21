@@ -1,10 +1,9 @@
 package top.aiolife.record.service.impl;
 
-import jakarta.annotation.PostConstruct;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
 import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Service;
 import top.aiolife.record.client.LeetcodeClient;
@@ -24,7 +23,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -45,56 +43,12 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
 
     private final LeetcodeClient leetcodeClient;
 
-    private final CacheManager cacheManager;
-
     private final ObjectMapper objectMapper;
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
-    private Cache localCache;
-
-    @PostConstruct
-    public void init() {
-        this.localCache = cacheManager.getCache("leetcode");
-    }
-
-    /**
-     * 多级缓存通用获取方法
-     *
-     * @param cacheKey 缓存键
-     * @param clazz    返回类型
-     * @param supplier 真正获取数据的方法
-     * @param <T>      泛型
-     * @return 数据
-     */
-    private <T> T getWithCache(String cacheKey, Class<T> clazz, Supplier<T> supplier) {
-        // 1. 查询本地缓存
-        T cached = localCache.get(cacheKey, clazz);
-        if (cached != null) {
-            log.info("多级缓存：命中本地缓存 key={}", cacheKey);
-            return cached;
-        }
-
-        // 2. 查询 Redis 缓存
-        String redisKey = "leetcode:cache:" + cacheKey;
-        cached = redisUtil.getObject(redisKey, clazz);
-        if (cached != null) {
-            log.info("多级缓存：命中 Redis 缓存 key={}", redisKey);
-            // 回写本地缓存
-            localCache.put(cacheKey, cached);
-            return cached;
-        }
-
-        // 3. 查询接口/数据库
-        T result = supplier.get();
-        if (result != null) {
-            log.info("多级缓存：查询原始数据并回写缓存 key={}", cacheKey);
-            // 回写 Redis 缓存（24小时过期）
-            redisUtil.setObject(redisKey, result, 24, TimeUnit.HOURS);
-            // 回写本地缓存
-            localCache.put(cacheKey, result);
-        }
-        return result;
-    }
+    /** 每日一题确定后按上海日期固定。用户提交状态只查共享数据。 */
+    private final Cache<LocalDate, String> dailyQuestions = Caffeine.newBuilder()
+            .maximumSize(2).expireAfterWrite(1, TimeUnit.DAYS).build();
 
     @Override
     public Pair<Boolean, String> checkToday(UserEntity userEntity) {
@@ -167,10 +121,15 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
      * 获取每日一题的题目 slug
      */
     public String getTodayQuestionTitleSlug() {
-        String cacheKey = "leetcode:today_title_slug:" + LocalDate.now(ZONE);
-        return getWithCache(cacheKey, String.class, () -> {
-            TodayRecordResponse todayRecord = leetcodeClient.getTodayRecord();
-            return todayRecord.getData().getTodayRecord().get(0).getQuestion().getTitleSlug();
+        return dailyQuestions.get(LocalDate.now(ZONE), day -> {
+            String key = "leetcode:cache:leetcode:today_title_slug:" + day;
+            String slug = redisUtil.getObject(key, String.class);
+            if (slug != null && !slug.isBlank()) return slug;
+            TodayRecordResponse today = leetcodeClient.getTodayRecord();
+            slug = today.getData().getTodayRecord().getFirst().getQuestion().getTitleSlug();
+            if (slug == null || slug.isBlank()) throw new IllegalStateException("力扣每日一题标识缺失");
+            redisUtil.setObject(key, slug, 24, TimeUnit.HOURS);
+            return slug;
         });
     }
 }

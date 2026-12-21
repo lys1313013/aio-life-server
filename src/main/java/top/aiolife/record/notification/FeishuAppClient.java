@@ -1,5 +1,6 @@
 package top.aiolife.record.notification;
 
+import cn.hutool.crypto.digest.DigestUtil;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -10,15 +11,14 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import top.aiolife.core.redis.RedisReadCache;
 
 @Component
 public class FeishuAppClient {
@@ -34,12 +34,16 @@ public class FeishuAppClient {
     private static final Pattern APP_ID_PATTERN = Pattern.compile("^cli_[A-Za-z0-9]+$");
     private static final Pattern OPEN_ID_PATTERN = Pattern.compile("^ou_[A-Za-z0-9]+$");
 
+    private static final String TOKEN_PURPOSE = "feishu-tenant-token";
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
-    private final Map<String, TokenCache> tokenCaches = new ConcurrentHashMap<>();
+    private final RedisReadCache cache;
+    private final NotificationCryptoService crypto;
 
-    public FeishuAppClient(ObjectMapper objectMapper) {
+    public FeishuAppClient(ObjectMapper objectMapper, RedisReadCache cache, NotificationCryptoService crypto) {
         this.objectMapper = objectMapper;
+        this.cache = cache;
+        this.crypto = crypto;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(3))
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -230,16 +234,9 @@ public class FeishuAppClient {
 
     private String getTenantAccessToken(String appId, String appSecret, boolean forceRefresh) throws Exception {
         validateCredentials(appId, appSecret);
-        String cacheKey = appId.trim();
-        TokenCache current = tokenCaches.get(cacheKey);
-        if (!forceRefresh && isUsable(current)) {
-            return current.token();
-        }
-        synchronized (tokenCaches) {
-            current = tokenCaches.get(cacheKey);
-            if (!forceRefresh && isUsable(current)) {
-                return current.token();
-            }
+        // 应用凭据轮换后不复用旧令牌，Redis 只保存密文，提前一分钟过期。
+        String cacheKey = "feishu:tenant:v1:" + DigestUtil.sha256Hex(appId.trim() + ":" + appSecret);
+        var entry = cache.read(cacheKey, TokenCache.class, TokenCache::ttlSeconds, forceRefresh, () -> {
             HttpResponse<String> response = sendJson(
                     TOKEN_URI,
                     Map.of("app_id", appId.trim(), "app_secret", appSecret),
@@ -249,10 +246,10 @@ public class FeishuAppClient {
             if (!StringUtils.hasText(token)) {
                 throw new IllegalStateException("飞书应用凭证无效或应用不可用");
             }
-            long expiresIn = Math.max(body.path("expire").asLong(7200), 120);
-            tokenCaches.put(cacheKey, new TokenCache(token, Instant.now().plusSeconds(expiresIn)));
-            return token;
-        }
+            long ttl = body.path("expire").asLong(7200) - 60;
+            return new TokenCache(crypto.encrypt(TOKEN_PURPOSE, token, cacheKey), ttl);
+        });
+        return crypto.decrypt(TOKEN_PURPOSE, entry.ciphertext(), cacheKey);
     }
 
     private HttpResponse<String> sendJson(URI uri, Object payload, String bearerToken) throws Exception {
@@ -290,10 +287,6 @@ public class FeishuAppClient {
         return body;
     }
 
-    private boolean isUsable(TokenCache cache) {
-        return cache != null && cache.expiresAt().isAfter(Instant.now().plusSeconds(60));
-    }
-
     private String truncate(String value, int maxLength) {
         if (value == null) {
             return "";
@@ -317,7 +310,7 @@ public class FeishuAppClient {
         return truncate(message.replaceAll("(?i)(token|secret)[^\\s,}]*", "$1=[redacted]"), 200);
     }
 
-    private record TokenCache(String token, Instant expiresAt) {
+    private record TokenCache(String ciphertext, long ttlSeconds) {
     }
 
     public record Recipient(String openId, String name) {

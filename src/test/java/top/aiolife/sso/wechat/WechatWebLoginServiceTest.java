@@ -1,5 +1,6 @@
 package top.aiolife.sso.wechat;
 
+import top.aiolife.support.RedisReadFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -19,7 +20,7 @@ class WechatWebLoginServiceTest {
     UserMapper users = mock(UserMapper.class);
     LoginSessionService sessions = mock(LoginSessionService.class);
     WechatAccountService accounts = mock(WechatAccountService.class);
-    WechatWebLoginService service = new WechatWebLoginService(client, properties, rate, tickets, users, sessions, accounts);
+    WechatWebLoginService service = new WechatWebLoginService(client, properties, rate, tickets, users, sessions, accounts, RedisReadFixture.cache());
     UserEntity user = new UserEntity();
     @BeforeEach void setup() {
         properties.setWebScanEnabled(true);

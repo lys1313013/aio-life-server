@@ -6,6 +6,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,13 +14,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -37,8 +38,18 @@ class LeetcodeServiceImplTest {
     private final RestClient.Builder builder = ThirdPartyRestClientConfig.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
     private final LeetcodeServiceImpl service = spy(new LeetcodeServiceImpl(binds, redis,
-            new LeetcodeClient(builder.build()), mock(CacheManager.class), JsonMapper.builderWithJackson2Defaults().build()));
+            new LeetcodeClient(builder.build()), JsonMapper.builderWithJackson2Defaults().build()));
     private final UserEntity user = new UserEntity();
+
+    @Test
+    void 每日一题复用共享结果且同一天只读取一次() {
+        var daily = new LeetcodeServiceImpl(binds, redis, mock(LeetcodeClient.class), JsonMapper.builder().build());
+        String key = "leetcode:cache:leetcode:today_title_slug:" + LocalDate.now(ZoneId.of("Asia/Shanghai"));
+        when(redis.getObject(key, String.class)).thenReturn("two-sum");
+        assertEquals("two-sum", daily.getTodayQuestionTitleSlug());
+        assertEquals("two-sum", daily.getTodayQuestionTitleSlug());
+        verify(redis).getObject(key, String.class);
+    }
 
     @BeforeEach
     void setup() {

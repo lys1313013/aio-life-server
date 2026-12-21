@@ -1,5 +1,7 @@
 package top.aiolife.record.weread;
 
+import top.aiolife.config.JsonConfig;
+import top.aiolife.support.RedisReadFixture;
 import tools.jackson.databind.node.JsonNodeFactory;
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class WereadReadCacheTest {
     @Test
     void read_并发合并且返回值修改不污染缓存() throws Exception {
-        var cache = new WereadReadCache();
+        var cache = new WereadReadCache(RedisReadFixture.cache(), JsonConfig.apiMapper());
         var calls = new AtomicInteger();
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -44,7 +46,7 @@ class WereadReadCacheTest {
     void read_失败冷却三十秒后才重试且成功缓存五分钟() {
         var nanos = new AtomicLong();
         var calls = new AtomicInteger();
-        var cache = new WereadReadCache(nanos::get);
+        var cache = new WereadReadCache(RedisReadFixture.cache(nanos::get), JsonConfig.apiMapper());
         Supplier<JsonNode> fetch = () -> {
             if (calls.incrementAndGet() == 1) throw new IllegalStateException("暂时不可用");
             return JsonNodeFactory.instance.objectNode();

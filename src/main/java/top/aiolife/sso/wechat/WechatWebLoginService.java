@@ -1,21 +1,18 @@
 package top.aiolife.sso.wechat;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
+import top.aiolife.core.redis.RedisReadCache;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.pojo.vo.UserLoginVO;
 import top.aiolife.sso.service.LoginSessionService;
 import top.aiolife.sso.util.PasswordUtil;
 import top.aiolife.system.service.WechatSystemConfigService;
-
-import java.time.Duration;
 
 @Service
 @RequiredArgsConstructor
@@ -33,13 +30,11 @@ public class WechatWebLoginService {
     private final UserMapper users;
     private final LoginSessionService sessions;
     private final WechatAccountService accounts;
-    private final Cache<ScanTarget, Boolean> availability = Caffeine.newBuilder()
-            .maximumSize(8).expireAfterWrite(Duration.ofMinutes(1)).build();
+    private final RedisReadCache availability;
+    private static final long PROBE_SECONDS = 60;
 
-    private record ScanTarget(String appId, String version) {}
-
-    private ScanTarget scanTarget(WechatMiniProperties current) {
-        return new ScanTarget(current.getAppId(), current.getWebScanEnvVersion());
+    private String scanTarget(WechatMiniProperties current) {
+        return "auth:wechat:scan-available:" + current.getAppId() + ":" + current.getWebScanEnvVersion();
     }
 
     private boolean enabled(WechatMiniProperties current) {
@@ -50,7 +45,7 @@ public class WechatWebLoginService {
     public boolean available() {
         WechatMiniProperties current = settings();
         if (!enabled(current)) return false;
-        return availability.get(scanTarget(current), target -> {
+        return availability.read(scanTarget(current), Boolean.class, ignored -> PROBE_SECONDS, () -> {
             try {
                 client.webLoginQrCode(current, WechatWebTicketStore.random(16));
                 return true;
@@ -96,15 +91,15 @@ public class WechatWebLoginService {
         rate.rateLimit("web-create-global", "all", 100);
         String scene = WechatWebTicketStore.random(16);
         String secret = WechatWebTicketStore.random(32);
-        ScanTarget target = scanTarget(current);
+        String target = scanTarget(current);
         String image;
         try {
             image = client.webLoginQrCode(current, scene);
         } catch (ResponseStatusException unavailable) {
-            availability.put(target, false);
+            availability.put(target, false, PROBE_SECONDS);
             throw unavailable;
         }
-        availability.put(target, true);
+        availability.put(target, true, PROBE_SECONDS);
         // 微信取码成功后才开始计时，失败不留下可使用的登录请求。
         tickets.create(scene, secret, purpose, owner);
         return new Challenge(scene, secret, image, WechatWebTicketStore.EXPIRES_IN);

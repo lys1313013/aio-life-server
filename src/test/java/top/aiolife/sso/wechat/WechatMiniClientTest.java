@@ -1,5 +1,6 @@
 package top.aiolife.sso.wechat;
 
+import top.aiolife.support.RedisReadFixture;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -114,7 +115,7 @@ class WechatMiniClientTest {
         server.expect(anything()).andRespond(withSuccess("{\"errcode\":85412}", MediaType.APPLICATION_JSON));
         properties.setWebScanEnabled(true);
         var service = new WechatWebLoginService(client, properties, mock(WechatTicketStore.class),
-                mock(WechatWebTicketStore.class), null, null, null);
+                mock(WechatWebTicketStore.class), null, null, null, RedisReadFixture.cache());
         assertFalse(service.available());
         assertFalse(service.available());
         server.verify();

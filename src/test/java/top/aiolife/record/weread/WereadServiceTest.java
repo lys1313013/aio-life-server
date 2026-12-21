@@ -1,5 +1,7 @@
 package top.aiolife.record.weread;
 
+import top.aiolife.config.JsonConfig;
+import top.aiolife.support.RedisReadFixture;
 import tools.jackson.databind.json.JsonMapper;
 import cn.dev33.satoken.stp.StpUtil;
 import com.alibaba.fastjson2.JSON;
@@ -40,7 +42,7 @@ class WereadServiceTest {
         mapper = mock(UserThirdPartyAccountMapper.class);
         client = mock(WereadClient.class);
         nanos = new AtomicLong();
-        service = new WereadServiceImpl(mapper, client, new WereadReadCache(nanos::get), crypto);
+        service = new WereadServiceImpl(mapper, client, new WereadReadCache(RedisReadFixture.cache(nanos::get), JsonConfig.apiMapper()), crypto);
     }
 
     private UserThirdPartyAccountEntity connection() {
