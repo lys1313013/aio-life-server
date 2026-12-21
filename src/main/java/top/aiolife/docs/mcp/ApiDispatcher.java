@@ -4,7 +4,9 @@ import cn.dev33.satoken.stp.StpUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.Ordered;
@@ -22,6 +24,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.mcp.auth.McpSaTokenScope;
+import top.aiolife.record.notification.HomeCardReminderService;
 import top.aiolife.record.service.FilePreviewGuard;
 import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.sso.interceptor.UserLastActiveInterceptor;
@@ -38,14 +41,17 @@ final class ApiDispatcher implements WebMvcConfigurer {
     private final ObjectProvider<SecondaryLockGuard> guards;
     private final ObjectProvider<IAttachmentService> attachments;
     private final ObjectProvider<FilePreviewGuard> fileGuards;
+    private final ObjectProvider<HomeCardReminderService> homeCards;
     private final JsonMapper json = JsonMapper.builder().build();
 
     ApiDispatcher(ObjectProvider<DispatcherServlet> servlet, ObjectProvider<SecondaryLockGuard> guards,
-                  ObjectProvider<IAttachmentService> attachments, ObjectProvider<FilePreviewGuard> fileGuards) {
+                  ObjectProvider<IAttachmentService> attachments, ObjectProvider<FilePreviewGuard> fileGuards,
+                  ObjectProvider<HomeCardReminderService> homeCards) {
         this.servlet = servlet;
         this.guards = guards;
         this.attachments = attachments;
         this.fileGuards = fileGuards;
+        this.homeCards = homeCards;
     }
 
     @Override
@@ -89,6 +95,14 @@ final class ApiDispatcher implements WebMvcConfigurer {
             files.add("file", ApiUpload.decode(input.file()));
             target = new DefaultMultipartHttpServletRequest(request, files, Map.of(), Map.of());
         }
+        // 原 REST 配置供客户端管理全部卡片。MCP 只展示当前可见项，仍由 MVC 生成配置和校验权限。
+        if (path.equals("/dashboard/tasks")) {
+            var types = homeCards.getObject().visibleTypes(StpUtil.getLoginIdAsLong());
+            var cards = (JsonNode) dispatch(target, false);
+            var byType = new HashMap<String, JsonNode>();
+            for (var card : cards) byType.put(card.path("type").asString(), card);
+            return types.stream().map(byType::get).filter(Objects::nonNull).toList();
+        }
         return dispatch(target, route.binary());
     }
 
@@ -96,6 +110,10 @@ final class ApiDispatcher implements WebMvcConfigurer {
         long user = StpUtil.getLoginIdAsLong();
         var related = SecondaryLockPolicy.relatedApiMenus(path);
         if (!related.isEmpty()) guard.checkMenus(user, related.toArray(String[]::new));
+        if (path.startsWith("/dashboard/card/")
+                && !homeCards.getObject().isVisible(user, (String) input.path().get("type"))) {
+            throw new IllegalArgumentException("首页卡片未开启或不可用");
+        }
         if (!path.startsWith("/file/")) return;
         String type;
         if (path.equals("/file/upload")) {

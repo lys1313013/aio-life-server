@@ -45,10 +45,14 @@ import top.aiolife.docs.service.DocumentationService;
 import top.aiolife.membership.api.MembershipController;
 import top.aiolife.membership.service.MembershipRecordWriteService;
 import top.aiolife.record.api.CbtiAdminController;
+import top.aiolife.record.api.DashboardController;
 import top.aiolife.record.api.SysFileController;
 import top.aiolife.record.api.TimeRecordController;
 import top.aiolife.record.enums.AttachmentBizType;
+import top.aiolife.record.notification.HomeCardReminderService;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
+import top.aiolife.record.pojo.vo.DashboardCardVO;
+import top.aiolife.record.service.DashboardService;
 import top.aiolife.record.service.FileAccessService;
 import top.aiolife.record.service.FilePreviewGuard;
 import top.aiolife.record.service.IAttachmentService;
@@ -90,7 +94,7 @@ class ApiToolsIntegrationTest {
             DocumentationService.class, ApiSkill.class, SaTokenConfig.class, ApiKeyInterceptor.class,
             SecondaryLockInterceptor.class, UserLastActiveInterceptor.class, SecondaryLockGuard.class,
             ExceptionHandle.class, WardrobeController.class, MembershipController.class, CbtiAdminController.class,
-            TimeRecordController.class, SysFileController.class})
+            TimeRecordController.class, SysFileController.class, DashboardController.class})
     static class App {
         @Bean @Primary SaTokenDao saTokenDao() { return new SaTokenDaoDefaultImpl(); }
     }
@@ -108,6 +112,8 @@ class ApiToolsIntegrationTest {
     @MockitoBean IAttachmentService attachments;
     @MockitoBean FilePreviewGuard fileAccess;
     @MockitoBean ITimeRecordService timeRecords;
+    @MockitoBean DashboardService dashboard;
+    @MockitoBean HomeCardReminderService homeCards;
     @MockitoBean ICbtiService cbti;
     @MockitoBean MembershipRecordWriteService memberships;
 
@@ -137,6 +143,26 @@ class ApiToolsIntegrationTest {
             var text = result.at("/content/0/text");
             return error ? text : JSON.readTree(text.asString());
         }
+    }
+
+    @Test
+    void 通用查询只列出可见卡片且隐藏卡片不加载详情() throws Exception {
+        var exercise = new DashboardCardVO();
+        exercise.setType("EXERCISE");
+        var hidden = new DashboardCardVO();
+        hidden.setType("SHANBAY");
+        when(homeCards.visibleTypes(42L)).thenReturn(List.of("EXERCISE"));
+        when(dashboard.listCards(42L)).thenReturn(List.of(hidden, exercise));
+        var cards = call("api_query", Map.of("operationId", "get_dashboard_tasks"), false);
+        assertEquals(1, cards.size());
+        assertEquals("EXERCISE", cards.at("/0/type").asString());
+        var detail = "get_dashboard_card_type";
+        call("api_query", Map.of("operationId", detail, "path", Map.of("type", "SHANBAY")), true);
+        verify(dashboard, never()).getCard(42L, "SHANBAY");
+        when(homeCards.isVisible(42L, "EXERCISE")).thenReturn(true);
+        when(dashboard.getCard(42L, "EXERCISE")).thenReturn(exercise);
+        var card = call("api_query", Map.of("operationId", detail, "path", Map.of("type", "EXERCISE")), false);
+        assertEquals("EXERCISE", card.path("type").asString());
     }
 
     @Test

@@ -7,6 +7,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import top.aiolife.record.pojo.vo.DashboardCardVO;
 import top.aiolife.record.pojo.vo.HomeCardReminderVO;
 import top.aiolife.record.provider.DashboardCardProvider;
 import top.aiolife.record.service.DashboardService;
@@ -38,7 +39,29 @@ public class HomeCardReminderService {
         return new HomeCardReminderVO(key, card.title(), enabled);
     }
 
-    List<String> pendingTitles(long userId) {
+    public record VisibleCard(DashboardCardVO card, boolean reminderEnabled) {}
+
+    /** 普通概览保留提醒关闭的卡片，先检查展示与访问条件，再读取实时数据。 */
+    public List<VisibleCard> visibleCards(long userId) {
+        var cards = new ArrayList<VisibleCard>();
+        for (var item : eligible(userId, false)) {
+            var card = item.provider().getCard(userId);
+            if (card != null) cards.add(new VisibleCard(card, item.card().selected()));
+        }
+        return cards;
+    }
+
+    /** 通用 MCP 查询配置时只需类型和顺序，不加载实时数据。 */
+    public List<String> visibleTypes(long userId) {
+        return eligible(userId, false).stream().map(item -> item.provider().getType()).toList();
+    }
+
+    public boolean isVisible(long userId, String type) {
+        return type != null && !eligible(userId, false, type).isEmpty();
+    }
+
+    /** 定时任务与 MCP 共用当天未完成判定，只返回已开启提醒的卡片。 */
+    public List<String> pendingTitles(long userId) {
         var pending = new ArrayList<String>();
         for (var item : eligible(userId, true)) {
             try {
@@ -54,11 +77,16 @@ public class HomeCardReminderService {
     private record Candidate(Overview card, DashboardCardProvider provider) {}
 
     private List<Candidate> eligible(long userId, boolean selectedOnly) {
+        return eligible(userId, selectedOnly, null);
+    }
+
+    private List<Candidate> eligible(long userId, boolean selectedOnly, String onlyType) {
         var menus = access.accessibleMenus(userId);
         var candidates = new ArrayList<Candidate>();
         for (var card : preferences.enabledOverview(userId)) {
             if (selectedOnly && !card.selected()) continue;
             String type = card.cardKey().substring("overview.".length()).toUpperCase(Locale.ROOT);
+            if (onlyType != null && !onlyType.equals(type)) continue;
             var provider = dashboard.provider(type);
             if (provider == null) continue;
             String path = "/dashboard/card/" + type;

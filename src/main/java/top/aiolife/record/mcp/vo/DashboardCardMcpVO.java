@@ -13,4 +13,5 @@ public class DashboardCardMcpVO {
     private String value;
     private String totalTitle;
     private String totalValue;
+    private boolean reminderEnabled;
 }

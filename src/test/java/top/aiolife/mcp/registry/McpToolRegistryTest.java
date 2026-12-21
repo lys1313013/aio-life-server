@@ -9,6 +9,7 @@ import top.aiolife.mcp.api.McpController;
 import top.aiolife.mcp.invoker.McpToolInvoker;
 import top.aiolife.record.mcp.DashboardMcpTools;
 import top.aiolife.record.mcp.TaskMcpTools;
+import top.aiolife.record.notification.HomeCardReminderService;
 import top.aiolife.record.service.ITaskService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,7 +21,7 @@ class McpToolRegistryTest {
     @Test
     void 工具目录保留零参数和单对象定义且HTTP与SDK使用相同说明和约束() {
         try (var context = new GenericApplicationContext()) {
-            context.registerBean(DashboardMcpTools.class, () -> new DashboardMcpTools(List.of()));
+            context.registerBean(DashboardMcpTools.class, () -> new DashboardMcpTools(mock(HomeCardReminderService.class)));
             context.registerBean(TaskMcpTools.class, () -> new TaskMcpTools(mock(ITaskService.class)));
             context.refresh();
             var registry = new McpToolRegistry(context, new McpToolSchemaAdapter());
@@ -30,6 +31,10 @@ class McpToolRegistryTest {
             assertEquals(Map.of(), dashboard.inputSchema().get("properties"));
             assertEquals(List.of(), dashboard.inputSchema().get("required"));
             assertEquals(false, dashboard.inputSchema().get("additionalProperties"));
+
+            var pending = registry.getTool("dashboard_pending_reminders").mcpTool();
+            assertEquals(dashboard.inputSchema(), pending.inputSchema());
+            assertTrue(dashboard.description().contains(pending.name()));
 
             var task = registry.getTool("task_update").mcpTool();
             assertEquals("task_update", task.name());

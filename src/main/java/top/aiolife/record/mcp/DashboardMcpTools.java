@@ -1,38 +1,32 @@
 package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.stp.StpUtil;
-import top.aiolife.mcp.annotation.McpTool;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import top.aiolife.mcp.annotation.McpTool;
 import top.aiolife.mcp.annotation.McpToolProvider;
 import top.aiolife.record.mcp.vo.DashboardCardMcpVO;
-import top.aiolife.record.pojo.vo.DashboardCardVO;
-import top.aiolife.record.provider.DashboardCardProvider;
-
-import java.util.Comparator;
-import java.util.List;
+import top.aiolife.record.notification.HomeCardReminderService;
 
 @McpToolProvider
 @RequiredArgsConstructor
 public class DashboardMcpTools {
 
-    private final List<DashboardCardProvider> providers;
+    private final HomeCardReminderService reminders;
 
-    @McpTool("读取当前用户的仪表盘卡片信息，返回所有可见卡片的类型、标题、当前值和总量")
+    @McpTool(readOnly = true, value = "按首页顺序查询已开启且可见的概览卡片。reminderEnabled 表示该卡片是否开启提醒。"
+            + "未完成提醒只用 dashboard_pending_reminders，勿根据卡片数值推断。")
     public List<DashboardCardMcpVO> dashboard_cards() {
-        long userId = StpUtil.getLoginIdAsLong();
-        return providers.stream()
-                .filter(p -> p.isVisible(userId))
-                .sorted(Comparator.comparingInt(DashboardCardProvider::getOrder))
-                .map(p -> {
-                    DashboardCardVO card = p.getCard(userId);
-                    return new DashboardCardMcpVO(
-                            card.getType(),
-                            card.getTitle(),
-                            card.getValue(),
-                            card.getTotalTitle(),
-                            card.getTotalValue()
-                    );
-                })
-                .toList();
+        return reminders.visibleCards(StpUtil.getLoginIdAsLong()).stream().map(item -> {
+            var card = item.card();
+            return new DashboardCardMcpVO(card.getType(), card.getTitle(), card.getValue(),
+                    card.getTotalTitle(), card.getTotalValue(), item.reminderEnabled());
+        }).toList();
+    }
+
+    @McpTool(readOnly = true, value = "按首页顺序查询今天应提醒的未完成卡片标题。仅包含首页可见、已开启提醒且明确未完成的卡片。"
+            + "只提醒返回的项目，空数组时不发提醒。此查询本身不发送通知。")
+    public List<String> dashboard_pending_reminders() {
+        return reminders.pendingTitles(StpUtil.getLoginIdAsLong());
     }
 }

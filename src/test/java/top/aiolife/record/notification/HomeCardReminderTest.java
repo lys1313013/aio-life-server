@@ -1,23 +1,30 @@
 package top.aiolife.record.notification;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import cn.dev33.satoken.stp.StpUtil;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import top.aiolife.record.mcp.DashboardMcpTools;
+import top.aiolife.record.mcp.vo.DashboardCardMcpVO;
+import top.aiolife.record.pojo.vo.DashboardCardVO;
 import top.aiolife.record.provider.DashboardCardProvider;
 import top.aiolife.record.service.DashboardService;
 import top.aiolife.record.service.HomeSectionAccessGuard;
@@ -48,6 +55,7 @@ class HomeCardReminderTest {
     private DashboardCardProvider provider(String type) {
         var provider = mock(DashboardCardProvider.class);
         when(dashboard.provider(type)).thenReturn(provider);
+        when(provider.getType()).thenReturn(type);
         when(provider.isVisible(7L)).thenReturn(true);
         when(provider.isPendingToday(7L)).thenReturn(true);
         return provider;
@@ -68,6 +76,52 @@ class HomeCardReminderTest {
         when(email.getChannel()).thenReturn("EMAIL");
         when(station.getChannel()).thenReturn("STATION");
         when(dispatcher.isChannelEnabled(7L, "HOME_CARD_REMINDER", "STATION")).thenReturn(true);
+    }
+
+    @Test
+    void MCP按首页顺序显示并只提醒已选且明确未完成的卡片() {
+        var hidden = provider("SHANBAY");
+        var exercise = provider("EXERCISE");
+        var read = provider("READ");
+        var duolingo = provider("DUOLINGO");
+        var github = provider("GITHUB");
+        for (var provider : List.of(exercise, read, duolingo)) {
+            var card = new DashboardCardVO();
+            card.setType(provider.getType());
+            when(provider.getCard(7L)).thenReturn(card);
+        }
+        when(duolingo.isPendingToday(7L)).thenReturn(false);
+        var tools = new DashboardMcpTools(service);
+        try (var login = mockStatic(StpUtil.class)) {
+            login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
+            var cards = tools.dashboard_cards();
+            assertEquals(List.of("EXERCISE", "READ", "DUOLINGO"),
+                    cards.stream().map(DashboardCardMcpVO::getType).toList());
+            assertEquals(List.of(true, false, true),
+                    cards.stream().map(DashboardCardMcpVO::isReminderEnabled).toList());
+            assertEquals(List.of("今日运动"), tools.dashboard_pending_reminders());
+            verify(read, never()).isPendingToday(7L);
+            verifyNoInteractions(hidden, github);
+
+            when(preferences.enabledOverview(7L)).thenReturn(List.of());
+            assertEquals(List.of(), tools.dashboard_cards());
+            assertEquals(List.of(), tools.dashboard_pending_reminders());
+            verify(exercise).getCard(7L);
+            verify(exercise).isPendingToday(7L);
+        }
+    }
+
+    @Test
+    void MCP单卡仅核对目标绑定且查询配置不加载实时数据() {
+        var exercise = provider("EXERCISE");
+        var read = provider("READ");
+        var hidden = provider("SHANBAY");
+        assertFalse(service.isVisible(7L, "SHANBAY"));
+        assertTrue(service.isVisible(7L, "READ"));
+        verifyNoInteractions(exercise, hidden);
+        assertEquals(List.of("EXERCISE", "READ"), service.visibleTypes(7L));
+        verify(read, never()).getCard(7L);
+        verify(exercise, never()).getCard(7L);
     }
 
     @Test

@@ -100,6 +100,8 @@ class SecondaryLockBoundaryTest {
         assertEquals(Set.of("/task/todo", "/mcp/tools"), SecondaryLockPolicy.toolMenus("task_update"));
         assertEquals(Set.of("/time/time-tracker", "/time/dashboard", "/mcp/tools"),
                 SecondaryLockPolicy.toolMenus("time_record_update"));
+        assertEquals(SecondaryLockPolicy.toolMenus("dashboard_cards"),
+                SecondaryLockPolicy.toolMenus("dashboard_pending_reminders"));
         for (String tool : List.of("task_list", "task_project_list", "task_save", "task_update", "goal_query", "goal_progress_update",
                 "time_record_save", "time_record_queryByDateRange", "time_tracker_category_list", "thought_save",
                 "b_video_query", "b_video_statistics", "movie_query", "read_record_query", "anniversary_query",
