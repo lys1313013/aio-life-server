@@ -2,6 +2,7 @@
 """构建仅业务字节码不同的镜像，检查 OCI 层复用及真实入口启动，不连接业务服务。"""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import copy
 import hashlib
 import json
@@ -109,33 +110,33 @@ def main():
     if bytecode.count(b"LAYER_PROBE_A") != 1:
         raise AssertionError("Expected one bytecode marker")
 
-    images = []
-    try:
-        versions = []
-        for variant in ("A", "B"):
-            context = output / variant
-            context.mkdir(exist_ok=True)
-            probe_jar(original, context / "app.jar", bytecode, variant)
-            oci = output / f"{variant}.oci.tar"
-            command = ["docker", "buildx", "build", "--platform", args.platform,
-                       "--provenance=false", "--sbom=false", "--progress=plain",
-                       "--file", str(ROOT / "Dockerfile.runtime"), "--output", f"type=oci,dest={oci}"]
-            if variant == "B":
-                tag = "aio-life-image-check:" + uuid.uuid4().hex
-                images.append(tag)
-                command.extend(["--tag", tag, "--output", "type=docker"])
-            if args.builder:
-                command.extend(["--builder", args.builder])
-            with tempfile.TemporaryDirectory(dir=context) as build_context:
-                run(["sh", str(ROOT / "scripts/extract-image-layers.sh"), str(context / "app.jar"), build_context])
-                context_scripts = Path(build_context) / "scripts"
-                context_scripts.mkdir()
-                shutil.copyfile(ROOT / "scripts/prune-skywalking-plugins.sh",
-                                context_scripts / "prune-skywalking-plugins.sh")
-                run(command + [build_context])
-            versions.append(oci_image(oci))
+    tag = "aio-life-image-check:" + uuid.uuid4().hex
 
-        before, after = versions
+    def build_probe(variant):
+        context = output / variant
+        context.mkdir(exist_ok=True)
+        probe_jar(original, context / "app.jar", bytecode, variant)
+        oci = output / f"{variant}.oci.tar"
+        command = ["docker", "buildx", "build", "--platform", args.platform,
+                   "--provenance=false", "--sbom=false", "--progress=plain",
+                   "--file", str(ROOT / "Dockerfile.runtime"), "--output", f"type=oci,dest={oci}"]
+        if variant == "B":
+            command.extend(["--tag", tag, "--output", "type=docker"])
+        if args.builder:
+            command.extend(["--builder", args.builder])
+        with tempfile.TemporaryDirectory(dir=context) as build_context:
+            run(["sh", str(ROOT / "scripts/extract-image-layers.sh"), str(context / "app.jar"), build_context])
+            context_scripts = Path(build_context) / "scripts"
+            context_scripts.mkdir()
+            shutil.copyfile(ROOT / "scripts/prune-skywalking-plugins.sh",
+                            context_scripts / "prune-skywalking-plugins.sh")
+            run(command + [build_context])
+        return oci_image(oci)
+
+    try:
+        # A、B 使用独立上下文和归档，共用 BuildKit 缓存。仅 B 会加载到本地 Docker。
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            before, after = executor.map(build_probe, ("A", "B"))
         if len(before) != len(after):
             raise AssertionError("Layer count changed")
         report = {"platform": args.platform, "layers": [], "changed_bytes": 0}
@@ -169,7 +170,7 @@ def main():
                                 "-e", "SW_LOGGING_OUTPUT=CONSOLE",
                                 "-e", "SW_AGENT_COLLECTOR_BACKEND_SERVICES=127.0.0.1:11800"])
             try:
-                result = run(command + [images[-1]], capture_output=True, text=True, timeout=60)
+                result = run(command + [tag], capture_output=True, text=True, timeout=60)
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
                 print(error.stdout or "", flush=True)
                 print(error.stderr or "", flush=True)
@@ -189,8 +190,7 @@ def main():
         (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
         print(f"PASS only application layer changes: {report['changed_bytes'] / 1e6:.3f} MB", flush=True)
     finally:
-        for tag in images:
-            subprocess.run(["docker", "image", "rm", tag], check=False, stdout=subprocess.DEVNULL)
+        subprocess.run(["docker", "image", "rm", tag], check=False, stdout=subprocess.DEVNULL)
 
 
 if __name__ == "__main__":

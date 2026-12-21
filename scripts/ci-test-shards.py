@@ -3,6 +3,7 @@
 
 import json
 from pathlib import Path
+import sys
 
 
 # 同一 Spring 上下文的用例尽量留在一起。未列出的新包自动归入 platform。
@@ -40,7 +41,8 @@ def main():
         raise SystemExit("Incomplete or overlapping test shards")
     for group, tests in groups.items():
         (output / group).write_text(",".join(tests))
-    print("shards=" + json.dumps(sorted(groups)))
+    if sorted(groups) != sorted(json.load(sys.stdin)):
+        raise SystemExit(f"Workflow matrix must contain each shard once: {sorted(groups)}")
 
 
 if __name__ == "__main__":
