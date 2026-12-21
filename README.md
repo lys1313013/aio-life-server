@@ -120,11 +120,11 @@ CI 通过 Maven 统一打包。主代码与测试代码的编译输出分开缓�
 
 [分片脚本](scripts/ci-test-shards.py)按顶层类分配普通测试，新包默认进入 `platform`。共享 `AttachmentDatabaseFixture` 的测试放在同一分片，使用相同 [Spring 测试配置](src/test/java/top/aiolife/record/api/RecordApplicationTest.java)的用例尽量复用同一应用上下文。各作业与编译并行准备环境，下载产物前由[等待脚本](scripts/wait-ci-package.sh)核对本次运行中对应的上传步骤。普通分片使用独立的 PostgreSQL 18、Redis 和 Flyway 初始化流程，直接运行 Maven 的 `dependency:properties` 和 `surefire:test`，保留 Mockito 启动代理。
 
-普通分片排除 `integration` 与 `external`，Testcontainers 按关系图谱和其余模块分开执行 `integration`，仍排除 `external`。使用 [PostgresFixture](src/test/java/top/aiolife/support/PostgresFixture.java) 的测试在同一 JVM 内复用 PostgreSQL 18 容器，每个测试类从已初始化的模板独立建库，容器随测试进程回收。`PostgresqlRegressionIntegrationTest` 和 Flyway 迁移验证仍各自使用隔离容器。
+普通分片排除 `integration` 与 `external`，Testcontainers 按关系图谱和其余模块分开执行 `integration`，仍排除 `external`。使用 [PostgresFixture](src/test/java/top/aiolife/support/PostgresFixture.java) 的测试在同一 JVM 内复用 PostgreSQL 18 容器，每个测试类从已初始化的模板独立建库，容器随测试进程回收。`PostgresqlRegressionIntegrationTest` 和 Flyway 迁移验证仍各自使用隔离容器。测试和迁移验证步骤通过 `JAVA_TOOL_OPTIONS` 为子 JVM 设置 `-XX:TieredStopAtLevel=1`，不改变运行镜像的 JVM 配置。
 
 非 PR 构建在编译期间预热探针的固定镜像层。JAR 就绪后，单平台 OCI 镜像构建与分层验证并行运行。构建任务把[应用层与其余层分开归档](scripts/split-oci-layers.py)。`runtime-image` 含完整清单、配置和应用层，`runtime-layers` 含其余压缩层。两者合并才是可离线使用的完整 OCI 目录，均保留一天。
 
-只有全部分片、迁移验证与镜像探针通过后，发布任务才下载 `runtime-image`、校验镜像架构和提交 SHA 并登录 ACR。Skopeo 按摘要复用已有层。仓库缺层时从本次运行下载 `runtime-layers` 补齐，不重建镜像。先按 Docker schema 2 格式推送完整 SHA，再并行推送其他标签并核对摘要。PR 不构建或推送镜像。
+只有全部分片、迁移验证与镜像探针通过后，发布任务才下载 `runtime-image`、校验镜像架构和提交 SHA。Skopeo 在推送时使用仅限本步骤的临时认证文件向 ACR 鉴权，按摘要复用已有层。仓库缺层时从本次运行下载 `runtime-layers` 补齐，不重建镜像。先按 Docker schema 2 格式推送完整 SHA，再并行推送其他标签并核对摘要。PR 不构建或推送镜像。
 
 纯文档修改检查差异和链接，无需运行业务测试或构建。业务改动按影响范围验证；数据库、外部服务、真实设备及部署结果分别报告。
 

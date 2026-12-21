@@ -35,6 +35,9 @@ jobs:
           cache: 'maven'
           cache-dependency-path: tools/flyway/pom.xml
       - name: Verify migration guards, data preservation and recovery
+        # MAVEN_OPTS 只作用于 Maven。让短时运行的 Surefire/Failsafe 子 JVM 也快速启动。
+        env: &test-jvm
+          JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1
         run: mvn -B -ntp -f tools/flyway/pom.xml verify
       - name: Upload schema contracts and JUnit reports
         if: always()
@@ -239,6 +242,7 @@ jobs:
         run: tar --zstd -xf "$RUNNER_TEMP/test-classes.tar.zst"
 
       - name: Test
+        env: *test-jvm
         run: |
           tests=$(cat "target/ci-tests/${{ matrix.shard }}")
           test -n "$tests"
@@ -296,6 +300,7 @@ jobs:
       - *restore-classes
 
       - name: Test
+        env: *test-jvm
         run: |
           mvn -B -ntp org.apache.maven.plugins:maven-dependency-plugin:properties \
             org.apache.maven.plugins:maven-surefire-plugin:test \
@@ -464,9 +469,11 @@ jobs:
           umask 077
           export REGISTRY_AUTH_FILE="$RUNNER_TEMP/acr-auth.json"
           trap 'rm -f "$REGISTRY_AUTH_FILE"' EXIT
-          printf '{}' > "$REGISTRY_AUTH_FILE"
-          printf '%s' "$ACR_PASSWORD" | skopeo login --username "$ACR_USERNAME" --password-stdin "$ACR_REGISTRY"
-          unset ACR_PASSWORD
+          # 直接为 Skopeo 提供临时 auth.json，让首次 copy 完成鉴权，避免额外的跨区登录往返。
+          : "${ACR_REGISTRY:?}" "${ACR_NAMESPACE:?}" "${ACR_USERNAME:?}" "${ACR_PASSWORD:?}"
+          jq -n '{auths: {(env.ACR_REGISTRY): {auth: ((env.ACR_USERNAME + ":" + env.ACR_PASSWORD) | @base64)}}}' \
+            > "$REGISTRY_AUTH_FILE"
+          unset ACR_USERNAME ACR_PASSWORD
           # v* 中不符合语义化版本的标签仍按原规则只发布完整 SHA。
           [[ -n "$IMAGE_TAGS" || "$GITHUB_REF" == refs/tags/v* ]]
           # ACR 使用 Docker schema 2 单平台 manifest。只传输仓库中尚不存在的层。
