@@ -3,19 +3,14 @@ package top.aiolife.record.service.achievement;
 import tools.jackson.databind.json.JsonMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Map;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
-import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import top.aiolife.record.mapper.DeviceAchievementMapper;
 import top.aiolife.record.mapper.IGoalMapper;
 import top.aiolife.record.mapper.LifeAchievementMapper;
@@ -25,7 +20,7 @@ import top.aiolife.record.pojo.req.GoalUpdateReq;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.service.GoalProgressEvaluator;
 import top.aiolife.record.service.impl.GoalServiceImpl;
-import top.aiolife.support.CurrentSchema;
+import top.aiolife.support.PostgresFixture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -36,11 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("integration")
 class LifeAchievementSourceTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 20);
-    private static final GenericContainer<?> POSTGRES = new GenericContainer<>("postgres:18-alpine")
-            .withEnv("POSTGRES_PASSWORD", "isolated-test")
-            .withExposedPorts(5432)
-            .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\n", 2))
-            .withStartupTimeout(Duration.ofMinutes(2));
     private static JdbcTemplate jdbc;
     private static LifeAchievementSource source;
     private static DeviceAchievementSource devices;
@@ -49,14 +39,8 @@ class LifeAchievementSourceTest {
 
     @BeforeAll
     static void setUp() throws Exception {
-        POSTGRES.start();
-        var db = new PGSimpleDataSource();
-        db.setURL("jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432)
-                + "/postgres?stringtype=unspecified");
-        db.setUser("postgres");
-        db.setPassword("isolated-test");
+        var db = PostgresFixture.create();
         jdbc = new JdbcTemplate(db);
-        CurrentSchema.initializePostgresFixture(jdbc);
         var config = new MybatisConfiguration();
         config.setMapUnderscoreToCamelCase(true);
         config.addMapper(LifeAchievementMapper.class);
@@ -71,11 +55,6 @@ class LifeAchievementSourceTest {
         devices = new DeviceAchievementSource(session.getMapper(DeviceAchievementMapper.class));
         wardrobe = new WardrobeAchievementSource(session.getMapper(WardrobeAchievementMapper.class));
         goals = session.getMapper(IGoalMapper.class);
-    }
-
-    @AfterAll
-    static void tearDown() {
-        POSTGRES.stop();
     }
 
     @Test

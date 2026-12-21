@@ -10,8 +10,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -32,7 +30,7 @@ import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.service.AuthAttemptStore;
 import top.aiolife.sso.service.AuthAttemptStore.EmailPurpose;
 import top.aiolife.sso.util.PasswordUtil;
-import top.aiolife.support.CurrentSchema;
+import top.aiolife.support.PostgresFixture;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -59,24 +57,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BrowserExtensionAuthHttpIntegrationTest {
     private static final String ROOT = "/auth/browser-extension/";
     private static final String VERIFIER = "a".repeat(43);
-    private static final GenericContainer<?> POSTGRES = new GenericContainer<>("postgres:18-alpine")
-            .withEnv("POSTGRES_PASSWORD", "fixture")
-            .withEnv("POSTGRES_DB", "fixture")
-            .withExposedPorts(5432)
-            .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\n", 2));
     private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine")
             .withExposedPorts(6379).waitingFor(Wait.forListeningPort());
 
     @DynamicPropertySource
     static void isolatedServices(DynamicPropertyRegistry properties) throws Exception {
-        POSTGRES.start();
+        PostgresFixture.register(properties);
         REDIS.start();
-        String url = "jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432)
-                + "/fixture?stringtype=unspecified";
-        CurrentSchema.initializePostgresFixture(new JdbcTemplate(new DriverManagerDataSource(url, "postgres", "fixture")));
-        properties.add("spring.datasource.url", () -> url);
-        properties.add("spring.datasource.username", () -> "postgres");
-        properties.add("spring.datasource.password", () -> "fixture");
         properties.add("spring.data.redis.host", REDIS::getHost);
         properties.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         properties.add("spring.data.redis.password", () -> "");
@@ -85,7 +72,6 @@ class BrowserExtensionAuthHttpIntegrationTest {
     @AfterAll
     static void stopServices() {
         REDIS.stop();
-        POSTGRES.stop();
     }
 
     @Autowired MockMvc mvc;

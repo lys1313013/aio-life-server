@@ -4,7 +4,6 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import top.aiolife.record.api.BaseIntegrationTest;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.record.mapper.ITaskMapper;
@@ -20,7 +19,6 @@ import top.aiolife.record.service.ITaskService;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties = "aio.life.neo4j.enabled=false")
 class TaskMcpIntegrationTest extends BaseIntegrationTest {
 
     @Autowired private TaskMcpTools tools;

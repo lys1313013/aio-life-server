@@ -5,7 +5,6 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
 import top.aiolife.record.pojo.req.WechatBillRuleSaveReq;
 import top.aiolife.record.pojo.req.WechatBillRuleUpdateReq;
@@ -17,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@ActiveProfiles("test")
 class WechatBillRuleIntegrationTest extends BaseIntegrationTest {
     @Autowired private WechatBillRuleAdminController admin;
     @Autowired private WechatBillRuleController importer;

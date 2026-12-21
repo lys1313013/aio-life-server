@@ -7,7 +7,6 @@ import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.baomidou.mybatisplus.core.MybatisXMLMapperBuilder;
 import tools.jackson.databind.JsonNode;
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,14 +21,11 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.util.LinkedMultiValueMap;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import top.aiolife.bankcard.service.BankCardDictionaryGuard;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.config.MybatisPlusConfig;
@@ -56,7 +52,7 @@ import top.aiolife.record.service.VideoCoverService;
 import top.aiolife.record.service.impl.BVideoServiceImpl;
 import top.aiolife.record.service.impl.DeviceServiceImpl;
 import top.aiolife.record.service.impl.UserDictDataServiceImpl;
-import top.aiolife.support.CurrentSchema;
+import top.aiolife.support.PostgresFixture;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -66,25 +62,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** 自建 PostgreSQL 18、生产表结构及分页插件：同排序值跨页不能遗漏/重复记录。 */
 @Tag("integration")
 class PaginationOrderingSqlTest {
-    private static final GenericContainer<?> POSTGRES = new GenericContainer<>("postgres:18-alpine")
-            .withEnv("POSTGRES_PASSWORD", "isolated-pagination")
-            .withEnv("POSTGRES_DB", "fixture").withExposedPorts(5432)
-            .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\n", 2))
-            .withStartupTimeout(Duration.ofMinutes(2));
     private static JdbcTemplate jdbc;
     private static SqlSession session;
     private final JsonMapper json = JsonConfig.apiMapper();
 
     @BeforeAll
     static void 启动数据库() throws Exception {
-        POSTGRES.start();
-        var source = new PGSimpleDataSource();
-        source.setURL("jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432)
-                + "/fixture?stringtype=unspecified");
-        source.setUser("postgres");
-        source.setPassword("isolated-pagination");
+        var source = PostgresFixture.create();
         jdbc = new JdbcTemplate(source);
-        CurrentSchema.initializePostgresFixture(jdbc);
         var configuration = new MybatisConfiguration();
         configuration.setEnvironment(new Environment("test", new JdbcTransactionFactory(), source));
         configuration.setMapUnderscoreToCamelCase(true);
@@ -101,9 +86,8 @@ class PaginationOrderingSqlTest {
     }
 
     @AfterAll
-    static void 停止数据库() {
+    static void 关闭会话() {
         if (session != null) session.close();
-        POSTGRES.stop();
     }
 
     @BeforeEach

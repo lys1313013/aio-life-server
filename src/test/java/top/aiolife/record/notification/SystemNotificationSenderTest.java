@@ -3,9 +3,9 @@ package top.aiolife.record.notification;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import top.aiolife.record.api.RecordApplicationTest;
 import top.aiolife.sso.pojo.entity.MessageEntity;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.service.IMessageService;
@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * @author Lys
  * @date 2026-03-13 19:28
  */
-@SpringBootTest
+@RecordApplicationTest
 @Transactional
 class SystemNotificationSenderTest {
 

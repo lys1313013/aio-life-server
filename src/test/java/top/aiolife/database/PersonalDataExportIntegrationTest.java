@@ -8,7 +8,6 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -16,7 +15,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -33,17 +31,14 @@ import top.aiolife.export.pojo.entity.ExportJobEntity;
 import top.aiolife.export.pojo.req.ExportCreateReq;
 import top.aiolife.export.service.*;
 import top.aiolife.sso.pojo.entity.UserEntity;
-import top.aiolife.support.CurrentSchema;
+import top.aiolife.support.PostgresFixture;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 
 /** 专用隔离 PostgreSQL 中验证生产 Mapper/事务；不能用生产库执行这些写入夹具。 */
 @ActiveProfiles("test")
@@ -60,29 +55,12 @@ import org.testcontainers.containers.wait.strategy.Wait;
     ExportProperties.class
 })
 class PersonalDataExportIntegrationTest {
-    private static final GenericContainer<?> POSTGRES = new GenericContainer<>("postgres:18-alpine")
-            .withEnv("POSTGRES_PASSWORD", "isolated-export")
-            .withEnv("POSTGRES_DB", "fixture").withExposedPorts(5432)
-            .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\n", 2))
-            .withStartupTimeout(Duration.ofMinutes(2));
 
     @DynamicPropertySource
     static void 隔离数据库(DynamicPropertyRegistry properties) throws Exception {
-        POSTGRES.start();
-        String url = "jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432)
-                + "/fixture?stringtype=unspecified";
-        var dataSource = new DriverManagerDataSource(url, "postgres", "isolated-export");
-        var fixture = new JdbcTemplate(dataSource);
-        CurrentSchema.initializePostgresFixture(fixture);
+        var fixture = PostgresFixture.register(properties);
         fixture.execute(Files.readString(Path.of("sql/migrations/V20261110_02_002__data_export_coordinator.sql")));
-        // 显式覆盖属性，不允许测试读取运行环境中的业务数据源。
-        properties.add("spring.datasource.url", () -> url);
-        properties.add("spring.datasource.username", () -> "postgres");
-        properties.add("spring.datasource.password", () -> "isolated-export");
     }
-
-    @AfterAll
-    static void 关闭隔离数据库() { POSTGRES.stop(); }
 
     private static final long USER = 880000000000000101L;
     @Autowired JdbcTemplate sql;

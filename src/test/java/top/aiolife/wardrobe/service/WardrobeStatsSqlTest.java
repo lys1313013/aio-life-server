@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.mapping.Environment;
@@ -17,19 +16,16 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.core.web.CurrentUserIdArgumentResolver;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.service.RecordImageService;
-import top.aiolife.support.CurrentSchema;
+import top.aiolife.support.PostgresFixture;
 import top.aiolife.wardrobe.api.WardrobeController;
 import top.aiolife.wardrobe.convertor.WardrobeApiConvertor;
 import top.aiolife.wardrobe.enums.WardrobeSort;
@@ -56,11 +52,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @Tag("integration")
 class WardrobeStatsSqlTest {
-    private static final GenericContainer<?> POSTGRES = new GenericContainer<>("postgres:18-alpine")
-            .withEnv("POSTGRES_PASSWORD", "isolated-wardrobe")
-            .withEnv("POSTGRES_DB", "fixture").withExposedPorts(5432)
-            .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\n", 2))
-            .withStartupTimeout(Duration.ofMinutes(2));
     private static JdbcTemplate jdbc;
     private static SqlSession session;
     private WardrobeItemServiceImpl service;
@@ -70,14 +61,8 @@ class WardrobeStatsSqlTest {
 
     @BeforeAll
     static void 数据库初始化() throws IOException {
-        POSTGRES.start();
-        var source = new PGSimpleDataSource();
-        source.setURL("jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432)
-                + "/fixture?stringtype=unspecified");
-        source.setUser("postgres");
-        source.setPassword("isolated-wardrobe");
+        var source = PostgresFixture.create();
         jdbc = new JdbcTemplate(source);
-        CurrentSchema.initializePostgresFixture(jdbc);
         var configuration = new MybatisConfiguration();
         configuration.setEnvironment(new Environment("test", new JdbcTransactionFactory(), source));
         configuration.setMapUnderscoreToCamelCase(true);
@@ -99,9 +84,8 @@ class WardrobeStatsSqlTest {
     }
 
     @AfterAll
-    static void 清理数据库() {
+    static void 关闭会话() {
         if (session != null) session.close();
-        POSTGRES.stop();
     }
 
     @AfterEach

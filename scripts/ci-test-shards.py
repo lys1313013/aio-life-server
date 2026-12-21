@@ -9,9 +9,13 @@ import sys
 # 同一 Spring 上下文的用例尽量留在一起。未列出的新包自动归入 platform。
 def shard(name):
     source = Path("src/test/java", *name.split(".")).with_suffix(".java")
-    # 这些测试共用同一静态 PostgreSQL 容器和 schema，跨包放到同一 JVM。
-    if source.is_file() and "extends AttachmentDatabaseFixture" in source.read_text():
+    code = source.read_text() if source.is_file() else ""
+    # 共用静态容器的测试放在同一 JVM，避免跨包重复初始化。
+    if "extends AttachmentDatabaseFixture" in code:
         return "fixtures"
+    # 复用同一 Spring 上下文；覆盖 Bean 的测试仍在各自业务分片。
+    if "@RecordApplicationTest" in code or ("extends BaseIntegrationTest" in code and "@MockitoBean" not in code):
+        return "record-api"
     name = name.removeprefix("top.aiolife.")
     if name.startswith(("record.api.", "scheduling.")):
         return "record-api"
@@ -19,7 +23,7 @@ def shard(name):
         return "fixtures"
     if name.startswith("record."):
         return "record-service"
-    if name.startswith(("config.", "security.")):
+    if name.startswith(("config.", "security.", "core.query.", "docs.mcp.", "mcp.config.")):
         return "config"
     if name.startswith(("sso.query.", "sso.extension.", "sso.qr.")):
         return "auth-http"

@@ -14,8 +14,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
@@ -30,12 +28,11 @@ import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.pojo.entity.UserSecondaryLockMenuEntity;
 import top.aiolife.sso.service.IApiKeyService;
 import top.aiolife.sso.service.UserLastActiveStore;
-import top.aiolife.support.CurrentSchema;
+import top.aiolife.support.PostgresFixture;
 import top.aiolife.sso.util.PasswordUtil;
 import top.aiolife.system.mapper.ISysMenuMapper;
 import top.aiolife.system.pojo.entity.SysMenuEntity;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -55,27 +52,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class QueryAccessHttpIntegrationTest {
     private static final String KEY = "fixture-service-key-at-least-32-characters";
-    private static final String FIXTURE_PASSWORD = "isolated-query";
-    private static final GenericContainer<?> POSTGRES = new GenericContainer<>("postgres:18-alpine")
-            .withEnv("POSTGRES_PASSWORD", FIXTURE_PASSWORD)
-            .withEnv("POSTGRES_DB", "fixture")
-            .withExposedPorts(5432)
-            .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\n", 2))
-            .withStartupTimeout(Duration.ofMinutes(2));
     private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine")
             .withExposedPorts(6379).waitingFor(Wait.forListeningPort());
 
     @DynamicPropertySource
     static void 隔离数据库与Redis(DynamicPropertyRegistry properties) throws Exception {
-        POSTGRES.start();
+        PostgresFixture.register(properties);
         REDIS.start();
-        String url = "jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432)
-                + "/fixture?stringtype=unspecified";
-        CurrentSchema.initializePostgresFixture(new JdbcTemplate(
-                new DriverManagerDataSource(url, "postgres", FIXTURE_PASSWORD)));
-        properties.add("spring.datasource.url", () -> url);
-        properties.add("spring.datasource.username", () -> "postgres");
-        properties.add("spring.datasource.password", () -> FIXTURE_PASSWORD);
         properties.add("spring.data.redis.host", REDIS::getHost);
         properties.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         properties.add("spring.data.redis.password", () -> "");
@@ -83,7 +66,6 @@ class QueryAccessHttpIntegrationTest {
 
     @AfterAll static void 关闭测试容器() {
         REDIS.stop();
-        POSTGRES.stop();
     }
 
     @Autowired MockMvc mvc;

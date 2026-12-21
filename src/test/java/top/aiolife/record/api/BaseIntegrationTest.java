@@ -4,7 +4,6 @@ import cn.dev33.satoken.stp.StpUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.MockedStatic;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.resq.ApiResponse;
@@ -19,7 +18,7 @@ import static org.mockito.Mockito.mockStatic;
  * @author Lys
  * @date 2026/05/23
  */
-@SpringBootTest
+@RecordApplicationTest
 @Transactional
 public class BaseIntegrationTest {
 

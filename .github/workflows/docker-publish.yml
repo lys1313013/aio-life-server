@@ -75,9 +75,54 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-maven-package-
             ${{ runner.os }}-${{ runner.arch }}-maven-test-
 
-      # 在一个生命周期内编译 main/test 并生成 JAR。后续所有分片直接测试这份字节码。
-      - name: Compile application and tests and package JAR
-        run: mvn -B -ntp package -DskipTests
+      # Git 树包含文件名和资源。工具链或主代码变化同时使测试字节码失效。
+      - name: Fingerprint compiler inputs
+        id: inputs
+        shell: bash
+        run: |
+          main=$({
+            git ls-tree HEAD -- pom.xml .mvn .gitattributes src/main
+            cat "$JAVA_HOME/release"
+            mvn -B --version | sed -n '1p'
+            echo "$RUNNER_OS $RUNNER_ARCH $MAVEN_OPTS"
+          } | sha256sum | cut -d' ' -f1)
+          echo "main=$main" >> "$GITHUB_OUTPUT"
+          echo "tests=$main-$(git rev-parse HEAD:src/test)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache main classes and resources
+        id: main-classes
+        uses: actions/cache@v5
+        with:
+          path: target/classes
+          key: server-classes-v1-${{ steps.inputs.outputs.main }}
+
+      - name: Cache test classes and resources
+        id: test-classes
+        uses: actions/cache@v5
+        with:
+          path: target/test-classes
+          key: server-test-classes-v1-${{ steps.inputs.outputs.tests }}
+
+      # 只精确复用编译输出。每次重新打包和生成测试列表，测试作业不继承任何跳过参数。
+      - name: Package JAR and compile cache misses
+        env:
+          MAIN_HIT: ${{ steps.main-classes.outputs.cache-hit }}
+          TEST_HIT: ${{ steps.test-classes.outputs.cache-hit }}
+        shell: bash
+        run: |
+          flags=(-DskipTests)
+          if [[ "$MAIN_HIT" == true ]]; then
+            flags+=(-Dmaven.main.skip=true)
+          else
+            rm -rf target/classes
+          fi
+          if [[ "$TEST_HIT" == true ]]; then
+            flags+=(-Dmaven.test.skip=true)
+          else
+            rm -rf target/test-classes
+          fi
+          mvn -B -ntp package "${flags[@]}"
+          test -s target/classes/top/aiolife/AioLifeMain.class
 
       - name: Select test shards and archive classpaths
         run: |
@@ -218,12 +263,9 @@ jobs:
         include:
           - shard: neo4j
             image: neo4j:5.26.0
-            forks: 1
             tests: 'top.aiolife.relationship.**'
           - shard: postgresql
             image: postgres:18-alpine
-            # 测试类自建独立容器，分到两个 JVM，避免不同 MyBatis 配置共享静态缓存。
-            forks: 2
             tests: '!top.aiolife.relationship.**'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -257,7 +299,7 @@ jobs:
         run: |
           mvn -B -ntp org.apache.maven.plugins:maven-dependency-plugin:properties \
             org.apache.maven.plugins:maven-surefire-plugin:test \
-            -DforkCount=${{ matrix.forks }} -Dtest='${{ matrix.tests }}' -Dgroups=integration -Dtest.excludedGroups=external
+            -Dtest='${{ matrix.tests }}' -Dgroups=integration -Dtest.excludedGroups=external
 
       - name: Upload test reports
         if: always()
