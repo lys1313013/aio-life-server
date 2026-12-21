@@ -17,6 +17,8 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
+import top.aiolife.sso.service.UserAvatarFileService;
+import top.aiolife.sso.service.UserProfileCache;
 
 /** 直接检查 Redis 读写的 JSON 格式，不连接外部服务。 */
 class RedisConfigTest {
@@ -48,6 +50,22 @@ class RedisConfigTest {
         assertEquals("2026-10-28 12:30:00", first.get("createTime").stringValue());
         assertTrue(first.get("isEnabled").isIntegralNumber());
         assertEquals("[]", UTF_8.decode(pair.getWriter().write(List.of())).toString());
+    }
+
+    @Test
+    void testProfile_资料保留大整数和角色且头像不携带实例地址() {
+        var manager = new RedisConfig().cacheManager(mock(RedisConnectionFactory.class), json);
+        manager.afterPropertiesSet();
+        var config = manager.getCacheConfigurations().get(UserProfileCache.CACHE_NAME);
+        assertEquals(Duration.ofHours(1), config.getTtlFunction().getTimeToLive("key", null));
+        var pair = config.getValueSerializationPair();
+        var profile = new UserProfileCache.Profile(9223372036854775806L, "昵称", "account", true,
+                false, "+86 ****1234", null, null, List.of("user", "admin"),
+                new UserAvatarFileService.AvatarSource("file", "a".repeat(64), "image/png"));
+        assertEquals(profile, pair.getReader().read(pair.getWriter().write(profile)));
+        String stored = UTF_8.decode(pair.getWriter().write(profile)).toString();
+        assertFalse(stored.contains("avatarUrl"));
+        assertFalse(stored.contains("@class"));
     }
 
     @Test

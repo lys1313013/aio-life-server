@@ -30,7 +30,7 @@ public class AccountClosureService {
     private final WechatWebLoginService webWechat;
 
     @Transactional(rollbackFor = Exception.class)
-    @CacheEvict(value = {"userInfo", "userBasicInfo"}, key = "#userId")
+    @CacheEvict(value = UserProfileCache.CACHE_NAME, key = "#userId")
     public void close(long userId, CloseAccountReq request) {
         if (StpUtil.isSwitch() || Boolean.TRUE.equals(SaHolder.getStorage().get("IS_API_KEY_AUTH")))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "请使用本人账号登录后注销");

@@ -36,7 +36,7 @@ public class UsernameChangeService {
     }
 
     @Transactional
-    @CacheEvict(value = "userInfo", key = "#userId")
+    @CacheEvict(value = UserProfileCache.CACHE_NAME, key = "#userId")
     public UsernameChangeVO change(long userId, ChangeUsernameReq body) {
         // 等待行锁后再取时间、读取最新已提交的修改记录，避免跨年或并发时误算额度。
         if (users.lockUsername(userId) == null) {

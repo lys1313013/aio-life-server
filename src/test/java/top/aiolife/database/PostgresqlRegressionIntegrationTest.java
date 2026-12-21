@@ -144,6 +144,7 @@ import top.aiolife.sso.service.AuthAttemptStore;
 import top.aiolife.sso.service.LoginSessionService;
 import top.aiolife.sso.service.SecondaryLockMenuResolver;
 import top.aiolife.sso.service.UserAvatarFileService;
+import top.aiolife.sso.service.UserProfileCache;
 import top.aiolife.support.CurrentSchema;
 import top.aiolife.sso.service.impl.UserServiceImpl;
 import top.aiolife.wardrobe.api.WardrobeController;
@@ -834,7 +835,7 @@ class PostgresqlRegressionIntegrationTest {
     @Test void 修改资料都会更新审计时间且不覆盖创建时间() {
         var users = new UserServiceImpl(mapper(UserMapper.class), mock(ApiKeyMapper.class), mock(LoginSessionService.class),
                 mock(LoginLogMapper.class), mock(IMailService.class), mock(RedisUtil.class), mock(UserSecondaryLockMenuMapper.class),
-                mock(SecondaryLockMenuResolver.class), mock(UserAvatarFileService.class), mock(AuthAttemptStore.class), mock(UsernameChangeService.class));
+                mock(SecondaryLockMenuResolver.class), mock(UserAvatarFileService.class), mock(AuthAttemptStore.class), mock(UsernameChangeService.class), mock(UserProfileCache.class));
         var change = new UserEntity(); change.setId(42L); change.setNickname("after"); change.setUpdateUser(99L);
         var created = mapper(UserMapper.class).selectById(42).getCreateTime();
         users.updateUser(change, new UpdateUserReq());

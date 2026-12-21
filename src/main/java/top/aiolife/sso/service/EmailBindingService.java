@@ -100,7 +100,7 @@ public class EmailBindingService {
     }
 
     @Transactional
-    @CacheEvict(value = "userInfo", key = "#userId")
+    @CacheEvict(value = UserProfileCache.CACHE_NAME, key = "#userId")
     public void bind(long userId, BindEmailReq body) {
         UserEntity user = requireUser(users.selectForAuthUpdate(userId));
         boolean changing = requireMode(user, body.verificationTicket());

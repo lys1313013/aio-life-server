@@ -4,7 +4,6 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.cache.CacheManager;
 import top.aiolife.config.MinioConfig;
 import top.aiolife.core.lock.StorageObjectLock;
 import top.aiolife.core.util.MinioUtil;
@@ -25,10 +24,9 @@ class AccountErasureServiceTest {
     StorageObjectLock locks = mock(StorageObjectLock.class);
     ExportArtifactStore exports = mock(ExportArtifactStore.class);
     @SuppressWarnings("unchecked") ObjectProvider<PersonRepository> people = mock(ObjectProvider.class);
-    CacheManager caches = mock(CacheManager.class);
     TimeTrackerCategoryCache categoryCache = mock(TimeTrackerCategoryCache.class);
     WardrobeCategoryCache wardrobeCategoryCache = mock(WardrobeCategoryCache.class);
-    AccountErasureService service = new AccountErasureService(mapper, minio, config, locks, exports, people, caches,
+    AccountErasureService service = new AccountErasureService(mapper, minio, config, locks, exports, people,
             categoryCache, wardrobeCategoryCache);
     @BeforeEach void setup() {
         var user = new UserEntity(); user.setId(7L); user.setEmail("fixture@example.test");

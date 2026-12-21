@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
@@ -27,11 +27,11 @@ public class AccountErasureService {
     private final StorageObjectLock locks;
     private final ExportArtifactStore exports;
     private final ObjectProvider<PersonRepository> people;
-    private final CacheManager caches;
     private final TimeTrackerCategoryCache categoryCache;
     private final WardrobeCategoryCache wardrobeCategoryCache;
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(value = UserProfileCache.CACHE_NAME, key = "#userId")
     public void erase(long userId) throws Exception {
         var user = mapper.lockPending(userId);
         if (user == null) return;
@@ -48,9 +48,5 @@ public class AccountErasureService {
         if (mapper.finish(userId) != 1) throw new IllegalStateException("注销清理状态已变化");
         categoryCache.evictAfterCommit(userId);
         wardrobeCategoryCache.evictUserAfterCommit(userId);
-        for (String name : caches.getCacheNames()) {
-            var cache = caches.getCache(name);
-            if (cache != null) cache.evict(userId);
-        }
     }
 }

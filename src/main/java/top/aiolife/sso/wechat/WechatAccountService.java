@@ -16,6 +16,7 @@ import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.util.PasswordUtil;
 import top.aiolife.sso.service.LegalPolicyService;
+import top.aiolife.sso.service.UserProfileCache;
 
 
 /** 只在短数据库事务内变更认证字段，微信网络调用由上层提前完成。 */
@@ -50,7 +51,7 @@ public class WechatAccountService {
     }
 
     @Transactional
-    @CacheEvict(value = {"userInfo", "userBasicInfo"}, key = "#userId")
+    @CacheEvict(value = UserProfileCache.CACHE_NAME, key = "#userId")
     public UserEntity bind(long userId, String password, WechatTicketStore.Ticket ticket) {
         UserEntity user = users.selectForAuthUpdate(userId);
         if (user == null || !StringUtils.hasText(user.getPassword()) || !StringUtils.hasText(password)
@@ -69,7 +70,7 @@ public class WechatAccountService {
     }
 
     @Transactional
-    @CacheEvict(value = "userInfo", key = "#userId")
+    @CacheEvict(value = UserProfileCache.CACHE_NAME, key = "#userId")
     public void initializePassword(long userId, String openid, String password) {
         UserEntity user = users.selectForAuthUpdate(userId);
         if (user == null || !openid.equals(user.getWechatOpenid())) {

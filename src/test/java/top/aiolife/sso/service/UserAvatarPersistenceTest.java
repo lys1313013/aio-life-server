@@ -53,10 +53,11 @@ class UserAvatarPersistenceTest {
         var factory = new MybatisSqlSessionFactoryBean(); factory.setDataSource(source); factory.setConfiguration(config);
         var session = new SqlSessionTemplate(factory.getObject());
         var minio = new MinioUtil(); ReflectionTestUtils.setField(minio,"serveBaseUrl","https://example.test/api");
+        var avatars = new UserAvatarFileService(session.getMapper(IAttachmentMapper.class), minio,org.mockito.Mockito.mock(top.aiolife.record.service.VideoCoverStorage.class));
         users = new UserServiceImpl(session.getMapper(UserMapper.class), mock(ApiKeyMapper.class), mock(LoginSessionService.class),
             mock(LoginLogMapper.class), mock(IMailService.class), mock(RedisUtil.class), mock(UserSecondaryLockMenuMapper.class),
-            mock(SecondaryLockMenuResolver.class), new UserAvatarFileService(session.getMapper(IAttachmentMapper.class), minio,org.mockito.Mockito.mock(top.aiolife.record.service.VideoCoverStorage.class)),
-            mock(AuthAttemptStore.class), mock(UsernameChangeService.class));
+            mock(SecondaryLockMenuResolver.class), avatars,
+            mock(AuthAttemptStore.class), mock(UsernameChangeService.class), new UserProfileCache(session.getMapper(UserMapper.class), avatars));
         tx = new TransactionTemplate(new DataSourceTransactionManager(source));
     }
     private UpdateUserReq avatar(String id) {

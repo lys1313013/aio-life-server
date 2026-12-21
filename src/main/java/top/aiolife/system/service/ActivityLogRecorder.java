@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import cn.hutool.http.useragent.UserAgentUtil;
 import tools.jackson.databind.ObjectMapper;
 import java.util.Comparator;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,8 +23,6 @@ public class ActivityLogRecorder {
     private final UserMapper userMapper;
     private final ISysMenuMapper menuMapper;
     private final ObjectMapper objectMapper;
-    private volatile List<SysMenuEntity> menus = List.of();
-    private volatile long menusExpireAt;
 
     /** 与业务事务隔离，失败操作也保留记录。 */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -53,13 +50,10 @@ public class ActivityLogRecorder {
 
     private String resolveTitle(String pagePath, String fallback) {
         if (pagePath == null || !pagePath.startsWith("/")) return fallback;
-        if (System.currentTimeMillis() >= menusExpireAt) {
-            menus = menuMapper.selectEnabledForAccessControl().stream()
-                    .filter(menu -> menu.getPath() != null && menu.getComponent() != null
-                            && !"BasicLayout".equals(menu.getComponent()))
-                    .sorted(Comparator.comparingInt((SysMenuEntity menu) -> menu.getPath().length()).reversed()).toList();
-            menusExpireAt = System.currentTimeMillis() + 60_000;
-        }
+        var menus = menuMapper.selectEnabledForAccessControl().stream()
+                .filter(menu -> menu.getPath() != null && menu.getComponent() != null
+                        && !"BasicLayout".equals(menu.getComponent()))
+                .sorted(Comparator.comparingInt((SysMenuEntity menu) -> menu.getPath().length()).reversed()).toList();
         for (var menu : menus) {
             if (pagePath.equals(menu.getPath()) || pagePath.startsWith(menu.getPath() + "/")) {
                 try {

@@ -30,13 +30,23 @@ public class UserAvatarFileService {
 
     /** 当前头像；URL 由当前服务配置生成，不读取历史头像列。 */
     public Avatar current(long userId) {
+        return render(source(userId));
+    }
+
+    /** 共享缓存只保存文件信息，URL 随当前实例的服务地址生成。 */
+    AvatarSource source(long userId) {
         AttachmentEntity file = files.selectOne(new LambdaQueryWrapper<AttachmentEntity>()
                 .eq(AttachmentEntity::getBizType, BIZ_TYPE)
                 .eq(AttachmentEntity::getBizId, userId)
                 .eq(AttachmentEntity::getUserId, userId));
-        if(file!=null) file=files.selectWithObject(file.getId());
-        if (!isAvatar(file, userId)) return new Avatar(null, null);
-        return new Avatar(file.getFileKey(), minio.getPublicImageUrl(file.getHashValue(), file.getFileType()));
+        if (file != null) file = files.selectWithObject(file.getId());
+        if (!isAvatar(file, userId)) return null;
+        return new AvatarSource(file.getFileKey(), file.getHashValue(), file.getFileType());
+    }
+
+    public Avatar render(AvatarSource source) {
+        if (source == null) return new Avatar(null, null);
+        return new Avatar(source.fileId(), minio.getPublicImageUrl(source.hash(), source.contentType()));
     }
 
     /** 用户列表只返回本页用户本人已绑定并公开的头像地址。 */
@@ -91,5 +101,6 @@ public class UserAvatarFileService {
                 && IMAGE_TYPES.contains(file.getFileType() == null ? "" : file.getFileType());
     }
 
+    public record AvatarSource(String fileId, String hash, String contentType) {}
     public record Avatar(String fileId, String url) {}
 }

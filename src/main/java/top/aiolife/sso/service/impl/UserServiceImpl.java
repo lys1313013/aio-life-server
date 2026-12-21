@@ -7,8 +7,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +18,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -40,6 +37,7 @@ import top.aiolife.sso.util.SecondaryLockSession;
 import top.aiolife.sso.mapper.ApiKeyMapper;
 import top.aiolife.sso.mapper.LoginLogMapper;
 import top.aiolife.sso.mapper.UserMapper;
+import top.aiolife.sso.service.UserProfileCache;
 import top.aiolife.sso.mapper.UserSecondaryLockMenuMapper;
 import top.aiolife.sso.pojo.entity.ApiKeyEntity;
 import top.aiolife.sso.pojo.entity.LoginLogEntity;
@@ -87,6 +85,7 @@ public class UserServiceImpl implements IUserService {
     private final UserAvatarFileService avatarFiles;
     private final AuthAttemptStore authAttempts;
     private final UsernameChangeService usernameChanges;
+    private final UserProfileCache profiles;
 
     @Override
     public UserLoginVO login(LoginReq loginReq, String ip) {
@@ -110,45 +109,35 @@ public class UserServiceImpl implements IUserService {
     }
 
     @Override
-    @Cacheable(value = "userInfo", key = "#userId")
     public UserInfoVO getUserInfo(long userId) {
-        UserEntity userEntity = userMapper.selectById(userId);
-        if (userEntity == null) {
-            return null;
-        }
-        UserInfoVO userInfoVO = new UserInfoVO();
-        userInfoVO.setId(userEntity.getId());
-        userInfoVO.setRealName(userEntity.getNickname());
-        userInfoVO.setUsername(userEntity.getNickname());
-        userInfoVO.setNickname(userEntity.getNickname());
-        userInfoVO.setAccountUsername(userEntity.getUsername());
-        userInfoVO.setHasPassword(StringUtils.hasText(userEntity.getPassword()));
-        userInfoVO.setWechatBound(StringUtils.hasText(userEntity.getWechatOpenid()));
-        if (StringUtils.hasText(userEntity.getPhone())) {
-            String phone = userEntity.getPhone();
-            userInfoVO.setPhoneMasked("+" + userEntity.getPhoneCountryCode() + " ****"
-                    + phone.substring(Math.max(0, phone.length() - 4)));
-        }
-        var avatar = avatarFiles.current(userEntity.getId());
-        userInfoVO.setAvatarFileId(avatar.fileId());
-        userInfoVO.setAvatarUrl(avatar.url());
-        userInfoVO.setEmail(userEntity.getEmail());
-        userInfoVO.setIntroduction(userEntity.getIntroduction());
-        userInfoVO.setRoles(StringUtils.hasText(userEntity.getRole()) ? Arrays.asList(userEntity.getRole().split(",")) : Collections.singletonList("user"));
-        return userInfoVO;
+        var profile = profiles.get(userId);
+        if (profile == null) return null;
+        var avatar = avatarFiles.render(profile.avatar());
+        UserInfoVO vo = new UserInfoVO();
+        vo.setId(profile.id());
+        vo.setRealName(profile.nickname());
+        vo.setUsername(profile.nickname());
+        vo.setNickname(profile.nickname());
+        vo.setAccountUsername(profile.accountUsername());
+        vo.setHasPassword(profile.hasPassword());
+        vo.setWechatBound(profile.wechatBound());
+        vo.setPhoneMasked(profile.phoneMasked());
+        vo.setAvatarFileId(avatar.fileId());
+        vo.setAvatarUrl(avatar.url());
+        vo.setEmail(profile.email());
+        vo.setIntroduction(profile.introduction());
+        vo.setRoles(profile.roles());
+        return vo;
     }
 
     @Override
-    @Cacheable(value = "userBasicInfo", key = "#userId")
     public UserBasicInfoVO getUserBasicInfo(long userId) {
-        UserEntity userEntity = userMapper.selectById(userId);
-        if (userEntity == null) {
-            return null;
-        }
+        var profile = profiles.get(userId);
+        if (profile == null) return null;
+        var avatar = avatarFiles.render(profile.avatar());
         UserBasicInfoVO vo = new UserBasicInfoVO();
-        vo.setId(userEntity.getId());
-        vo.setNickname(userEntity.getNickname());
-        var avatar = avatarFiles.current(userEntity.getId());
+        vo.setId(profile.id());
+        vo.setNickname(profile.nickname());
         vo.setAvatarFileId(avatar.fileId());
         vo.setAvatarUrl(avatar.url());
         return vo;
@@ -173,7 +162,7 @@ public class UserServiceImpl implements IUserService {
     }
 
     @Override
-    @CacheEvict(value = {"userInfo", "userBasicInfo"}, key = "#userId")
+    @CacheEvict(value = UserProfileCache.CACHE_NAME, key = "#userId")
     @Transactional(rollbackFor = Exception.class)
     public void updateProfile(long userId, UpdateUserReq req) {
         UserEntity userEntity = new UserEntity();
@@ -211,7 +200,7 @@ public class UserServiceImpl implements IUserService {
     }
 
     @Override
-    @CacheEvict(value = {"userInfo", "userBasicInfo"}, key = "#userEntity.id")
+    @CacheEvict(value = UserProfileCache.CACHE_NAME, key = "#userEntity.id")
     @Transactional(rollbackFor = Exception.class)
     public void updateUser(UserEntity userEntity, UpdateUserReq req) {
         // 禁止通过此接口修改密码
@@ -372,7 +361,7 @@ public class UserServiceImpl implements IUserService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @CacheEvict(value = {"userInfo", "userBasicInfo"}, key = "#id")
+    @CacheEvict(value = UserProfileCache.CACHE_NAME, key = "#id")
     public void deleteUser(Long id) {
         if (id == null) {
             throw new IllegalArgumentException("用户 ID 不能为空");
