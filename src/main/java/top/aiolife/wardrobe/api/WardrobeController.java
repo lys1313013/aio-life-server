@@ -47,7 +47,7 @@ public class WardrobeController {
     private final IWardrobeItemService wardrobeItemService;
     private final IWardrobeCategoryService wardrobeCategoryService;
 
-    @Operation(summary = "分页查询衣物列表", description = "多季取并集，件数和总价统计所有匹配衣物，各季件数只应用关键词和分类。")
+    @Operation(summary = "分页查询衣物列表", description = "多季取并集，件数和总价统计所有匹配衣物，各季件数只应用关键词和分类。第一页另返回不受筛选限制的已用分类 ID。")
     @GetMapping("/items")
     public ApiResponse<WardrobeItemPageVO> listItems(@CurrentUserId String userId,
                                                       @Valid @QueryParams WardrobeItemQuery query) {

@@ -115,6 +115,9 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
         long offset = (query.getPage() - 1L) * query.getPageSize();
         var aggregate = baseMapper.aggregateStats(userId, query);
         var page = new WardrobeItemPageVO();
+        if (query.getPage() == 1) {
+            page.setUsedCategoryIds(baseMapper.selectUsedCategoryIds(userId));
+        }
         page.setTotal(aggregate.totalCount());
         page.setTotalValue(aggregate.totalValue());
         page.setSeasonCount(aggregate.seasonCounts());

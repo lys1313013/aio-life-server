@@ -78,6 +78,17 @@ public interface WardrobeItemMapper extends BaseMapper<WardrobeItemEntity> {
     List<WardrobeItemEntity> selectItemsPage(@Param("userId") long userId, @Param("query") WardrobeItemQuery query,
                                              @Param("offset") long offset);
 
+    /** 类型栏按实际使用的分类区分同名款式，未分类衣物仅出现在全部页。 */
+    @Select("""
+            SELECT DISTINCT item.category_id
+            FROM wardrobe_item item
+            JOIN wardrobe_category category ON category.id = item.category_id
+            WHERE item.user_id = #{userId} AND item.is_deleted = 0
+              AND category.is_deleted = 0 AND (category.user_id IS NULL OR category.user_id = #{userId})
+            ORDER BY item.category_id
+            """)
+    List<Long> selectUsedCategoryIds(@Param("userId") long userId);
+
     /** 按 ID 聚合后再解析可见名称，避免数据库排序规则合并大小写或尾空格不同的名称。 */
     @Select("""
             SELECT category.name AS categoryName, totals.itemCount

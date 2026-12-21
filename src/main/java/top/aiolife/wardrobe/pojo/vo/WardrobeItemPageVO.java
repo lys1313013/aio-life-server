@@ -10,6 +10,8 @@ import tools.jackson.databind.annotation.JsonSerialize;
 @Data
 public class WardrobeItemPageVO {
     private List<WardrobeItemVO> items;
+    /** 第一页返回当前账号已使用的可见分类 ID，不受筛选限制，后续页为 null。 */
+    private List<Long> usedCategoryIds;
     @JsonSerialize(using = CountSerializer.class)
     private Long total;
     private BigDecimal totalValue;

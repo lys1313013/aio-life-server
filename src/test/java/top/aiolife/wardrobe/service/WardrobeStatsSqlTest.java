@@ -307,6 +307,30 @@ class WardrobeStatsSqlTest {
     }
 
     @Test
+    void 类型栏仅在第一页返回当前账号已用可见分类的字符串ID() {
+        category(11, "衬衫", null, 0);
+        category(12, "衬衫", 7L, 0);
+        category(13, "他人分类", 8L, 0);
+        category(14, "删除分类", null, 1);
+        category(15, "未使用", null, 0);
+        for (long id : List.of(11L, 11L, 12L, 13L, 14L)) item(7L, id, null, null, 0);
+        item(7L, 15L, null, null, 1);
+        item(8L, 15L, null, null, 0);
+        item(7L, null, null, null, 0);
+
+        var query = new WardrobeItemQuery();
+        query.setCategoryId(11L);
+        query.setSeason(List.of("冬"));
+        var page = service.listItems(7L, query);
+        assertTrue(page.getItems().isEmpty());
+        assertEquals(List.of(11L, 12L), page.getUsedCategoryIds());
+        var ids = JsonConfig.apiMapper().valueToTree(page).path("usedCategoryIds");
+        assertEquals("11", ids.get(0).stringValue());
+        query.setPage(2);
+        assertNull(service.listItems(7L, query).getUsedCategoryIds());
+    }
+
+    @Test
     void getStats_空衣柜保留四季零值和空分类() {
         var stats = service.getStats(7L);
 
