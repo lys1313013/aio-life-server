@@ -116,7 +116,9 @@ java -jar target/aio-life-server-1.0.0.jar
 
 Surefire 默认使用 `test` 配置，部分集成测试仍需要已初始化的 PostgreSQL / Redis；应指向隔离测试环境，不能因为启用 `test` profile 就认为数据访问已隔离。配置见 [application-test.yml](src/test/resources/application-test.yml)，CI 环境见 [docker-publish.yml](.github/workflows/docker-publish.yml)。数据库验证与增量测试另见[数据库初始化与验证](docs/数据库初始化与验证.md)，初始化检查通过不能替代已有库升级验证。
 
-CI 通过独立 Flyway Maven 工具初始化业务测试库，并运行 Java 迁移测试；迁移检查与业务测试均通过后才发布镜像。
+CI 只编译一次，生成业务 JAR 以及含主类、测试类和资源的测试归档。[分片脚本](scripts/ci-test-shards.py)按编译出的顶层类分配普通测试，新包默认进入 `platform`。分片使用独立的 PostgreSQL 18、Redis 和 Flyway 初始化流程，直接运行 Maven 的 `dependency:properties` 和 `surefire:test`，保留 Mockito 启动代理。普通分片排除 `integration` 与 `external`，Testcontainers 按关系图谱和其余模块分开执行 `integration`，仍排除 `external`。Flyway 迁移验证独立运行。
+
+非 PR 构建会同时准备单平台 OCI 镜像和验证镜像分层。只有全部分片、迁移验证与镜像探针通过后，发布任务才校验镜像架构和提交 SHA，登录 ACR 并用 Skopeo 将该镜像以 Docker schema 2 格式推送到完整 SHA 和对应发布标签。PR 不构建或推送镜像。
 
 纯文档修改检查差异和链接，无需运行业务测试或构建。业务改动按影响范围验证；数据库、外部服务、真实设备及部署结果分别报告。
 
@@ -157,7 +159,7 @@ docker run -d --name aio-life-server \
 
 两种 Docker 构建均先复制固定 SkyWalking Agent，再按 Spring Boot `dependencies`、`spring-boot-loader`、`snapshot-dependencies`、`application` 分层复制。最终 `/app/app.jar` 是引用外部依赖的精简启动 JAR，不再包含全部依赖；启动命令仍为 `java $JAVA_OPTS -jar app.jar`。解包文件的时间戳归一化，避免同一依赖因重新打包时间不同生成新层。普通业务代码更新只改变应用层；依赖、Agent 或基础镜像升级时，对应层仍需重新下载。首次切换分层布局需要下载新层，后续更新才能复用。
 
-CI 在运行机上用 JDK 21 解包已测试的 JAR，把分层目录作为 Docker 构建上下文。发布前 CI 用同一业务 JAR 生成两个仅探针 class 字节码及 ZIP 时间不同的版本，强制重新解包并对比 OCI 压缩层摘要：只允许 `application` 层变化；同时通过镜像原始入口验证依赖类加载、非 root 用户、`JAVA_OPTS` 以及启用／未启用 Agent 的启动。不连接业务数据库或 OAP。本地复现需要 Docker Buildx、Python 3.11+ 与 JDK 21：
+CI 在运行机上用 JDK 21 解包与测试分片同一次编译生成的 JAR，把分层目录作为 Docker 构建上下文。发布前 CI 用同一业务 JAR 生成两个仅探针 class 字节码及 ZIP 时间不同的版本，强制重新解包并对比 OCI 压缩层摘要：只允许 `application` 层变化；同时通过镜像原始入口验证依赖类加载、非 root 用户、`JAVA_OPTS` 以及启用／未启用 Agent 的启动。不连接业务数据库或 OAP。本地复现需要 Docker Buildx、Python 3.11+ 与 JDK 21：
 
 ```bash
 python3 scripts/verify-image-layers.py --jar target/aio-life-server-1.0.0.jar
@@ -167,7 +169,7 @@ python3 scripts/verify-image-layers.py --jar target/aio-life-server-1.0.0.jar
 
 ### SkyWalking Java Agent
 
-[Dockerfile](Dockerfile)（源码构建）和 [Dockerfile.runtime](Dockerfile.runtime)（CI 已测试 JAR）均从固定版本及镜像摘要的 `apache/skywalking-java-agent:9.8.0-alpine` 构建 Agent 层。两条路径共用 [插件裁剪脚本](scripts/prune-skywalking-plugins.sh)，在复制到 `/opt/skywalking-agent` 之前移除后端用不到的插件，保留现有链路使用的插件、激活组件和 Agent 配置。部署沿用原有环境变量。最终镜像继续使用原 Java 21 基础镜像、非 root 用户和 JVM 内存参数；Agent 默认不加载。
+[Dockerfile](Dockerfile)（源码构建）和 [Dockerfile.runtime](Dockerfile.runtime)（CI 统一编译的 JAR）均从固定版本及镜像摘要的 `apache/skywalking-java-agent:9.8.0-alpine` 构建 Agent 层。两条路径共用 [插件裁剪脚本](scripts/prune-skywalking-plugins.sh)，在复制到 `/opt/skywalking-agent` 之前移除后端用不到的插件，保留现有链路使用的插件、激活组件和 Agent 配置。部署沿用原有环境变量。最终镜像继续使用原 Java 21 基础镜像、非 root 用户和 JVM 内存参数；Agent 默认不加载。
 
 在以下两个时机复核插件裁剪清单。
 

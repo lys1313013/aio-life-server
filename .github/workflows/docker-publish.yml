@@ -12,8 +12,8 @@ on:
       - 'v*'
 
 env:
-  ACR_REGISTRY: ${{ secrets.ALIYUN_ACR_REGISTRY }}
-  ACR_NAMESPACE: ${{ secrets.ALIYUN_ACR_NAMESPACE }}
+  # 仅短时 CI JVM 使用 C1，减少 javac、Maven 和 Spring 上下文的 JIT 启动开销。
+  JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1
   # 在 Maven 下载请求层应对限流，避免重复执行测试或迁移。
   MAVEN_OPTS: >-
     -Daether.connector.http.retryHandler.count=4
@@ -49,25 +49,69 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  package:
+    name: Compile and package once
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      shards: ${{ steps.split.outputs.shards }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Cache application and Flyway dependencies
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-${{ runner.arch }}-maven-package-${{ hashFiles('pom.xml', 'tools/flyway/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-maven-package-
+            ${{ runner.os }}-${{ runner.arch }}-maven-test-
+
+      # 在一个生命周期内编译 main/test 并生成 JAR。后续所有分片直接测试这份字节码。
+      - name: Compile application and tests and package JAR
+        run: mvn -B -ntp package -DskipTests
+
+      - name: Select test shards and archive classpaths
+        id: split
+        run: |
+          python3 scripts/ci-test-shards.py >> "$GITHUB_OUTPUT"
+          tar --zstd -cf "$RUNNER_TEMP/test-classes.tar.zst" target/classes target/test-classes target/ci-tests
+
+      - name: Upload compiled classes
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-classes
+          path: ${{ runner.temp }}/test-classes.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload application JAR
+        uses: actions/upload-artifact@v6
+        with:
+          name: application-jar
+          path: target/*.jar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   test:
-    name: Test (PostgreSQL ${{ matrix.postgresql }}, ${{ matrix.shard }})
+    name: Test (PostgreSQL 18-alpine, ${{ matrix.shard }})
+    needs: package
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - postgresql: '18-alpine'
-            shard: record-api
-            tests: 'top.aiolife.record.api.**,top.aiolife.scheduling.**,top.aiolife.export.**'
-            package: 'true'
-          - postgresql: '18-alpine'
-            shard: record-rest
-            tests: 'top.aiolife.record.service.**,top.aiolife.record.mcp.**,top.aiolife.record.client.**,top.aiolife.record.notification.**,top.aiolife.record.provider.**,top.aiolife.record.weread.**,top.aiolife.record.filter.**,top.aiolife.record.prediction.**,top.aiolife.record.mapper.**,top.aiolife.record.pojo.**,top.aiolife.record.util.**,top.aiolife.record.enums.**,top.aiolife.record.convertor.**,top.aiolife.system.**,top.aiolife.core.**,top.aiolife.database.**,top.aiolife.bankcard.**,top.aiolife.support.**,top.aiolife.docs.**,top.aiolife.capture.**,top.aiolife.relationship.**,top.aiolife.mcp.**,top.aiolife.wardrobe.**,top.aiolife.membership.**'
-            package: 'false'
-          - postgresql: '18-alpine'
-            shard: sso-config
-            tests: 'top.aiolife.sso.**,top.aiolife.config.**,top.aiolife.security.**'
-            package: 'false'
+        shard: ${{ fromJSON(needs.package.outputs.shards) }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -84,7 +128,7 @@ jobs:
       SPRING_PROFILES_ACTIVE: test
     services:
       postgresql:
-        image: postgres:${{ matrix.postgresql }}
+        image: postgres:18-alpine
         env:
           POSTGRES_DB: aio_life
           POSTGRES_USER: aio_life
@@ -119,12 +163,11 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      # 纯测试分片不下载打包插件。打包分片单独保存依赖，首次可复用测试缓存。
       - name: Cache application and Flyway dependencies
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-${{ runner.arch }}-maven-${{ matrix.package == 'true' && 'package' || 'test' }}-${{ hashFiles('pom.xml', 'tools/flyway/pom.xml') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-maven-test-${{ hashFiles('pom.xml', 'tools/flyway/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-maven-package-
             ${{ runner.os }}-${{ runner.arch }}-maven-test-
@@ -140,56 +183,43 @@ jobs:
             org.flywaydb:flyway-maven-plugin:migrate \
             org.flywaydb:flyway-maven-plugin:validate
 
-      - name: Test and package
-        if: matrix.package == 'true'
-        run: mvn package -B -ntp -Dtest='${{ matrix.tests }}' -Dtest.excludedGroups=external,integration
+      - name: Download compiled classes
+        uses: actions/download-artifact@v7
+        with:
+          name: test-classes
+          path: ${{ runner.temp }}
+
+      - name: Restore classes and test selection
+        run: tar --zstd -xf "$RUNNER_TEMP/test-classes.tar.zst"
 
       - name: Test
-        if: matrix.package != 'true'
-        run: mvn test -B -ntp -Dtest='${{ matrix.tests }}' -Dtest.excludedGroups=external,integration
-
-      - name: Upload application JAR
-        if: matrix.package == 'true'
-        uses: actions/upload-artifact@v6
-        with:
-          name: application-jar
-          path: target/*.jar
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
+        run: |
+          tests=$(cat "target/ci-tests/${{ matrix.shard }}")
+          test -n "$tests"
+          mvn -B -ntp org.apache.maven.plugins:maven-dependency-plugin:properties \
+            org.apache.maven.plugins:maven-surefire-plugin:test \
+            -Dtest="$tests" -Dtest.excludedGroups=external,integration
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: surefire-reports-postgresql-${{ matrix.postgresql }}-${{ matrix.shard }}-${{ github.run_number }}
+          name: surefire-reports-postgresql-18-alpine-${{ matrix.shard }}-${{ github.run_number }}
           path: target/surefire-reports/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Set up Docker Buildx for image probe
-        if: matrix.package == 'true' && github.event_name != 'pull_request'
-        uses: docker/setup-buildx-action@v4
-
-      # JAR 就绪后即可检查镜像层；发布仍须等待所有测试及迁移验证。
-      - name: Verify application-only image updates and startup
-        if: matrix.package == 'true' && github.event_name != 'pull_request'
-        run: |
-          python3 scripts/verify-image-layers.py \
-            --jar target/*.jar \
-            --output-dir "$RUNNER_TEMP/image-layer-check"
-
-      - name: Upload image layer verification
-        if: matrix.package == 'true' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v6
-        with:
-          name: image-layer-check-${{ github.sha }}
-          path: ${{ runner.temp }}/image-layer-check/report.json
           if-no-files-found: error
           retention-days: 7
 
   integration-test:
-    name: Integration tests (Testcontainers)
+    name: Integration tests (Testcontainers, ${{ matrix.shard }})
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: neo4j
+            tests: 'top.aiolife.relationship.**'
+          - shard: postgresql
+            tests: '!top.aiolife.relationship.**'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -211,31 +241,45 @@ jobs:
           cache: 'maven'
           cache-dependency-path: pom.xml
 
+      - name: Download compiled classes
+        uses: actions/download-artifact@v7
+        with:
+          name: test-classes
+          path: ${{ runner.temp }}
+
+      - name: Restore classes and test selection
+        run: tar --zstd -xf "$RUNNER_TEMP/test-classes.tar.zst"
+
       - name: Test
-        run: mvn test -B -ntp -Dgroups=integration -Dtest.excludedGroups=external
+        run: |
+          mvn -B -ntp org.apache.maven.plugins:maven-dependency-plugin:properties \
+            org.apache.maven.plugins:maven-surefire-plugin:test \
+            -Dtest='${{ matrix.tests }}' -Dgroups=integration -Dtest.excludedGroups=external
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: surefire-reports-integration-${{ github.run_number }}
+          name: surefire-reports-integration-${{ matrix.shard }}-${{ github.run_number }}
           path: target/surefire-reports/
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 7
 
-  build-and-push:
-    name: Build & Push Docker Image
+  image:
+    name: Prepare and verify runtime image
     if: github.event_name != 'pull_request'
-    needs: [test, integration-test, flyway-migrations]
+    needs: package
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
-
+    outputs:
+      tags: ${{ steps.meta.outputs.tags }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Download tested application JAR
+      - name: Download application JAR
         uses: actions/download-artifact@v7
         with:
           name: application-jar
@@ -255,18 +299,11 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Log in to Alibaba Cloud ACR
-        uses: docker/login-action@v4
-        with:
-          registry: ${{ env.ACR_REGISTRY }}
-          username: ${{ secrets.ALIYUN_ACR_USERNAME }}
-          password: ${{ secrets.ALIYUN_ACR_PASSWORD }}
-
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ env.ACR_REGISTRY }}/${{ env.ACR_NAMESPACE }}/aio-life-server
+          images: aio-life-server
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
@@ -278,19 +315,82 @@ jobs:
             org.opencontainers.image.description=AIO Life Service Backend (Spring Boot 4 / Java 21)
             org.opencontainers.image.vendor=lys1313013
 
-      - name: Build and push Docker image
+      # 构建阶段不登录 ACR，只输出本次运行的单平台镜像。探针复用同一个 BuildKit。
+      - name: Build runtime image without publishing
         uses: docker/build-push-action@v7
         with:
           context: ${{ runner.temp }}/server-image
           file: Dockerfile.runtime
-          push: true
           platforms: linux/amd64
-          # 关闭 attestation，避免阿里云 ACR 拒绝 application/vnd.oci.empty.v1+json 类型的 manifest
           provenance: false
           sbom: false
-          tags: |
-            ${{ steps.meta.outputs.tags }}
-            ${{ env.ACR_REGISTRY }}/${{ env.ACR_NAMESPACE }}/aio-life-server:${{ github.sha }}
+          outputs: type=oci,dest=${{ runner.temp }}/runtime-image,tar=false
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=server-runtime
           cache-to: type=gha,scope=server-runtime,mode=min
+
+      - name: Verify application-only image updates and startup
+        run: |
+          python3 scripts/verify-image-layers.py \
+            --jar "$RUNNER_TEMP"/tested-jar/*.jar \
+            --output-dir "$RUNNER_TEMP/image-layer-check"
+
+      - name: Upload image layer verification
+        uses: actions/upload-artifact@v6
+        with:
+          name: image-layer-check-${{ github.sha }}
+          path: ${{ runner.temp }}/image-layer-check/report.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload runtime image
+        uses: actions/upload-artifact@v6
+        with:
+          name: runtime-image
+          path: ${{ runner.temp }}/runtime-image/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  build-and-push:
+    name: Build & Push Docker Image
+    if: github.event_name != 'pull_request'
+    needs: [image, test, integration-test, flyway-migrations]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Download verified runtime image
+        uses: actions/download-artifact@v7
+        with:
+          name: runtime-image
+          path: ${{ runner.temp }}/runtime-image
+
+      # 仅发布任务接触 ACR 凭据。先推完整 SHA，再更新短 SHA、版本或 latest。
+      - name: Push verified image to Alibaba Cloud ACR
+        env:
+          ACR_REGISTRY: ${{ secrets.ALIYUN_ACR_REGISTRY }}
+          ACR_NAMESPACE: ${{ secrets.ALIYUN_ACR_NAMESPACE }}
+          ACR_USERNAME: ${{ secrets.ALIYUN_ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ALIYUN_ACR_PASSWORD }}
+          IMAGE_TAGS: ${{ needs.image.outputs.tags }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="oci:$RUNNER_TEMP/runtime-image"
+          skopeo inspect --config "$image" | jq -e --arg sha "$GITHUB_SHA" '
+            .os == "linux" and .architecture == "amd64" and .config.Labels["org.opencontainers.image.revision"] == $sha'
+          umask 077
+          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/acr-auth.json"
+          trap 'rm -f "$REGISTRY_AUTH_FILE"' EXIT
+          printf '{}' > "$REGISTRY_AUTH_FILE"
+          printf '%s' "$ACR_PASSWORD" | skopeo login --username "$ACR_USERNAME" --password-stdin "$ACR_REGISTRY"
+          unset ACR_PASSWORD
+          test -n "$IMAGE_TAGS"
+          # ACR 使用 Docker schema 2 单平台 manifest。只传输仓库中尚不存在的层。
+          mapfile -t tags <<< "$IMAGE_TAGS"
+          for tag in "aio-life-server:$GITHUB_SHA" "${tags[@]}"; do
+            skopeo copy --retry-times 2 --format v2s2 \
+              "$image" "docker://$ACR_REGISTRY/$ACR_NAMESPACE/$tag"
+          done
