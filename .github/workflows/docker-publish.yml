@@ -12,10 +12,9 @@ on:
       - 'v*'
 
 env:
-  # 仅短时 CI JVM 使用 C1，减少 javac、Maven 和 Spring 上下文的 JIT 启动开销。
-  JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1
   # 在 Maven 下载请求层应对限流，避免重复执行测试或迁移。
   MAVEN_OPTS: >-
+    -XX:TieredStopAtLevel=1
     -Daether.connector.http.retryHandler.count=4
     -Daether.connector.http.retryHandler.interval=15000
 
@@ -56,10 +55,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout repository
+      - &checkout
+        name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Set up JDK 21
+      - &jdk
+        name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
           java-version: '21'
@@ -108,7 +109,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [record-api, export-notification, record-service, config, sso, platform]
+        shard: [record-api, fixtures, record-service, config, sso, auth-http, platform]
     timeout-minutes: 10
     permissions:
       contents: read
@@ -152,14 +153,8 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
-        with:
-          java-version: '21'
-          distribution: 'temurin'
+      - *checkout
+      - *jdk
 
       - name: Cache application and Flyway dependencies
         uses: actions/cache@v5
@@ -181,18 +176,21 @@ jobs:
             org.flywaydb:flyway-maven-plugin:migrate \
             org.flywaydb:flyway-maven-plugin:validate
 
-      - name: Wait for compiled artifacts
+      - &wait-package
+        name: Wait for compiled artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/wait-ci-package.sh
 
-      - name: Download compiled classes
+      - &download-classes
+        name: Download compiled classes
         uses: actions/download-artifact@v7
         with:
           name: test-classes
           path: ${{ runner.temp }}
 
-      - name: Restore classes and test selection
+      - &restore-classes
+        name: Restore classes and test selection
         run: tar --zstd -xf "$RUNNER_TEMP/test-classes.tar.zst"
 
       - name: Test
@@ -235,8 +233,7 @@ jobs:
       AIO_LIFE_CBTI_ENABLED: 'false'
       SPRING_PROFILES_ACTIVE: test
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      - *checkout
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -249,19 +246,9 @@ jobs:
       - name: Preload Testcontainers image
         run: docker pull "${{ matrix.image }}"
 
-      - name: Wait for compiled artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/wait-ci-package.sh
-
-      - name: Download compiled classes
-        uses: actions/download-artifact@v7
-        with:
-          name: test-classes
-          path: ${{ runner.temp }}
-
-      - name: Restore classes and test selection
-        run: tar --zstd -xf "$RUNNER_TEMP/test-classes.tar.zst"
+      - *wait-package
+      - *download-classes
+      - *restore-classes
 
       - name: Test
         run: |
@@ -279,7 +266,7 @@ jobs:
           retention-days: 7
 
   image:
-    name: Prepare and verify runtime image
+    name: Prepare runtime image
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -289,16 +276,11 @@ jobs:
     outputs:
       tags: ${{ steps.meta.outputs.tags }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      - *checkout
+      - *jdk
 
-      - name: Set up JDK 21 for layer extraction
-        uses: actions/setup-java@v5
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Set up Docker Buildx
+      - &buildx
+        name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
       - name: Extract Docker metadata
@@ -317,12 +299,10 @@ jobs:
             org.opencontainers.image.description=AIO Life Service Backend (Spring Boot 4 / Java 21)
             org.opencontainers.image.vendor=lys1313013
 
-      - name: Wait for compiled artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/wait-ci-package.sh
+      - *wait-package
 
-      - name: Download application JAR
+      - &download-jar
+        name: Download application JAR
         uses: actions/download-artifact@v7
         with:
           name: application-jar
@@ -333,7 +313,7 @@ jobs:
           sh scripts/extract-image-layers.sh "$RUNNER_TEMP"/tested-jar/*.jar "$RUNNER_TEMP/server-image"
           install -D -m 0644 scripts/prune-skywalking-plugins.sh "$RUNNER_TEMP/server-image/scripts/prune-skywalking-plugins.sh"
 
-      # 构建阶段不登录 ACR，只输出本次运行的单平台镜像。探针复用同一个 BuildKit。
+      # 构建阶段不登录 ACR，只输出本次运行的单平台镜像。
       - name: Build runtime image without publishing
         uses: docker/build-push-action@v7
         with:
@@ -346,6 +326,30 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=server-runtime
           cache-to: type=gha,scope=server-runtime,mode=min
+
+      - name: Upload runtime image
+        uses: actions/upload-artifact@v6
+        with:
+          name: runtime-image
+          path: ${{ runner.temp }}/runtime-image/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  image-check:
+    name: Verify image layers and startup
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - *checkout
+      - *jdk
+      - *buildx
+      - *wait-package
+      - *download-jar
 
       - name: Verify application-only image updates and startup
         run: |
@@ -361,19 +365,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Upload runtime image
-        uses: actions/upload-artifact@v6
-        with:
-          name: runtime-image
-          path: ${{ runner.temp }}/runtime-image/
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 1
-
   build-and-push:
     name: Build & Push Docker Image
     if: github.event_name != 'pull_request'
-    needs: [package, image, test, integration-test, flyway-migrations]
+    needs: [package, image, image-check, test, integration-test, flyway-migrations]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

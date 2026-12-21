@@ -88,6 +88,8 @@ def oci_image(path):
         manifest = blob(index["manifests"][0])
         config = blob(manifest["config"])
         history = [item for item in config["history"] if not item.get("empty_layer")]
+        if not all(layer["mediaType"].endswith("+gzip") for layer in manifest["layers"]):
+            raise AssertionError("Expected gzip-compressed OCI layers")
         if len(history) != len(manifest["layers"]):
             raise AssertionError("Layer/history count mismatch")
         return [(layer, item["created_by"]) for layer, item in zip(manifest["layers"], history)]
@@ -117,11 +119,13 @@ def main():
         context.mkdir(exist_ok=True)
         probe_jar(original, context / "app.jar", bytecode, variant)
         oci = output / f"{variant}.oci.tar"
+        # 保留 OCI 层描述和压缩摘要，同时写入 docker load 需要的 manifest.json。
         command = ["docker", "buildx", "build", "--platform", args.platform,
                    "--provenance=false", "--sbom=false", "--progress=plain",
-                   "--file", str(ROOT / "Dockerfile.runtime"), "--output", f"type=oci,dest={oci}"]
+                   "--file", str(ROOT / "Dockerfile.runtime"),
+                   "--output", f"type=docker,oci-mediatypes=true,dest={oci}"]
         if variant == "B":
-            command.extend(["--tag", tag, "--output", "type=docker"])
+            command.extend(["--tag", tag])
         if args.builder:
             command.extend(["--builder", args.builder])
         with tempfile.TemporaryDirectory(dir=context) as build_context:
@@ -160,7 +164,9 @@ def main():
             raise AssertionError("Missing agent, dependencies or application layer")
 
         # 使用镜像原始入口和真实依赖，验证精简 JAR、非 root、JAVA_OPTS 与 Agent 加载。
-        for agent in (False, True):
+        run(["docker", "image", "load", "--input", str(output / "B.oci.tar")])
+
+        def verify_startup(agent):
             container = "aio-life-layer-probe-" + uuid.uuid4().hex
             command = ["docker", "run", "--rm", "--name", container,
                        "--network", "none", "--platform", args.platform,
@@ -184,6 +190,8 @@ def main():
             if agent and "SkyWalking agent version:" not in result.stderr + result.stdout:
                 raise AssertionError("Agent was not loaded")
             print(f"PASS entrypoint, dependencies, appuser, JAVA_OPTS; agent={agent}", flush=True)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            list(executor.map(verify_startup, (False, True)))
         report["smoke"] = {"without_agent": "passed", "with_agent": "passed"}
         with original.open("rb") as jar_file:
             report["input_jar_sha256"] = hashlib.file_digest(jar_file, "sha256").hexdigest()

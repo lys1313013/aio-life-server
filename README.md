@@ -116,7 +116,7 @@ java -jar target/aio-life-server-1.0.0.jar
 
 Surefire 默认使用 `test` 配置，部分集成测试仍需要已初始化的 PostgreSQL / Redis；应指向隔离测试环境，不能因为启用 `test` profile 就认为数据访问已隔离。配置见 [application-test.yml](src/test/resources/application-test.yml)，CI 环境见 [docker-publish.yml](.github/workflows/docker-publish.yml)。数据库验证与增量测试另见[数据库初始化与验证](docs/数据库初始化与验证.md)，初始化检查通过不能替代已有库升级验证。
 
-CI 只编译一次，生成业务 JAR 以及含主类、测试类和资源的测试归档。[分片脚本](scripts/ci-test-shards.py)按编译出的顶层类分配普通测试，新包默认进入 `platform`。各作业与编译并行准备环境，下载产物前由[等待脚本](scripts/wait-ci-package.sh)核对本次运行中编译作业的结果。普通分片使用独立的 PostgreSQL 18、Redis 和 Flyway 初始化流程，直接运行 Maven 的 `dependency:properties` 和 `surefire:test`，保留 Mockito 启动代理。普通分片排除 `integration` 与 `external`，Testcontainers 按关系图谱和其余模块分开执行 `integration`，仍排除 `external`。Flyway 迁移验证独立运行。
+CI 只编译一次，生成业务 JAR 以及含主类、测试类和资源的测试归档。[分片脚本](scripts/ci-test-shards.py)按编译出的顶层类分配普通测试，共享 `AttachmentDatabaseFixture` 的测试归入同一分片，新包默认进入 `platform`。各作业与编译并行准备环境，下载产物前由[等待脚本](scripts/wait-ci-package.sh)核对本次运行中编译作业的结果。普通分片使用独立的 PostgreSQL 18、Redis 和 Flyway 初始化流程，直接运行 Maven 的 `dependency:properties` 和 `surefire:test`，保留 Mockito 启动代理。普通分片排除 `integration` 与 `external`，Testcontainers 按关系图谱和其余模块分开执行 `integration`，仍排除 `external`。Flyway 迁移验证独立运行。
 
 非 PR 构建会同时准备单平台 OCI 镜像和验证镜像分层。只有全部分片、迁移验证与镜像探针通过后，发布任务才校验镜像架构和提交 SHA，登录 ACR 并用 Skopeo 以 Docker schema 2 格式先推送完整 SHA，再并行推送其他标签并核对摘要。PR 不构建或推送镜像。
 
@@ -159,7 +159,7 @@ docker run -d --name aio-life-server \
 
 两种 Docker 构建均先复制固定 SkyWalking Agent，再按 Spring Boot `dependencies`、`spring-boot-loader`、`snapshot-dependencies`、`application` 分层复制。最终 `/app/app.jar` 是引用外部依赖的精简启动 JAR，不再包含全部依赖；启动命令仍为 `java $JAVA_OPTS -jar app.jar`。解包文件的时间戳归一化，避免同一依赖因重新打包时间不同生成新层。普通业务代码更新只改变应用层；依赖、Agent 或基础镜像升级时，对应层仍需重新下载。首次切换分层布局需要下载新层，后续更新才能复用。
 
-CI 在运行机上用 JDK 21 解包与测试分片同一次编译生成的 JAR，把分层目录作为 Docker 构建上下文。发布前 CI 用同一业务 JAR 生成两个仅探针 class 字节码及 ZIP 时间不同的版本，强制重新解包并对比 OCI 压缩层摘要：只允许 `application` 层变化；同时通过镜像原始入口验证依赖类加载、非 root 用户、`JAVA_OPTS` 以及启用／未启用 Agent 的启动。不连接业务数据库或 OAP。本地复现需要 Docker Buildx、Python 3.11+ 与 JDK 21：
+CI 在运行机上用 JDK 21 解包与测试分片同一次编译生成的 JAR，把分层目录作为 Docker 构建上下文。发布前 CI 用同一业务 JAR 生成两个仅探针 class 字节码及 ZIP 时间不同的版本，强制重新解包并对比 OCI 压缩层摘要：只允许 `application` 层变化；直接加载对比后的 B 归档，通过镜像原始入口验证依赖类加载、非 root 用户、`JAVA_OPTS` 以及启用／未启用 Agent 的启动。不连接业务数据库或 OAP。本地复现需要 Docker Buildx、Python 3.11+ 与 JDK 21：
 
 ```bash
 python3 scripts/verify-image-layers.py --jar target/aio-life-server-1.0.0.jar
