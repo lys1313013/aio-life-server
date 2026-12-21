@@ -37,6 +37,17 @@ public class SysFileController {
     @Operation(summary = "上传文件")
     @PostMapping("/upload")
     public ApiResponse<AttachmentVO> upload(@RequestParam("file") MultipartFile file,
+                                      @Parameter(description = "文件用途，必须传对应的英文值："
+                                              + "wardrobe_item_cover（衣物图片）、household_item_cover（生活用品图片）、"
+                                              + "device_cover（设备图片）、movie_cover（影视封面）、read_cover（阅读封面）、"
+                                              + "avatar（头像）、bank_card_face（银行卡卡面）、"
+                                              + "bank_card_template_face（银行卡模板卡面，仅管理员）、"
+                                              + "feedback（反馈附件）、feedback_comment（反馈评论附件）、"
+                                              + "honor_record（荣誉附件）、event_record（事件附件）。"
+                                              + "CBTI 人格图片须使用 CBTI 管理上传接口。上传返回的文件 ID 需通过对应业务接口绑定。",
+                                              schema = @Schema(allowableValues = {"wardrobe_item_cover", "household_item_cover",
+                                                      "device_cover", "movie_cover", "read_cover", "avatar", "bank_card_face",
+                                                      "bank_card_template_face", "feedback", "feedback_comment", "honor_record", "event_record"}))
                                       @RequestParam("bizType") String bizType) {
         return ApiResponse.success(fileAccessService.upload(file, bizType));
     }

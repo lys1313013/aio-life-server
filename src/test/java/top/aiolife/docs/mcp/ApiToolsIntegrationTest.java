@@ -15,6 +15,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -45,6 +47,7 @@ import top.aiolife.membership.service.MembershipRecordWriteService;
 import top.aiolife.record.api.CbtiAdminController;
 import top.aiolife.record.api.SysFileController;
 import top.aiolife.record.api.TimeRecordController;
+import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.service.FileAccessService;
 import top.aiolife.record.service.FilePreviewGuard;
@@ -60,6 +63,7 @@ import top.aiolife.sso.service.IApiKeyLogService;
 import top.aiolife.sso.service.IApiKeyService;
 import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.sso.service.SecondaryLockMenuResolver;
+import top.aiolife.sso.service.SecondaryLockPolicy;
 import top.aiolife.sso.service.UserLastActiveStore;
 import top.aiolife.sso.util.SecondaryLockSession;
 import top.aiolife.wardrobe.api.WardrobeController;
@@ -154,6 +158,30 @@ class ApiToolsIntegrationTest {
         var result = call("api_query", Map.of("operationId", id.get("operationId"), "query", Map.of("keyword", "黑色")), false);
         assertEquals("9007199254740993", result.at("/items/0/id").stringValue());
         verify(items).listItems(42L, query);
+    }
+
+    @Test
+    void 上传接口描述列出已登记的业务类型和用途() throws Exception {
+        var detail = call("api_describe", Map.of("operationId", "post_file_upload"), false);
+        var parameters = detail.at("/definition/paths/~1file~1upload/post/parameters");
+        var parameter = StreamSupport.stream(parameters.spliterator(), false)
+                .filter(item -> "bizType".equals(item.path("name").asString()))
+                .findFirst().orElseThrow();
+        var values = StreamSupport.stream(parameter.at("/schema/enum").spliterator(), false)
+                .map(JsonNode::asString).collect(Collectors.toSet());
+        var expected = java.util.Arrays.stream(AttachmentBizType.values())
+                .filter(type -> type != AttachmentBizType.CBTI_PERSONALITY)
+                .map(AttachmentBizType::getBizType).collect(Collectors.toSet());
+        assertEquals(expected, values);
+        var description = parameter.path("description").asString();
+        for (var value : expected) {
+            assertTrue(description.contains(value), value);
+            SecondaryLockPolicy.attachmentMenu(value);
+        }
+        assertTrue(description.contains("wardrobe_item_cover（衣物图片）"));
+        assertTrue(description.contains("仅管理员"));
+        assertTrue(description.contains("CBTI 管理上传接口"));
+        assertTrue(description.contains("业务接口绑定"));
     }
 
     @Test
