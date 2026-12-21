@@ -13,9 +13,9 @@ def shard(name):
     if source.is_file() and "extends AttachmentDatabaseFixture" in source.read_text():
         return "fixtures"
     name = name.removeprefix("top.aiolife.")
-    if name.startswith("record.api."):
+    if name.startswith(("record.api.", "scheduling.")):
         return "record-api"
-    if name.startswith(("export.", "scheduling.", "record.notification.")):
+    if name.startswith(("export.", "record.notification.")):
         return "fixtures"
     if name.startswith("record."):
         return "record-service"

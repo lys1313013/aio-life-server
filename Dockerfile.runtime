@@ -5,7 +5,7 @@ FROM apache/skywalking-java-agent:9.8.0-alpine@sha256:805086f04157b5e9046854fe38
 RUN --mount=type=bind,source=scripts/prune-skywalking-plugins.sh,target=/tmp/prune-skywalking-plugins.sh \
     sh /tmp/prune-skywalking-plugins.sh /skywalking/agent/plugins
 
-FROM amazoncorretto:21.0.13-alpine3.24@sha256:d942d2e3e0f480c076ec10d03deac7444dc717bc25bb3e2bc5373676b7b6c406
+FROM amazoncorretto:21.0.13-alpine3.24@sha256:d942d2e3e0f480c076ec10d03deac7444dc717bc25bb3e2bc5373676b7b6c406 AS runtime-base
 
 RUN apk add --no-cache curl tzdata fontconfig ttf-dejavu \
     && cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
@@ -24,6 +24,9 @@ RUN addgroup -g 1001 -S appgroup \
 
 # 固定 Agent 必须先于任何应用层，避免代码更新使其复制层失效。
 COPY --from=skywalking-agent --chown=appuser:appgroup /skywalking/agent/ /opt/skywalking-agent/
+
+# 探针作业可以在 JAR 就绪前准备上面的固定层。
+FROM runtime-base
 # 解包时间归一化，避免重新打包时依赖目录时间戳改变层摘要。
 COPY --chown=appuser:appgroup /extracted/dependencies/ ./
 COPY --chown=appuser:appgroup /extracted/spring-boot-loader/ ./

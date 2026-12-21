@@ -180,7 +180,7 @@ jobs:
         name: Wait for compiled artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/wait-ci-package.sh
+        run: bash scripts/wait-ci-package.sh "Upload compiled classes"
 
       - &download-classes
         name: Download compiled classes
@@ -218,9 +218,12 @@ jobs:
         include:
           - shard: neo4j
             image: neo4j:5.26.0
+            forks: 1
             tests: 'top.aiolife.relationship.**'
           - shard: postgresql
             image: postgres:18-alpine
+            # 测试类自建独立容器，分到两个 JVM，避免不同 MyBatis 配置共享静态缓存。
+            forks: 2
             tests: '!top.aiolife.relationship.**'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -254,7 +257,7 @@ jobs:
         run: |
           mvn -B -ntp org.apache.maven.plugins:maven-dependency-plugin:properties \
             org.apache.maven.plugins:maven-surefire-plugin:test \
-            -Dtest='${{ matrix.tests }}' -Dgroups=integration -Dtest.excludedGroups=external
+            -DforkCount=${{ matrix.forks }} -Dtest='${{ matrix.tests }}' -Dgroups=integration -Dtest.excludedGroups=external
 
       - name: Upload test reports
         if: always()
@@ -299,7 +302,11 @@ jobs:
             org.opencontainers.image.description=AIO Life Service Backend (Spring Boot 4 / Java 21)
             org.opencontainers.image.vendor=lys1313013
 
-      - *wait-package
+      - &wait-jar
+        name: Wait for application JAR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/wait-ci-package.sh "Upload application JAR"
 
       - &download-jar
         name: Download application JAR
@@ -348,7 +355,11 @@ jobs:
       - *checkout
       - *jdk
       - *buildx
-      - *wait-package
+      - name: Prepare fixed layers while Maven compiles
+        run: |
+          docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+            --file Dockerfile.runtime --target runtime-base --load --tag aio-life-probe-base .
+      - *wait-jar
       - *download-jar
 
       - name: Verify application-only image updates and startup
@@ -400,14 +411,18 @@ jobs:
           printf '{}' > "$REGISTRY_AUTH_FILE"
           printf '%s' "$ACR_PASSWORD" | skopeo login --username "$ACR_USERNAME" --password-stdin "$ACR_REGISTRY"
           unset ACR_PASSWORD
-          test -n "$IMAGE_TAGS"
+          # v* 中不符合语义化版本的标签仍按原规则只发布完整 SHA。
+          [[ -n "$IMAGE_TAGS" || "$GITHUB_REF" == refs/tags/v* ]]
           # ACR 使用 Docker schema 2 单平台 manifest。只传输仓库中尚不存在的层。
           publish_tag() {
             skopeo copy --retry-times 2 --image-parallel-copies 10 --format v2s2 \
               --digestfile "$RUNNER_TEMP/$2.digest" "$image" "docker://$ACR_REGISTRY/$ACR_NAMESPACE/$1"
           }
           publish_tag "aio-life-server:$GITHUB_SHA" sha
-          mapfile -t tags <<< "$IMAGE_TAGS"
+          tags=()
+          if [[ -n "$IMAGE_TAGS" ]]; then
+            mapfile -t tags <<< "$IMAGE_TAGS"
+          fi
           pids=()
           for i in "${!tags[@]}"; do
             publish_tag "${tags[$i]}" "$i" &
