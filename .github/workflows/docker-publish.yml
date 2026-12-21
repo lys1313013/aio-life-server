@@ -376,7 +376,20 @@ jobs:
           cache-from: type=gha,scope=server-runtime
           cache-to: type=gha,scope=server-runtime,mode=min
 
-      - name: Upload runtime image
+      - name: Separate reusable OCI layers from application
+        run: python3 scripts/split-oci-layers.py "$RUNNER_TEMP/runtime-image" "$RUNNER_TEMP/runtime-layers"
+
+      # 完整备份仅存放在本次运行，ACR 已有对应层时发布作业无需下载。
+      - name: Upload fallback layers
+        uses: actions/upload-artifact@v6
+        with:
+          name: runtime-layers
+          path: ${{ runner.temp }}/runtime-layers/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload application layer and OCI metadata
         uses: actions/upload-artifact@v6
         with:
           name: runtime-image
@@ -425,9 +438,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
+      actions: read
     steps:
-      - name: Download verified runtime image
+      - name: Download application layer and OCI metadata
         uses: actions/download-artifact@v7
         with:
           name: runtime-image
@@ -436,6 +449,7 @@ jobs:
       # 仅发布任务接触 ACR 凭据。先推完整 SHA，再更新短 SHA、版本或 latest。
       - name: Push verified image to Alibaba Cloud ACR
         env:
+          GH_TOKEN: ${{ github.token }}
           ACR_REGISTRY: ${{ secrets.ALIYUN_ACR_REGISTRY }}
           ACR_NAMESPACE: ${{ secrets.ALIYUN_ACR_NAMESPACE }}
           ACR_USERNAME: ${{ secrets.ALIYUN_ACR_USERNAME }}
@@ -460,7 +474,21 @@ jobs:
             skopeo copy --retry-times 2 --image-parallel-copies 10 --format v2s2 \
               --digestfile "$RUNNER_TEMP/$2.digest" "$image" "docker://$ACR_REGISTRY/$ACR_NAMESPACE/$1"
           }
-          publish_tag "aio-life-server:$GITHUB_SHA" sha
+          # Skopeo 先在目标仓库按摘要查层，只有缺失时才读取对应的本地 blob。
+          # 新仓库或升级基础镜像/依赖时补齐同一次构建的层。鉴权和网络错误直接报错。
+          log="$RUNNER_TEMP/push-sha.log"
+          if ! publish_tag "aio-life-server:$GITHUB_SHA" sha 2>"$log"; then
+            if ! grep -Fq "$RUNNER_TEMP/runtime-image/blobs/sha256/" "$log" ||
+               ! grep -Fq "no such file or directory" "$log"; then
+              cat "$log" >&2
+              exit 1
+            fi
+            echo "Registry needs additional layers. Restoring this run's fallback artifact."
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              --name runtime-layers --dir "$RUNNER_TEMP/runtime-layers"
+            mv -n "$RUNNER_TEMP"/runtime-layers/blobs/sha256/* "$RUNNER_TEMP/runtime-image/blobs/sha256/"
+            publish_tag "aio-life-server:$GITHUB_SHA" sha
+          fi
           tags=()
           if [[ -n "$IMAGE_TAGS" ]]; then
             mapfile -t tags <<< "$IMAGE_TAGS"
