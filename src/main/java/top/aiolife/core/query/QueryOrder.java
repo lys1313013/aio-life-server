@@ -6,7 +6,7 @@ import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import org.apache.ibatis.reflection.property.PropertyNamer;
 
-/** 显式定义可空字段的排序：正序空值在前，倒序空值在后；字段只取实体映射。 */
+/** 显式定义可空字段的排序：字段只取实体映射。 */
 public final class QueryOrder {
     private QueryOrder() {}
 
@@ -14,6 +14,12 @@ public final class QueryOrder {
     public static <T> LambdaQueryWrapper<T> descNullsLast(
             LambdaQueryWrapper<T> wrapper, SFunction<T, ?>... columns) {
         return append(wrapper, " DESC NULLS LAST", columns);
+    }
+
+    @SafeVarargs
+    public static <T> LambdaQueryWrapper<T> ascNullsLast(
+            LambdaQueryWrapper<T> wrapper, SFunction<T, ?>... columns) {
+        return append(wrapper, " ASC NULLS LAST", columns);
     }
 
     @SafeVarargs

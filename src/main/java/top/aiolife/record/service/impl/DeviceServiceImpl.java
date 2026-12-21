@@ -2,6 +2,7 @@ package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.enums.SqlKeyword;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.stereotype.Service;
@@ -9,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import top.aiolife.core.exception.ApiException;
+import top.aiolife.core.constant.ItemRating;
 import top.aiolife.core.constant.ResponseCodeConst;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +50,17 @@ public class DeviceServiceImpl extends ServiceImpl<IDeviceMapper, DeviceEntity> 
             IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(condition.getName()), condition.getName(),
                     DeviceEntity::getName);
             applyFilters(wrapper, condition);
+            if (condition.getSort() != null) {
+                // 未评分和未填价格始终排最后，零元参与正常排序。
+                switch (condition.getSort()) {
+                    case RATING_DESC -> wrapper.getExpression().add(SqlKeyword.ORDER_BY,
+                            () -> "NULLIF(rating, " + ItemRating.UNRATED + ") DESC NULLS LAST");
+                    case RATING_ASC -> wrapper.getExpression().add(SqlKeyword.ORDER_BY,
+                            () -> "NULLIF(rating, " + ItemRating.UNRATED + ") ASC NULLS LAST");
+                    case PRICE_DESC -> QueryOrder.descNullsLast(wrapper, DeviceEntity::getPurchasePrice);
+                    case PRICE_ASC -> QueryOrder.ascNullsLast(wrapper, DeviceEntity::getPurchasePrice);
+                }
+            }
         }
         QueryOrder.descNullsLast(wrapper, DeviceEntity::getPurchaseDate).orderByDesc(DeviceEntity::getId);
         Page<DeviceEntity> result = baseMapper.selectPage(new Page<>(page, pageSize), wrapper);

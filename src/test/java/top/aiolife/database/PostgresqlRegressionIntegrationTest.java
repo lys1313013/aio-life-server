@@ -95,6 +95,7 @@ import top.aiolife.record.pojo.entity.HonorRecordEntity;
 import top.aiolife.record.pojo.entity.MilestoneEntity;
 import top.aiolife.record.pojo.entity.TaskEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
+import top.aiolife.record.enums.DeviceSort;
 import top.aiolife.record.pojo.query.DeviceQuery;
 import top.aiolife.record.pojo.query.ExpenseQuery;
 import top.aiolife.record.pojo.query.IncomeQuery;
@@ -833,6 +834,30 @@ class PostgresqlRegressionIntegrationTest {
         assertTrue(updated("sys_user", 42).isAfter(OLD_TIME));
         assertEquals(99L, mapper(UserMapper.class).selectById(42).getUpdateUser());
         assertEquals(created, mapper(UserMapper.class).selectById(42).getCreateTime());
+    }
+
+    @Test void 设备喜爱度和价格先排序再分页且未填写排最后() {
+        jdbc.update("""
+                INSERT INTO device(id,user_id,name,rating,purchase_price) VALUES
+                (1,42,'fixture',5,0),(2,42,'fixture',0,30),
+                (3,42,'fixture',2,NULL),(4,42,'fixture',2,30)
+                """);
+        var service = new top.aiolife.record.service.impl.DeviceServiceImpl(images());
+        ReflectionTestUtils.setField(service, "baseMapper", mapper(IDeviceMapper.class));
+        var expected = java.util.Map.of(
+                DeviceSort.RATING_DESC, List.of(1L, 4L, 3L, 2L),
+                DeviceSort.RATING_ASC, List.of(4L, 3L, 1L, 2L),
+                DeviceSort.PRICE_DESC, List.of(4L, 2L, 1L, 3L),
+                DeviceSort.PRICE_ASC, List.of(1L, 4L, 2L, 3L));
+        expected.forEach((sort, order) -> {
+            var query = new DeviceQuery();
+            query.setSort(sort);
+            var ids = new ArrayList<Long>();
+            for (int page = 1; page <= 2; page++) {
+                service.pageForUser(42L, query, page, 2).getItems().forEach(row -> ids.add(row.getId()));
+            }
+            assertEquals(order, ids, sort.name());
+        });
     }
 
     @Test void 设备空日期放最后且同日期记录跨页不重不漏() {
