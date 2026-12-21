@@ -52,6 +52,7 @@ import top.aiolife.mcp.auth.McpSaTokenScope;
 import top.aiolife.record.api.*;
 import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.mcp.req.TimeRecordDateRangeMcpReq;
+import top.aiolife.record.notification.HomeCardReminderService;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.req.TimeRecordReq;
 import top.aiolife.record.pojo.req.TimeRecordSaveReq;
@@ -138,6 +139,10 @@ public class RecordMcpE2ETest {
             Mockito.when(service.saveTimeRecord(Mockito.anyLong(), Mockito.any()))
                     .thenReturn("2099999999999999999");
             return service;
+        }
+
+        @Bean public HomeCardReminderService homeCardReminderService() {
+            return Mockito.mock(HomeCardReminderService.class);
         }
 
         @Bean @Primary public ThoughtCreationService thoughtCreationService() {
@@ -324,6 +329,7 @@ public class RecordMcpE2ETest {
             definitions.put(name, tool.path("inputSchema"));
         });
         assertTrue(definitions.containsKey("aio_life_skill"));
+        assertTrue(definitions.containsKey("dashboard_pending_reminders"));
         var legacy = mcpClient.listTools().tools();
         assertEquals(legacy.size(), definitions.size());
         for (var tool : legacy) {
