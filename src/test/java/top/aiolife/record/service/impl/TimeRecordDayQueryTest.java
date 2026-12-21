@@ -36,6 +36,7 @@ import top.aiolife.record.pojo.entity.ExerciseRecordEntity;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.req.TimeRecordReq;
 import top.aiolife.record.service.IExerciseRecordService;
+import top.aiolife.record.service.TimeRecordDayCache;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -59,9 +60,11 @@ class TimeRecordDayQueryTest {
         @Bean
         ITimeRecordMapper mapper() { return mock(ITimeRecordMapper.class); }
         @Bean
-        TimeRecordServiceImpl records(ITimeRecordMapper mapper) {
+        TimeRecordDayCache timeRecordDayCache(ITimeRecordMapper mapper) { return new TimeRecordDayCache(mapper); }
+        @Bean
+        TimeRecordServiceImpl records(ITimeRecordMapper mapper, TimeRecordDayCache dayCache) {
             var service = spy(new TimeRecordServiceImpl(mapper, mock(IExerciseRecordService.class),
-                    null, null, null, null, null, null, null));
+                    null, null, null, dayCache, null, null, null));
             ReflectionTestUtils.setField(service, "baseMapper", mapper);
             ReflectionTestUtils.setField(service, "entityClass", TimeRecordEntity.class);
             return service;
@@ -106,6 +109,32 @@ class TimeRecordDayQueryTest {
     }
 
     @Test
+    void testRecommendNext_复用日列表且共享缓存失效后立即读取新增时段() {
+        var first = record(7L, date);
+        first.setStartMinute(0);
+        var next = record(8L, date);
+        next.setStartMinute(600);
+        next.setEndMinute(659);
+        next.setTitle("日列表标题");
+        when(mapper.selectList(anyWrapper())).thenReturn(List.of(first)).thenReturn(List.of(next, first));
+
+        assertEquals(1, service.queryDay(1L, date).size());
+        assertEquals(600, service.recommendNext(1L, date.toString()).getRecommend().getStartMinute());
+        verify(mapper, times(1)).selectList(anyWrapper());
+
+        // 模拟另一实例提交后清除共享缓存，本进程没有收到本地失效通知。
+        caches.getCache("timeRecordDay:v1").evict("1:" + date);
+        var result = service.recommendNext(1L, date.toString());
+        assertEquals(660, result.getRecommend().getStartMinute());
+        assertEquals(0, result.getRecords().getFirst().getStartMinute());
+        assertEquals(next.getCategoryId(), result.getRecords().getLast().getCategoryId());
+        assertNull(result.getRecords().getLast().getTitle());
+        assertNull(result.getRecords().getLast().getId());
+        assertEquals("8", service.queryDay(1L, date).getFirst().getId());
+        verify(mapper, times(2)).selectList(anyWrapper());
+    }
+
+    @Test
     void testEmpty_空列表缓存且事务内绕过缓存() {
         when(mapper.selectList(anyWrapper())).thenReturn(List.of());
         assertTrue(service.queryDay(1L, date).isEmpty());
@@ -114,7 +143,8 @@ class TimeRecordDayQueryTest {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         service.queryDay(1L, date);
         service.queryDay(1L, date);
-        verify(mapper, times(3)).selectList(anyWrapper());
+        service.recommendNext(1L, date.toString());
+        verify(mapper, times(4)).selectList(anyWrapper());
     }
 
     @Test

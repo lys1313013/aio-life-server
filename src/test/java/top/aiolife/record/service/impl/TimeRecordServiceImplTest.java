@@ -2,12 +2,10 @@ package top.aiolife.record.service.impl;
 
 import static top.aiolife.support.MockMatchers.anyWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import cn.dev33.satoken.stp.StpUtil;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentMatchers;
@@ -20,10 +18,11 @@ import top.aiolife.record.mapper.ITimeRecordMapper;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.pojo.req.TimeRecordReq;
-import top.aiolife.record.prediction.RecommendationDataCache;
+import top.aiolife.record.pojo.vo.TimeRecordListVO;
 import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.IReadRecordService;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
+import top.aiolife.record.service.TimeRecordDayCache;
 import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.system.service.IWorkCalendarService;
 
@@ -63,48 +62,33 @@ class TimeRecordServiceImplTest {
     @Mock
     private IMovieService movieService;
 
-    @BeforeEach
-    void setupCache() {
-        ReflectionTestUtils.setField(timeRecordService, "recommendationDataCache",
-                new RecommendationDataCache(15000));
-    }
-
-    @Test
-    void testRecommendType_日历缺失不按星期猜测且不查询历史() {
-        LocalDate date = LocalDate.of(2027, 1, 4);
-        when(calendar.isWorkday(date)).thenReturn(null);
-
-        assertNull(timeRecordService.recommendType(1L, date.toString(), 600));
-        verifyNoInteractions(mapper);
-        verify(calendar, never()).findPreviousComparableDate(any());
-    }
+    @Mock
+    private TimeRecordDayCache dayCache;
 
     @Test
     void testRecommendType_参考日缺失直接返回空分类不再查询高频() {
         LocalDate date = LocalDate.of(2026, 1, 1);
-        when(calendar.isWorkday(date)).thenReturn(false);
         when(calendar.findPreviousComparableDate(date)).thenReturn(null);
         assertNull(timeRecordService.recommendType(1L, date.toString(), 600));
-        verifyNoInteractions(mapper, categories);
+        verifyNoInteractions(mapper, categories, dayCache);
     }
 
     @Test
     void testRecommendType_参考日命中允许延续上一分类() {
         LocalDate date = LocalDate.of(2020, 9, 20);
-        when(calendar.isWorkday(date)).thenReturn(true);
         when(calendar.findPreviousComparableDate(date)).thenReturn(date.minusDays(2));
         visibleCategories(104L);
-        when(mapper.findReferenceRecords(1L, "2020-09-18", 600, 1440))
+        when(dayCache.queryDay(1L, LocalDate.of(2020, 9, 18)))
                 .thenReturn(List.of(referenceRecord(104L)));
         assertEquals(104L, timeRecordService.recommendType(1L, date.toString(), 600));
-        verify(mapper).findReferenceRecords(1L, "2020-09-18", 600, 1440);
+        verify(dayCache).queryDay(1L, date.minusDays(2));
         verifyNoMoreInteractions(mapper);
     }
 
     @Test
     void testRecommendType_隐藏删除分类不能回退且无可用记录时返回空() {
         visibleCategories(104L);
-        when(mapper.findReferenceRecords(1L, "2020-09-18", 600, 1440))
+        when(dayCache.queryDay(1L, LocalDate.of(2020, 9, 18)))
                 .thenReturn(List.of(referenceRecord(999L)));
         assertNull(referenceFallback());
     }
@@ -112,7 +96,7 @@ class TimeRecordServiceImplTest {
     @Test
     void testRecommendType_过滤不可见分类后可采用唯一有效记录() {
         visibleCategories(104L);
-        when(mapper.findReferenceRecords(1L, "2020-09-18", 600, 1440))
+        when(dayCache.queryDay(1L, LocalDate.of(2020, 9, 18)))
                 .thenReturn(List.of(referenceRecord(999L), referenceRecord(104L)));
         assertEquals(104L, referenceFallback());
     }
@@ -120,7 +104,7 @@ class TimeRecordServiceImplTest {
     @Test
     void testRecommendType_重叠记录返回空分类不抛单结果异常() {
         visibleCategories(104L, 105L);
-        when(mapper.findReferenceRecords(1L, "2020-09-18", 600, 1440))
+        when(dayCache.queryDay(1L, LocalDate.of(2020, 9, 18)))
                 .thenReturn(List.of(referenceRecord(104L), referenceRecord(105L)));
         assertNull(referenceFallback());
     }
@@ -129,13 +113,13 @@ class TimeRecordServiceImplTest {
     void testRecommendType_没有可见分类不查询记录() {
         visibleCategories();
         assertNull(referenceFallback());
-        verifyNoInteractions(mapper);
+        verifyNoInteractions(mapper, dayCache);
     }
 
     @Test
     void testRecommendType_参考日没有记录时不猜测分类() {
         visibleCategories(104L);
-        when(mapper.findReferenceRecords(1L, "2020-09-18", 600, 1440)).thenReturn(List.of());
+        when(dayCache.queryDay(1L, LocalDate.of(2020, 9, 18))).thenReturn(List.of());
         assertNull(referenceFallback());
     }
 
@@ -146,22 +130,21 @@ class TimeRecordServiceImplTest {
                 600, LocalDate.of(2020, 9, 21), now));
         assertNull(timeRecordService.recommendFromReferenceDay(1L, LocalDate.of(2020, 9, 18),
                 600, LocalDate.of(2020, 9, 18), now));
-        verifyNoInteractions(mapper, categories);
+        verifyNoInteractions(mapper, categories, dayCache);
     }
 
     @Test
-    void testRecommendType_参考日是今天时仅查已结束记录且缓存区分截止分钟() {
+    void testRecommendType_参考日是今天时按当前分钟过滤同一份日列表() {
         visibleCategories(104L);
         var date = LocalDate.of(2020, 9, 20);
         var now = LocalDateTime.of(2020, 9, 19, 12, 0);
-        when(mapper.findReferenceRecords(1L, "2020-09-19", 600, 720)).thenReturn(List.of());
-        when(mapper.findReferenceRecords(1L, "2020-09-19", 600, 721))
-                .thenReturn(List.of(referenceRecord(104L)));
+        var record = referenceRecord(104L);
+        record.setEndMinute(720);
+        when(dayCache.queryDay(1L, now.toLocalDate())).thenReturn(List.of(record));
         assertNull(timeRecordService.recommendFromReferenceDay(1L, date, 600, now.toLocalDate(), now));
         assertEquals(104L, timeRecordService.recommendFromReferenceDay(1L, date, 600, now.toLocalDate(), now.plusMinutes(1)));
         assertNull(timeRecordService.recommendFromReferenceDay(1L, date, 720, now.toLocalDate(), now));
-        verify(mapper).findReferenceRecords(1L, "2020-09-19", 600, 720);
-        verify(mapper).findReferenceRecords(1L, "2020-09-19", 600, 721);
+        verify(dayCache, times(2)).queryDay(1L, now.toLocalDate());
         verifyNoMoreInteractions(mapper);
     }
 
@@ -170,17 +153,36 @@ class TimeRecordServiceImplTest {
         TableInfoHelper.initTableInfo(
                 new MapperBuilderAssistant(new MybatisConfiguration(), ""),
                 TimeRecordEntity.class);
-        var service = spy(timeRecordService);
+        ReflectionTestUtils.setField(timeRecordService, "timeRecordDayCache", new TimeRecordDayCache(mapper));
         var previous = createRecord(0, 599);
         previous.setCategoryId(104L);
         doAnswer(invocation -> {
             var query = invocation.<LambdaQueryWrapper<TimeRecordEntity>>getArgument(0);
             assertTrue(query.getSqlSelect().contains("category_id"), "必须查询分类供 Controller 读取");
             return List.of(previous);
-        }).when(service).list(anyWrapper());
-        var result = service.recommendNext(1L, "2020-09-19");
+        }).when(mapper).selectList(anyWrapper());
+        var result = timeRecordService.recommendNext(1L, "2020-09-19");
         assertEquals(600, result.getRecommend().getStartMinute());
         assertEquals(104L, result.getRecords().getFirst().getCategoryId());
+    }
+
+    @Test
+    void testRecommendType_同一时刻重复推荐读取变更后的日列表和可见分类() {
+        visibleCategories(104L, 105L);
+        var before = referenceRecord(105L);
+        before.setEndMinute(599);
+        var after = referenceRecord(105L);
+        after.setStartMinute(601);
+        var exact = referenceRecord(104L);
+        exact.setStartMinute(600);
+        exact.setEndMinute(600);
+        when(dayCache.queryDay(1L, LocalDate.of(2020, 9, 18)))
+                .thenReturn(List.of(before, exact, after))
+                .thenReturn(List.of(referenceRecord(105L)));
+        assertEquals(104L, referenceFallback());
+        assertEquals(105L, referenceFallback());
+        visibleCategories(104L);
+        assertNull(referenceFallback());
     }
 
     private Long referenceFallback() {
@@ -198,8 +200,10 @@ class TimeRecordServiceImplTest {
         when(categories.listUserVisibleCategories(1L)).thenReturn(visible);
     }
 
-    private TimeRecordEntity referenceRecord(Long categoryId) {
-        var record = createRecord(540, 659);
+    private TimeRecordListVO referenceRecord(Long categoryId) {
+        var record = new TimeRecordListVO();
+        record.setStartMinute(540);
+        record.setEndMinute(659);
         record.setCategoryId(categoryId);
         return record;
     }

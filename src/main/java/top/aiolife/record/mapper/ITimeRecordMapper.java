@@ -37,14 +37,4 @@ public interface ITimeRecordMapper extends BaseMapper<TimeRecordEntity> {
         """)
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     List<Long> lockDayIds(@Param("userId") long userId, @Param("date") LocalDate date);
-
-    /**
-     * 查询参考日覆盖目标分钟、且在指定截止分钟前结束的记录。
-     * 返回列表以识别重叠；分类可见性由服务层统一判断。
-     */
-    List<TimeRecordEntity> findReferenceRecords(
-            @Param("userId") long userId,
-            @Param("date") String date,
-            @Param("time") int time,
-            @Param("endBefore") int endBefore);
 }

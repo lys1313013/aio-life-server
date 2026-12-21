@@ -8,7 +8,6 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.CacheManager;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -29,7 +28,6 @@ import top.aiolife.record.pojo.vo.TimeRecordDateRangeVO;
 import top.aiolife.record.pojo.vo.TimeRecordExerciseVO;
 import top.aiolife.record.pojo.vo.TimeRecordListVO;
 import top.aiolife.record.pojo.vo.TimeRecordVO;
-import top.aiolife.record.prediction.RecommendationDataCache;
 import top.aiolife.record.service.*;
 import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.system.service.IWorkCalendarService;
@@ -65,27 +63,14 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     private final IReadRecordService readRecordService;
     private final IMovieService movieService;
     private final IWorkCalendarService workCalendarService;
-    private final RecommendationDataCache recommendationDataCache;
+    private final TimeRecordDayCache timeRecordDayCache;
     private final ITimeTrackerCategoryService timeTrackerCategoryService;
     private final SecondaryLockGuard secondaryLockGuard;
     private final UserDictDataService userDictDataService;
 
     @Override
-    @Cacheable(
-            cacheNames = "timeRecordDay:v1", cacheManager = "cacheManager",
-            key = "#userId + ':' + #date",
-            condition = "!T(org.springframework.transaction.support.TransactionSynchronizationManager).isActualTransactionActive()")
     public List<TimeRecordListVO> queryDay(long userId, LocalDate date) {
-        Objects.requireNonNull(date, "date");
-        List<TimeRecordEntity> records = timeRecordMapper.selectList(new LambdaQueryWrapper<TimeRecordEntity>()
-                .select(TimeRecordEntity::getId, TimeRecordEntity::getDate,
-                        TimeRecordEntity::getCategoryId, TimeRecordEntity::getStartMinute,
-                        TimeRecordEntity::getEndMinute, TimeRecordEntity::getTitle,
-                        TimeRecordEntity::getRelateId, TimeRecordEntity::getRelateType)
-                .eq(TimeRecordEntity::getUserId, userId)
-                .eq(TimeRecordEntity::getDate, date)
-                .orderByDesc(TimeRecordEntity::getUpdateTime, TimeRecordEntity::getId));
-        return RecordApiConvertor.INSTANCE.toTimeRecordListVOList(records);
+        return timeRecordDayCache.queryDay(userId, date);
     }
 
     @Override
@@ -246,7 +231,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         Runnable invalidate = () -> {
             for (LocalDate date : Arrays.stream(dates).filter(Objects::nonNull).distinct().toList()) {
                 try {
-                    var cache = timeRecordCacheManager.getCache("timeRecordDay:v1");
+                    var cache = timeRecordCacheManager.getCache(TimeRecordDayCache.CACHE_NAME);
                     if (cache != null) cache.evict(userId + ":" + date);
                 } catch (RuntimeException exception) {
                     log.warn("Time record cache eviction failed: userId={}, date={}", userId, date, exception);
@@ -575,18 +560,8 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         // time 表示当天的第几分钟：0 为 00:00，1439 为 23:59。
         if (time < 0 || time > 1439) throw new IllegalArgumentException("时间必须在 0 到 1439 之间");
         LocalDate localDate = LocalDate.parse(date);
-        // 根据工作日历识别工作日/非工作日，包含法定节假日和调休补班，不直接按星期推断。
-        Boolean isWorkday = recommendationDataCache.get("workday",
-                () -> workCalendarService.isWorkday(localDate), localDate);
-        if (isWorkday == null) {
-            // 目标日期的日历缺失时直接结束推荐，由 Controller 将 null 转成空字符串。
-            log.info("Time category recommendation completed: userId={}, date={}, minute={}, "
-                    + "source=NONE, reason=WORK_CALENDAR_MISSING, categoryId=null", userId, date, time);
-            return null;
-        }
-        // targetDate 在这里是参考日：严格早于 localDate 的最近一个同类日；日历不完整时可能为 null。
-        LocalDate targetDate = recommendationDataCache.get("comparableDate",
-                () -> workCalendarService.findPreviousComparableDate(localDate), localDate);
+        // 日历服务已处理缺失和不连续的日期，命中参考日缓存时不再额外查工作日。
+        LocalDate targetDate = workCalendarService.findPreviousComparableDate(localDate);
 
         // 尝试参考日同一时刻的记录；没有唯一有效记录则返回 null。
         return recommendFromReferenceDay(userId, localDate, time, targetDate, LocalDateTime.now());
@@ -614,16 +589,16 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         if (minute >= endBefore) {
             return noReferenceRecommendation(userId, date, minute, "REFERENCE_TIME_NOT_PAST");
         }
-        List<TimeTrackerCategoryEntity> categories = recommendationDataCache.get("visibleCategories",
-                () -> timeTrackerCategoryService.listUserVisibleCategories(userId), userId);
+        var categories = timeTrackerCategoryService.listUserVisibleCategories(userId);
         var visibleIds = categories.stream().filter(c -> c.getId() != null && c.getName() != null)
                 .map(TimeTrackerCategoryEntity::getId).collect(Collectors.toSet());
         if (visibleIds.isEmpty()) return noReferenceRecommendation(userId, date, minute, "NO_VISIBLE_CATEGORIES");
 
-        List<TimeRecordEntity> records = recommendationDataCache.get("referenceRecords",
-                () -> timeRecordMapper.findReferenceRecords(userId, reference.toString(), minute, endBefore),
-                userId, reference, minute, endBefore);
-        var candidates = records.stream().filter(record -> visibleIds.contains(record.getCategoryId())).toList();
+        var candidates = queryDay(userId, reference).stream()
+                .filter(row -> row.getStartMinute() >= 0 && row.getStartMinute() <= minute
+                        && row.getEndMinute() >= minute && row.getEndMinute() < endBefore)
+                .filter(row -> visibleIds.contains(row.getCategoryId()))
+                .limit(2).toList();
         if (candidates.size() != 1) {
             return noReferenceRecommendation(userId, date, minute,
                     candidates.isEmpty() ? "NO_VALID_REFERENCE_RECORD" : "OVERLAPPING_REFERENCE_RECORDS");
@@ -646,13 +621,17 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     @Override
     public RecommendNextVO recommendNext(long userId, String date) {
         LocalDate targetDate = LocalDate.parse(date);
-        LambdaQueryWrapper<TimeRecordEntity> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.select(TimeRecordEntity::getStartMinute, TimeRecordEntity::getEndMinute, TimeRecordEntity::getCategoryId)
-                .eq(TimeRecordEntity::getUserId, userId)
-                .eq(TimeRecordEntity::getDate, targetDate);
-        List<TimeRecordEntity> records = new ArrayList<>(recommendationDataCache.get("nextRecords",
-                () -> this.list(queryWrapper), userId, targetDate));
-        
+        List<TimeRecordListVO> day = queryDay(userId, targetDate);
+        // 推荐会按开始时间排序，只复制占用时段和分类，保留日列表原有顺序和推荐响应字段。
+        List<TimeRecordEntity> records = new ArrayList<>(day.size());
+        for (TimeRecordListVO row : day) {
+            TimeRecordEntity record = new TimeRecordEntity();
+            record.setStartMinute(row.getStartMinute());
+            record.setEndMinute(row.getEndMinute());
+            record.setCategoryId(row.getCategoryId());
+            records.add(record);
+        }
+
         TimeRecordEntity recommend = calculateRecommendNext(records, targetDate);
         return RecommendNextVO.builder()
                 .recommend(recommend)

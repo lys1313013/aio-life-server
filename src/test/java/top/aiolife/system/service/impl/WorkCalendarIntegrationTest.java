@@ -5,9 +5,6 @@ import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mockito.Mockito;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.FileSystemResource;
-import top.aiolife.core.mybatis.NumericBooleanTypeHandler;
 import org.springframework.core.io.FileSystemResource;
 import top.aiolife.core.mybatis.NumericBooleanTypeHandler;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -18,7 +15,7 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 import top.aiolife.record.mapper.ITimeRecordMapper;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
-import top.aiolife.record.prediction.RecommendationDataCache;
+import top.aiolife.record.service.TimeRecordDayCache;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
 import top.aiolife.record.service.impl.TimeRecordServiceImpl;
 import top.aiolife.sso.service.SecondaryLockGuard;
@@ -51,7 +48,8 @@ class WorkCalendarIntegrationTest {
         jdbc.execute("""
                 CREATE TABLE time_record (
                     id BIGINT PRIMARY KEY, user_id BIGINT, date DATE, category_id BIGINT,
-                    start_minute INT, end_minute INT, is_deleted INT DEFAULT 0
+                    start_minute INT, end_minute INT, is_deleted INT DEFAULT 0, title TEXT,
+                    relate_id BIGINT, relate_type INT, update_time TIMESTAMP
                 )
                 """);
         jdbc.execute("""
@@ -69,10 +67,10 @@ class WorkCalendarIntegrationTest {
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.getTypeHandlerRegistry().register(NumericBooleanTypeHandler.class);
         configuration.addMapper(IWorkCalendarMapper.class);
+        configuration.addMapper(ITimeRecordMapper.class);
         var factoryBean = new MybatisSqlSessionFactoryBean();
         factoryBean.setDataSource(dataSource);
         factoryBean.setConfiguration(configuration);
-        factoryBean.setMapperLocations(new ClassPathResource("mapper/ITimeRecordMapper.xml"));
         var factory = factoryBean.getObject();
         assertNotNull(factory);
         var redisFactory = new LettuceConnectionFactory("127.0.0.1",
@@ -102,20 +100,21 @@ class WorkCalendarIntegrationTest {
                         category.setName("分类" + id);
                         return category;
                     }).toList());
-            var service = new TimeRecordServiceImpl(timeMapper, null, null, null, calendar, new RecommendationDataCache(15000), categories, Mockito.mock(SecondaryLockGuard.class), null);
+            var service = new TimeRecordServiceImpl(timeMapper, null, null, null, calendar, new TimeRecordDayCache(timeMapper), categories, Mockito.mock(SecondaryLockGuard.class), null);
             ReflectionTestUtils.setField(service, "baseMapper", timeMapper);
             try (var clock = mockStatic(LocalDateTime.class, CALLS_REAL_METHODS)) {
                 var now = LocalDateTime.of(2026, 12, 31, 12, 0);
                 clock.when(LocalDateTime::now).thenReturn(now);
                 assertEquals(104L, service.recommendType(1L, "2026-09-21", 600));
                 assertEquals(105L, service.recommendType(1L, "2026-09-26", 600));
-                assertEquals(1, timeMapper.findReferenceRecords(1L, "2026-09-20", 600, 1440).size());
-                assertTrue(timeMapper.findReferenceRecords(1L, "2026-09-20", 600, 699).isEmpty());
-                assertTrue(timeMapper.findReferenceRecords(1L, "2026-09-19", 600, 1440).isEmpty());
+                assertEquals(2, service.queryDay(1L, date.minusDays(1)).size());
+                assertEquals(104L, service.recommendType(1L, date.toString(), 699));
+                assertEquals(106L, service.recommendType(1L, date.toString(), 700));
+                assertTrue(service.queryDay(1L, date.minusDays(2)).isEmpty());
                 // 单实体查询改为列表，重叠数据不会抛 TooManyResultsException。
                 jdbc.update("INSERT INTO time_record VALUES ('9',1,'2026-09-20',106,600,699,0)");
                 session.clearCache();
-                assertEquals(2, timeMapper.findReferenceRecords(1L, "2026-09-20", 601, 1440).size());
+                assertEquals(3, service.queryDay(1L, date.minusDays(1)).size());
                 assertNull(service.recommendType(1L, "2026-09-21", 601));
             }
 

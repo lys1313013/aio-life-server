@@ -41,7 +41,7 @@ import top.aiolife.record.pojo.req.ExerciseRecordReq;
 import top.aiolife.record.pojo.req.TimeRecordReq;
 import top.aiolife.record.pojo.req.TimeRecordUpdateReq;
 import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
-import top.aiolife.record.prediction.RecommendationDataCache;
+import top.aiolife.record.service.TimeRecordDayCache;
 import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.IReadRecordService;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
@@ -102,7 +102,7 @@ class TimeRecordExercisePersistenceTest {
         var categories = mock(ITimeTrackerCategoryService.class);
         var target = new TimeRecordServiceImpl(mapper, exercises, mock(IReadRecordService.class),
                 mock(IMovieService.class), mock(IWorkCalendarService.class),
-                new RecommendationDataCache(15000), categories, guard, mock(UserDictDataService.class));
+                new TimeRecordDayCache(mapper), categories, guard, mock(UserDictDataService.class));
         ReflectionTestUtils.setField(target, "baseMapper", mapper);
         ReflectionTestUtils.setField(target, "timeRecordCacheManager", new ConcurrentMapCacheManager("timeRecordDay:v1"));
         var proxy = new ProxyFactory(target);
