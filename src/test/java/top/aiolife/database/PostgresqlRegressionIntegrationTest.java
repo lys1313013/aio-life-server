@@ -72,6 +72,7 @@ import top.aiolife.record.service.impl.TaskServiceImpl;
 import top.aiolife.record.mapper.AttachmentBusinessMapper;
 import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.mapper.IDeviceMapper;
+import top.aiolife.record.mapper.IThoughtMapper;
 import top.aiolife.record.mapper.IExpenseMapper;
 import top.aiolife.record.mapper.IExerciseRecordMapper;
 import top.aiolife.record.mapper.IAttachmentMapper;
@@ -94,8 +95,10 @@ import top.aiolife.record.pojo.entity.GoalEntity;
 import top.aiolife.record.pojo.entity.HonorRecordEntity;
 import top.aiolife.record.pojo.entity.MilestoneEntity;
 import top.aiolife.record.pojo.entity.TaskEntity;
+import top.aiolife.record.pojo.entity.ThoughtEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.enums.DeviceSort;
+import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.query.DeviceQuery;
 import top.aiolife.record.pojo.query.ExpenseQuery;
 import top.aiolife.record.pojo.query.IncomeQuery;
@@ -115,7 +118,9 @@ import top.aiolife.record.service.VideoCoverDownloader;
 import top.aiolife.record.service.VideoCoverService;
 import top.aiolife.record.service.VideoCoverStorage;
 import top.aiolife.record.service.impl.AttachmentServiceImpl;
+import top.aiolife.record.service.impl.DeviceServiceImpl;
 import top.aiolife.record.service.impl.ExerciseRecordServiceImpl;
+import top.aiolife.record.service.impl.ThoughtServiceImpl;
 import top.aiolife.record.service.impl.TimeRecordServiceImpl;
 import top.aiolife.record.service.impl.MilestoneServicesImpl;
 import top.aiolife.record.service.impl.TimeTrackerCategoryServiceImpl;
@@ -177,7 +182,7 @@ class PostgresqlRegressionIntegrationTest {
                 BankCardTagMapper.class, BankCardTagRelMapper.class, BankCardCoverTemplateMapper.class,
                 UserThirdPartyAccountMapper.class, UserMapper.class, IDeviceMapper.class, IIncomeMapper.class, IExpenseMapper.class,
                 IMemoMapper.class, IMilestoneMapper.class, IGoalMapper.class, IHonorRecordMapper.class, ITaskMapper.class,
-                IExerciseRecordMapper.class,
+                IExerciseRecordMapper.class, IThoughtMapper.class,
                 top.aiolife.system.mapper.StorageObjectMapper.class, IBVideoMapper.class, IAttachmentMapper.class, RecordImageMapper.class, ImageImportTaskMapper.class, ITimeTrackerCategoryMapper.class,
                 ScheduledJobMapper.class, MessageMapper.class, AttachmentBusinessMapper.class, ITaskProjectMapper.class, ITaskStepMapper.class)) configuration.addMapper(mapper);
         var factory = new MybatisSqlSessionFactoryBean();
@@ -836,13 +841,51 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(created, mapper(UserMapper.class).selectById(42).getCreateTime());
     }
 
+    @Test void 已固定闪念优先于更新时间且取消固定后按原时间归位() {
+        jdbc.update("""
+                INSERT INTO thought(id,user_id,content,is_pinned,update_time) VALUES
+                (1,42,'旧闪念',1,'2025-01-01'),(2,42,'新闪念',0,'2026-01-01'),
+                (3,42,'已固定',1,'2025-02-01'),(4,43,'其他用户',1,'2026-02-01')
+                """);
+        var service = new ThoughtServiceImpl(mapper(IThoughtMapper.class));
+        assertEquals(List.of(3L, 1L), service.pageForUser(42L, null, 1, 2).getItems()
+                .stream().map(ThoughtEntity::getId).toList());
+        var update = new ThoughtEntity();
+        update.setIsPinned(0);
+        service.updateForUser(42L, 1L, update);
+        assertEquals(List.of(3L, 2L), service.pageForUser(42L, null, 1, 2).getItems()
+                .stream().map(ThoughtEntity::getId).toList());
+        assertEquals(List.of(1L), service.pageForUser(42L, null, 2, 2).getItems()
+                .stream().map(ThoughtEntity::getId).toList());
+    }
+
+    @Test void 已固定设备优先于购买日期和指定排序且跨页连续() {
+        jdbc.update("""
+                INSERT INTO device(id,user_id,name,is_pinned,purchase_date,purchase_price) VALUES
+                (1,42,'旧设备',1,'2025-01-01',30),(2,42,'未填价格',1,'2025-02-01',NULL),
+                (3,42,'新设备',0,'2026-01-01',0),(4,42,'其他分类',1,'2026-02-01',10)
+                """);
+        var service = new DeviceServiceImpl(images());
+        ReflectionTestUtils.setField(service, "baseMapper", mapper(IDeviceMapper.class));
+        var query = new DeviceQuery();
+        query.setKeyword("设备");
+        assertEquals(List.of(1L, 3L), service.pageForUser(42L, query, 1, 2).getItems()
+                .stream().map(DeviceEntity::getId).toList());
+        query.setKeyword(null);
+        query.setSort(DeviceSort.PRICE_ASC);
+        assertEquals(List.of(4L, 1L), service.pageForUser(42L, query, 1, 2).getItems()
+                .stream().map(DeviceEntity::getId).toList());
+        assertEquals(List.of(2L, 3L), service.pageForUser(42L, query, 2, 2).getItems()
+                .stream().map(DeviceEntity::getId).toList());
+    }
+
     @Test void 设备喜爱度和价格先排序再分页且未填写排最后() {
         jdbc.update("""
                 INSERT INTO device(id,user_id,name,rating,purchase_price) VALUES
                 (1,42,'fixture',5,0),(2,42,'fixture',0,30),
                 (3,42,'fixture',2,NULL),(4,42,'fixture',2,30)
                 """);
-        var service = new top.aiolife.record.service.impl.DeviceServiceImpl(images());
+        var service = new DeviceServiceImpl(images());
         ReflectionTestUtils.setField(service, "baseMapper", mapper(IDeviceMapper.class));
         var expected = java.util.Map.of(
                 DeviceSort.RATING_DESC, List.of(1L, 4L, 3L, 2L),
@@ -865,7 +908,7 @@ class PostgresqlRegressionIntegrationTest {
             jdbc.update("INSERT INTO device(id,user_id,name,purchase_date) VALUES (?,42,'fixture',CAST(? AS date))",
                     id, id <= 2 ? null : "2026-11-10");
         }
-        var deviceService = new top.aiolife.record.service.impl.DeviceServiceImpl(images());
+        var deviceService = new DeviceServiceImpl(images());
         ReflectionTestUtils.setField(deviceService, "baseMapper", mapper(IDeviceMapper.class));
         var controller = new DeviceController(deviceService, mock(DeviceExpenseService.class));
         var request = new CommonQuery<DeviceQuery>(); request.setCondition(new DeviceQuery()); request.setPageSize(2);

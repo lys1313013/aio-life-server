@@ -62,7 +62,7 @@ public interface WardrobeItemMapper extends BaseMapper<WardrobeItemEntity> {
     /** 固定排序表达式，价格为零仍参与排序，同值按默认顺序稳定翻页。 */
     @ResultMap("wardrobeItemResult")
     @Select("<script> SELECT * " + FILTER + " AND " + SEASON_MATCH + """
-            ORDER BY
+            ORDER BY is_pinned DESC,
             <choose>
                 <when test="query.sort != null and query.sort.name() == 'RATING_DESC'">
             """ + RATING_SORT_VALUE + " DESC NULLS LAST, </when>" + """

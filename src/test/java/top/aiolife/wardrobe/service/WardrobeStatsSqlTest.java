@@ -248,6 +248,25 @@ class WardrobeStatsSqlTest {
     }
 
     @Test
+    void 已固定衣物优先于创建时间和指定排序且跨页连续() {
+        jdbc.update("""
+                INSERT INTO wardrobe_item(id,name,user_id,is_pinned,create_time,rating) VALUES
+                (1,'外套',7,1,'2025-01-01',3),(2,'上衣',7,1,'2025-02-01',0),
+                (3,'长裤',7,0,'2026-01-01',5),(4,'短袖',7,1,'2025-03-01',1)
+                """);
+        var query = new WardrobeItemQuery();
+        query.setPageSize(2);
+        assertEquals(List.of(4L, 2L), service.listItems(7L, query).getItems()
+                .stream().map(WardrobeItemVO::getId).toList());
+        query.setSort(WardrobeSort.RATING_DESC);
+        assertEquals(List.of(1L, 4L), service.listItems(7L, query).getItems()
+                .stream().map(WardrobeItemVO::getId).toList());
+        query.setPage(2);
+        assertEquals(List.of(2L, 3L), service.listItems(7L, query).getItems()
+                .stream().map(WardrobeItemVO::getId).toList());
+    }
+
+    @Test
     void 分页前排序并汇总筛选范围且仅统计本人未删除衣物() {
         jdbc.update("""
                 INSERT INTO wardrobe_item(id,name,user_id,category_id,season,purchase_price,rating,is_deleted,create_time)

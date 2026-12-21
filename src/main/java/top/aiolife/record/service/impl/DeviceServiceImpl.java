@@ -44,14 +44,14 @@ public class DeviceServiceImpl extends ServiceImpl<IDeviceMapper, DeviceEntity> 
     @Override
     public PageResp<DeviceEntity> pageForUser(long userId, DeviceQuery condition, int page, int pageSize) {
         LambdaQueryWrapper<DeviceEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(DeviceEntity::getUserId, userId);
+        wrapper.eq(DeviceEntity::getUserId, userId).orderByDesc(DeviceEntity::getIsPinned);
         if (condition != null) {
             wrapper.eq(SysUtil.isNotEmpty(condition.getType()), DeviceEntity::getType, condition.getType());
             IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(condition.getName()), condition.getName(),
                     DeviceEntity::getName);
             applyFilters(wrapper, condition);
             if (condition.getSort() != null) {
-                // 未评分和未填价格始终排最后，零元参与正常排序。
+                // 已固定与未固定分组排序，组内缺失值排最后，零元参与正常排序。
                 switch (condition.getSort()) {
                     case RATING_DESC -> wrapper.getExpression().add(SqlKeyword.ORDER_BY,
                             () -> "NULLIF(rating, " + ItemRating.UNRATED + ") DESC NULLS LAST");

@@ -28,6 +28,6 @@ public class WardrobeItemQuery implements PaginationRequest {
     @Schema(description = "重复传入季节，匹配任一季")
     private List<@Pattern(regexp = "春|夏|秋|冬") String> season;
 
-    @Schema(description = "按喜爱度或购入价排序，未评分或未填价格排最后")
+    @Schema(description = "固定到首页的衣物优先，组内按喜爱度或购入价排序，缺失值排最后")
     private WardrobeSort sort;
 }

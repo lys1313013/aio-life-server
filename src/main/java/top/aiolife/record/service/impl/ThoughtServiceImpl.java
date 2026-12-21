@@ -37,6 +37,7 @@ public class ThoughtServiceImpl extends ServiceImpl<IThoughtMapper, ThoughtEntit
             IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(condition.getContent()),
                     condition.getContent(), ThoughtEntity::getContent);
         }
+        wrapper.orderByDesc(ThoughtEntity::getIsPinned);
         QueryOrder.descNullsLast(wrapper, ThoughtEntity::getUpdateTime, ThoughtEntity::getId);
         Page<ThoughtEntity> result = thoughtMapper.selectPage(new Page<>(page, pageSize), wrapper);
         return PageResp.of(result.getRecords(), result.getTotal());

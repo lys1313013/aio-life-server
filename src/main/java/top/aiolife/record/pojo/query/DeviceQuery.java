@@ -19,6 +19,6 @@ public class DeviceQuery extends DeviceFilterQuery {
     /** 按设备名称搜索。 */
     private String name;
 
-    /** 仅对分页列表排序，统计不受影响。 */
+    /** 固定到首页的设备优先，组内排序仅影响分页列表，不影响统计。 */
     private DeviceSort sort;
 }
