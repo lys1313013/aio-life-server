@@ -29,8 +29,8 @@ public class DeviceUpdateReq extends UpdateFields {
     /**
      * 设备的名称
      */
-    @Size(max = 255)
-    @Pattern(regexp = "(?s).*\\S.*", message = "设备名称不能为空白")
+    @Size(max = 255, message = "设备名称不能超过 255 个字符")
+    @Pattern(regexp = "(?s).*\\S.*", message = "请输入设备名称")
     @JsonSetter(nulls = Nulls.FAIL)
     private String name;
 

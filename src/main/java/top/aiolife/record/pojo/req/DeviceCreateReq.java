@@ -23,8 +23,8 @@ public class DeviceCreateReq {
     /**
      * 设备的名称
      */
-    @Size(max = 255)
-    @NotBlank
+    @Size(max = 255, message = "设备名称不能超过 255 个字符")
+    @NotBlank(message = "请输入设备名称")
     private String name;
 
     /** 是否固定到首页：0=否，1=是。 */

@@ -23,6 +23,8 @@ import top.aiolife.record.pojo.req.TaskCreateReq;
 import top.aiolife.record.pojo.req.TaskProjectCreateReq;
 import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
 import top.aiolife.record.pojo.req.TaskUpdateReq;
+import top.aiolife.record.service.DeviceExpenseService;
+import top.aiolife.record.service.IDeviceService;
 import top.aiolife.record.service.IExerciseRecordService;
 import top.aiolife.record.service.ITaskService;
 import top.aiolife.record.service.ITimeRecordService;
@@ -44,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** 通过真实控制器、JSON 配置和 Bean Validation 验证请求边界；持久化层用 mock 隔离。 */
 class RecordRequestValidationHttpTest {
+    private final IDeviceService devices = mock(IDeviceService.class);
     private final IExerciseRecordService exercises = mock(IExerciseRecordService.class);
     private final ITimeRecordService timeRecords = mock(ITimeRecordService.class);
     private final JsonMapper json = JsonConfig.apiMapper();
@@ -58,6 +61,7 @@ class RecordRequestValidationHttpTest {
         stpUtil.when(StpUtil::getLoginIdAsString).thenReturn("7");
         stpUtil.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
         mvc = MockMvcBuilders.standaloneSetup(
+                        new DeviceController(devices, mock(DeviceExpenseService.class)),
                         new TaskController(taskService),
                         new ExerciseRecordController(exercises),
                         new TimeRecordController(timeRecords))
@@ -81,6 +85,19 @@ class RecordRequestValidationHttpTest {
                     .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         }
         verifyNoInteractions(taskService, exercises);
+    }
+
+    @Test
+    void 设备名称为空或空白时提示具体字段() throws Exception {
+        for (var request : List.of(post("/device"), put("/device/1"))) {
+            mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"   \"}"))
+                    .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL))
+                    .andExpect(jsonPath("$.message").value("请输入设备名称"));
+        }
+        mvc.perform(post("/device").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL))
+                .andExpect(jsonPath("$.message").value("请输入设备名称"));
+        verifyNoInteractions(devices);
     }
 
     @Test
