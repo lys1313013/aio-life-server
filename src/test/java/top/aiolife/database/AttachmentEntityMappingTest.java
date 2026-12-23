@@ -37,7 +37,8 @@ class AttachmentEntityMappingTest extends AttachmentDatabaseFixture {
             ((BaseMapper)all.getMapper(type)).selectList(new QueryWrapper<>().last("LIMIT 1"));
         }
         var physical=jdbc.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() AND table_type='BASE TABLE'",String.class);
-        assertEquals(78, physical.size());
+        assertEquals(79, physical.size());
+        assertTrue(bound.contains("user_tag"), "用户标签表缺少实体 Mapper");
         assertEquals(new TreeSet<>(physical), new TreeSet<>(bound), "物理表与实体 Mapper 映射不一致");
     }
 }
