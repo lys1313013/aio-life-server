@@ -17,7 +17,7 @@ import top.aiolife.core.util.MinioUtil;
 import top.aiolife.system.mapper.StorageObjectMapper;
 import top.aiolife.system.pojo.entity.StorageObjectEntity;
 
-/** 上传、远程导入与回收使用同一内容锁，锁持有至事务完成。 */
+/** 上传与远程导入共用内容锁，持有至事务完成。 */
 @Service
 @RequiredArgsConstructor
 public class VideoCoverStorage {
@@ -41,7 +41,7 @@ public class VideoCoverStorage {
                 .eq(StorageObjectEntity::getBucket, bucket).eq(StorageObjectEntity::getContentHash, hash));
         if (object != null && object.getFileSize() != bytes.length)
             throw new IllegalStateException("文件摘要记录不一致");
-        // 先写入字节再发布数据库引用。回滚只留下可安全清扫的孤立字节，不删除共享内容。
+        // 先写入字节再发布数据库引用。事务回滚时保留字节，避免误删共享内容。
         if (!minio.objectExists(bucket, key)) {
             try { minio.putObject(bucket, key, new ByteArrayInputStream(bytes), bytes.length,
                     type == null ? "application/octet-stream" : type.contentType()); }
@@ -61,7 +61,7 @@ public class VideoCoverStorage {
         return object;
     }
 
-    /** 已存在对象建立新引用前也必须持锁并重新读取，防止与回收竞争。 */
+    /** 已存在对象建立新引用前也必须持锁并重新读取，确认对象仍存在。 */
     @Transactional(propagation = Propagation.MANDATORY)
     public StorageObjectEntity hold(long id) {
         var object = objects.selectById(id);

@@ -73,7 +73,7 @@ public class RecordImageService {
         return selected;
     }
 
-    /** 绑定与删除竞争时由同一行上的条件更新保护已绑定图片，物理对象仍由引用回收任务处理。 */
+    /** 绑定与删除竞争时由同一行上的条件更新保护已绑定图片，仅移除附件引用，保留物理对象。 */
     public void discardUnbound(long userId, AttachmentBizType type, String fileId) {
         requireSupported(type);
         AttachmentKey.require(fileId);

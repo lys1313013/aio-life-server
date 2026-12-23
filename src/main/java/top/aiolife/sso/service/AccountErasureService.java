@@ -38,7 +38,7 @@ public class AccountErasureService {
         if (mapper.runningExports(userId, LocalDateTime.now(ZoneId.of("Asia/Shanghai"))) > 0)
             throw new IllegalStateException("等待导出任务停止");
         for (String object : mapper.exportObjects(userId)) exports.delete(object);
-        // 字节由统一回收器在提交后清理，事务回滚不会破坏仍然有效的附件。
+        // 注销时删除用户的附件记录，保留可能共享的存储对象和文件。
         var repository = people.getIfAvailable();
         if (repository != null) repository.eraseByUserId(userId);
         mapper.purgePersonalRecords(userId, user.getEmail());

@@ -6,7 +6,7 @@ import lombok.Setter;
 import lombok.ToString;
 import top.aiolife.core.pojo.entity.BaseEntity;
 
-/** 不可变物理字节；权限与用户归属由附件持有。回收使用 Mapper 物理删除。 */
+/** 不可变的物理对象，权限与用户归属由附件持有。 */
 @Getter
 @Setter
 @ToString
