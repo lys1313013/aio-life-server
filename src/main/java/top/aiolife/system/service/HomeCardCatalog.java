@@ -40,7 +40,7 @@ public final class HomeCardCatalog {
         section("income", "收入", "income"),
         section("expense", "支出", "expense"),
         section("video", "视频续看", "video"),
-        section("device", "我的设备", "device"),
+        section("device", "设备", "device"),
         section("wardrobe", "衣橱", "wardrobe")
     );
     public static Definition require(String key) {
