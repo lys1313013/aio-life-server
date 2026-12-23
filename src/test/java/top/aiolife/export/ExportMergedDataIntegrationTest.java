@@ -72,8 +72,11 @@ class ExportMergedDataIntegrationTest extends AttachmentDatabaseFixture {
                 INSERT INTO exercise_record(id,user_id,exercise_type_id,exercise_date)
                     VALUES (1,42,17,current_date), (2,42,18,current_date);
                 INSERT INTO expense(id,user_id,bookkeeping_amount,expense_type_id,pay_type_id,expense_time,is_deleted)
-                    VALUES (9007199254740993,42,1,13,NULL,now(),0), (2,42,1,13,14,now(),0),
-                           (3,43,1,16,NULL,now(),0), (4,42,1,13,NULL,now(),1), (5,42,1,16,13,now(),0);
+                    VALUES (9007199254740993,42,1,13,14,now(),0), (2,42,1,13,14,now(),0),
+                           (3,43,1,16,14,now(),0), (4,42,1,13,14,now(),1), (5,42,1,16,13,now(),0);
+                INSERT INTO user_tag(id,user_id,name,scope,biz_types,is_enabled,create_user,update_user)
+                    VALUES (720,42,'出差','GLOBAL','[]',0,42,42), (721,43,'其他用户','GLOBAL','[]',1,43,43);
+                UPDATE expense SET tag_ids='["720","721"]' WHERE id=2;
                 INSERT INTO device_expense(id,user_id,device_id,expense_id,is_deleted)
                     SELECT id,42,1,id,CASE WHEN id=5 THEN 1 ELSE 0 END FROM expense;
                 """);
@@ -99,6 +102,7 @@ class ExportMergedDataIntegrationTest extends AttachmentDatabaseFixture {
             try (var book = new XSSFWorkbook(artifact.path().toFile())) {
                 assertNull(book.getSheet("个人字典值_1"));
                 assertEquals("薪资", cell(book.getSheet("收入_1"), 1, "income_type_name"));
+                assertEquals("出差", cell(book.getSheet("支出_1"), 1, "tag_names"));
                 assertEquals("午餐", cell(book.getSheet("支出_1"), 1, "expense_type_name"));
                 assertEquals("现金", cell(book.getSheet("支出_1"), 1, "pay_type_name"));
                 assertEquals("", cell(book.getSheet("支出_1"), 2, "expense_type_name"));

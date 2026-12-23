@@ -137,6 +137,9 @@ public interface AccountErasureMapper {
     @Delete("DELETE FROM \"thought\" WHERE user_id = #{userId}")
     int purgeThought(@Param("userId") long userId, @Param("email") String email);
 
+    @Delete("DELETE FROM \"user_tag\" WHERE user_id = #{userId}")
+    int purgeUserTag(@Param("userId") long userId, @Param("email") String email);
+
     @Delete("DELETE FROM \"expense\" WHERE user_id = #{userId}")
     int purgeExpense(@Param("userId") long userId, @Param("email") String email);
 
@@ -254,6 +257,7 @@ public interface AccountErasureMapper {
         purgeMemo(userId, email);
         purgeThought(userId, email);
         purgeExpense(userId, email);
+        purgeUserTag(userId, email);
         purgeBankCard(userId, email);
         purgeBankCardTagRel(userId, email);
         purgeIncome(userId, email);

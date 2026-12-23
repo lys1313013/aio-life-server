@@ -56,6 +56,13 @@ public final class ExportDatasetSql {
             case "wardrobe_item.category_name" -> categoryName("wardrobe_category");
             case "honor_record.category_name" ->
                     "COALESCE(" + categoryName("honor_category") + ", d.custom_category)";
+            case "expense.tag_names" -> """
+                    (SELECT string_agg(t.name, '、' ORDER BY r.pos)
+                     FROM jsonb_array_elements_text(d.tag_ids) WITH ORDINALITY AS r(tag_id, pos)
+                     JOIN user_tag t ON t.id::text = r.tag_id
+                     WHERE t.user_id = #{ownerId} AND t.is_deleted = 0
+                       AND (t.scope = 'GLOBAL' OR jsonb_exists(t.biz_types, 'expense')))
+                    """;
             case "bank_card.tag_names" -> """
                     (SELECT string_agg(t.dict_label, '、' ORDER BY t.sort_order NULLS FIRST, t.id)
                      FROM bank_card_tag_rel r JOIN user_dict_data t ON t.id = r.tag_id

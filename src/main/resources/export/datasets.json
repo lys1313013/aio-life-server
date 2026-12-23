@@ -1150,6 +1150,11 @@
     ],
     "relatedColumns": [
       {
+        "key": "tag_names",
+        "label": "标签",
+        "type": "TEXT"
+      },
+      {
         "key": "expense_type_name",
         "label": "支出类型",
         "type": "TEXT"

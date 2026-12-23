@@ -51,7 +51,7 @@ class AccountErasureMapperTest {
         jdbc.execute("CREATE TABLE household_item (id BIGINT, user_id BIGINT, is_deleted SMALLINT)");
         jdbc.update("INSERT INTO household_item VALUES(1,7,1),(2,8,0),(3,NULL,0),(4,7,0)");
         tables.put("household_item", List.of("id", "user_id", "is_deleted"));
-        for (String table : List.of("user_achievement", "achievement_day")) {
+        for (String table : List.of("user_achievement", "achievement_day", "user_tag")) {
             jdbc.execute("CREATE TABLE " + table + " (id BIGINT, user_id BIGINT, is_deleted SMALLINT)");
             jdbc.update("INSERT INTO " + table + " VALUES(1,7,1),(2,8,0),(3,NULL,0),(4,7,0)");
             tables.put(table, List.of("id", "user_id", "is_deleted"));
