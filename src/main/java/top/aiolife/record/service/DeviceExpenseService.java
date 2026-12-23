@@ -38,6 +38,8 @@ public class DeviceExpenseService {
     private final IDeviceMapper devices;
     private final RecordImageService images;
     private final IExpenseService expenseService;
+    private final ExpenseTagService expenseTags;
+    private final UserDictDataService dictionaries;
 
     /** 支出、设备和关联统一提交，任一步失败均回滚。 */
     @Transactional(rollbackFor = Exception.class)
@@ -49,6 +51,8 @@ public class DeviceExpenseService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "已有设备与新建设备只能选择一种");
             }
         }
+        dictionaries.requireExpensePayments(userId, requests.stream().map(ExpenseCreateReq::getPayTypeId).toList());
+        expenseTags.prepareCreate(userId, requests);
         var rows = requests.stream().map(request -> {
             var row = RecordApiConvertor.INSTANCE.fromExpenseCreateReq(request);
             row.setUserId(userId);

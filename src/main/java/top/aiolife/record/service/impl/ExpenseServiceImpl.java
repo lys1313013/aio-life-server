@@ -32,8 +32,10 @@ import top.aiolife.record.pojo.vo.ExpStaByYearVO;
 import top.aiolife.record.pojo.vo.ExpStaticByYearVO;
 import top.aiolife.record.pojo.vo.ExpensePageVO;
 import top.aiolife.record.service.ExpenseRefund;
+import top.aiolife.record.service.ExpenseTagService;
 import top.aiolife.record.service.IExpenseService;
 import top.aiolife.record.service.UserDictDataService;
+import top.aiolife.tag.service.UserTagService;
 
 /**
  * 支出服务实现
@@ -46,6 +48,7 @@ import top.aiolife.record.service.UserDictDataService;
 public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntity> implements IExpenseService {
 
     private final UserDictDataService userDictDataService;
+    private final ExpenseTagService expenseTags;
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -53,6 +56,17 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
         LambdaQueryWrapper<ExpenseEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ExpenseEntity::getUserId, userId);
         if (condition != null) {
+            var ids = UserTagService.ids(condition.getTagIds());
+            var mode = condition.getTagMatchMode();
+            if (!ids.isEmpty() || mode != null) {
+                if (mode == null) mode = "ANY";
+                boolean presence = "TAGGED".equals(mode) || "UNTAGGED".equals(mode);
+                if (presence != ids.isEmpty() || !List.of("ANY", "ALL", "EXCLUDE", "TAGGED", "UNTAGGED").contains(mode)) {
+                    throw new ApiException(ResponseCodeConst.PARAM_FAIL, "标签筛选方式与标签集合不匹配");
+                }
+                if (!presence) expenseTags.validateFilter(userId, ids);
+                IExpenseMapper.filterTags(wrapper, userId, ids.stream().map(Object::toString).toList(), mode);
+            }
             if (SysUtil.isNotEmpty(condition.getExpenseTypeId())) {
                 wrapper.eq(ExpenseEntity::getExpenseTypeId, IdCodec.decode(condition.getExpenseTypeId()));
             }
@@ -95,6 +109,7 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
         wrapper.orderByDesc(ExpenseEntity::getId);
         Page<ExpenseEntity> details = baseMapper.selectPage(new Page<>(page, pageSize, false), wrapper);
         result.setItems(RecordApiConvertor.INSTANCE.toExpenseVOList(details.getRecords()));
+        expenseTags.enrich(userId, details.getRecords(), result.getItems());
         return result;
     }
 
@@ -102,9 +117,23 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
     @Transactional
     public boolean updateForUser(long userId, ExpenseUpdateReq request) {
         var entity = RecordApiConvertor.INSTANCE.fromExpenseUpdateReq(request);
-        if (request.hasField("transactionAmount") || request.hasField("refundAmount")) {
-            var current = baseMapper.lockOwned(userId, request.getId());
+        boolean checkAmount = request.hasField("transactionAmount") || request.hasField("refundAmount");
+        var current = request.hasField("tagIds") ? expenseTags.prepareUpdate(userId, entity) : null;
+        if (checkAmount || request.hasField("payTypeId")) {
+            if (current == null) current = baseMapper.lockOwned(userId, request.getId());
             if (current == null) return false;
+        }
+        if (request.hasField("payTypeId")) {
+            Long payment = request.getPayTypeId();
+            if (payment == null) throw new ApiException(ResponseCodeConst.PARAM_FAIL, "支付方式不能为空");
+            if (payment.equals(current.getPayTypeId())) {
+                // 保留原支付方式，即使它已停用。禁止改选停用项。
+                entity.setPayTypeId(null);
+            } else {
+                userDictDataService.requireExpensePayments(userId, List.of(payment));
+            }
+        }
+        if (checkAmount) {
             ExpenseRefund.validate(
                     request.hasField("transactionAmount") ? request.getTransactionAmount() : current.getTransactionAmount(),
                     request.hasField("refundAmount") ? request.getRefundAmount() : current.getRefundAmount());
@@ -126,8 +155,6 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
                 ExpenseEntity::getTransactionAmount, null);
         wrapper.set(request.hasField("refundAmount") && entity.getRefundAmount() == null,
                 ExpenseEntity::getRefundAmount, null);
-        wrapper.set(request.hasField("payTypeId") && entity.getPayTypeId() == null,
-                ExpenseEntity::getPayTypeId, null);
         wrapper.set(request.hasField("counterparty") && entity.getCounterparty() == null,
                 ExpenseEntity::getCounterparty, null);
         wrapper.set(request.hasField("counterpartyAcct") && entity.getCounterpartyAcct() == null,

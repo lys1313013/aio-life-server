@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.Nulls;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
@@ -39,9 +40,16 @@ public class ExpenseUpdateReq extends UpdateFields {
     @JsonSetter(nulls = Nulls.FAIL)
     private Long expenseTypeId;
 
+    /** 本人支出标签，空数组清空，省略时编辑保留。 */
+    @JsonSetter(nulls = Nulls.FAIL)
+    private List<String> tagIds;
+
+    public void setTagIds(List<String> value) { tagIds = provided("tagIds", value); }
+
     /**
      * 支付方式
      */
+    @JsonSetter(nulls = Nulls.FAIL)
     private Long payTypeId;
 
     /**

@@ -110,6 +110,7 @@ import top.aiolife.record.pojo.req.MemoUpdateReq;
 import top.aiolife.record.pojo.req.MilestoneCreateReq;
 import top.aiolife.record.pojo.req.MilestoneUpdateReq;
 import top.aiolife.record.service.DeviceExpenseService;
+import top.aiolife.record.service.ExpenseTagService;
 import top.aiolife.record.service.DoubanCoverUrlPolicy;
 import top.aiolife.record.service.IExpenseService;
 import top.aiolife.record.service.IMailService;
@@ -579,7 +580,7 @@ class PostgresqlRegressionIntegrationTest {
         return new IncomeController(service);
     }
     private ExpController expenseController() {
-        var service = new top.aiolife.record.service.impl.ExpenseServiceImpl(mock(UserDictDataService.class));
+        var service = new top.aiolife.record.service.impl.ExpenseServiceImpl(mock(UserDictDataService.class), mock(ExpenseTagService.class));
         ReflectionTestUtils.setField(service, "baseMapper", mapper(IExpenseMapper.class));
         return new ExpController(service, mock(DeviceExpenseService.class));
     }
@@ -633,11 +634,11 @@ class PostgresqlRegressionIntegrationTest {
 
     @Test void 支出按年份筛选包含年末最后一秒且排除次年零点() {
         jdbc.update("""
-                INSERT INTO expense(id,user_id,bookkeeping_amount,expense_time,expense_type_id,is_deleted) VALUES
-                (1,42,100,'2025-12-31 23:59:59',1,0),(2,42,200,'2026-01-01 00:00:00',1,0),
-                (3,42,100,'2026-12-31 23:59:59',1,0),(4,42,100,'2027-01-01 00:00:00',1,0),
-                (5,43,100,'2026-06-01 00:00:00',1,0),(6,42,100,'2026-06-01 00:00:00',1,1),
-                (7,42,100,'2026-06-01 00:00:00',2,0)
+                INSERT INTO expense(id,user_id,bookkeeping_amount,expense_time,expense_type_id,pay_type_id,is_deleted) VALUES
+                (1,42,100,'2025-12-31 23:59:59',1,1,0),(2,42,200,'2026-01-01 00:00:00',1,1,0),
+                (3,42,100,'2026-12-31 23:59:59',1,1,0),(4,42,100,'2027-01-01 00:00:00',1,1,0),
+                (5,43,100,'2026-06-01 00:00:00',1,1,0),(6,42,100,'2026-06-01 00:00:00',1,1,1),
+                (7,42,100,'2026-06-01 00:00:00',2,1,0)
                 """);
         var controller = expenseController();
         var request = new CommonQuery<ExpenseQuery>();
@@ -692,8 +693,8 @@ class PostgresqlRegressionIntegrationTest {
 
     @Test void 修改支出维护审计字段且不修改创建信息和其他用户记录() {
         jdbc.update("""
-                INSERT INTO expense(id,user_id,bookkeeping_amount,expense_time,expense_type_id,create_user,create_time,update_user,update_time)
-                VALUES (1,42,100,'2026-01-01 00:00:00',1,99,?,7,?),(2,43,100,'2026-01-01 00:00:00',1,99,?,7,?)
+                INSERT INTO expense(id,user_id,bookkeeping_amount,expense_time,expense_type_id,pay_type_id,create_user,create_time,update_user,update_time)
+                VALUES (1,42,100,'2026-01-01 00:00:00',1,1,99,?,7,?),(2,43,100,'2026-01-01 00:00:00',1,1,99,?,7,?)
                 """, OLD_TIME, OLD_TIME, OLD_TIME, OLD_TIME);
         var controller = expenseController();
         var change = new ExpenseUpdateReq(); change.setId(1L); change.setBookkeepingAmount(new BigDecimal("200"));

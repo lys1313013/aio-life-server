@@ -1,11 +1,14 @@
 package top.aiolife.record.pojo.req;
 
-import jakarta.validation.constraints.NotNull;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.Data;
 
 /** ExpenseCreateReq：仅包含接口允许写入的字段。 */
@@ -38,9 +41,14 @@ public class ExpenseCreateReq {
     @NotNull
     private Long expenseTypeId;
 
+    /** 本人支出标签，省略时不关联标签。 */
+    @JsonSetter(nulls = Nulls.FAIL)
+    private List<String> tagIds;
+
     /**
      * 支付方式
      */
+    @NotNull(message = "请选择支付方式")
     private Long payTypeId;
 
     /**

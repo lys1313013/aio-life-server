@@ -16,6 +16,9 @@ import java.util.List;
  */
 public interface UserDictDataService extends IService<UserDictDataEntity> {
 
+    /** 在支出写事务内锁定并校验本次新增或改选的支付方式，批量导入共用。 */
+    void requireExpensePayments(long userId, List<Long> payTypeIds);
+
     /**
      * 获取用户可见的字典数据（合并基础值和个人配置）
      */

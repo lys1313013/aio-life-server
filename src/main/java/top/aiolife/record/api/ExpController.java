@@ -51,7 +51,7 @@ public class ExpController {
         return ApiResponse.success(result);
     }
 
-    @Operation(summary = "新增支出记录")
+    @Operation(summary = "新增支出记录", description = "支付方式必填，选择本人可用的支付方式。")
     @PostMapping
     public ApiResponse<Boolean> insert(@CurrentUserId String userId,
                                        @Valid @RequestBody ExpenseCreateReq entityReq) {
@@ -59,7 +59,7 @@ public class ExpController {
                 IdCodec.decode(userId), List.of(entityReq)));
     }
 
-    @Operation(summary = "更新支出记录")
+    @Operation(summary = "更新支出记录", description = "支付方式省略时保留，不可清空或改选停用项。")
     @PutMapping
     public ApiResponse<Boolean> update(@CurrentUserId String userId,
                                        @Valid @RequestBody ExpenseUpdateReq entityReq) {
@@ -69,7 +69,7 @@ public class ExpController {
         return ApiResponse.success(true);
     }
 
-    @Operation(summary = "批量新增支出记录")
+    @Operation(summary = "批量新增支出记录", description = "每笔都必须提供本人可用的支付方式，任一不合规则整批拒绝。")
     @PostMapping("/saveBatch")
     public ApiResponse<Boolean> saveBatch(@CurrentUserId String userId,
                                           @Valid @NotEmpty @RequestBody List<@NotNull @Valid ExpenseCreateReq> requests) {

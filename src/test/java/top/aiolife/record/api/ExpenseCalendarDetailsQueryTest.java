@@ -22,6 +22,7 @@ import top.aiolife.record.mapper.IExpenseMapper;
 import top.aiolife.record.pojo.entity.ExpenseEntity;
 import top.aiolife.record.pojo.query.ExpenseQuery;
 import top.aiolife.record.service.DeviceExpenseService;
+import top.aiolife.record.service.ExpenseTagService;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -56,7 +57,7 @@ class ExpenseCalendarDetailsQueryTest {
         factory.setConfiguration(config);
         factory.setPlugins(pagination);
         var mapper = new SqlSessionTemplate(factory.getObject()).getMapper(IExpenseMapper.class);
-        var service = new top.aiolife.record.service.impl.ExpenseServiceImpl(mock(top.aiolife.record.service.UserDictDataService.class));
+        var service = new top.aiolife.record.service.impl.ExpenseServiceImpl(mock(top.aiolife.record.service.UserDictDataService.class), mock(ExpenseTagService.class));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "baseMapper", mapper);
         var controller = new ExpController(service, mock(DeviceExpenseService.class));
         try (var login = mockStatic(StpUtil.class)) {

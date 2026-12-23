@@ -1,6 +1,8 @@
 package top.aiolife.record.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
@@ -23,6 +25,38 @@ public interface UserDictDataMapper extends BaseMapper<UserDictDataEntity> {
                 #{createTime},#{updateTime})
             """)
     int insertOverride(UserDictDataEntity override);
+
+    /** 先按 ID 共享锁定基础项，再读个人覆盖，避免等待并发停用后读取旧快照。 */
+    @Select("""
+            <script>
+            SELECT id FROM user_dict_data
+            WHERE is_deleted = 0 AND dict_type = 'pay_type' AND template_id IS NULL
+              AND (user_id IS NULL OR user_id = #{userId})
+              AND NULLIF(BTRIM(dict_label), '') IS NOT NULL
+              AND id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY id FOR SHARE
+            </script>
+            """)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    List<Long> lockPaymentIds(@Param("userId") long userId, @Param("ids") List<Long> ids);
+
+    /** 公共项取本人的覆盖状态，未设置状态的字典遵循业务列表的启用规则。 */
+    @Select("""
+            <script>
+            SELECT COUNT(*) FROM user_dict_data b
+            LEFT JOIN user_dict_data o ON b.user_id IS NULL AND o.template_id = b.id
+              AND o.user_id = #{userId} AND o.dict_type = b.dict_type AND o.is_deleted = 0
+            WHERE b.id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+              AND COALESCE(o.is_enabled, b.is_enabled, 1) = 0
+            </script>
+            """)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    long countDisabledPayments(@Param("userId") long userId, @Param("ids") List<Long> ids);
+
+    /** 软删除支出仍保留原支付方式，不能通过删除字典破坏其历史引用。 */
+    @Select("SELECT CASE WHEN EXISTS (SELECT 1 FROM expense WHERE pay_type_id = #{id}) THEN 1 ELSE 0 END")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    boolean hasExpensePaymentReferences(long id);
 
     /** 新增引用与删除分类共用行锁，避免检查后产生孤立引用。 */
     @Select("SELECT * FROM user_dict_data WHERE id = #{id} AND is_deleted = 0 FOR UPDATE")

@@ -1,6 +1,7 @@
 package top.aiolife.record.pojo.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -8,9 +9,11 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
+import top.aiolife.core.mybatis.StringListJsonTypeHandler;
 import top.aiolife.core.pojo.entity.IdentityEntity;
 
 /**
@@ -22,7 +25,7 @@ import top.aiolife.core.pojo.entity.IdentityEntity;
 @Getter
 @Setter
 @ToString
-@TableName("expense")
+@TableName(value = "expense", autoResultMap = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class ExpenseEntity extends IdentityEntity {
     @TableId(type = IdType.ASSIGN_ID)
@@ -41,10 +44,13 @@ public class ExpenseEntity extends IdentityEntity {
     private BigDecimal bookkeepingAmount;
     private Long expenseTypeId;
 
+    @TableField(typeHandler = StringListJsonTypeHandler.class)
+    private List<String> tagIds;
+
     private Long userId;
 
     /**
-     * 支付方式
+     * 必填支付方式，指向公共或本人的 pay_type 基础项。
      */
     private Long payTypeId;
     /**

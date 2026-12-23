@@ -4,12 +4,15 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.Data;
 
 /** ExpenseVO：仅包含接口需要返回的字段。 */
 @Data
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class ExpenseVO {
+
+    private List<ExpenseTagVO> tags;
 
     private Long id;
 

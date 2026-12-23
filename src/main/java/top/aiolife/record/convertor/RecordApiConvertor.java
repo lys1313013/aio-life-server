@@ -158,6 +158,7 @@ public interface RecordApiConvertor {
 
     @Mapping(target = "deviceId", ignore = true)
     @Mapping(target = "deviceName", ignore = true)
+    @Mapping(target = "tags", ignore = true)
     ExpenseVO toExpenseVO(ExpenseEntity entity);
     List<ExpenseVO> toExpenseVOList(List<ExpenseEntity> entities);
 

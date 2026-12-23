@@ -41,8 +41,22 @@ import top.aiolife.record.pojo.entity.ExpenseEntity;
 import top.aiolife.record.pojo.req.DeviceCreateReq;
 import top.aiolife.record.pojo.req.ExpenseCreateReq;
 import top.aiolife.record.service.DeviceExpenseService;
+import top.aiolife.record.service.ExpenseTagService;
+import top.aiolife.record.service.ExpenseTagUsage;
+import top.aiolife.tag.service.UserTagService;
+import top.aiolife.tag.pojo.req.UserTagCreateReq;
+import top.aiolife.tag.pojo.req.UserTagUpdateReq;
+import top.aiolife.record.pojo.query.ExpenseQuery;
+import top.aiolife.record.pojo.req.ExpenseTagBatchReq;
 import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.service.UserDictDataService;
+import top.aiolife.record.service.UserDictDataCache;
+import top.aiolife.record.service.impl.UserDictDataServiceImpl;
+import top.aiolife.record.mapper.UserDictDataMapper;
+import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
+import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
+import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.record.service.VideoCoverStorage;
 import top.aiolife.record.service.impl.ExpenseServiceImpl;
 
@@ -54,10 +68,12 @@ import static org.mockito.ArgumentMatchers.any;
 @ActiveProfiles("test")
 @SpringBootTest(classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@Import({DeviceExpenseService.class, ExpenseServiceImpl.class, RecordImageService.class, DeviceServiceImpl.class})
+@Import({UserDictDataServiceImpl.class, ExpenseTagUsage.class, ExpenseTagService.class, UserTagService.class, DeviceExpenseService.class, ExpenseServiceImpl.class, RecordImageService.class, DeviceServiceImpl.class})
 @Transactional
 class DeviceExpenseIntegrationTest {
     @Autowired private DeviceExpenseService service;
+    @Autowired private UserTagService tags;
+    @Autowired private ExpenseTagService expenseTags;
     @Autowired private DeviceServiceImpl deviceService;
     @Autowired private ExpenseServiceImpl expenseService;
     @Autowired private IAttachmentMapper attachments;
@@ -65,7 +81,10 @@ class DeviceExpenseIntegrationTest {
     @Autowired private IExpenseMapper expenses;
     @MockitoSpyBean private DeviceExpenseMapper links;
     @Autowired private PlatformTransactionManager transactions;
-    @MockitoBean private UserDictDataService dictionaries;
+    @Autowired private UserDictDataService dictionaries;
+    @Autowired private UserDictDataMapper dictionaryRows;
+    @MockitoBean private UserDictDataCache dictionaryCache;
+    @MockitoBean private DistributedLockExecutor dictionaryLocks;
     @MockitoBean private VideoCoverStorage storage;
 
     @Test void 新增支出同时关联已有设备或新建设备并保留普通录入() {
@@ -144,15 +163,15 @@ class DeviceExpenseIntegrationTest {
         assertEquals(LocalDate.of(2026, 4, 1), saved.getEndDate());
     }
 
-    @Test void 支出显式清空支付方式和备注并保留省略的导入信息() throws Exception {
+    @Test void 支出省略支付方式保留原值且可清空备注() throws Exception {
         var row = expense(1L);
         var update = JsonConfig.apiMapper().readValue("""
-                {"payTypeId":null,"remark":null,"bookkeepingAmount":0}
+                {"remark":null,"bookkeepingAmount":0}
                 """, ExpenseUpdateReq.class);
         update.setId(row.getId());
         assertTrue(expenseService.updateForUser(1L, update));
         var saved = expenses.selectById(row.getId());
-        assertNull(saved.getPayTypeId());
+        assertEquals(row.getPayTypeId(), saved.getPayTypeId());
         assertNull(saved.getRemark());
         assertEquals(0, saved.getBookkeepingAmount().signum());
         assertEquals(row.getExpenseDesc(), saved.getExpenseDesc());
@@ -165,7 +184,7 @@ class DeviceExpenseIntegrationTest {
         for (String field : List.of("name", "rating", "isPinned")) {
             assertThrows(InvalidNullException.class, () -> json.readValue("{\"" + field + "\":null}", DeviceUpdateReq.class));
         }
-        for (String field : List.of("bookkeepingAmount", "expenseTypeId", "expenseTime")) {
+        for (String field : List.of("bookkeepingAmount", "expenseTypeId", "payTypeId", "expenseTime")) {
             assertThrows(InvalidNullException.class, () -> json.readValue("{\"" + field + "\":null}", ExpenseUpdateReq.class));
         }
         for (String field : List.of("grossAmount", "incomeTypeId", "incomeDate")) {
@@ -313,9 +332,198 @@ class DeviceExpenseIntegrationTest {
         } finally { transaction.executeWithoutResult(status -> devices.deleteById(foreign.getId())); }
     }
 
+    private String createTag(long uid, String name, boolean global) {
+        var req = new UserTagCreateReq();
+        req.setName(name);
+        req.setScope(global ? "GLOBAL" : "SELECTED");
+        req.setBizTypes(global ? List.of() : List.of("expense"));
+        return tags.create(uid, "expense", req).getId().toString();
+    }
+
+    @Test void 不可见的历史引用不阻断明细且不计入有标签的支出() {
+        long uid = 9866L;
+        String foreign = createTag(uid + 1, "他人的标签", true);
+        var row = expense(uid);
+        row.setTagIds(List.of(foreign));
+        expenses.updateById(row);
+        var query = new ExpenseQuery();
+        query.setTagMatchMode("UNTAGGED");
+        var page = expenseService.pageForUser(uid, query, 1, 20);
+        assertTrue(page.getItems().getFirst().getTags().isEmpty());
+        query.setTagMatchMode("TAGGED");
+        assertEquals(0L, expenseService.pageForUser(uid, query, 1, 20).getTotal());
+        assertTrue(expenseTags.summary(uid, null).isEmpty());
+    }
+
+    @Test void 标签手工排序后新增仍追加在末尾() {
+        long uid = 9865L;
+        String first = createTag(uid, "甲", false);
+        String second = createTag(uid, "乙", true);
+        tags.reorder(uid, "expense", List.of(second, first));
+        String third = createTag(uid, "丙", false);
+        assertEquals(List.of(second, first, third), tags.list(uid, "expense").stream()
+                .map(tag -> tag.getId().toString()).toList());
+    }
+
+    @Test void 标签筛选按整笔去重且批量操作只改变指定关联() {
+        long uid = 9861L;
+        String first = createTag(uid, "旅行", true);
+        String second = createTag(uid, "聚餐", false);
+        var draft = draftExpense();
+        draft.setTagIds(List.of(first, second, first));
+        service.createExpensesWithTransactionCheck(uid, List.of(draft, draftExpense()));
+        var query = new ExpenseQuery();
+        query.setTagIds(List.of(first, second));
+        var result = expenseService.pageForUser(uid, query, 1, 1);
+        assertEquals(1L, result.getTotal());
+        assertEquals("42.50", result.getTotalAmount());
+        var item = result.getItems().getFirst();
+        assertEquals(2, item.getTags().size());
+        var summaries = expenseTags.summary(uid, 2026);
+        assertEquals(2, summaries.size());
+        assertEquals(List.of("旅行", "聚餐").stream().sorted().toList(),
+                summaries.stream().map(itemSummary -> itemSummary.getName()).sorted().toList());
+        assertTrue(summaries.stream().allMatch(itemSummary -> "42.50".equals(itemSummary.getTotalAmount())));
+        assertTrue(expenseTags.summary(uid, 2025).isEmpty());
+        query.setTagMatchMode("ALL");
+        assertEquals(1L, expenseService.pageForUser(uid, query, 1, 20).getTotal());
+        var batch = new ExpenseTagBatchReq();
+        batch.setExpenseIds(List.of(item.getId().toString()));
+        batch.setTagIds(List.of(first));
+        batch.setAction("REMOVE");
+        assertEquals("聚餐", expenseTags.batch(uid, batch).getFirst().getTags().getFirst().getName());
+        assertEquals(0L, expenseService.pageForUser(uid, query, 1, 20).getTotal());
+        query.setTagMatchMode("EXCLUDE");
+        assertEquals(1L, expenseService.pageForUser(uid, query, 1, 20).getTotal());
+        batch.setAction("ADD");
+        expenseTags.batch(uid, batch);
+        assertEquals(2, expenseTags.batch(uid, batch).getFirst().getTags().size());
+        query.setTagIds(null);
+        query.setTagMatchMode("UNTAGGED");
+        assertEquals(1L, expenseService.pageForUser(uid, query, 1, 20).getTotal());
+    }
+
+    @Test void 旧支出保留停用标签且省略与显式清空有区别() throws Exception {
+        long uid = 9862L;
+        String id = createTag(uid, "历史标签", false);
+        var draft = draftExpense();
+        draft.setTagIds(List.of(id));
+        service.createExpenses(uid, List.of(draft));
+        var change = new UserTagUpdateReq();
+        change.setIsEnabled(0);
+        tags.update(uid, "expense", Long.parseLong(id), change);
+        var row = expenseService.pageForUser(uid, null, 1, 20).getItems().getFirst();
+        assertEquals(0, row.getTags().getFirst().getIsEnabled());
+        var update = new ExpenseUpdateReq();
+        update.setId(row.getId());
+        update.setRemark("只改备注");
+        assertTrue(expenseService.updateForUser(uid, update));
+        assertEquals(List.of(id), expenses.selectById(row.getId()).getTagIds());
+        assertThrows(InvalidNullException.class, () -> JsonConfig.apiMapper().readValue(
+                "{\"tagIds\":null}", ExpenseUpdateReq.class));
+        assertThrows(ApiException.class, () -> tags.remove(uid, "expense", Long.parseLong(id)));
+        assertThrows(ApiException.class, () -> service.createExpenses(uid, List.of(draft)));
+        update.setTagIds(List.of());
+        assertTrue(expenseService.updateForUser(uid, update));
+        assertEquals(List.of(), expenses.selectById(row.getId()).getTagIds());
+        tags.remove(uid, "expense", Long.parseLong(id));
+        assertTrue(tags.list(uid, "expense").isEmpty());
+    }
+
+    @Test void 指定业务不能为空且全局标签不跨用户() {
+        long uid = 9863L;
+        String id = createTag(uid, "旅行", true);
+        var patch = new UserTagUpdateReq();
+        patch.setScope("SELECTED");
+        assertThrows(ApiException.class, () -> tags.update(uid, "expense", Long.parseLong(id), patch));
+        assertThrows(ApiException.class, () -> createTag(uid, " 旅行 ", false));
+        var request = draftExpense();
+        request.setTagIds(List.of(id));
+        assertThrows(ApiException.class, () -> service.createExpenses(uid + 1, List.of(request)));
+        assertTrue(tags.list(uid + 1, "expense").isEmpty());
+    }
+
+    private UserDictDataEntity paymentFixture(long uid, String type, Long template, int enabled) {
+        var payment = new UserDictDataEntity();
+        payment.setUserId(uid);
+        payment.setDictType(type);
+        payment.setTemplateId(template);
+        payment.setDictLabel("支付校验测试");
+        payment.setIsEnabled(enabled);
+        payment.fillCreateCommonField(uid);
+        dictionaryRows.insert(payment);
+        return payment;
+    }
+
+    @Test void 新增及批量导入必须选用本人有效支付方式() {
+        long uid = 9891L;
+        var invalid = draftExpense();
+        invalid.setPayTypeId(null);
+        assertThrows(IllegalArgumentException.class, () -> service.createExpenses(uid, List.of(invalid)));
+        var other = paymentFixture(uid + 1, "pay_type", null, 1);
+        var wrong = paymentFixture(uid, "exp_type", null, 1);
+        var disabled = paymentFixture(uid, "pay_type", null, 0);
+        var hidden = paymentFixture(uid, "pay_type", 2L, 0);
+        for (Long id : List.of(0L, Long.MAX_VALUE, other.getId(), wrong.getId(), disabled.getId(), hidden.getId(), 2L)) {
+            invalid.setPayTypeId(id);
+            assertThrows(IllegalArgumentException.class, () ->
+                    service.createExpensesWithTransactionCheck(uid, List.of(draftExpense(), invalid)));
+        }
+        assertEquals(0L, expenses.selectCount(new LambdaQueryWrapper<ExpenseEntity>().eq(ExpenseEntity::getUserId, uid)));
+        var personal = paymentFixture(uid, "pay_type", null, 1);
+        var custom = draftExpense();
+        custom.setPayTypeId(personal.getId());
+        assertTrue(service.createExpensesWithTransactionCheck(uid, List.of(custom, draftExpense(), custom)));
+    }
+
+    @Test void 支付方式更新拒绝清空或改选停用项且允许保留旧值() {
+        long uid = 9892L;
+        var row = expense(uid);
+        var request = new ExpenseUpdateReq();
+        request.setId(row.getId());
+        request.setPayTypeId(null);
+        assertThrows(ApiException.class, () -> expenseService.updateForUser(uid, request));
+        var payment = paymentFixture(uid, "pay_type", null, 1);
+        request.setPayTypeId(payment.getId());
+        assertTrue(expenseService.updateForUser(uid, request));
+        var disable = new UserDictDataUpdateReq();
+        disable.setId(payment.getId());
+        disable.setIsEnabled(0);
+        dictionaries.updateDictData(disable, uid);
+        request.setRemark("保留原支付方式");
+        assertTrue(expenseService.updateForUser(uid, request));
+        assertEquals(payment.getId(), expenses.selectById(row.getId()).getPayTypeId());
+        request.setId(expense(uid).getId());
+        assertThrows(IllegalArgumentException.class, () -> expenseService.updateForUser(uid, request));
+    }
+
+    @Test void 已引用支付方式禁止删除和改类且允许停用() {
+        long uid = 9893L;
+        var row = expense(uid);
+        assertThrows(IllegalArgumentException.class, () -> dictionaries.deleteBaseDictData(1L));
+        var admin = new UserDictDataAdminUpdateReq();
+        admin.setDictType("exp_type");
+        assertThrows(IllegalArgumentException.class, () -> dictionaries.updateBaseDictData(1L, admin));
+        var personal = paymentFixture(uid, "pay_type", null, 1);
+        var patch = new ExpenseUpdateReq();
+        patch.setId(row.getId());
+        patch.setPayTypeId(personal.getId());
+        expenseService.updateForUser(uid, patch);
+        var change = new UserDictDataUpdateReq();
+        change.setId(personal.getId());
+        change.setDictType("income_type");
+        assertThrows(IllegalArgumentException.class, () -> dictionaries.updateDictData(change, uid));
+        assertThrows(IllegalArgumentException.class, () -> dictionaries.deleteDictData(personal.getId(), uid));
+        assertTrue(service.deleteExpenses(uid, List.of(row.getId())));
+        assertThrows(IllegalArgumentException.class, () -> dictionaries.deleteDictData(personal.getId(), uid));
+        var unused = paymentFixture(uid, "pay_type", null, 1);
+        dictionaries.deleteDictData(unused.getId(), uid);
+        assertNull(dictionaryRows.selectById(unused.getId()));
+    }
+
     private ExpenseCreateReq draftExpense() {
         var request = new ExpenseCreateReq();
-        request.setBookkeepingAmount(new BigDecimal("42.50")); request.setExpenseTypeId(81L); request.setPayTypeId(82L);
+        request.setBookkeepingAmount(new BigDecimal("42.50")); request.setExpenseTypeId(81L); request.setPayTypeId(1L);
         request.setExpenseTime(LocalDateTime.of(2026, 11, 12, 12, 0)); request.setRemark("新增关联测试");
         return request;
     }
@@ -427,7 +635,7 @@ class DeviceExpenseIntegrationTest {
 
     private ExpenseEntity expense(long userId) {
         var row = new ExpenseEntity();
-        row.setUserId(userId); row.setExpenseTypeId(81L); row.setPayTypeId(82L); row.setBookkeepingAmount(new BigDecimal("42.50")); row.setTransactionAmount(new BigDecimal("60.00"));
+        row.setUserId(userId); row.setExpenseTypeId(81L); row.setPayTypeId(1L); row.setBookkeepingAmount(new BigDecimal("42.50")); row.setTransactionAmount(new BigDecimal("60.00"));
         row.setExpenseTime(LocalDateTime.of(2026, 10, 22, 23, 30)); row.setExpenseDesc("模拟耳机");
         row.setCounterparty("模拟商家"); row.setRemark("模拟备注"); row.setIsDeleted(0);
         expenses.insert(row); return row;

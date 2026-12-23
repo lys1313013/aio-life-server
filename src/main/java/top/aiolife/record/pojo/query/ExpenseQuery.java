@@ -5,6 +5,7 @@ import lombok.Data;
 import top.aiolife.record.enums.LedgerSort;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 类功能描述
@@ -14,6 +15,11 @@ import java.time.LocalDateTime;
  */
 @Data
 public class ExpenseQuery {
+
+    private List<String> tagIds;
+
+    /** ANY、ALL、EXCLUDE 与 tagIds 组合；TAGGED、UNTAGGED 不传 ID。 */
+    private String tagMatchMode;
 
     /**
      * 分类id

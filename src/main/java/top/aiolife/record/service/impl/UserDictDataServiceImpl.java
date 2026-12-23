@@ -40,6 +40,29 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     private final DistributedLockExecutor locks;
 
     @Override
+    @Transactional
+    public void requireExpensePayments(long userId, List<Long> payTypeIds) {
+        if (payTypeIds.isEmpty() || payTypeIds.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new IllegalArgumentException("请选择支付方式");
+        }
+        var ids = payTypeIds.stream().distinct().sorted().toList();
+        if (baseMapper.lockPaymentIds(userId, ids).size() != ids.size()
+                || baseMapper.countDisabledPayments(userId, ids) > 0) {
+            throw new IllegalArgumentException("支付方式不存在、已停用或不属于当前用户");
+        }
+    }
+
+    private static boolean isPayment(String type) {
+        return DictTypeEnum.PAY_TYPE.getValue().equals(type);
+    }
+
+    private void requirePaymentUnused(UserDictDataEntity target) {
+        if (isPayment(target.getDictType()) && baseMapper.hasExpensePaymentReferences(target.getId())) {
+            throw new IllegalArgumentException("该支付方式已被支出引用，不能删除或更改类型，可改为停用");
+        }
+    }
+
+    @Override
     public List<UserDictDataEntity> listUserVisibleDictData(Long userId, String dictType) {
         return listUserVisibleDictData(userId, dictType, false);
     }
@@ -190,7 +213,7 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     private void validateNewCategory(UserDictDataEntity row) {
-        if (DictTypeEnum.supportsChildren(row.getDictType())
+        if ((DictTypeEnum.supportsChildren(row.getDictType()) || isPayment(row.getDictType()))
                 && (row.getDictLabel() == null || row.getDictLabel().isBlank())) {
             throw new IllegalArgumentException("请填写分类名称");
         }
@@ -215,6 +238,19 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         }
         if (request.hasField("parentId") && !Objects.equals(updates.getParentId(), target.getParentId())) {
             throw new IllegalArgumentException("不能更改上级分类");
+        }
+        String nextType = updates.getDictType() == null ? target.getDictType() : updates.getDictType();
+        if (!Objects.equals(nextType, target.getDictType())) {
+            requirePaymentUnused(target);
+            if (isPayment(nextType) && (target.getTemplateId() != null
+                    || (updates.getDictLabel() == null && target.getDictLabel() == null))) {
+                throw new IllegalArgumentException("支付方式须为有名称的基础项");
+            }
+        }
+        if (isPayment(nextType) && request.hasField("dictLabel") && updates.getDictLabel() == null
+                && target.getTemplateId() == null
+                && (target.getUserId() != null || request instanceof UserDictDataAdminUpdateReq)) {
+            throw new IllegalArgumentException("支付方式名称不能为空");
         }
         if (request.hasField("dictLabel") && updates.getDictLabel() == null
                 && DictTypeEnum.supportsChildren(target.getDictType())
@@ -244,6 +280,7 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     private void checkRemoval(UserDictDataEntity target) {
+        requirePaymentUnused(target);
         if (DictTypeEnum.supportsChildren(target.getDictType()) &&
                 (baseMapper.lockCategory(target.getId()) == null || baseMapper.hasReferences(target.getId()))) {
             throw new IllegalArgumentException("分类不存在或仍有子分类、生活用品引用");
@@ -265,13 +302,21 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         dictDataCache.evictAfterCommit(userId, entity.getDictType());
     }
 
+    /** 修改支付方式或个人覆盖时与支出引用校验共用基础项行锁。 */
+    private UserDictDataEntity mutationTarget(Long id) {
+        UserDictDataEntity row = this.getById(id);
+        if (row == null || !isPayment(row.getDictType())) return row;
+        if (row.getTemplateId() != null) baseMapper.lockCategory(row.getTemplateId());
+        return baseMapper.lockCategory(id);
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateDictData(UserDictDataUpdateReq request, Long userId) {
         var updates = RecordApiConvertor.INSTANCE.fromUserDictDataUpdateReq(request);
         Long id = request.getId();
         rejectBankTag(updates.getDictType());
-        UserDictDataEntity target = this.getById(id);
+        UserDictDataEntity target = mutationTarget(id);
         if (target == null) throw new IllegalArgumentException("字典数据不存在");
         rejectBankTag(target.getDictType());
         validateEdit(target, updates, request);
@@ -296,7 +341,7 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteDictData(Long id, Long userId) {
-        UserDictDataEntity target = this.getById(id);
+        UserDictDataEntity target = mutationTarget(id);
         if (target == null) {
             throw new RuntimeException("字典数据不存在");
         }

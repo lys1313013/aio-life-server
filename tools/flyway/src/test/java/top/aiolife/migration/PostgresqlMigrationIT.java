@@ -140,8 +140,8 @@ class PostgresqlMigrationIT {
                 int beforeRefund = Flyway.configure().configuration(configuration).target("20261220.02").load()
                         .migrate().migrationsExecuted;
                 statement.execute("""
-                        INSERT INTO expense(id,user_id,expense_type_id,expense_time,transaction_amount,bookkeeping_amount,remark)
-                        VALUES (9922,1,81,now(),60,42.50,'保留手工调整')
+                        INSERT INTO expense(id,user_id,expense_type_id,pay_type_id,expense_time,transaction_amount,bookkeeping_amount,remark)
+                        VALUES (9922,1,81,1,now(),60,42.50,'保留手工调整')
                         """);
                 int beforeMembershipPin = Flyway.configure().configuration(configuration).target("20261220.04").load()
                         .migrate().migrationsExecuted;
@@ -210,11 +210,23 @@ class PostgresqlMigrationIT {
                         () -> statement.execute("UPDATE membership_record SET is_pinned=2 WHERE id=9923")).getSQLState());
                 assertEquals(List.of(List.of("60.00", "42.50", "保留手工调整")), SchemaSnapshot.rows(connection,
                         "SELECT transaction_amount,bookkeeping_amount,remark FROM expense WHERE id=9922 AND refund_amount IS NULL"));
+                assertEquals(List.of(List.of("[]")), SchemaSnapshot.rows(connection,
+                        "SELECT tag_ids::text FROM expense WHERE id=9922"));
+                for (String invalid : List.of("{}", "[1]", "[null]", "[\"01\"]", "[[\"1\"]]")) {
+                    assertEquals("23514", assertThrows(SQLException.class, () -> statement.execute(
+                            "UPDATE expense SET tag_ids='" + invalid + "' WHERE id=9922")).getSQLState());
+                }
                 statement.execute("UPDATE expense SET refund_amount=60 WHERE id=9922");
                 for (String invalid : List.of("-0.01", "60.01")) {
                     assertEquals("23514", assertThrows(SQLException.class, () -> statement.execute(
                             "UPDATE expense SET refund_amount=" + invalid + " WHERE id=9922")).getSQLState());
                 }
+                assertEquals(List.of(List.of("1")), SchemaSnapshot.rows(connection,
+                        "SELECT pay_type_id FROM expense WHERE id=9922"));
+                assertEquals("23502", assertThrows(SQLException.class, () -> statement.execute(
+                        "UPDATE expense SET pay_type_id=NULL WHERE id=9922")).getSQLState());
+                assertEquals("23514", assertThrows(SQLException.class, () -> statement.execute(
+                        "UPDATE expense SET pay_type_id=0 WHERE id=9922")).getSQLState());
                 statement.execute("DELETE FROM expense WHERE id=9922");
                 assertEquals(List.of(List.of("1513", "3", "my-hub/achievement/index", "成就图鉴", "ph:star-duotone")),
                         SchemaSnapshot.rows(connection, """
@@ -344,7 +356,9 @@ class PostgresqlMigrationIT {
                 assertEquals("第一条\n第二条\n第三条", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=21").getFirst().getFirst());
                 assertEquals("", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=22").getFirst().getFirst());
                 assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('thought_rela_event')").getFirst().getFirst());
-                assertEquals(78, snapshot.sections().get("tables").size());
+                assertEquals(79, snapshot.sections().get("tables").size());
+                assertEquals("user_tag", SchemaSnapshot.rows(connection,
+                        "SELECT to_regclass('user_tag')::text").getFirst().getFirst());
                 assertEquals(List.of(List.of("unchanged", "0"), List.of("renamed", "2"), List.of("other", "1")),
                         SchemaSnapshot.rows(connection, """
                                 SELECT u.username, COUNT(l.id) FROM sys_user u
