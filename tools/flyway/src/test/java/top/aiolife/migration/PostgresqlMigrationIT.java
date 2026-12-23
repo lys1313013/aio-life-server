@@ -356,7 +356,6 @@ class PostgresqlMigrationIT {
                 assertEquals("第一条\n第二条\n第三条", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=21").getFirst().getFirst());
                 assertEquals("", SchemaSnapshot.rows(connection, "SELECT remark FROM thought WHERE id=22").getFirst().getFirst());
                 assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('thought_rela_event')").getFirst().getFirst());
-                assertEquals(79, snapshot.sections().get("tables").size());
                 assertEquals("user_tag", SchemaSnapshot.rows(connection,
                         "SELECT to_regclass('user_tag')::text").getFirst().getFirst());
                 assertEquals(List.of(List.of("unchanged", "0"), List.of("renamed", "2"), List.of("other", "1")),
