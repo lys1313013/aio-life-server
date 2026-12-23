@@ -4,7 +4,8 @@
 
 ## 工作范围
 
-- 遵循主仓库[测试时机](../AGENTS.md#测试时机)。日常开发、交付和 Git 提交前默认只审阅代码与差异，不主动跑测试、构建、全量静态检查、E2E 或浏览器验收。对具体功能有疑问或排查故障时，只验证相关用例或场景。用户明确指定时按其要求执行。
+- 遵循主仓库[测试时机](../AGENTS.md#测试时机)。用户明确指定时按其要求执行。纯文档只检查差异和引用。范围小、风险低且结果明确的改动，默认只审阅相关代码与差异。
+- 改动范围较大、涉及复杂交互、核心业务逻辑或跨模块联动，或对实现结果没有把握时，必须在交付或提交前主动进行针对性测试，必要时实际验收。按风险选择相关单元或集成测试，覆盖受影响的业务规则、接口契约和权限边界。涉及迁移时按[隔离验证](#隔离验证)执行。
 - 常规自动化测试、Flyway 隔离验证和构建交给推送后的 [GitHub Actions](.github/workflows/docker-publish.yml)。实际迁移仍遵循[目标库迁移](#目标库迁移)的授权与预检要求。
 - 默认中文沟通。系统尚未正式上线，只维护当前结构和接口契约，不保留旧数据格式、旧客户端、旧参数或旧缓存的兼容分支。结构变更必须提供已有库可执行的增量，同步实体及 Web、移动端调用方。
 - 保留未提交修改。用户要求提交或推送且未指定分支时，默认目标为 `main`。只要求提交时不推送。仅在明确要求时创建分支或 Pull Request。
@@ -135,7 +136,7 @@ mvn -f tools/flyway/pom.xml compile flyway:migrate flyway:validate
 - 需要模拟登录的 Controller 集成测试继承 [BaseIntegrationTest](src/test/java/top/aiolife/record/api/BaseIntegrationTest.java)，复用 Spring Boot 测试、事务、Sa-Token Mock（默认用户 `1L`）和 `assertSuccess`。
 - 验证真实认证链路时保留实际路由、认证拦截器和 Sa-Token，不能用上述登录 Mock 代替鉴权。参考 [WechatAuthHttpIntegrationTest](src/test/java/top/aiolife/sso/wechat/WechatAuthHttpIntegrationTest.java)，仅模拟微信、邮件等外部依赖。
 - PostgreSQL、Redis 使用隔离测试环境，不能只凭 `test` profile 判断已隔离。临时库启动完整后端联调、E2E 或启动对照时，必须同时指定测试专用 MinIO 端点、桶及凭据。
-- 未测定时任务时显式设 `AIO_LIFE_SCHEDULING_ENABLED=false`。附件回收专项使用隔离桶，按[回收与重试](docs/附件与来源表设计.md#回收与重试)登记归属。
+- 未测定时任务时显式设 `AIO_LIFE_SCHEDULING_ENABLED=false`。
 - `PostgresqlRegressionIntegrationTest` 通过 Testcontainers 自建 PostgreSQL 18，不读业务连接，需 Docker。
 - `RelationshipElementIdIntegrationTest` 用 Docker 自建隔离 Neo4j 5.26.0，验证创建、详情、更新的关系 ID 原样往返及跨用户更新拒绝，不访问业务图库。可用 `-Daio.life.test.neo4j.image=neo4j:<version>` 指定本地镜像，报告实际验证版本。
 
