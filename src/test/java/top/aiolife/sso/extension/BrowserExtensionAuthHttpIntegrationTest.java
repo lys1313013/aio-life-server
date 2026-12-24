@@ -40,12 +40,14 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -130,6 +132,51 @@ class BrowserExtensionAuthHttpIntegrationTest {
                 .header("Authorization", token))).asBoolean());
         assertTrue(responseData(mvc.perform(get("/b-video/by-bvid").param("bvid", bvid)
                 .header("Authorization", token))).isNull());
+    }
+
+    @Test
+    void 插件可读取当前账号衣物分类树但不能维护分类() throws Exception {
+        String token = bearer(exchange(authorize()));
+        String name = "测试上衣";
+        responseData(mvc.perform(post("/wardrobe/categories").header("Authorization", webToken)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("name", name)))));
+        var roots = responseData(mvc.perform(get("/wardrobe/categories").header("Authorization", token)));
+        var root = roots.valueStream().filter(row -> name.equals(row.path("name").asString())).findFirst().orElseThrow();
+        assertTrue(root.path("id").isString());
+        var body = json.writeValueAsBytes(Map.of("parentId", root.path("id").asString(), "name", "短袖"));
+        responseData(mvc.perform(post("/wardrobe/categories").header("Authorization", webToken)
+                .contentType(MediaType.APPLICATION_JSON).content(body)));
+        var tree = responseData(mvc.perform(get("/wardrobe/categories").header("Authorization", token)));
+        var child = tree.valueStream().filter(row -> name.equals(row.path("name").asString()))
+                .findFirst().orElseThrow().path("children").get(0);
+        assertTrue(child.path("id").isString());
+        assertEquals(root.path("id"), child.path("parentId"));
+        assertEquals("短袖", child.path("name").asString());
+        mvc.perform(post("/wardrobe/categories").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        var options = responseData(mvc.perform(get("/capture/options").header("Authorization", token)));
+        assertFalse(options.has("wardrobeCategories"));
+
+        var draft = json.createObjectNode().put("amountConfirmed", true)
+                .put("idempotencyKey", UUID.randomUUID().toString());
+        var order = draft.putObject("order").put("platform", "taobao").put("orderNo", "123456789")
+                .put("sourceUrl", "https://trade.tmall.com/detail/orderDetail.htm")
+                .put("orderStatus", "completed").put("paidAmount", "10.00");
+        order.putArray("items").addObject().put("title", "模拟短袖").put("quantity", 1)
+                .put("sourceItemId", "line1").put("sku", "100001").put("paidAmount", "10.00");
+        draft.putArray("assets").addObject().put("kind", "wardrobe").put("unitIndex", 1)
+                .put("sourceItemId", "line1").putObject("fields").put("categoryId", child.path("id").asString());
+        var saved = responseData(mvc.perform(post("/capture/purchase/commit").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(draft))));
+        String itemId = saved.path("assets").get(0).path("id").asString();
+        String path = "/wardrobe/items/{id}";
+        var item = responseData(mvc.perform(get(path, itemId).header("Authorization", token)));
+        assertEquals(child.path("id"), item.path("categoryId"));
+        responseData(mvc.perform(put(path, itemId).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"categoryId\":null}")));
+        var cleared = responseData(mvc.perform(get(path, itemId).header("Authorization", token)));
+        assertTrue(cleared.path("categoryId").isNull());
+        assertEquals("模拟短袖", cleared.path("name").asString());
     }
 
     @Test

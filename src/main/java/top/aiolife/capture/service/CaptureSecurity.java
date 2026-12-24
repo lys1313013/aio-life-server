@@ -17,7 +17,6 @@ import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.service.UserDictDataService;
 import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
-import top.aiolife.wardrobe.pojo.entity.WardrobeCategoryEntity;
 
 import java.util.List;
 import java.util.Map;
@@ -55,13 +54,6 @@ public class CaptureSecurity {
             throw bad("分类或支付方式不存在或无权使用");
     }
 
-    public List<WardrobeCategoryEntity> categories(long user) {
-        return categories.selectList(
-                new LambdaQueryWrapper<WardrobeCategoryEntity>()
-                        .and(w -> w.isNull(WardrobeCategoryEntity::getUserId)
-                                .or().eq(WardrobeCategoryEntity::getUserId, user)));
-    }
-
     public void category(long user, Long id) {
         if (id != null && !id.equals(categories.lockVisibleCategory(id, user)))
             throw bad("衣柜分类不存在或无权使用");
@@ -79,7 +71,7 @@ public class CaptureSecurity {
                 .toList();
     }
 
-    /** 返回当前账号可使用的采集分类及状态。 */
+    /** 返回采集能力和设备选项。衣物分类通过衣橱分类树接口读取。 */
     public Map<String, Object> options(long user) {
         return Map.of(
                 "taobaoProductCapture", true,
@@ -88,9 +80,6 @@ public class CaptureSecurity {
                         Map.of("id", "1", "name", "使用中"),
                         Map.of("id", "2", "name", "已损坏"),
                         Map.of("id", "3", "name", "已送人"),
-                        Map.of("id", "4", "name", "吃灰中")),
-                "wardrobeCategories", categories(user).stream()
-                        .map(c -> Map.of("id", c.getId().toString(), "name", c.getName()))
-                        .toList());
+                        Map.of("id", "4", "name", "吃灰中")));
     }
 }
