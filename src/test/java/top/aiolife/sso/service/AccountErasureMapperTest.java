@@ -51,11 +51,13 @@ class AccountErasureMapperTest {
         jdbc.execute("CREATE TABLE household_item (id BIGINT, user_id BIGINT, is_deleted SMALLINT)");
         jdbc.update("INSERT INTO household_item VALUES(1,7,1),(2,8,0),(3,NULL,0),(4,7,0)");
         tables.put("household_item", List.of("id", "user_id", "is_deleted"));
-        for (String table : List.of("user_achievement", "achievement_day", "user_tag")) {
+        for (String table : List.of("user_achievement", "achievement_day", "user_tag", "wardrobe_outfit", "wardrobe_outfit_item")) {
             jdbc.execute("CREATE TABLE " + table + " (id BIGINT, user_id BIGINT, is_deleted SMALLINT)");
             jdbc.update("INSERT INTO " + table + " VALUES(1,7,1),(2,8,0),(3,NULL,0),(4,7,0)");
             tables.put(table, List.of("id", "user_id", "is_deleted"));
         }
+        jdbc.execute("CREATE TABLE password_vault_key (user_id BIGINT PRIMARY KEY, wrapped_key VARCHAR(188))");
+        jdbc.update("INSERT INTO password_vault_key VALUES (7,'fixture-a'), (8,'fixture-b')");
         jdbc.execute("CREATE TABLE username_change_log (id BIGINT, user_id BIGINT, create_user BIGINT)");
         jdbc.update("INSERT INTO username_change_log VALUES (1,7,7),(2,7,8),(3,8,7)");
         jdbc.update("INSERT INTO sys_user(id,username,email,is_deleted,erasure_requested_at) VALUES(7,'fixture','fixture@example.test',0,?)", LocalDateTime.now());
@@ -76,6 +78,7 @@ class AccountErasureMapperTest {
             jdbc.update("UPDATE login_log SET username='fixture', created_at=? WHERE user_id=8", now.minusDays(1));
             jdbc.update("INSERT INTO login_log(id, username, created_at) VALUES(4,'fixture',?)", now.minusMinutes(1));
             mapper.purgePersonalRecords(7, "fixture@example.test");
+            assertEquals(List.of(8L), jdbc.queryForList("SELECT user_id FROM password_vault_key", Long.class));
             assertEquals(List.of(3L), jdbc.queryForList("SELECT id FROM username_change_log", Long.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM login_log WHERE id=4", Integer.class));
             for (var table : tables.entrySet()) if (table.getValue().contains("user_id")) {

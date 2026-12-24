@@ -77,6 +77,9 @@ public interface AccountErasureMapper {
     @Delete("DELETE FROM \"user_third_party_account\" WHERE user_id = #{userId}")
     int purgeUserThirdPartyAccount(@Param("userId") long userId, @Param("email") String email);
 
+    @Delete("DELETE FROM password_vault_key WHERE user_id = #{userId}")
+    int purgePasswordVaultKey(@Param("userId") long userId, @Param("email") String email);
+
     @Delete("DELETE FROM \"password_vault\" WHERE user_id = #{userId}")
     int purgePasswordVault(@Param("userId") long userId, @Param("email") String email);
 
@@ -188,6 +191,12 @@ public interface AccountErasureMapper {
     @Delete("DELETE FROM \"wardrobe_item\" WHERE user_id = #{userId}")
     int purgeWardrobeItem(@Param("userId") long userId, @Param("email") String email);
 
+    @Delete("DELETE FROM wardrobe_outfit_item WHERE user_id = #{userId}")
+    int purgeWardrobeOutfitItems(@Param("userId") long userId);
+
+    @Delete("DELETE FROM wardrobe_outfit WHERE user_id = #{userId}")
+    int purgeWardrobeOutfits(@Param("userId") long userId);
+
     @Delete("DELETE FROM household_item WHERE user_id = #{userId}")
     int purgeHouseholdItem(@Param("userId") long userId, @Param("email") String email);
 
@@ -237,6 +246,7 @@ public interface AccountErasureMapper {
         purgeFiles(userId, email);
         purgeUserThirdPartyAccount(userId, email);
         purgePasswordVault(userId, email);
+        purgePasswordVaultKey(userId, email);
         purgeUserSecondaryLockMenu(userId, email);
         purgeUserMenuHidden(userId, email);
         purgeUserQuickNav(userId, email);
@@ -271,6 +281,8 @@ public interface AccountErasureMapper {
         purgeNotificationChannelConfig(userId, email);
         purgeNotificationPreference(userId, email);
         purgeNotificationDelivery(userId, email);
+        purgeWardrobeOutfitItems(userId);
+        purgeWardrobeOutfits(userId);
         purgeWardrobeCategory(userId, email);
         purgeWardrobeItem(userId, email);
         purgeHouseholdItem(userId, email);

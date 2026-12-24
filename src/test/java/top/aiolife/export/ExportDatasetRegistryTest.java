@@ -86,7 +86,7 @@ class ExportDatasetRegistryTest extends AttachmentDatabaseFixture {
                     "feedback", "feedback_comment", "files_feedback", "message",
                     "user_home_card_preference", "user_quick_nav", "user_menu_hidden",
                     "user_secondary_lock_menu", "api_key", "notification_channel_config",
-                    "notification_preference", "password_vault", "files_wardrobe_item",
+                    "notification_preference", "password_vault", "password_vault_key", "files_wardrobe_item",
                     "files_movie", "files_honor_record", "files_read", "files_event_record",
                     "files_device", "files_bank_card_cover", "files_b_video_cover",
                     "time_tracker_category", "honor_category", "bank_card_tag_rel",
