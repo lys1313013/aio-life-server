@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** 购物页面只是预填来源；确认后直接写入现有设备、衣物表，不保存订单或支出。 */
 @Service
@@ -40,6 +41,8 @@ public class PurchaseCaptureService {
     private final CaptureRequests requests;
     private final ObjectMapper json;
     private final PurchaseSourceGuard sources;
+    private static final Pattern PRODUCT_URL = Pattern.compile(
+            "https://(?:item[.]taobao|detail[.]tmall)[.]com/item[.]htm[?]id=([0-9]{1,30})");
     private static final Set<String> ORDER_STATES =
             Set.of(
                     "paid",
@@ -55,6 +58,12 @@ public class PurchaseCaptureService {
         var out = json.createObjectNode();
         out.set("draft", draft);
         var warnings = json.createArrayNode();
+        if (PRODUCT_URL.matcher(draft.path("sourceUrl").asString()).matches()) {
+            warnings.add("商品页无订单号，重复采集会新增物品");
+            out.putArray("existingAssets");
+            out.set("warnings", warnings);
+            return out;
+        }
         if (!draft.hasNonNull("paidAmount")) warnings.add("未识别实付金额，请核对并填写本次物品价格");
         if (!draft.hasNonNull("paidAt") && !draft.hasNonNull("orderedAt"))
             warnings.add("未识别购买日期，保存后将留空，可在设备或衣柜中补充");
@@ -188,8 +197,9 @@ public class PurchaseCaptureService {
         LocalDateTime date = date(order, "paidAt", false);
         if (date == null) date = date(order, "orderedAt", false);
         LocalDate purchaseDate = date == null ? null : date.toLocalDate();
-        BigDecimal price =
-                unitPrice(money(line, "paidAmount", true), line.path("quantity").intValue(), unit);
+        String orderId = text(order, "orderNo", false, 100);
+        BigDecimal amount = money(line, "paidAmount", orderId != null);
+        BigDecimal price = amount == null ? null : unitPrice(amount, line.path("quantity").intValue(), unit);
         if ("device".equals(kind)) {
             String deviceType = text(f, "type", false, 255);
             if (deviceType != null && !deviceType.isBlank())
@@ -198,10 +208,10 @@ public class PurchaseCaptureService {
             var d = new DeviceEntity();
             d.setUserId(user);
             d.setSourcePlatform(order.path("platform").asString());
-            d.setSourceOrderId(order.path("orderNo").asString());
+            d.setSourceOrderId(orderId);
             d.setSourceProductId(line.path("sku").asString());
-            d.setSourceItemId(line.path("sourceItemId").asString());
-            d.setSourceUnitIndex(unit);
+            d.setSourceItemId(orderId == null ? null : line.path("sourceItemId").asString());
+            d.setSourceUnitIndex(orderId == null ? null : unit);
             d.setName(name);
             d.setSpec(text(line, "spec", false, 255));
             d.setType(text(f, "type", false, 255));
@@ -222,10 +232,10 @@ public class PurchaseCaptureService {
         var w = new WardrobeItemEntity();
         w.setUserId(user);
         w.setSourcePlatform(order.path("platform").asString());
-        w.setSourceOrderId(order.path("orderNo").asString());
+        w.setSourceOrderId(orderId);
         w.setSourceProductId(line.path("sku").asString());
-        w.setSourceItemId(line.path("sourceItemId").asString());
-        w.setSourceUnitIndex(unit);
+        w.setSourceItemId(orderId == null ? null : line.path("sourceItemId").asString());
+        w.setSourceUnitIndex(orderId == null ? null : unit);
         w.setName(name);
         w.setCategoryId(category);
         w.setColor(text(f, "color", false, 50));
@@ -261,12 +271,15 @@ public class PurchaseCaptureService {
                 "discount",
                 "items");
         String platform = choice(input, "platform", Set.of("jd", "taobao"));
-        String no = text(input, "orderNo", strict, 100);
+        String source = text(input, "sourceUrl", true, 2048);
+        var productUrl = PRODUCT_URL.matcher(source);
+        boolean product = platform.equals("taobao") && productUrl.matches();
+        String no = text(input, "orderNo", strict && !product, 100);
+        if (product && no != null) throw bad("商品页不能指定订单号");
         if (no != null && !no.isEmpty() && !no.matches("[0-9A-Za-z_-]+")) throw bad("订单号格式不正确");
         ObjectNode out = json.createObjectNode();
         out.put("platform", platform);
         if (no != null && !no.isEmpty()) out.put("orderNo", no);
-        String source = text(input, "sourceUrl", true, 2048);
         try {
             URI uri = URI.create(source);
             String host = uri.getHost();
@@ -284,7 +297,7 @@ public class PurchaseCaptureService {
             if (!valid) throw bad("订单来源地址不属于所选平台");
             out.put(
                     "sourceUrl",
-                    new URI(
+                    product ? source : new URI(
                                     "https",
                                     null,
                                     host,
@@ -302,7 +315,7 @@ public class PurchaseCaptureService {
         String shop = text(input, "shopName", false, 255);
         if (shop != null) out.put("shopName", shop);
         out.put("orderStatus", choice(input, "orderStatus", ORDER_STATES));
-        BigDecimal paid = money(input, "paidAmount", strict);
+        BigDecimal paid = money(input, "paidAmount", strict && !product);
         if (paid != null) out.put("paidAmount", paid.toPlainString());
         for (String k : List.of("freight", "discount")) {
             BigDecimal v = money(input, k, false);
@@ -314,6 +327,7 @@ public class PurchaseCaptureService {
         }
         JsonNode lines = input.path("items");
         if (!lines.isArray() || lines.isEmpty() || lines.size() > 100) throw bad("订单须包含1至100条商品");
+        if (product && lines.size() != 1) throw bad("商品详情页一次只能录入一件物品");
         var result = json.createArrayNode();
         Set<String> ids = new HashSet<>();
         BigDecimal sum = BigDecimal.ZERO;
@@ -338,14 +352,20 @@ public class PurchaseCaptureService {
                 String v = text(line, k, false, "imageUrl".equals(k) ? 2048 : "sku".equals(k) ? 100 : 255);
                 if (v != null) item.put(k, v);
             }
-            BigDecimal amount = money(line, "paidAmount", strict);
+            BigDecimal amount = money(line, "paidAmount", strict && !product);
+            if (product) {
+                if (!productUrl.group(1).equals(text(line, "sku", true, 30))
+                        || item.path("quantity").intValue() != 1)
+                    throw bad("请核对商品页商品ID和数量");
+                if ((paid == null) != (amount == null)) throw bad("商品实付金额不一致");
+            }
             if (amount != null) {
                 sum = sum.add(amount);
                 item.put("paidAmount", amount.toPlainString());
             }
             result.add(item);
         }
-        if (strict && sum.compareTo(paid) != 0) throw bad("商品实付分摊合计必须等于订单实付");
+        if (strict && paid != null && sum.compareTo(paid) != 0) throw bad("商品实付分摊合计必须等于订单实付");
         out.set("items", result);
         return out;
     }

@@ -219,7 +219,7 @@ public final class CaptureSchemas {
         private Integer quantity;
 
         @Schema(
-                description = "商品行全部件数实付分摊总额，含优惠运费；commit必填",
+                description = "商品行实付合计，订单提交必填，淘宝商品页可与总金额一起省略",
                 example = "100.01",
                 pattern = "^(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$")
         private String paidAmount;
@@ -234,12 +234,12 @@ public final class CaptureSchemas {
                 allowableValues = {"jd", "taobao"})
         private String platform;
 
-        @Schema(maxLength = 100, description = "预览可空、提交必填；原始订单ID，与平台共同定位来源")
+        @Schema(maxLength = 100, description = "原始订单ID，订单提交必填，淘宝商品详情页不传")
         private String orderNo;
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "对应平台https订单地址，服务端剔除PassKey等私密参数")
+                description = "平台https订单地址，或仅带id的淘宝或天猫商品详情地址（单件，id与sku一致）")
         private String sourceUrl;
 
         private String shopName;
@@ -257,7 +257,7 @@ public final class CaptureSchemas {
                 })
         private String orderStatus;
 
-        @Schema(description = "订单实付元，commit必填；商品分摊总和须相等", example = "100.01")
+        @Schema(description = "实付元，订单提交必填，淘宝商品页可省略。金额须等于行实付合计", example = "100.01")
         private String paidAmount;
 
         @Schema(description = "可选，用于预填物品购买日期；未提供则使用下单时间", example = "2026-10-22 12:30:00")

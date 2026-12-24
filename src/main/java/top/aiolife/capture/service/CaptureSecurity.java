@@ -82,6 +82,7 @@ public class CaptureSecurity {
     /** 返回当前账号可使用的采集分类及状态。 */
     public Map<String, Object> options(long user) {
         return Map.of(
+                "taobaoProductCapture", true,
                 "deviceTypes", options(user, "device_type", false),
                 "deviceStatuses", List.of(
                         Map.of("id", "1", "name", "使用中"),

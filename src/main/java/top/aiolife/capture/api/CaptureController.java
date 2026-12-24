@@ -153,7 +153,7 @@ public class CaptureController {
     @Operation(
             summary = "保存采集的设备或衣物",
             description =
-                    "按选择批量写入现有device/wardrobe_item，事务保证全部成功或回滚；不新建支出；保存平台、订单ID和商品ID，同一订单商品跨设备／衣柜按已有数量查重，已有记录不覆盖。")
+                    "按选择批量写入现有device/wardrobe_item，事务保证全部成功或回滚；不新建支出；保存平台、订单ID和商品ID，同一订单商品跨设备／衣柜按已有数量查重，已有记录不覆盖。淘宝或天猫商品详情页按单件新增，无订单号，不按订单查重。")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200",
             content =

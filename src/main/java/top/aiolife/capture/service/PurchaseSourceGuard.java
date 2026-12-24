@@ -28,7 +28,7 @@ public class PurchaseSourceGuard {
 
     public Map<SourceUnit, List<Asset>> find(long user, JsonNode order, boolean lock) {
         String platform = order.path("platform").asString();
-        String orderId = order.path("orderNo").asString();
+        String orderId = order.path("orderNo").asString("");
         var result = new LinkedHashMap<SourceUnit, List<Asset>>();
         if (orderId.isBlank()) return result;
         if (lock && users.selectForAuthUpdate(user) == null) throw CaptureValues.missing();
