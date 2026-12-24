@@ -2385,6 +2385,31 @@
         "type": "TEXT"
       },
       {
+        "key": "source_platform",
+        "label": "来源平台",
+        "type": "TEXT"
+      },
+      {
+        "key": "source_order_id",
+        "label": "来源订单ID",
+        "type": "TEXT"
+      },
+      {
+        "key": "source_product_id",
+        "label": "来源商品ID",
+        "type": "TEXT"
+      },
+      {
+        "key": "source_item_id",
+        "label": "来源商品明细标识",
+        "type": "TEXT"
+      },
+      {
+        "key": "source_unit_index",
+        "label": "来源商品件序号",
+        "type": "NUMBER"
+      },
+      {
         "key": "start_date",
         "label": "开始使用或开封日期",
         "type": "TEXT"
