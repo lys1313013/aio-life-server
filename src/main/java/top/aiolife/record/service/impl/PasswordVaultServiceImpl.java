@@ -9,7 +9,9 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.query.QueryOrder;
@@ -17,6 +19,7 @@ import top.aiolife.record.mapper.IPasswordVaultMapper;
 import top.aiolife.record.pojo.entity.PasswordVaultEntity;
 import top.aiolife.record.pojo.req.PasswordVaultUpdateReq;
 import top.aiolife.record.service.IPasswordVaultService;
+import top.aiolife.record.service.VaultArchiveService;
 
 /**
  * 密码库Service实现
@@ -25,8 +28,11 @@ import top.aiolife.record.service.IPasswordVaultService;
  * @date 2026/04/28
  */
 @Service
+@RequiredArgsConstructor
 public class PasswordVaultServiceImpl extends ServiceImpl<IPasswordVaultMapper, PasswordVaultEntity>
         implements IPasswordVaultService {
+
+    private final VaultArchiveService archives;
 
     @Override
     public List<PasswordVaultEntity> listForUser(long userId) {
@@ -44,7 +50,10 @@ public class PasswordVaultServiceImpl extends ServiceImpl<IPasswordVaultMapper, 
     }
 
     @Override
+    @Transactional
     public void createForUser(long userId, PasswordVaultEntity entity) {
+        archives.requireReady(userId);
+        VaultArchiveService.validateSecrets(entity.getPassword(), entity.getRemark(), entity.getSalt());
         entity.setUserId(userId);
         entity.setCreateUser(userId);
         entity.setCreateTime(LocalDateTime.now());
@@ -59,7 +68,16 @@ public class PasswordVaultServiceImpl extends ServiceImpl<IPasswordVaultMapper, 
     }
 
     @Override
+    @Transactional
     public void updateForUser(long userId, long id, PasswordVaultUpdateReq request) {
+        archives.requireReady(userId);
+        if (request.getPassword() != null || request.getSalt() != null || request.getRemark() != null) {
+            var current = getOwned(userId, id);
+            if (current == null || !current.getSalt().equals(request.getSalt())) {
+                throw new ApiException(ResponseCodeConst.PARAM_FAIL, "密码记录已变化，请重新打开");
+            }
+            VaultArchiveService.validateSecrets(request.getPassword(), request.getRemark(), request.getSalt());
+        }
         var update = new LambdaUpdateWrapper<PasswordVaultEntity>()
                 .eq(PasswordVaultEntity::getId, id)
                 .eq(PasswordVaultEntity::getUserId, userId)
@@ -68,7 +86,6 @@ public class PasswordVaultServiceImpl extends ServiceImpl<IPasswordVaultMapper, 
                 .set(request.hasField("category"), PasswordVaultEntity::getCategory, request.getCategory())
                 .set(request.hasField("username"), PasswordVaultEntity::getUsername, request.getUsername())
                 .set(request.getPassword() != null, PasswordVaultEntity::getPassword, request.getPassword())
-                .set(request.getSalt() != null, PasswordVaultEntity::getSalt, request.getSalt())
                 .set(request.hasField("remark"), PasswordVaultEntity::getRemark, request.getRemark())
                 .set(request.getFavorite() != null, PasswordVaultEntity::getFavorite, request.getFavorite())
                 .set(PasswordVaultEntity::getUpdateUser, userId)
@@ -79,7 +96,9 @@ public class PasswordVaultServiceImpl extends ServiceImpl<IPasswordVaultMapper, 
     }
 
     @Override
+    @Transactional
     public void deleteForUser(long userId, long id) {
+        archives.requireReady(userId);
         baseMapper.delete(new LambdaQueryWrapper<PasswordVaultEntity>()
                 .eq(PasswordVaultEntity::getId, id)
                 .eq(PasswordVaultEntity::getUserId, userId));

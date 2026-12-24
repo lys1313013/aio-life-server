@@ -29,13 +29,13 @@ public class PasswordVaultCreateReq {
     private String username;
 
     /**
-     * 密码密文。由前端使用 SM4-GCM 加密后上传，密钥由用户主密码经 PBKDF2 派生；
+     * 密码密文。由前端使用 AES-256-GCM 加密后上传，库密钥由主密码派生密钥保护；
      * 后端仅透传存储，不接触明文与密钥，不保证也无法提供机密性
      */
     private String password;
 
     /**
-     * PBKDF2盐值，每条记录唯一（前端生成）
+     * 记录随机标识，绑定字段认证数据
      */
     private String salt;
 

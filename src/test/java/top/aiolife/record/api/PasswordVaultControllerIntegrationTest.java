@@ -46,7 +46,8 @@ class PasswordVaultControllerIntegrationTest extends BaseIntegrationTest {
         entity.setTitle("测试密码");
         entity.setUsername("test@example.com");
         entity.setCategory("测试");
-        entity.setSalt("testSalt123");
+        entity.setSalt("a".repeat(64));
+        entity.setPassword("v1." + "b".repeat(58));
         entity.fillCreateCommonField(TEST_USER_ID);
         return entity;
     }
