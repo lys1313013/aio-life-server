@@ -62,6 +62,7 @@ import top.aiolife.config.JsonConfig;
 import org.springframework.context.annotation.Import;
 import top.aiolife.record.pojo.vo.TimeRecordDateRangeVO;
 import top.aiolife.record.service.IAnniversaryRecordService;
+import top.aiolife.record.service.GoalCycleService;
 import top.aiolife.record.service.IGoalService;
 import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.IReadRecordService;
@@ -173,6 +174,10 @@ public class RecordMcpE2ETest {
             return (IAnniversaryRecordService) Proxy.newProxyInstance(
                 IAnniversaryRecordService.class.getClassLoader(),
                 new Class[]{IAnniversaryRecordService.class}, (p, m, a) -> null);
+        }
+
+        @Bean public GoalCycleService goalCycleService() {
+            return Mockito.mock(GoalCycleService.class);
         }
 
         @Bean @Primary public IGoalService goalService() {
