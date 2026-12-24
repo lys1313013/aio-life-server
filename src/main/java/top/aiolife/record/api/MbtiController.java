@@ -36,16 +36,16 @@ public class MbtiController {
 
     private final IMbtiResultService mbtiResultService;
 
-    @Operation(summary = "创建 MBTI 测试")
+    @Operation(summary = "创建 MBTI 测试", description = "仅发起账号可在创建后 7 天内查询并保存结果。")
     @PostMapping("/test")
-    public ApiResponse<Map<String, Object>> createTest() {
-        return ApiResponse.success(mbtiResultService.createTest());
+    public ApiResponse<Map<String, Object>> createTest(@CurrentUserId String userId) {
+        return ApiResponse.success(mbtiResultService.createTest(IdCodec.decode(userId)));
     }
 
     @Operation(summary = "查询 MBTI 测试进度及结果")
     @GetMapping("/test/{testId}")
-    public ApiResponse<Map<String, Object>> checkTest(@PathVariable String testId) {
-        return ApiResponse.success(mbtiResultService.checkTest(testId));
+    public ApiResponse<Map<String, Object>> checkTest(@CurrentUserId String userId, @PathVariable String testId) {
+        return ApiResponse.success(mbtiResultService.checkTest(IdCodec.decode(userId), testId));
     }
 
     @Operation(summary = "保存 MBTI 测试结果")

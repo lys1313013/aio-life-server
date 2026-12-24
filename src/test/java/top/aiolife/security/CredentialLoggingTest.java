@@ -1,8 +1,12 @@
 package top.aiolife.security;
 
-import top.aiolife.config.JsonConfig;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.TimeUnit;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
@@ -16,31 +20,46 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.core.MethodParameter;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.HandlerMapping;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.core.exception.ExceptionHandle;
+import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.record.aop.LogAspect;
+import top.aiolife.record.config.ThirdPartyRestClientConfig;
 import top.aiolife.record.service.impl.MailServiceImpl;
+import top.aiolife.record.service.impl.MbtiResultServiceImpl;
 import top.aiolife.sso.mapper.MailLogMapper;
 import top.aiolife.sso.pojo.entity.MailLogEntity;
+import top.aiolife.system.service.IntegrationSystemConfigService.MbtiSnapshot;
+import top.aiolife.system.service.IntegrationSystemConfigService;
 
-import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.Map;
-import java.util.Properties;
-
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.anything;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class CredentialLoggingTest {
     private static final String PASSWORD = "test-only-password-marker";
@@ -172,6 +191,37 @@ class CredentialLoggingTest {
             if (fail) assertEquals(MailSendException.class.getName(), audit.getErrorMsg());
             assertSafe(capture.text());
         }
+    }
+
+    @Test
+    void MBTI创建和查询日志只保留状态码和耗时() {
+        var config = mock(IntegrationSystemConfigService.class);
+        when(config.mbti()).thenReturn(new MbtiSnapshot(PASSWORD, "https://api.example.com"));
+        var redis = mock(RedisUtil.class);
+        when(redis.setIfAbsent("mbti:test:owner:" + CODE, "1", 7, TimeUnit.DAYS)).thenReturn(true);
+        when(redis.get("mbti:test:owner:" + CODE)).thenReturn("1");
+        var http = ThirdPartyRestClientConfig.builder();
+        var server = MockRestServiceServer.bindTo(http).build();
+        server.expect(anything()).andRespond(withSuccess("""
+                {"data":{"test_id":"%s","test_url":"https://example.com/test"}}
+                """.formatted(CODE), MediaType.APPLICATION_JSON));
+        server.expect(anything()).andRespond(withSuccess("""
+                {"data":{"prediction":"INTJ","matches":["private-match"]}}
+                """, MediaType.APPLICATION_JSON));
+        server.expect(anything()).andRespond(withServerError().body(BODY));
+        var service = new MbtiResultServiceImpl(http.build(), config, JsonConfig.apiMapper(), redis);
+        try (var capture = new Capture(MbtiResultServiceImpl.class)) {
+            assertEquals(CODE, service.createTest(1).get("testId"));
+            assertEquals("INTJ", service.checkTest(1, CODE).get("mbtiType"));
+            assertEquals(false, service.checkTest(1, CODE).get("success"));
+            var lines = capture.text().lines().toList();
+            assertEquals(3, lines.size());
+            assertTrue(lines.get(0).matches("MBTI创建 status=200 durationMs=[0-9]+"));
+            assertTrue(lines.get(1).matches("MBTI查询 status=200 durationMs=[0-9]+"));
+            assertTrue(lines.get(2).matches("MBTI查询 status=500 durationMs=[0-9]+"));
+            assertSafe(capture.text());
+        }
+        server.verify();
     }
 
     private void request(String password) {}

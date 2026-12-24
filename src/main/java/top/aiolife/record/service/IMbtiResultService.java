@@ -18,24 +18,19 @@ public interface IMbtiResultService extends IService<MbtiResultEntity> {
     /**
      * 创建 MBTI 测试。
      *
+     * @param userId 发起人ID
      * @return 包含 testId 的 Map
      */
-    Map<String, Object> createTest();
+    Map<String, Object> createTest(long userId);
 
     /**
      * 查询 MBTI 测试结果。
      *
+     * @param userId 当前用户ID
      * @param testId 测试ID
      * @return 测试结果
      */
-    Map<String, Object> checkTest(String testId);
-
-    /**
-     * 保存测试结果。
-     *
-     * @param result 测试结果实体
-     */
-    void saveResult(MbtiResultEntity result);
+    Map<String, Object> checkTest(long userId, String testId);
 
     /**
      * 保存当前用户提交的测试结果。

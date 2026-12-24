@@ -7,7 +7,10 @@ import top.aiolife.core.exception.ApiException;
 import top.aiolife.record.pojo.entity.MbtiResultEntity;
 import top.aiolife.record.service.IMbtiResultService;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * MbtiController 集成测试
@@ -38,7 +41,7 @@ class MbtiControllerIntegrationTest extends BaseIntegrationTest {
         entity.setTestId("test-delete-1");
         entity.setMbtiType("INTJ");
         entity.fillCreateCommonField(TEST_USER_ID);
-        mbtiResultService.saveResult(entity);
+        mbtiResultService.save(entity);
 
         var response = mbtiController.deleteResult(String.valueOf(TEST_USER_ID), String.valueOf(entity.getId()));
         assertSuccess(response);
@@ -52,7 +55,7 @@ class MbtiControllerIntegrationTest extends BaseIntegrationTest {
         entity.setTestId("test-delete-2");
         entity.setMbtiType("ENTP");
         entity.fillCreateCommonField(999L);
-        mbtiResultService.saveResult(entity);
+        mbtiResultService.save(entity);
 
         var exception = assertThrows(ApiException.class, () ->
                 mbtiController.deleteResult(String.valueOf(TEST_USER_ID), String.valueOf(entity.getId())));
