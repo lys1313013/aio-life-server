@@ -91,7 +91,7 @@ class ExportDatasetRegistryTest extends AttachmentDatabaseFixture {
                     "files_device", "files_bank_card_cover", "files_b_video_cover",
                     "time_tracker_category", "honor_category", "bank_card_tag_rel",
                     "device_expense", "wardrobe_category", "relationship_edges", "user_dict_data",
-                    "wechat_bill_rule")) {
+                    "wechat_bill_rule", "statistic_view")) {
                 assertFalse(keys.contains(key), key);
                 assertThrows(IllegalArgumentException.class, () -> registry.resolve(List.of("memo", key)), key);
             }
