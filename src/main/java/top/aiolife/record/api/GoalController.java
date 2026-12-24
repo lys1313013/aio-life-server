@@ -7,6 +7,8 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import top.aiolife.core.id.IdCodec;
@@ -18,6 +20,8 @@ import top.aiolife.record.pojo.entity.GoalEntity;
 import top.aiolife.record.pojo.enums.GoalTypeEnum;
 import top.aiolife.record.pojo.req.CommonReq;
 import top.aiolife.record.pojo.req.GoalCreateReq;
+import top.aiolife.record.pojo.req.GoalEntryReq;
+import top.aiolife.record.service.GoalCycleService;
 import top.aiolife.record.pojo.req.GoalProgressPreviewReq;
 import top.aiolife.record.pojo.req.GoalProgressRefreshReq;
 import top.aiolife.record.pojo.req.GoalUpdateReq;
@@ -42,6 +46,7 @@ import top.aiolife.record.service.IGoalService;
 public class GoalController {
 
     private final IGoalService goalService;
+    private final GoalCycleService cycles;
     private final GoalProgressEvaluator progressEvaluator;
     private final GoalProgressService progressService;
 
@@ -56,41 +61,74 @@ public class GoalController {
             @Parameter(description = "匹配目标标题、描述或标签")
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer isPinned) {
-        return ApiResponse.success(RecordApiConvertor.INSTANCE.toGoalVOList(
-                goalService.listForUser(IdCodec.decode(userId), type, status, keyword, isPinned)));
+        return ApiResponse.success(goalService.listForUser(IdCodec.decode(userId), type, status, keyword, isPinned)
+                .stream().map(cycles::current).toList());
     }
 
     @PostMapping
     @Operation(summary = "新增目标", description = "用户归属和审计信息由服务端设置；parentId 可关联父目标。响应返回创建后的目标及 ID。")
     public ApiResponse<GoalVO> createGoal(@CurrentUserId String userId,
                                           @Valid @RequestBody GoalCreateReq goalEntityReq) {
+        cycles.validate(IdCodec.decode(userId), goalEntityReq.getCycleRule(), goalEntityReq.getViewMeasure());
         GoalEntity goalEntity = RecordApiConvertor.INSTANCE.fromGoalCreateReq(goalEntityReq);
         goalEntity = goalService.createForUser(IdCodec.decode(userId), goalEntity);
-        return ApiResponse.success(RecordApiConvertor.INSTANCE.toGoalVO(goalEntity));
+        return ApiResponse.success(cycles.current(goalEntity));
     }
 
     @PutMapping
     @Operation(summary = "更新目标", description = "按 id 局部更新。省略保留，显式 null 清空可空字段。自动模式的当前值由系统计算，切回手动会移除查询配置。")
     public ApiResponse<GoalVO> updateGoal(@CurrentUserId String userId,
                                           @Valid @RequestBody GoalUpdateReq goalEntityReq) {
+        cycles.validate(IdCodec.decode(userId), goalEntityReq.getCycleRule(), goalEntityReq.getViewMeasure());
         GoalEntity goalEntity = goalService.updateForUser(IdCodec.decode(userId), goalEntityReq);
-        return ApiResponse.success(RecordApiConvertor.INSTANCE.toGoalVO(goalEntity));
+        return ApiResponse.success(cycles.current(goalEntity));
+    }
+
+    @PostMapping("/period/preview")
+    @Operation(summary = "预览当前周期目标进度")
+    public ApiResponse<GoalVO> previewPeriod(@CurrentUserId String userId, @Valid @RequestBody GoalCreateReq request) {
+        var goal = RecordApiConvertor.INSTANCE.fromGoalCreateReq(request);
+        goal.setUserId(IdCodec.decode(userId));
+        progressEvaluator.validate(goal);
+        return ApiResponse.success(cycles.preview(goal));
+    }
+
+    @GetMapping("/{id}/period")
+    @Operation(summary = "查看指定日期所在周期和每日实绩")
+    public ApiResponse<GoalVO> period(@CurrentUserId String userId, @PathVariable String id, @RequestParam String date) {
+        try {
+            return ApiResponse.success(cycles.period(IdCodec.decode(userId), IdCodec.decode(id), LocalDate.parse(date)));
+        } catch (DateTimeParseException error) {
+            throw new IllegalArgumentException("日期格式应为 yyyy-MM-dd");
+        }
+    }
+
+    @PutMapping("/{id}/entry")
+    @Operation(summary = "设置手动目标指定日期的完成量")
+    public ApiResponse<GoalVO> entry(@CurrentUserId String userId, @PathVariable String id,
+                                     @Valid @RequestBody GoalEntryReq request) {
+        return ApiResponse.success(cycles.record(IdCodec.decode(userId), IdCodec.decode(id), request));
     }
 
     @PostMapping("/progress/preview")
-    @Operation(summary = "预览 GraphQL 目标进度", description = "使用当前用户凭据执行查询，返回数值、达标结果与绑定后的变量，不保存目标。")
-    public ApiResponse<GoalProgressPreviewVO> previewProgress(@CurrentToken String token,
+    @Operation(summary = "预览一次性目标自动进度", description = "使用当前用户凭据执行查询，返回数值、达标结果与绑定后的变量，不保存目标。")
+    public ApiResponse<GoalProgressPreviewVO> previewProgress(@CurrentUserId String userId, @CurrentToken String token,
                                                               @Valid @RequestBody GoalProgressPreviewReq request) {
-        return ApiResponse.success(progressEvaluator.evaluate(
-                RecordApiConvertor.INSTANCE.fromGoalCreateReq(request), token));
+        var goal = RecordApiConvertor.INSTANCE.fromGoalCreateReq(request);
+        if ("view".equals(request.getProgressMode()) && request.getCycleRule() == null) {
+            progressEvaluator.validate(goal);
+            goal.setUserId(IdCodec.decode(userId));
+            return ApiResponse.success(cycles.single(goal));
+        }
+        return ApiResponse.success(progressEvaluator.evaluate(goal, token));
     }
 
     @PostMapping("/progress/refresh")
     @Operation(summary = "刷新目标查询进度", description = "单批最多十个目标；每项查询失败保留成功快照并返回 progressError，配置变化时丢弃过期结果。")
     public ApiResponse<List<GoalVO>> refreshProgress(@CurrentUserId String userId, @CurrentToken String token,
                                                      @Valid @RequestBody GoalProgressRefreshReq request) {
-        return ApiResponse.success(RecordApiConvertor.INSTANCE.toGoalVOList(
-                progressService.refresh(IdCodec.decode(userId), request.getIds(), token)));
+        return ApiResponse.success(progressService.refresh(IdCodec.decode(userId), request.getIds(), token)
+                .stream().map(cycles::current).toList());
     }
 
     @PostMapping("/batchDelete")
@@ -105,7 +143,7 @@ public class GoalController {
     @PutMapping("/{id}/pin")
     public ApiResponse<GoalVO> setPinned(@CurrentUserId String userId, @PathVariable String id,
                                          @Valid @RequestBody HomePinReq request) {
-        return ApiResponse.success(RecordApiConvertor.INSTANCE.toGoalVO(
+        return ApiResponse.success(cycles.current(
                 goalService.setPinned(IdCodec.decode(userId), IdCodec.decode(id), request.getIsPinned())));
     }
 

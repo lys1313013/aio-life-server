@@ -32,6 +32,7 @@ import top.aiolife.record.pojo.req.GoalProgressPreviewReq;
 import top.aiolife.record.pojo.req.GoalProgressRefreshReq;
 import top.aiolife.record.pojo.vo.GoalVO;
 import top.aiolife.record.service.GoalProgressEvaluator;
+import top.aiolife.record.service.GoalCycleService;
 import top.aiolife.record.service.GoalProgressService;
 import top.aiolife.record.service.impl.GoalServiceImpl;
 
@@ -130,16 +131,16 @@ class GoalGraphqlIntegrationTest {
 
             // 缺失路径与写操作均拒绝，空聚合字段明确归零。
             var invalid = example("salary", GoalProgressPreviewReq.class); invalid.setProgressValuePath("progress.missing");
-            assertThrows(IllegalArgumentException.class, () -> controller.previewProgress("user-a", invalid));
+            assertThrows(IllegalArgumentException.class, () -> controller.previewProgress("101", "user-a", invalid));
             invalid.setProgressQuery("mutation { deleteEverything }");
-            assertThrows(IllegalArgumentException.class, () -> controller.previewProgress("user-a", invalid));
+            assertThrows(IllegalArgumentException.class, () -> controller.previewProgress("101", "user-a", invalid));
             var empty = example("pushups", GoalProgressPreviewReq.class); empty.setProgressVariables("{\"exerciseTypeName\":\"不存在的运动类型\"}");
-            assertEquals(0, controller.previewProgress("user-a", empty).getData().getCurrentValue().signum());
+            assertEquals(0, controller.previewProgress("101", "user-a", empty).getData().getCurrentValue().signum());
         }
     }
 
     private GoalVO create(String name) throws Exception { return controller.createGoal("101", example(name, GoalCreateReq.class)).getData(); }
-    private top.aiolife.record.pojo.vo.GoalProgressPreviewVO preview(String name) throws Exception { return controller.previewProgress("user-a", example(name, GoalProgressPreviewReq.class)).getData(); }
+    private top.aiolife.record.pojo.vo.GoalProgressPreviewVO preview(String name) throws Exception { return controller.previewProgress("101", "user-a", example(name, GoalProgressPreviewReq.class)).getData(); }
     private <T> T example(String name, Class<T> type) throws Exception {
         return json.readValue(Files.readString(Path.of(System.getenv("AIO_GOAL_TEST_EXAMPLES"), "goal-" + name + ".json")), type);
     }
@@ -153,6 +154,7 @@ class GoalGraphqlIntegrationTest {
     @EnableTransactionManagement
     @Import({GoalController.class, GoalServiceImpl.class, GoalProgressService.class, GoalProgressEvaluator.class, GoalQueryClient.class})
     static class Config {
+        @Bean GoalCycleService cycles() { return new GoalCycleService(null, null, null, json()); }
         @Bean JsonMapper json() { return JsonMapper.builderWithJackson2Defaults().build(); }
         @Bean DataSource dataSource() { return new DriverManagerDataSource(System.getenv("AIO_GOAL_TEST_JDBC_URL"), "postgres", "fixture-root"); }
         @Bean JdbcTemplate jdbc(DataSource ds) { return new JdbcTemplate(ds); }

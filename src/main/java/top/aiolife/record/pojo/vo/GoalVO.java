@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.math.BigDecimal;
 import java.util.List;
 import lombok.Data;
+import top.aiolife.statistics.pojo.vo.StatisticMeasureVO;
 import top.aiolife.record.pojo.enums.GoalTypeEnum;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 
@@ -14,8 +15,30 @@ import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class GoalVO {
 
-    /** 进度来源：manual 手动，graphql 自定义只读查询。 */
+    /** 独立周期规则，空表示一次性目标。 */
+    private GoalCycleVO cycleRule;
+
+    /** 本期实际起止日期，含边界。 */
+    private String periodStart;
+    private String periodEnd;
+    /** active、skipped、future、ended、paused。 */
+    private String cycleState;
+    /** 本期实际达标天数及应执行天数。 */
+    private Integer achievedDays;
+    private Integer eligibleDays;
+    /** 与条件顺序一致的整期实绩，今日有效时另给当日实绩。 */
+    private List<String> conditionNames;
+    private List<String> conditionUnits;
+    private List<BigDecimal> periodValues;
+    private List<BigDecimal> todayValues;
+    /** 仅按日期查看周期时返回，数值按条件顺序排列。 */
+    private List<GoalDayVO> periodDays;
+
+    /** 进度来源：manual 手动，view 统计视图，graphql 自定义只读查询。 */
     private String progressMode;
+    /** 一次性目标的统计视图，按目标起止日期聚合。 */
+    private StatisticMeasureVO viewMeasure;
+
     /** 自定义 GraphQL 查询文本。 */
     private String progressQuery;
     /** GraphQL 固定变量，JSON 对象文本。 */

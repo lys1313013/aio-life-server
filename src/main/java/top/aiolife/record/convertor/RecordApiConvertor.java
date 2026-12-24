@@ -44,6 +44,11 @@ import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
 import top.aiolife.record.pojo.req.ExpenseCreateReq;
 import top.aiolife.record.pojo.req.ExpenseUpdateReq;
 import top.aiolife.record.pojo.req.GoalCreateReq;
+import top.aiolife.record.pojo.req.GoalCycleReq;
+import top.aiolife.record.pojo.vo.GoalCycleVO;
+import tools.jackson.databind.json.JsonMapper;
+import top.aiolife.statistics.pojo.req.StatisticMeasureReq;
+import top.aiolife.statistics.pojo.vo.StatisticMeasureVO;
 import top.aiolife.record.pojo.req.GoalUpdateReq;
 import top.aiolife.record.pojo.req.HonorRecordCreateReq;
 import top.aiolife.record.pojo.req.HonorRecordUpdateReq;
@@ -214,6 +219,37 @@ public interface RecordApiConvertor {
         return page == null ? null : page.map(this::toSysDictDataRecordVO);
     }
 
+    JsonMapper CYCLE_JSON = JsonMapper.builderWithJackson2Defaults().build();
+
+    default String encodeMeasure(StatisticMeasureReq measure) {
+        return measure == null ? null : CYCLE_JSON.writeValueAsString(measure);
+    }
+
+    default StatisticMeasureVO decodeMeasure(String measure) {
+        return measure == null ? null : CYCLE_JSON.readValue(measure, StatisticMeasureVO.class);
+    }
+
+    default String encodeCycle(GoalCycleReq cycle) {
+        return cycle == null ? null : CYCLE_JSON.writeValueAsString(cycle);
+    }
+
+    default GoalCycleVO decodeCycle(String cycle) {
+        return cycle == null ? null : CYCLE_JSON.readValue(cycle, GoalCycleVO.class);
+    }
+
+    /** 仅对独立副本回放历史，避免改写同一事务中 MyBatis 缓存的目标。 */
+    GoalEntity copyGoal(GoalEntity source);
+
+    @Mapping(target = "periodStart", ignore = true)
+    @Mapping(target = "periodEnd", ignore = true)
+    @Mapping(target = "cycleState", ignore = true)
+    @Mapping(target = "achievedDays", ignore = true)
+    @Mapping(target = "eligibleDays", ignore = true)
+    @Mapping(target = "todayValues", ignore = true)
+    @Mapping(target = "conditionNames", ignore = true)
+    @Mapping(target = "conditionUnits", ignore = true)
+    @Mapping(target = "periodValues", ignore = true)
+    @Mapping(target = "periodDays", ignore = true)
     GoalVO toGoalVO(GoalEntity entity);
     List<GoalVO> toGoalVOList(List<GoalEntity> entities);
 

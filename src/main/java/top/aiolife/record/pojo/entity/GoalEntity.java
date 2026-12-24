@@ -32,8 +32,16 @@ import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 @TableName(value = "goal", autoResultMap = true)
 public class GoalEntity extends IdentityEntity {
 
-    /** 进度来源：manual 手动，graphql 自定义只读查询。 */
+    /** 独立周期规则（JSON 对象文本），空表示一次性目标。 */
+    private String cycleRule;
+    /** 仅服务端写入的按日记录、暂停区间和历史规则。 */
+    private String cycleLog;
+
+    /** 进度来源：manual 手动，view 统计视图，graphql 自定义只读查询。 */
     private String progressMode;
+    /** 一次性目标的统计视图，按目标起止日期聚合。 */
+    private String viewMeasure;
+
     /** 自定义 GraphQL 查询文本。 */
     private String progressQuery;
     /** GraphQL 固定变量，JSON 对象文本。 */

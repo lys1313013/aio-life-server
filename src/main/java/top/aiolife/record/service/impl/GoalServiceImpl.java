@@ -97,13 +97,22 @@ public class GoalServiceImpl extends ServiceImpl<IGoalMapper, GoalEntity> implem
         if (!request.hasField("progressValuePath")) entity.setProgressValuePath(existing.getProgressValuePath());
         if (!request.hasField("startDate")) entity.setStartDate(existing.getStartDate());
         if (!request.hasField("endDate")) entity.setEndDate(existing.getEndDate());
-        progress.validate(entity);
+        if (!request.hasField("cycleRule")) entity.setCycleRule(existing.getCycleRule());
+        if (!request.hasField("viewMeasure") && "view".equals(entity.getProgressMode()) && entity.getCycleRule() == null)
+            entity.setViewMeasure(existing.getViewMeasure());
+        if (entity.getCycleRule() != null && !request.hasField("type")) entity.setType(existing.getType());
+        progress.validate(entity, existing);
         entity.setProgressVersion(existing.getProgressVersion() + 1);
         applyPin(userId, entity, existing, entity.getIsPinned());
         entity.setUserId(null);
         entity.setUpdateUser(userId);
         entity.setUpdateTime(LocalDateTime.now());
         var update = ownedUpdate(userId, entity.getId()).set(GoalEntity::getProgressRefreshId, null);
+        update.set(existing.getViewMeasure() != null && entity.getViewMeasure() == null, GoalEntity::getViewMeasure, null);
+        update.set(request.hasField("cycleRule") && entity.getCycleRule() == null, GoalEntity::getCycleRule, null);
+        if (entity.getCycleRule() == null && existing.getCycleRule() != null) {
+            update.set(GoalEntity::getCycleLog, null);
+        }
         // 非空值由实体写入，显式清空时才通过 Wrapper 写入 NULL。
         update.set(request.hasField("type") && entity.getType() == null, GoalEntity::getType, null);
         update.set(request.hasField("title") && entity.getTitle() == null, GoalEntity::getTitle, null);
@@ -137,7 +146,7 @@ public class GoalServiceImpl extends ServiceImpl<IGoalMapper, GoalEntity> implem
             if (changed) update.set(GoalEntity::getCurrentValue, null).set(GoalEntity::getProgressCheckedAt, null)
                     .set(GoalEntity::getProgressError, "尚未计算");
         } else {
-            update.set(request.hasField("currentValue") && entity.getCurrentValue() == null, GoalEntity::getCurrentValue, null);
+            update.set((entity.getCycleRule() != null || entity.getViewMeasure() != null || request.hasField("currentValue")) && entity.getCurrentValue() == null, GoalEntity::getCurrentValue, null);
             update.set(GoalEntity::getProgressQuery, null).set(GoalEntity::getProgressVariables, null)
                     .set(GoalEntity::getProgressVariableBindings, null).set(GoalEntity::getProgressValuePath, null)
                     .set(GoalEntity::getProgressCheckedAt, null).set(GoalEntity::getProgressError, null);

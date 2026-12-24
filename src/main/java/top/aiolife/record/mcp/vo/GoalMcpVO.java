@@ -51,7 +51,11 @@ public class GoalMcpVO {
      */
     private BigDecimal currentValue;
 
-    /** 进度来源；自动模式 currentValue 是最近成功快照。 */
+    /** 周期目标的实际统计起止日和执行状态。 */
+    private String periodStart;
+    private String periodEnd;
+    private String cycleState;
+    /** 进度来源，周期目标按当前日期计算，GraphQL 取最近成功快照。 */
     private String progressMode;
     private String targetOperator;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")

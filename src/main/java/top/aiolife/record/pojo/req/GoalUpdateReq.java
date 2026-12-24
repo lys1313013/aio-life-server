@@ -15,9 +15,11 @@ import java.util.List;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import top.aiolife.core.web.UpdateFields;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import top.aiolife.statistics.pojo.req.StatisticMeasureReq;
 import top.aiolife.record.pojo.enums.GoalTypeEnum;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 
@@ -27,10 +29,26 @@ import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class GoalUpdateReq extends UpdateFields {
 
-    /** 进度来源：manual 手动，graphql 自定义只读查询。 */
+    /** 独立周期规则，空表示一次性目标。 */
+    @Valid
+    private GoalCycleReq cycleRule;
+
+    public void setCycleRule(GoalCycleReq cycleRule) {
+        this.cycleRule = provided("cycleRule", cycleRule);
+    }
+
+    /** 进度来源：manual 手动，view 统计视图，graphql 自定义只读查询。 */
     @Size(max = 16)
     @JsonSetter(nulls = Nulls.FAIL)
     private String progressMode;
+    /** 一次性目标的统计视图，按目标起止日期聚合。 */
+    @Valid
+    private StatisticMeasureReq viewMeasure;
+
+    public void setViewMeasure(StatisticMeasureReq viewMeasure) {
+        this.viewMeasure = provided("viewMeasure", viewMeasure);
+    }
+
     /** 自定义 GraphQL 查询文本。 */
     @Size(max = 32768)
     private String progressQuery;

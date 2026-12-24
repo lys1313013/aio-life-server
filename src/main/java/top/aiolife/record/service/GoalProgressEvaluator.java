@@ -2,6 +2,7 @@ package top.aiolife.record.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +15,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 只做变量绑定、标量提取与目标比较；统计口径由用户 GraphQL 表达。 */
+/** 校验目标配置，并处理自定义 GraphQL 的变量绑定与标量结果。 */
 @Component
 @RequiredArgsConstructor
 public class GoalProgressEvaluator {
@@ -24,8 +25,35 @@ public class GoalProgressEvaluator {
     private final GoalQueryClient query;
 
     public void validate(GoalEntity goal) {
+        validate(goal, null);
+    }
+
+    public void validate(GoalEntity goal, GoalEntity old) {
         if (goal.getProgressMode() == null) goal.setProgressMode("manual");
         if (goal.getTargetOperator() == null) goal.setTargetOperator("gte");
+        if (goal.getViewMeasure() != null && (!"view".equals(goal.getProgressMode()) || goal.getCycleRule() != null))
+            throw new IllegalArgumentException("一次性统计视图不能与其他进度配置同时提交");
+        if (goal.getCycleRule() != null || "view".equals(goal.getProgressMode())) {
+            validateNumber(goal.getTargetValue());
+            if (goal.getCycleRule() != null) {
+                GoalCycle.parse(json, goal);
+                GoalCycleLog.update(json, goal, old);
+            } else {
+                if (goal.getViewMeasure() == null) throw new IllegalArgumentException("请选择数据源和统计字段");
+                if (goal.getTargetValue() == null || goal.getTargetValue().signum() <= 0
+                        || !Set.of("gt", "gte").contains(goal.getTargetOperator()))
+                    throw new IllegalArgumentException("请填写正数目标值并选择达标条件");
+                if (goal.getStartDate() == null || goal.getEndDate() == null || goal.getEndDate().isBefore(goal.getStartDate())
+                        || ChronoUnit.DAYS.between(goal.getStartDate().toLocalDate(), goal.getEndDate().toLocalDate()) >= 3660)
+                    throw new IllegalArgumentException("请选择有效起止日期，最长 3660 天");
+            }
+            if (goal.getCurrentValue() != null) throw new IllegalArgumentException("自动统计或周期目标不能直接设置当前值");
+            goal.setProgressQuery(null);
+            goal.setProgressVariables(null);
+            goal.setProgressVariableBindings(null);
+            goal.setProgressValuePath(null);
+            return;
+        }
         if (!Set.of("manual", "graphql").contains(goal.getProgressMode()) || !Set.of("gte", "gt").contains(goal.getTargetOperator()))
             throw new IllegalArgumentException("进度来源或达标条件无效");
         validateNumber(goal.getTargetValue()); validateNumber(goal.getCurrentValue());
@@ -87,6 +115,10 @@ public class GoalProgressEvaluator {
             else throw new IllegalArgumentException("查询结果必须是数值");
             validateNumber(current);
         } catch (NumberFormatException error) { throw new IllegalArgumentException("查询结果必须是有限数值"); }
+        return previewResult(goal, current, variables);
+    }
+
+    public static GoalProgressPreviewVO previewResult(GoalEntity goal, BigDecimal current, JsonNode variables) {
         var result = new GoalProgressPreviewVO();
         result.setCurrentValue(current); result.setVariables(variables);
         var measure = new ProgressMeasure(current, goal.getTargetValue(), "gt".equals(goal.getTargetOperator()));
