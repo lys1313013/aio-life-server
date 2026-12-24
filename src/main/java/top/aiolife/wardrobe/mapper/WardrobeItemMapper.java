@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Result;
 import org.apache.ibatis.annotations.ResultMap;
 import org.apache.ibatis.annotations.Results;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 import top.aiolife.core.constant.ItemRating;
 import top.aiolife.core.mybatis.StringListJsonTypeHandler;
 import top.aiolife.wardrobe.pojo.dto.WardrobeCategoryCount;
@@ -21,6 +22,38 @@ import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
  */
 @Mapper
 public interface WardrobeItemMapper extends BaseMapper<WardrobeItemEntity> {
+
+    /** 关联写入和衣物删除均先按 ID 升序锁衣物，再修改搭配。 */
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("""
+            <script>
+            SELECT id FROM wardrobe_item WHERE user_id=#{userId} AND is_deleted=0 AND id IN
+              <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+            ORDER BY id FOR UPDATE
+            </script>
+            """)
+    List<Long> lockOutfitItems(@Param("userId") long userId, @Param("ids") List<Long> ids);
+
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("""
+            SELECT o.id FROM wardrobe_outfit o JOIN wardrobe_outfit_item i
+              ON i.outfit_id=o.id AND i.user_id=o.user_id AND i.is_deleted=0
+            WHERE o.user_id=#{userId} AND o.is_deleted=0 AND i.item_id=#{itemId}
+            ORDER BY o.id FOR UPDATE OF o
+            """)
+    List<Long> lockItemOutfits(@Param("userId") long userId, @Param("itemId") long itemId);
+
+    /** 换图仅重置这件衣物的取景，避免其他终端用旧版搭配重新写入。 */
+    @Update("""
+            WITH changed AS (
+              UPDATE wardrobe_outfit_item SET flat_layout=flat_layout - 'frame', wear_layout=wear_layout - 'frame',
+                     update_user=#{userId}, update_time=CURRENT_TIMESTAMP
+              WHERE user_id=#{userId} AND item_id=#{itemId} AND is_deleted=0 RETURNING outfit_id
+            )
+            UPDATE wardrobe_outfit SET version=version+1, update_user=#{userId}, update_time=CURRENT_TIMESTAMP
+            WHERE user_id=#{userId} AND is_deleted=0 AND id IN (SELECT outfit_id FROM changed)
+            """)
+    int resetOutfitFrames(@Param("userId") long userId, @Param("itemId") long itemId);
 
     String FILTER = """
             FROM wardrobe_item

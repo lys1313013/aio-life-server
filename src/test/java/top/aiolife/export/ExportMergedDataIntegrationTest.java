@@ -36,7 +36,7 @@ class ExportMergedDataIntegrationTest extends AttachmentDatabaseFixture {
             session.getConfiguration().addMapper(ExportDatasetMapper.class);
         jdbc.execute("""
                 TRUNCATE time_tracker_category, time_record, honor_category, honor_record, wardrobe_category,
-                         wardrobe_item, bank_card, bank_card_tag_rel, user_dict_data, device, device_expense,
+                         wardrobe_item, wardrobe_outfit, wardrobe_outfit_item, bank_card, bank_card_tag_rel, user_dict_data, device, device_expense,
                          income, expense, exercise_record;
                 INSERT INTO time_tracker_category(id,user_id,name) VALUES (1,42,'学习'), (2,43,'他人分类');
                 INSERT INTO time_record(id,user_id,category_id,date,start_minute,end_minute,duration_minutes)
@@ -46,6 +46,13 @@ class ExportMergedDataIntegrationTest extends AttachmentDatabaseFixture {
                     VALUES (1,42,'奖牌',current_date,1,NULL), (2,42,'证书',current_date,NULL,'自定义');
                 INSERT INTO wardrobe_category(id,user_id,name) VALUES (1,42,'外套');
                 INSERT INTO wardrobe_item(id,user_id,name,category_id) VALUES (1,42,'风衣',1);
+                INSERT INTO wardrobe_item(id,user_id,name) VALUES (2,43,'他人衣物'), (3,42,'未选衣物');
+                INSERT INTO wardrobe_outfit(id,user_id,name) VALUES (1,42,'秋日'), (2,43,'他人的搭配');
+                INSERT INTO wardrobe_outfit_item(id,user_id,outfit_id,item_id,sort_order,flat_layout,wear_layout,is_deleted)
+                    SELECT w.id,42,1,w.id,0,p.layout,p.layout,CASE WHEN w.id=3 THEN 1 ELSE 0 END
+                    FROM wardrobe_item w CROSS JOIN (
+                      SELECT '{"x":50,"y":50,"w":40,"h":40,"r":0,"z":1,"manual":false}'::jsonb AS layout
+                    ) p;
                 INSERT INTO bank_card(id,user_id,custom_bank_name,card_type,create_user,update_user)
                     VALUES (1,42,'测试银行','debit',42,42);
                 INSERT INTO user_dict_data(id,user_id,dict_type,dict_label,dict_value,sort_order,is_deleted)
@@ -90,15 +97,15 @@ class ExportMergedDataIntegrationTest extends AttachmentDatabaseFixture {
         job.setId(123L);
         job.setUserId(42L);
         job.setScopeJson(scope.encode(registry.resolve(List.of(
-                "time_record", "honor_record", "wardrobe_item", "bank_card", "device",
+                "time_record", "honor_record", "wardrobe_item", "wardrobe_outfit", "bank_card", "device",
                 "income", "expense", "exercise_record"))));
         var snapshots = new ExportSnapshotService(scope, mock(ExportJobService.class), properties, json);
         var writer = new ExcelExportWriter(json, properties, scope, new ExportPoiTemporaryFiles());
         try (var workspace = new ExportWorkspace(properties)) {
             var data = snapshots.capture(job, workspace);
-            assertEquals(8, data.size());
+            assertEquals(9, data.size());
             var artifact = writer.write(job, data, workspace, () -> {});
-            assertEquals(14, artifact.rows());
+            assertEquals(16, artifact.rows());
             try (var book = new XSSFWorkbook(artifact.path().toFile())) {
                 assertNull(book.getSheet("个人字典值_1"));
                 assertEquals("薪资", cell(book.getSheet("收入_1"), 1, "income_type_name"));
@@ -115,6 +122,11 @@ class ExportMergedDataIntegrationTest extends AttachmentDatabaseFixture {
                 assertEquals("比赛", cell(book.getSheet("荣誉_1"), 1, "category_name"));
                 assertEquals("自定义", cell(book.getSheet("荣誉_1"), 2, "category_name"));
                 assertEquals("外套", cell(book.getSheet("衣物_1"), 1, "category_name"));
+                var outfitItems = json.readTree(cell(book.getSheet("衣橱搭配_1"), 1, "items"));
+                assertEquals(1, outfitItems.size());
+                assertEquals("风衣", outfitItems.get(0).get("name").asString());
+                assertEquals("1", outfitItems.get(0).get("itemId").asString());
+                assertEquals(40, outfitItems.get(0).get("wearLayout").get("w").asInt());
                 assertEquals("常用、备用", cell(book.getSheet("银行卡_1"), 1, "tag_names"));
                 assertEquals("2、9007199254740993", cell(book.getSheet("设备_1"), 1, "expense_ids"));
                 assertEquals("", cell(book.getSheet("设备_1"), 2, "expense_ids"));

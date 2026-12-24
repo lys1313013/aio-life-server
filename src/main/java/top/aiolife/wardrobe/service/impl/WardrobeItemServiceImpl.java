@@ -8,6 +8,7 @@ import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -81,17 +82,27 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
                 .set(req.hasField("remark") && entity.getRemark() == null, WardrobeItemEntity::getRemark, null);
         if (!this.update(entity, update)) throw new IllegalArgumentException("衣物不存在或无权限操作");
         if (req.hasField("fileId")) {
-            images.replace(userId, AttachmentBizType.WARDROBE_ITEM, entity.getId(), req.getFileId());
+            String before = images.find(userId, AttachmentBizType.WARDROBE_ITEM, entity.getId());
+            String after = images.replace(userId, AttachmentBizType.WARDROBE_ITEM, entity.getId(), req.getFileId());
+            if (!Objects.equals(before, after) && !baseMapper.lockItemOutfits(userId, entity.getId()).isEmpty()) {
+                baseMapper.resetOutfitFrames(userId, entity.getId());
+            }
         }
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void removeItem(Long id, Long userId) {
+        if (baseMapper.lockOutfitItems(userId, List.of(id)).isEmpty()) {
+            throw new IllegalArgumentException("衣物不存在或无权限操作");
+        }
+        if (!baseMapper.lockItemOutfits(userId, id).isEmpty()) {
+            throw new IllegalArgumentException("这件衣物仍在搭配中，请先替换或移除");
+        }
         LambdaQueryWrapper<WardrobeItemEntity> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(WardrobeItemEntity::getId, id);
         queryWrapper.eq(WardrobeItemEntity::getUserId, userId);
-        images.delete(userId,AttachmentBizType.WARDROBE_ITEM,id);
+        images.delete(userId, AttachmentBizType.WARDROBE_ITEM, id);
         this.remove(queryWrapper);
     }
 
@@ -106,6 +117,16 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
         }
         entity.setFileId(images.find(userId, AttachmentBizType.WARDROBE_ITEM, id));
         return toVO(entity, getCategoryNameMap(userId));
+    }
+
+    @Override
+    public Map<Long, WardrobeItemVO> outfitItems(Long userId, List<Long> itemIds) {
+        if (itemIds.isEmpty()) return Map.of();
+        var rows = lambdaQuery().eq(WardrobeItemEntity::getUserId, userId)
+                .in(WardrobeItemEntity::getId, itemIds).list();
+        images.fill(userId, AttachmentBizType.WARDROBE_ITEM, rows, WardrobeItemEntity::getId, WardrobeItemEntity::setFileId);
+        var names = getCategoryNameMap(userId);
+        return rows.stream().collect(Collectors.toMap(WardrobeItemEntity::getId, row -> toVO(row, names)));
     }
 
     @Override

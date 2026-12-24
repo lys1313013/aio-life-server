@@ -2064,6 +2064,75 @@
     ]
   },
   {
+    "key": "wardrobe_outfit",
+    "title": "衣橱搭配",
+    "table": "wardrobe_outfit",
+    "ownerColumn": "user_id",
+    "menus": [
+      "/wardrobe"
+    ],
+    "parents": [],
+    "columns": [
+      {
+        "key": "id",
+        "label": "搭配ID",
+        "type": "TEXT"
+      },
+      {
+        "key": "user_id",
+        "label": "用户ID",
+        "type": "TEXT"
+      },
+      {
+        "key": "name",
+        "label": "搭配名称",
+        "type": "TEXT"
+      },
+      {
+        "key": "scene",
+        "label": "场景",
+        "type": "TEXT"
+      },
+      {
+        "key": "season",
+        "label": "适用季节",
+        "type": "TEXT"
+      },
+      {
+        "key": "display_mode",
+        "label": "展示模式",
+        "type": "TEXT"
+      },
+      {
+        "key": "rating",
+        "label": "喜爱度",
+        "type": "NUMBER"
+      },
+      {
+        "key": "remark",
+        "label": "备注",
+        "type": "TEXT"
+      },
+      {
+        "key": "create_time",
+        "label": "创建时间",
+        "type": "TEXT"
+      },
+      {
+        "key": "update_time",
+        "label": "更新时间",
+        "type": "TEXT"
+      }
+    ],
+    "relatedColumns": [
+      {
+        "key": "items",
+        "label": "衣物与排版（JSON）",
+        "type": "TEXT"
+      }
+    ]
+  },
+  {
     "key": "mbti_result",
     "title": "MBTI结果",
     "table": "mbti_result",

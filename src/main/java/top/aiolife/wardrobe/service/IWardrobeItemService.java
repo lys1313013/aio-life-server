@@ -1,6 +1,8 @@
 package top.aiolife.wardrobe.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import java.util.List;
+import java.util.Map;
 import top.aiolife.wardrobe.pojo.entity.WardrobeItemEntity;
 import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 import top.aiolife.wardrobe.pojo.req.WardrobeItemReq;
@@ -35,6 +37,9 @@ public interface IWardrobeItemService extends IService<WardrobeItemEntity> {
      * 获取衣物详情
      */
     WardrobeItemVO getItem(Long id, Long userId);
+
+    /** 按搭配中的衣物 ID 批量读取本人有效衣物和照片。 */
+    Map<Long, WardrobeItemVO> outfitItems(Long userId, List<Long> itemIds);
 
     /**
      * 查询衣物列表

@@ -158,6 +158,12 @@
     "is_deleted": "内部审计、安全字段或存储实现字段，不进入标准导出",
     "update_user": "内部审计、安全字段或存储实现字段，不进入标准导出"
   },
+  "wardrobe_outfit": {
+    "version": "跨端并发校验字段",
+    "create_user": "内部审计字段",
+    "update_user": "内部审计字段",
+    "is_deleted": "仅导出有效的搭配"
+  },
   "mbti_result": {
     "create_user": "内部审计、安全字段或存储实现字段，不进入标准导出",
     "is_deleted": "内部审计、安全字段或存储实现字段，不进入标准导出",

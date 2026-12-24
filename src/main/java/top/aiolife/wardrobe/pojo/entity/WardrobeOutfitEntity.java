@@ -1,0 +1,24 @@
+package top.aiolife.wardrobe.pojo.entity;
+
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.TableField;
+import java.util.List;
+import top.aiolife.core.mybatis.StringListJsonTypeHandler;
+import lombok.Getter;
+import lombok.Setter;
+import top.aiolife.core.pojo.entity.BaseEntity;
+
+@Getter
+@Setter
+@TableName(value = "wardrobe_outfit", autoResultMap = true)
+public class WardrobeOutfitEntity extends BaseEntity {
+    private Long userId;
+    private String name;
+    private String scene;
+    @TableField(typeHandler = StringListJsonTypeHandler.class)
+    private List<String> season;
+    private String displayMode;
+    private Integer rating;
+    private String remark;
+    private Integer version;
+}

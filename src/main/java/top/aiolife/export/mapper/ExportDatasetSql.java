@@ -54,6 +54,14 @@ public final class ExportDatasetSql {
             case "device.device_type_name" -> dictionaryLabel("type", DictTypeEnum.DEVICE_TYPE);
             case "time_record.category_name" -> categoryName("time_tracker_category");
             case "wardrobe_item.category_name" -> categoryName("wardrobe_category");
+            case "wardrobe_outfit.items" -> """
+                    (SELECT jsonb_agg(jsonb_build_object(
+                        'itemId',w.id::text, 'name',w.name, 'flatLayout',i.flat_layout, 'wearLayout',i.wear_layout)
+                         ORDER BY i.sort_order,i.id)::text
+                     FROM wardrobe_outfit_item i JOIN wardrobe_item w ON w.id=i.item_id
+                     WHERE i.outfit_id=d.id AND i.user_id=#{ownerId} AND i.is_deleted=0
+                       AND w.user_id=#{ownerId} AND w.is_deleted=0)
+                    """;
             case "honor_record.category_name" ->
                     "COALESCE(" + categoryName("honor_category") + ", d.custom_category)";
             case "expense.tag_names" -> """
