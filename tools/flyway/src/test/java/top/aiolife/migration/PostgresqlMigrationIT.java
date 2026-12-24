@@ -176,11 +176,31 @@ class PostgresqlMigrationIT {
                         FROM sys_menu WHERE parent_id=1500 ORDER BY id
                         """;
                 var originalAttributes = SchemaSnapshot.rows(connection, recordAttributes);
+                int beforeAdminCategories = Flyway.configure().configuration(configuration).target("20261224.01")
+                        .load().migrate().migrationsExecuted;
+                String categoryRoutes = """
+                        SELECT id, path, parent_id, roles, visible_clients, component, meta - 'hideInMenu'
+                        FROM sys_menu WHERE id IN (1304,1903,1913) AND is_deleted=0 ORDER BY id
+                        """;
+                var originalCategories = SchemaSnapshot.rows(connection, categoryRoutes);
+                statement.execute("""
+                        INSERT INTO user_menu_hidden(id,user_id,menu_id)
+                        VALUES (1,91,1304),(2,91,1903),(3,92,1913),(4,91,1904)
+                        """);
                 assertEquals(pending.length, beforeCount + titleQueueCount + beforeLogCount + beforeWardrobeCount
                         + beforeHousehold + beforeHouseholdIcon + beforeDeviceIcon + beforeDeviceColor
                         + beforeWechatRules + beforeConditions + beforePin + beforeFinanceIcons + beforeAchievements + beforeRefund
-                        + beforeMembershipPin + beforeMessageVisibility + beforeWear + beforeRecordIcons
+                        + beforeMembershipPin + beforeMessageVisibility + beforeWear + beforeRecordIcons + beforeAdminCategories
                         + flyway.migrate().migrationsExecuted);
+                assertEquals(originalCategories, SchemaSnapshot.rows(connection, categoryRoutes));
+                assertEquals(List.of(List.of("1304"), List.of("1903"), List.of("1913")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT id FROM sys_menu WHERE parent_id=1900 AND is_deleted=0
+                                  AND roles='admin' AND visible_clients=3 AND meta->'hideInMenu'='true'::jsonb
+                                ORDER BY id
+                                """));
+                assertEquals(List.of(List.of("1904")), SchemaSnapshot.rows(connection,
+                        "SELECT menu_id FROM user_menu_hidden WHERE user_id IN (91,92)"));
                 assertEquals(originalAttributes, SchemaSnapshot.rows(connection, recordAttributes));
                 assertEquals(List.of(
                         List.of("/my-hub/honor", "ph:trophy-bold"),
