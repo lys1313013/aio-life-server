@@ -78,7 +78,7 @@ public class MessageController {
         return ApiResponse.success(messageService.conversations(IdCodec.decode(userId), page, pageSize, unreadOnly, keyword));
     }
 
-    @Operation(summary = "按消息 ID 查询历史或增量，beforeId 和 afterId 互斥，增量按 ID 升序")
+    @Operation(summary = "查询会话消息", description = "按消息 ID 查询历史或增量，beforeId 和 afterId 互斥，增量按 ID 升序")
     @GetMapping("/conversations/{peer}/messages")
     public ApiResponse<List<MessageVO>> conversation(@CurrentUserId String userId, @PathVariable String peer,
             @RequestParam(required = false) String beforeId, @RequestParam(required = false) String afterId,

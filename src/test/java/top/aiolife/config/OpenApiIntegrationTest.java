@@ -219,12 +219,14 @@ class OpenApiIntegrationTest {
         assertEquals("#/components/schemas/GoalVO", response.at("/properties/data/items/$ref").asString());
         JsonNode pages = document.path("components").path("schemas");
         int pageCount = 0;
-        for (JsonNode schema : pages) {
-            JsonNode properties = schema.path("properties");
+        for (var entry : pages.properties()) {
+            JsonNode properties = entry.getValue().path("properties");
             if (properties.has("items") && properties.has("total")) {
                 assertEquals("integer", properties.at("/total/type").asString());
-                assertEquals("int64", properties.at("/total/format").asString());
-                assertTrue(properties.at("/total/nullable").asBoolean());
+                // 搭配列表始终返回 int 总数，通用分页等使用可空的 Long 计数。
+                boolean outfitPage = entry.getKey().equals("WardrobeOutfitPageVO");
+                assertEquals(outfitPage ? "int32" : "int64", properties.at("/total/format").asString(), entry.getKey());
+                assertEquals(!outfitPage, properties.at("/total/nullable").asBoolean(false), entry.getKey());
                 assertFalse(properties.path("total").has("pattern"));
                 pageCount++;
             }
