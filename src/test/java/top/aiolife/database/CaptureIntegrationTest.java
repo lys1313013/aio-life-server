@@ -30,6 +30,7 @@ import top.aiolife.capture.service.DoubanSyncCoverService;
 import top.aiolife.capture.service.PurchaseCaptureService;
 import top.aiolife.capture.service.PurchaseSourceGuard;
 import top.aiolife.config.JsonConfig;
+import top.aiolife.household.service.HouseholdService;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.mapper.IExpenseMapper;
@@ -74,6 +75,7 @@ import java.util.concurrent.TimeUnit;
     DoubanSyncCoverService.class,
     PurchaseCaptureService.class,
     PurchaseSourceGuard.class,
+    HouseholdService.class,
     JsonConfig.class,
     RecordImageService.class
 })
