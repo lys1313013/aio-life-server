@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,24 +72,29 @@ public class MessageController {
     @Operation(summary = "分页查询我的会话")
     @GetMapping("/conversations")
     public ApiResponse<PageResp<MessageConversationVO>> conversations(@CurrentUserId String userId,
-            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "30") int pageSize) {
-        return ApiResponse.success(messageService.conversations(IdCodec.decode(userId), page, pageSize));
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "30") int pageSize,
+            @RequestParam(defaultValue = "false") boolean unreadOnly,
+            @RequestParam(required = false) @Size(max = 80) String keyword) {
+        return ApiResponse.success(messageService.conversations(IdCodec.decode(userId), page, pageSize, unreadOnly, keyword));
     }
 
-    @Operation(summary = "按消息 ID 游标查询会话历史")
+    @Operation(summary = "按消息 ID 查询历史或增量，beforeId 和 afterId 互斥，增量按 ID 升序")
     @GetMapping("/conversations/{peer}/messages")
     public ApiResponse<List<MessageVO>> conversation(@CurrentUserId String userId, @PathVariable String peer,
-            @RequestParam(required = false) String beforeId, @RequestParam(defaultValue = "30") int pageSize) {
+            @RequestParam(required = false) String beforeId, @RequestParam(required = false) String afterId,
+            @RequestParam(defaultValue = "30") int pageSize) {
         var rows = SsoApiConvertor.INSTANCE.toMessageVOList(messageService.conversation(
-                IdCodec.decode(userId), conversationPeer(peer), beforeId == null ? null : IdCodec.decode(beforeId), pageSize));
+                IdCodec.decode(userId), conversationPeer(peer), IdCodec.decodeOrNull(beforeId),
+                IdCodec.decodeOrNull(afterId), pageSize));
         weekly.fillSummaries(IdCodec.decode(userId), rows);
         return ApiResponse.success(rows);
     }
 
     @Operation(summary = "标记会话已读")
     @PutMapping("/conversations/{peer}/read")
-    public ApiResponse<Void> markConversationRead(@CurrentUserId String userId, @PathVariable String peer) {
-        messageService.markConversationRead(IdCodec.decode(userId), conversationPeer(peer));
+    public ApiResponse<Void> markConversationRead(@CurrentUserId String userId, @PathVariable String peer,
+            @RequestParam(required = false) String throughId) {
+        messageService.markConversationRead(IdCodec.decode(userId), conversationPeer(peer), IdCodec.decodeOrNull(throughId));
         return ApiResponse.success();
     }
 

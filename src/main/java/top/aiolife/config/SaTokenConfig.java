@@ -99,9 +99,10 @@ public class SaTokenConfig implements WebMvcConfigurer {
                         "/file/preview/**",
                         "/file/download/**");
 
-        // 首页展示接入卡片锁，业务 MCP 保留其现有锁策略。
+        // 消息中心的会话读取和操作遵循消息菜单锁，不影响其他页面的未读角标。
         registry.addInterceptor(secondaryLockInterceptor)
-                .addPathPatterns("/dashboard/**", "/home/sections/**", "/mcp", "/mcp/**");
+                .addPathPatterns("/dashboard/**", "/home/sections/**", "/mcp", "/mcp/**", "/statistics/admin/**", "/goals/**",
+                        "/message/conversations", "/message/conversations/**");
 
         // 记录最后活跃时间（仅 Token 请求），需在 Sa-Token 校验通过后执行
         registry.addInterceptor(userLastActiveInterceptor)

@@ -217,43 +217,85 @@ class PostgresqlRegressionIntegrationTest {
                 """);
         var service = new MessageServiceImpl(mock(MinioUtil.class));
         ReflectionTestUtils.setField(service, "baseMapper", mapper(MessageMapper.class));
-        var summaries = service.conversations(42L, 1, 2);
+        var summaries = service.conversations(42L, 1, 2, false, null);
         assertNull(summaries.getTotal());
         assertEquals(List.of("system", "43"), summaries.getItems().stream().map(item -> item.getUserId()).toList());
         assertEquals("好友", summaries.getItems().get(1).getUsername());
         assertEquals("发出的消息", summaries.getItems().get(1).getLastMessage());
         assertEquals(1, summaries.getItems().get(1).getUnreadCount());
 
-        assertEquals(102L, service.conversation(42, 43L, null, 1).getFirst().getId());
-        assertEquals(101L, service.conversation(42, 43L, 102L, 1).getFirst().getId());
-        assertEquals(103L, service.conversation(42, null, null, 1).getFirst().getId());
-        service.markConversationRead(42, 43L);
+        assertEquals(102L, service.conversation(42, 43L, null, null, 1).getFirst().getId());
+        assertEquals(101L, service.conversation(42, 43L, 102L, null, 1).getFirst().getId());
+        assertEquals(103L, service.conversation(42, null, null, null, 1).getFirst().getId());
+        service.markConversationRead(42, 43L, null);
         assertEquals(1, jdbc.queryForObject("SELECT is_read FROM message WHERE id=101", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT is_read FROM message WHERE id=102", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT is_read FROM message WHERE id=103", Integer.class));
         service.deleteConversation(42, 43L);
-        assertTrue(service.conversation(42, 43L, null, 2).isEmpty());
-        assertEquals(List.of("system"), service.conversations(42L, 1, 10).getItems().stream()
+        assertTrue(service.conversation(42, 43L, null, null, 2).isEmpty());
+        assertEquals(List.of("system"), service.conversations(42L, 1, 10, false, null).getItems().stream()
                 .map(item -> item.getUserId()).toList());
         assertEquals(1L, service.pageForUser(42, null, 1, 10).getTotal());
         assertTrue(service.listByUserId(42L, true).isEmpty());
-        assertEquals(List.of(102L, 101L), service.conversation(43, 42L, null, 10).stream()
+        assertEquals(List.of(102L, 101L), service.conversation(43, 42L, null, null, 10).stream()
                 .map(item -> item.getId()).toList());
         assertEquals(1L, service.getUnreadCount(43L));
-        assertEquals(1, service.conversations(43L, 1, 10).getItems().stream()
+        assertEquals(1, service.conversations(43L, 1, 10, false, null).getItems().stream()
                 .filter(item -> "42".equals(item.getUserId())).findFirst().orElseThrow().getUnreadCount());
         service.markAsRead(102L, 43L);
         assertEquals(0L, service.getUnreadCount(43L));
-        assertTrue(service.conversation(42, 43L, null, 2).isEmpty());
+        assertTrue(service.conversation(42, 43L, null, null, 2).isEmpty());
         jdbc.update("INSERT INTO message(id,sender_id,receiver_id,type,title) VALUES (105,43,42,1,'新消息')");
-        assertEquals(List.of(105L), service.conversation(42, 43L, null, 10).stream()
+        assertEquals(List.of(105L), service.conversation(42, 43L, null, null, 10).stream()
                 .map(item -> item.getId()).toList());
-        assertTrue(service.conversation(42, 43L, 105L, 10).isEmpty());
+        assertTrue(service.conversation(42, 43L, 105L, null, 10).isEmpty());
         service.deleteConversation(43, 42L);
         assertEquals(2, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM message WHERE id IN (101,102) AND is_deleted=1", Integer.class));
-        assertEquals(105L, service.conversation(42, 43L, null, 10).getFirst().getId());
+        assertEquals(105L, service.conversation(42, 43L, null, null, 10).getFirst().getId());
         assertEquals(0, jdbc.queryForObject("SELECT is_deleted FROM message WHERE id=104", Integer.class));
+    }
+
+    @Test void 会话筛选先于分页且游标与已读上界不跨越新消息() {
+        jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (43,'peer','Alice_%'), (44,'other','Alicexy')");
+        jdbc.update("""
+                INSERT INTO message(id,sender_id,receiver_id,type,title,content,is_read) VALUES
+                (201,43,42,1,'Chat Message','第一条',0),
+                (202,42,43,1,'Chat Message','第二条',0),
+                (203,43,42,1,'Chat Message','并发到达',0),
+                (204,42,42,1,'Chat Message','自己',1),
+                (205,44,42,1,'Chat Message','已读',1),
+                (206,NULL,42,0,'维护提醒','今晚维护',0),
+                (207,44,43,1,'Chat Message','无关',0)
+                """);
+        var service = new MessageServiceImpl(mock(MinioUtil.class));
+        ReflectionTestUtils.setField(service, "baseMapper", mapper(MessageMapper.class));
+        var system = service.conversations(42, 1, 1, true, "系统").getItems().getFirst();
+        assertEquals("system", system.getUserId());
+        assertEquals("维护提醒 · 今晚维护", system.getLastMessage());
+        var matches = service.conversations(42, 1, 5, false, " ALICE_% ").getItems();
+        assertEquals(1, matches.size());
+        assertEquals("43", matches.getFirst().getUserId());
+        assertEquals(203L, matches.getFirst().getLastMessageId());
+        assertEquals(2, matches.getFirst().getUnreadCount());
+        assertEquals("43", service.conversations(42, 2, 1, true, null).getItems().getFirst().getUserId());
+        assertTrue(service.conversations(42, 1, 5, true, "44").getItems().isEmpty());
+        assertEquals(1, service.conversation(42, 42L, null, null, 10).size());
+        var history = service.conversation(42, 43L, 203L, null, 2);
+        assertEquals(List.of(202L, 201L), history.stream().map(row -> row.getId()).toList());
+        assertEquals("第二条", history.getFirst().getContent());
+        assertFalse(history.getFirst().getIsRead());
+        assertEquals(List.of(202L, 203L), service.conversation(42, 43L, null, 201L, 10)
+                .stream().map(row -> row.getId()).toList());
+        assertEquals(202L, service.conversation(42, 43L, null, 201L, 1).getFirst().getId());
+        assertTrue(service.conversation(42, 43L, null, 203L, 2).isEmpty());
+        assertEquals(206L, service.conversation(42, null, null, 205L, 1).getFirst().getId());
+        assertThrows(IllegalArgumentException.class, () -> service.conversation(42, 43L, 203L, 201L, 1));
+        service.markConversationRead(42, 43L, 202L);
+        assertTrue(service.conversation(42, 43L, 202L, null, 1).getFirst().getIsRead());
+        assertFalse(service.conversation(42, 43L, null, null, 1).getFirst().getIsRead());
+        assertEquals(1, service.conversations(42, 1, 5, true, "43").getItems().getFirst().getUnreadCount());
+        assertEquals(2L, service.getUnreadCount(43L)); // 202 和 207 均未被 42 的已读操作影响。
     }
 
     @Test void 单条删除只影响本人且已读操作忽略已隐藏的消息() {
@@ -267,7 +309,7 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(1L, service.getUnreadCount(42L));
         service.deleteMessage(112L, 42L);
         service.deleteMessage(112L, 42L);
-        var summary = service.conversations(42L, 1, 10).getItems().getFirst();
+        var summary = service.conversations(42L, 1, 10, false, null).getItems().getFirst();
         assertEquals("上一条", summary.getLastMessage());
         assertEquals(0, summary.getUnreadCount());
         assertEquals(0L, service.getUnreadCount(42L));
@@ -276,9 +318,9 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(2L, service.pageForUser(43, null, 1, 10).getTotal());
         assertEquals(2L, service.adminPage(1, 10, 42L).getTotal());
         service.markAsRead(112L, 42L);
-        service.markConversationRead(42, 43L);
+        service.markConversationRead(42, 43L, null);
         service.markAllAsRead(42L);
-        assertFalse(service.conversation(43, 42L, null, 2).getFirst().getIsRead());
+        assertFalse(service.conversation(43, 42L, null, null, 2).getFirst().getIsRead());
         service.deleteMessage(112L, 43L);
         assertEquals(1, jdbc.queryForObject("SELECT is_deleted FROM message WHERE id=112", Integer.class));
         service.adminDelete(111L);
@@ -320,7 +362,7 @@ class PostgresqlRegressionIntegrationTest {
         service.deleteConversation(42, null);
         assertTrue(messages.weeklySnapshots(42L, List.of(122L)).isEmpty());
         assertFalse(messages.weeklyRecipients(41L, LocalDate.of(2026, 12, 28)).contains(42L));
-        assertTrue(service.conversations(42L, 1, 10).getItems().isEmpty());
+        assertTrue(service.conversations(42L, 1, 10, false, null).getItems().isEmpty());
         assertEquals(0L, service.adminPage(1, 10, 42L).getTotal());
         assertEquals(1L, service.getUnreadCount(43L));
     }

@@ -10,9 +10,10 @@ import java.util.List;
 
 public interface IMessageService extends IService<MessageEntity> {
 
-    PageResp<MessageConversationVO> conversations(long userId, int page, int pageSize);
-    List<MessageEntity> conversation(long userId, Long peer, Long beforeId, int pageSize);
-    void markConversationRead(long userId, Long peer);
+    PageResp<MessageConversationVO> conversations(long userId, int page, int pageSize,
+            boolean unreadOnly, String keyword);
+    List<MessageEntity> conversation(long userId, Long peer, Long beforeId, Long afterId, int pageSize);
+    void markConversationRead(long userId, Long peer, Long throughId);
     void deleteConversation(long userId, Long peer);
 
     List<MessageEntity> listByUserId(Long userId, Boolean isRead);

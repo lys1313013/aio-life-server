@@ -29,24 +29,25 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, MessageEntity
     private static final int ADMIN_PAGE_MAX = PaginationRequest.MAX_PAGE_SIZE;
 
     @Override
-    public PageResp<MessageConversationVO> conversations(long userId, int page, int pageSize) {
+    public PageResp<MessageConversationVO> conversations(long userId, int page, int pageSize,
+            boolean unreadOnly, String keyword) {
         requirePagination(page, pageSize, USER_PAGE_MAX);
-        var rows = baseMapper.conversations(userId, pageSize, (page - 1L) * pageSize);
+        var rows = baseMapper.conversations(userId, pageSize, (page - 1L) * pageSize,
+                unreadOnly, keyword == null ? "" : keyword.strip());
         rows.forEach(row -> row.setAvatarUrl(minio.getPublicImageUrl(row.getAvatarHash(), row.getAvatarContentType())));
         return new PageResp<>(rows, null);
     }
 
     @Override
-    public List<MessageEntity> conversation(long userId, Long peer, Long beforeId, int pageSize) {
+    public List<MessageEntity> conversation(long userId, Long peer, Long beforeId, Long afterId, int pageSize) {
         requirePagination(1, pageSize, USER_PAGE_MAX);
-        return this.page(new Page<MessageEntity>(1, pageSize, false), conversationQuery(userId, peer)
+        if (beforeId != null && afterId != null) throw new IllegalArgumentException("不能同时指定 beforeId 和 afterId");
+        if (peer != null) return baseMapper.privateHistory(userId, peer, beforeId, afterId, pageSize);
+        return this.page(new Page<MessageEntity>(1, pageSize, false), receivedMessages(userId)
+                .eq(MessageEntity::getType, 0).isNull(MessageEntity::getSenderId)
                 .lt(beforeId != null, MessageEntity::getId, beforeId)
-                .orderByDesc(MessageEntity::getId)).getRecords();
-    }
-
-    private LambdaQueryWrapper<MessageEntity> conversationQuery(long userId, Long peer) {
-        if (peer == null) return receivedMessages(userId).eq(MessageEntity::getType, 0);
-        return visibleMessages(userId, peer).eq(MessageEntity::getType, 1);
+                .gt(afterId != null, MessageEntity::getId, afterId)
+                .orderBy(true, afterId != null, MessageEntity::getId)).getRecords();
     }
 
     private LambdaQueryWrapper<MessageEntity> receivedMessages(long userId) {
@@ -55,15 +56,13 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, MessageEntity
                 .eq(MessageEntity::getReceiverHidden, false);
     }
 
-    /** peer 为空时包含全部会话，每个方向仅检查本人对应的删除标志。 */
-    private LambdaQueryWrapper<MessageEntity> visibleMessages(long userId, Long peer) {
+    /** 每个方向仅检查本人对应的删除标志。 */
+    private LambdaQueryWrapper<MessageEntity> visibleMessages(long userId) {
         return new LambdaQueryWrapper<MessageEntity>().and(pair -> pair
                 .nested(sent -> sent.eq(MessageEntity::getSenderId, userId)
-                        .eq(MessageEntity::getSenderHidden, false)
-                        .eq(peer != null, MessageEntity::getReceiverId, peer))
+                        .eq(MessageEntity::getSenderHidden, false))
                 .or(received -> received.eq(MessageEntity::getReceiverId, userId)
-                        .eq(MessageEntity::getReceiverHidden, false)
-                        .eq(peer != null, MessageEntity::getSenderId, peer)));
+                        .eq(MessageEntity::getReceiverHidden, false)));
     }
 
     private LambdaUpdateWrapper<MessageEntity> markReceivedRead(long userId) {
@@ -77,8 +76,9 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, MessageEntity
     }
 
     @Override
-    public void markConversationRead(long userId, Long peer) {
+    public void markConversationRead(long userId, Long peer, Long throughId) {
         this.update(markReceivedRead(userId)
+                .le(throughId != null, MessageEntity::getId, throughId)
                 .eq(MessageEntity::getType, peer == null ? 0 : 1)
                 .eq(peer != null, MessageEntity::getSenderId, peer));
     }
@@ -108,7 +108,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, MessageEntity
 
     private LambdaQueryWrapper<MessageEntity> userMessageQuery(Long userId, Boolean isRead) {
         // 未读通知仅统计本人收到的消息，其他筛选同时保留本人发出的消息。
-        var wrapper = Boolean.FALSE.equals(isRead) ? receivedMessages(userId) : visibleMessages(userId, null);
+        var wrapper = Boolean.FALSE.equals(isRead) ? receivedMessages(userId) : visibleMessages(userId);
         wrapper.eq(isRead != null, MessageEntity::getIsRead, isRead);
         return QueryOrder.descNullsLast(wrapper, MessageEntity::getCreateTime)
                 .orderByDesc(MessageEntity::getId);
