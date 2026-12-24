@@ -9,6 +9,7 @@ public final class SecondaryLockPolicy {
     private static final Map<String, List<String>> ROUTES = Map.ofEntries(
             Map.entry("/task/todo", List.of("/tasks")),
             Map.entry("/task/goal", List.of("/goals")),
+            Map.entry("/query/views", List.of("/statistics/admin")),
             Map.entry("/time/time-tracker", List.of("/timeRecord")),
             Map.entry("/time/dashboard", List.of("/timeRecord")),
             Map.entry("/time/my-categories", List.of("/timeTrackerCategory")),
