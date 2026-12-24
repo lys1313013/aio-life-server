@@ -124,7 +124,7 @@ public class CaptureController {
     }
 
     @PostMapping("/purchase/preview")
-    @Operation(summary = "预览购物页面采集信息", description = "页面只是预填来源，返回draft/warnings/existingAssets，按来源订单和商品查询已保存设备／衣物，不保存订单正文。")
+    @Operation(summary = "预览购物页面采集信息", description = "页面只是预填来源，返回draft/warnings/existingAssets，按来源订单和商品查询已保存的设备、衣物和生活用品，不保存订单正文。")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200",
             content =
@@ -151,9 +151,9 @@ public class CaptureController {
 
     @PostMapping("/purchase/commit")
     @Operation(
-            summary = "保存采集的设备或衣物",
+            summary = "保存采集的设备、衣物或生活用品",
             description =
-                    "按选择批量写入现有device/wardrobe_item，事务保证全部成功或回滚；不新建支出；保存平台、订单ID和商品ID，同一订单商品跨设备／衣柜按已有数量查重，已有记录不覆盖。淘宝或天猫商品详情页按单件新增，无订单号，不按订单查重。")
+                    "按选择批量写入现有device/wardrobe_item/household_item，事务保证全部成功或回滚；不新建支出；保存平台、订单ID和商品ID，按平台、订单、明细和件序号跨三类查重，已有记录不覆盖。淘宝或天猫商品详情页按单件新增，无订单号，不按订单查重。")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200",
             content =
@@ -179,7 +179,7 @@ public class CaptureController {
         return ApiResponse.success(purchase.commit(IdCodec.decode(userId), request));
     }
 
-    @Operation(summary = "查询采集可选配置")
+    @Operation(summary = "查询采集可选配置", description = "householdCapture 表示支持生活用品，householdTypes 是可用分类树，节点含字符串 id、name 和可选 children。")
     @GetMapping("/options")
     public ApiResponse<Map<String, Object>> options(@CurrentUserId String userId) {
         return ApiResponse.success(access.options(IdCodec.decode(userId)));

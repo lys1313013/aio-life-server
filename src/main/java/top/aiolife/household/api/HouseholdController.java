@@ -37,6 +37,12 @@ public class HouseholdController {
         return ApiResponse.success(service.page(IdCodec.decode(user), query));
     }
 
+    @GetMapping("/{id}")
+    @Operation(summary = "查询一件生活用品")
+    public ApiResponse<HouseholdItemVO> detail(@CurrentUserId String user, @PathVariable("id") String id) {
+        return ApiResponse.success(service.detail(IdCodec.decode(user), IdCodec.decode(id)));
+    }
+
     @PostMapping
     @Operation(summary = "新增生活用品")
     public ApiResponse<List<HouseholdItemVO>> create(@CurrentUserId String user,

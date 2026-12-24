@@ -108,8 +108,8 @@ public final class SecondaryLockPolicy {
         if (under(path, "/creative-works") || under(path, "/capture/douban")) {
             return Set.of("/record/movie", "/record/read");
         }
-        if (under(path, "/capture/purchase")) return Set.of("/wardrobe", "/my-hub/device");
-        if ("/capture/options".equals(path)) return Set.of("/record/movie", "/record/read", "/wardrobe", "/my-hub/device");
+        if (under(path, "/capture/purchase")) return Set.of("/wardrobe", "/my-hub/device", "/household");
+        if ("/capture/options".equals(path)) return Set.of("/record/movie", "/record/read", "/wardrobe", "/my-hub/device", "/household");
         return Set.of();
     }
 

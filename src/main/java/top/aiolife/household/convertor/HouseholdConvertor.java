@@ -14,9 +14,14 @@ import top.aiolife.household.pojo.vo.HouseholdItemVO;
 public interface HouseholdConvertor {
     HouseholdConvertor INSTANCE = Mappers.getMapper(HouseholdConvertor.class);
 
-    /** 主键、归属、删除状态和审计字段由服务层与持久化层维护。 */
+    /** 主键、归属、订单来源、删除状态和审计字段由服务层与持久化层维护。 */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "userId", ignore = true)
+    @Mapping(target = "sourcePlatform", ignore = true)
+    @Mapping(target = "sourceOrderId", ignore = true)
+    @Mapping(target = "sourceProductId", ignore = true)
+    @Mapping(target = "sourceItemId", ignore = true)
+    @Mapping(target = "sourceUnitIndex", ignore = true)
     @Mapping(target = "isDeleted", ignore = true)
     @Mapping(target = "createUser", ignore = true)
     @Mapping(target = "createTime", ignore = true)

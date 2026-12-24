@@ -1,6 +1,7 @@
 package top.aiolife.capture;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -13,13 +14,14 @@ import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.capture.service.CaptureRequests;
 import top.aiolife.capture.service.CaptureValues;
 import top.aiolife.capture.service.PurchaseCaptureService;
+import top.aiolife.capture.service.PurchaseSourceGuard;
 
 import java.math.BigDecimal;
 
 class CaptureValidationTest {
     private final ObjectMapper json = JsonMapper.builderWithJackson2Defaults().build();
     private final PurchaseCaptureService service =
-            new PurchaseCaptureService(null, null, null, null, null, json, null);
+            new PurchaseCaptureService(null, null, null, null, null, json, mock(PurchaseSourceGuard.class), null);
 
     private ObjectNode order() throws Exception {
         return (ObjectNode)
@@ -65,14 +67,50 @@ class CaptureValidationTest {
     }
 
     @Test
+    void 单行多件直接采用订单实付且忽略原先的行金额() throws Exception {
+        var input = order();
+        var line = (ObjectNode) input.path("items").get(0);
+        input.put("paidAmount", "0.00");
+        assertEquals("0.00", service.normalize(input, true).at("/items/0/paidAmount").asString());
+        line.remove("paidAmount");
+        input.put("paidAmount", "14.56");
+        assertEquals("14.56", service.normalize(input, false).at("/items/0/paidAmount").asString());
+        assertEquals("14.56", service.normalize(input, true).at("/items/0/paidAmount").asString());
+        input.remove("paidAmount");
+        assertThrows(ResponseStatusException.class, () -> service.normalize(input, true));
+    }
+
+    @Test
+    void 仅多行订单的预览需要核对分摊合计() throws Exception {
+        var input = order();
+        input.remove("paidAmount");
+        var single = service.preview(1L, input);
+        assertFalse(single.at("/draft/items/0").has("paidAmount"));
+        assertTrue(single.path("warnings").toString().contains("未识别实付金额"));
+        assertFalse(single.path("warnings").toString().contains("分摊"));
+
+        input.put("paidAmount", "10.01");
+        ((ArrayNode) input.get("items")).addObject()
+                .put("sourceItemId", "line2").put("title", "另一件商品").put("quantity", 1).put("paidAmount", "0.01");
+        assertTrue(service.preview(1L, input).path("warnings").toString().contains("分摊"));
+        input.put("paidAmount", "10.02");
+        assertFalse(service.preview(1L, input).path("warnings").toString().contains("分摊"));
+    }
+
+    @Test
     void 重复商品身份和分摊不匹配被拒绝() throws Exception {
         var input = order();
         ((ArrayNode) input.get("items"))
                 .add(input.get("items").get(0).deepCopy());
         assertThrows(RuntimeException.class, () -> service.normalize(input, true));
         var other = order();
-        other.put("paidAmount", "10.00");
-        assertThrows(RuntimeException.class, () -> service.normalize(other, true));
+        var second = ((ArrayNode) other.get("items")).addObject()
+                .put("sourceItemId", "line2").put("title", "另一件商品").put("quantity", 1);
+        assertThrows(ResponseStatusException.class, () -> service.normalize(other, true));
+        second.put("paidAmount", "0.01");
+        assertThrows(ResponseStatusException.class, () -> service.normalize(other, true));
+        other.put("paidAmount", "10.02");
+        assertEquals("0.01", service.normalize(other, true).at("/items/1/paidAmount").asString());
     }
 
     @Test

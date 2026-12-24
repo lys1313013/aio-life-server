@@ -28,11 +28,13 @@ public class BrowserExtensionAuthInterceptor implements HandlerInterceptor {
             "GET /b-video/by-bvid", "POST /b-video/tagVideo", "POST /b-video/syncProgress",
             "DELETE /b-video/{id}",
             "POST /file/upload", "GET /device/{id}", "PUT /device/{id}",
-            "GET /wardrobe/categories", "GET /wardrobe/items/{id}", "PUT /wardrobe/items/{id}");
+            "GET /wardrobe/categories", "GET /wardrobe/items/{id}", "PUT /wardrobe/items/{id}",
+            "GET /household/items/{id}", "PUT /household/items/{id}");
 
     private static final Set<String> UPLOAD_TYPES = Set.of(
             AttachmentBizType.READ_RECORD.getBizType(), AttachmentBizType.MOVIE.getBizType(),
-            AttachmentBizType.DEVICE.getBizType(), AttachmentBizType.WARDROBE_ITEM.getBizType());
+            AttachmentBizType.DEVICE.getBizType(), AttachmentBizType.WARDROBE_ITEM.getBizType(),
+            AttachmentBizType.HOUSEHOLD_ITEM.getBizType());
 
     private final BrowserExtensionSessionService sessions;
 

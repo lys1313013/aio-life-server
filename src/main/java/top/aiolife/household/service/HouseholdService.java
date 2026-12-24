@@ -89,6 +89,15 @@ public class HouseholdService {
         return PageResp.of(rows, page.getTotal());
     }
 
+    public HouseholdItemVO detail(long user, long id) {
+        var row = items.selectOne(new LambdaQueryWrapper<HouseholdItemEntity>()
+                .eq(HouseholdItemEntity::getUserId, user).eq(HouseholdItemEntity::getId, id));
+        if (row == null) throw new IllegalArgumentException("生活用品不存在或无权操作");
+        var result = view(row, labels(user));
+        images.fill(user, COVER, List.of(result), HouseholdItemVO::getId, HouseholdItemVO::setFileId);
+        return result;
+    }
+
     private void validate(long user, HouseholdItemReq form, Long previousType) {
         if (form.getStartDate() != null && form.getEndDate() != null && form.getEndDate().isBefore(form.getStartDate())) {
             throw new IllegalArgumentException("结束日期不能早于开始使用日期");
@@ -107,17 +116,43 @@ public class HouseholdService {
         var types = labels(user);
         List<HouseholdItemVO> saved = new ArrayList<>();
         for (int i = 0; i < form.getQuantity(); i++) {
-            var row = new HouseholdItemEntity();
-            HouseholdConvertor.INSTANCE.apply(form, row);
-            row.setName(form.getName().strip());
-            row.setUserId(user);
-            row.fillCreateCommonField(user);
-            items.insert(row);
+            var row = newItem(user, form);
+            String fileId = insert(user, row, form.getFileId());
             var result = view(row, types);
-            if (form.getFileId() != null) result.setFileId(images.replace(user, COVER, row.getId(), form.getFileId()));
+            result.setFileId(fileId);
             saved.addFirst(result);
         }
         return saved;
+    }
+
+    public record PurchaseSource(String platform, String orderId, String productId, String itemId, Integer unitIndex) {}
+
+    /** 采集按件写入，复用普通录入的分类校验和封面绑定。 */
+    @Transactional(rollbackFor = Exception.class)
+    public long createCaptured(long user, HouseholdItemReq form, PurchaseSource source) {
+        validate(user, form, null);
+        var row = newItem(user, form);
+        row.setSourcePlatform(source.platform());
+        row.setSourceOrderId(source.orderId());
+        row.setSourceProductId(source.productId());
+        row.setSourceItemId(source.itemId());
+        row.setSourceUnitIndex(source.unitIndex());
+        insert(user, row, form.getFileId());
+        return row.getId();
+    }
+
+    private HouseholdItemEntity newItem(long user, HouseholdItemReq form) {
+        var row = new HouseholdItemEntity();
+        HouseholdConvertor.INSTANCE.apply(form, row);
+        row.setName(form.getName().strip());
+        row.setUserId(user);
+        row.fillCreateCommonField(user);
+        return row;
+    }
+
+    private String insert(long user, HouseholdItemEntity row, String fileId) {
+        items.insert(row);
+        return fileId == null ? null : images.replace(user, COVER, row.getId(), fileId);
     }
 
     private HouseholdItemEntity owned(long user, long id) {

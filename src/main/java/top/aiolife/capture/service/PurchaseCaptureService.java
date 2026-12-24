@@ -1,6 +1,15 @@
 package top.aiolife.capture.service;
 
-import static top.aiolife.capture.service.CaptureValues.*;
+import static top.aiolife.capture.service.CaptureValues.bad;
+import static top.aiolife.capture.service.CaptureValues.choice;
+import static top.aiolife.capture.service.CaptureValues.conflict;
+import static top.aiolife.capture.service.CaptureValues.date;
+import static top.aiolife.capture.service.CaptureValues.fields;
+import static top.aiolife.capture.service.CaptureValues.id;
+import static top.aiolife.capture.service.CaptureValues.integer;
+import static top.aiolife.capture.service.CaptureValues.money;
+import static top.aiolife.capture.service.CaptureValues.object;
+import static top.aiolife.capture.service.CaptureValues.text;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -13,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import top.aiolife.capture.service.PurchaseSourceGuard.Asset;
 import top.aiolife.capture.service.PurchaseSourceGuard.SourceUnit;
+import top.aiolife.household.pojo.req.HouseholdItemReq;
+import top.aiolife.household.service.HouseholdService;
+import top.aiolife.household.service.HouseholdService.PurchaseSource;
 import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.service.RecordImageService;
@@ -24,13 +36,14 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** 购物页面只是预填来源；确认后直接写入现有设备、衣物表，不保存订单或支出。 */
+/** 购物页面只是预填来源；确认后直接写入现有设备、衣橱和生活用品表，不保存订单或支出。 */
 @Service
 @RequiredArgsConstructor
 public class PurchaseCaptureService {
@@ -41,6 +54,8 @@ public class PurchaseCaptureService {
     private final CaptureRequests requests;
     private final ObjectMapper json;
     private final PurchaseSourceGuard sources;
+    private final HouseholdService household;
+    private static final Set<String> ASSET_KINDS = Set.of("device", "wardrobe", "household");
     private static final Pattern PRODUCT_URL = Pattern.compile(
             "https://(?:item[.]taobao|detail[.]tmall)[.]com/item[.]htm[?]id=([0-9]{1,30})");
     private static final Set<String> ORDER_STATES =
@@ -66,19 +81,21 @@ public class PurchaseCaptureService {
         }
         if (!draft.hasNonNull("paidAmount")) warnings.add("未识别实付金额，请核对并填写本次物品价格");
         if (!draft.hasNonNull("paidAt") && !draft.hasNonNull("orderedAt"))
-            warnings.add("未识别购买日期，保存后将留空，可在设备或衣柜中补充");
+            warnings.add("未识别购买日期，保存后将留空，可在物品详情中补充");
         if (!Set.of("paid", "completed").contains(draft.path("orderStatus").asString()))
             warnings.add("页面支付状态不明确或涉及退款/预售，请人工确认是否创建物品及其购买价格");
-        BigDecimal total = BigDecimal.ZERO;
-        boolean complete = true;
-        for (var line : draft.path("items")) {
-            BigDecimal amount = money(line, "paidAmount", false);
-            if (amount == null) complete = false;
-            else total = total.add(amount);
+        if (draft.path("items").size() > 1) {
+            BigDecimal total = BigDecimal.ZERO;
+            boolean complete = true;
+            for (var line : draft.path("items")) {
+                BigDecimal amount = money(line, "paidAmount", false);
+                if (amount == null) complete = false;
+                else total = total.add(amount);
+            }
+            BigDecimal paid = money(draft, "paidAmount", false);
+            if (!complete || paid == null || total.compareTo(paid) != 0)
+                warnings.add("请确认商品分摊金额，合计需等于页面实付（包含优惠、运费）");
         }
-        BigDecimal paid = money(draft, "paidAmount", false);
-        if (!complete || paid == null || total.compareTo(paid) != 0)
-            warnings.add("请确认商品分摊金额，合计需等于页面实付（包含优惠、运费）");
         if (draft.path("orderNo").asString().isBlank()) warnings.add("未识别订单ID，请补充后保存");
         if (draft.path("items").findValuesAsString("sku").size() != draft.path("items").size())
             warnings.add("部分商品ID未识别，请补充后保存");
@@ -106,9 +123,9 @@ public class PurchaseCaptureService {
                 || !request.path("amountConfirmed").booleanValue()) throw bad("请明确确认物品购买价格");
         JsonNode assetRequests = request.path("assets");
         if (!assetRequests.isArray() || assetRequests.isEmpty() || assetRequests.size() > 500)
-            throw bad("至少选择一件设备或衣物，单次最多500件");
+            throw bad("至少选择一件物品，单次最多500件");
         for (JsonNode asset : assetRequests) {
-            choice(asset, "kind", Set.of("device", "wardrobe"));
+            choice(asset, "kind", ASSET_KINDS);
         }
         var attempt = requests.begin(user, "purchase-direct", request);
         JsonNode replay = requests.replay(attempt);
@@ -134,7 +151,7 @@ public class PurchaseCaptureService {
             for (JsonNode candidate : order.path("items"))
                 if (source.equals(candidate.path("sourceItemId").asString())) line = candidate;
             if (line == null || unit > line.path("quantity").intValue()) throw bad("商品件不存在或数量越界");
-            String kind = choice(a, "kind", Set.of("device", "wardrobe"));
+            String kind = choice(a, "kind", ASSET_KINDS);
             ObjectNode f =
                     a.hasNonNull("fields")
                             ? object(a.get("fields"), "fields")
@@ -169,7 +186,7 @@ public class PurchaseCaptureService {
             String itemId, int unitIndex, String productId) {
         var candidates = matches.getOrDefault(new SourceUnit(itemId, unitIndex), List.of());
         if (candidates.size() > 1)
-            throw conflict("同一订单来源件对应多个物品，请核实设备和衣柜记录");
+            throw conflict("同一订单来源件对应多个物品，请核实设备、衣橱和生活用品记录");
         if (candidates.isEmpty()) return null;
         var asset = candidates.get(0);
         if (productId != null && !productId.equals(asset.productId()))
@@ -179,21 +196,25 @@ public class PurchaseCaptureService {
 
     private Long createAsset(
             long user, String kind, ObjectNode f, JsonNode order, JsonNode line, int unit) {
-        fields(
-                f,
-                "name",
-                "fileId",
-                "type",
-                "status",
-                "categoryId",
-                "color",
-                "brand",
-                "size",
-                "remark");
+        AttachmentBizType cover = switch (kind) {
+            case "device" -> {
+                fields(f, "name", "fileId", "type", "status", "remark");
+                yield AttachmentBizType.DEVICE;
+            }
+            case "wardrobe" -> {
+                fields(f, "name", "fileId", "categoryId", "color", "brand", "size", "remark");
+                yield AttachmentBizType.WARDROBE_ITEM;
+            }
+            case "household" -> {
+                fields(f, "name", "fileId", "typeId", "brand", "color", "location", "status", "remark",
+                        "startDate", "endDate", "expiryDate", "afterOpenMonths", "replacementDays");
+                yield AttachmentBizType.HOUSEHOLD_ITEM;
+            }
+            default -> throw bad("不支持的物品类型");
+        };
         String name =
                 f.hasNonNull("name") ? text(f, "name", true, 255) : text(line, "title", true, 255);
-        String file = access.fileId(user, f,
-                "device".equals(kind) ? AttachmentBizType.DEVICE : AttachmentBizType.WARDROBE_ITEM);
+        String file = access.fileId(user, f, cover);
         LocalDateTime date = date(order, "paidAt", false);
         if (date == null) date = date(order, "orderedAt", false);
         LocalDate purchaseDate = date == null ? null : date.toLocalDate();
@@ -226,6 +247,30 @@ public class PurchaseCaptureService {
             images.replace(user, AttachmentBizType.DEVICE, d.getId(), file);
             return d.getId();
         }
+        if ("household".equals(kind)) {
+            if (name.length() > 100) throw bad("生活用品名称最多100字，请编辑名称");
+            var form = new HouseholdItemReq();
+            form.setName(name);
+            form.setFileId(file);
+            form.setTypeId(id(f, "typeId", false));
+            form.setBrand(text(f, "brand", false, 100));
+            form.setColor(text(f, "color", false, 50));
+            form.setSpec(text(line, "spec", false, 255));
+            form.setPurchaseDate(purchaseDate);
+            form.setPurchasePrice(price);
+            form.setPurchasePlace(text(order, "shopName", false, 255));
+            form.setLocation(text(f, "location", false, 100));
+            form.setStatus(f.has("status") ? integer(f, "status", 0, 3) : 0);
+            form.setStartDate(day(f, "startDate"));
+            form.setEndDate(day(f, "endDate"));
+            form.setExpiryDate(day(f, "expiryDate"));
+            if (f.hasNonNull("afterOpenMonths")) form.setAfterOpenMonths(integer(f, "afterOpenMonths", 1, 1200));
+            if (f.hasNonNull("replacementDays")) form.setReplacementDays(integer(f, "replacementDays", 1, 36525));
+            form.setRemark(text(f, "remark", false, 500));
+            var source = new PurchaseSource(order.path("platform").asString(), orderId, line.path("sku").asString(),
+                    orderId == null ? null : line.path("sourceItemId").asString(), orderId == null ? null : unit);
+            return household.createCaptured(user, form, source);
+        }
         if (name.length() > 100) throw bad("衣物名称最多100字，请编辑名称");
         Long category = id(f, "categoryId", false);
         access.category(user, category);
@@ -249,6 +294,16 @@ public class PurchaseCaptureService {
         wardrobe.insert(w);
         images.replace(user, AttachmentBizType.WARDROBE_ITEM, w.getId(), file);
         return w.getId();
+    }
+
+    private LocalDate day(JsonNode fields, String key) {
+        String value = text(fields, key, false, 10);
+        if (value == null) return null;
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw bad(key + "日期格式不正确");
+        }
     }
 
     public static BigDecimal unitPrice(BigDecimal line, int quantity, int unit) {
@@ -328,6 +383,7 @@ public class PurchaseCaptureService {
         JsonNode lines = input.path("items");
         if (!lines.isArray() || lines.isEmpty() || lines.size() > 100) throw bad("订单须包含1至100条商品");
         if (product && lines.size() != 1) throw bad("商品详情页一次只能录入一件物品");
+        boolean multipleLines = lines.size() > 1;
         var result = json.createArrayNode();
         Set<String> ids = new HashSet<>();
         BigDecimal sum = BigDecimal.ZERO;
@@ -352,20 +408,22 @@ public class PurchaseCaptureService {
                 String v = text(line, k, false, "imageUrl".equals(k) ? 2048 : "sku".equals(k) ? 100 : 255);
                 if (v != null) item.put(k, v);
             }
-            BigDecimal amount = money(line, "paidAmount", strict && !product);
+            // 单行订单直接采用订单实付，数量只决定每件物品的价格。
+            BigDecimal amount = multipleLines || product ? money(line, "paidAmount", strict && multipleLines) : paid;
             if (product) {
                 if (!productUrl.group(1).equals(text(line, "sku", true, 30))
                         || item.path("quantity").intValue() != 1)
                     throw bad("请核对商品页商品ID和数量");
-                if ((paid == null) != (amount == null)) throw bad("商品实付金额不一致");
+                if ((paid == null) != (amount == null) || (strict && paid != null && paid.compareTo(amount) != 0))
+                    throw bad("商品实付金额不一致");
             }
             if (amount != null) {
-                sum = sum.add(amount);
+                if (multipleLines) sum = sum.add(amount);
                 item.put("paidAmount", amount.toPlainString());
             }
             result.add(item);
         }
-        if (strict && paid != null && sum.compareTo(paid) != 0) throw bad("商品实付分摊合计必须等于订单实付");
+        if (strict && multipleLines && sum.compareTo(paid) != 0) throw bad("商品实付分摊合计必须等于订单实付");
         out.set("items", result);
         return out;
     }

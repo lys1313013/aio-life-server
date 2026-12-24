@@ -68,6 +68,16 @@ class SecondaryLockBoundaryTest {
     }
 
     @Test
+    void 购物查重和分类选项受生活用品二级锁保护() {
+        for (String path : List.of("/capture/purchase/preview", "/capture/purchase/commit", "/capture/options")) {
+            assertTrue(SecondaryLockPolicy.relatedApiMenus(path)
+                    .containsAll(Set.of("/household", "/wardrobe", "/my-hub/device")));
+        }
+        assertEquals(Set.of("/household"), SecondaryLockPolicy.requestMenus("/household/items/123"));
+        assertEquals("/household", SecondaryLockPolicy.attachmentMenu("household_item_cover"));
+    }
+
+    @Test
     void expenseDevice_关联入口同时保护支出与设备() {
         assertEquals(Set.of("/finance/expense", "/my-hub/device"),
                 SecondaryLockPolicy.requestMenus("/expense/9223372036854775806/device"));

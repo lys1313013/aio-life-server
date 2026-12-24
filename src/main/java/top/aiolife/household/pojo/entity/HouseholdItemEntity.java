@@ -45,4 +45,15 @@ public class HouseholdItemEntity extends BaseEntity {
     private Integer status;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String remark;
+    /** 仅从购物页面录入时写入，普通表单编辑不修改订单来源。 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String sourcePlatform;
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String sourceOrderId;
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String sourceProductId;
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String sourceItemId;
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Integer sourceUnitIndex;
 }

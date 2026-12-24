@@ -94,7 +94,7 @@ public class CaptureRequests {
             try {
                 cached = redis.opsForValue().get(key);
             } catch (RuntimeException e) {
-                throw unavailable("无法确认上次提交结果，请先检查设备、衣柜或书影记录，不要自动重新创建");
+                throw unavailable("无法确认上次提交结果，请先检查设备、衣橱、生活用品或书影记录，不要自动重新创建");
             }
             if (cached == null) throw conflict("无法确认上次提交结果，请先核对原业务记录，不要自动换键重试");
             JsonNode state = read(cached);

@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import tools.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import top.aiolife.household.mapper.HouseholdItemMapper;
+import top.aiolife.household.pojo.entity.HouseholdItemEntity;
 import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.sso.mapper.UserMapper;
@@ -14,13 +16,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 同一用户的订单采集通过用户行锁串行执行，来源在设备、衣物两表间共同查重。 */
+/** 同一用户的订单采集通过用户行锁串行执行，来源在设备、衣橱和生活用品三表间共同查重。 */
 @Service
 @RequiredArgsConstructor
 public class PurchaseSourceGuard {
     private final UserMapper users;
     private final IDeviceMapper devices;
     private final WardrobeItemMapper wardrobe;
+    private final HouseholdItemMapper household;
 
     public record SourceUnit(String itemId, int unitIndex) {}
 
@@ -44,6 +47,12 @@ public class PurchaseSourceGuard {
                     .eq(WardrobeItemEntity::getSourceOrderId, orderId));
         for (var row : wardrobeRows) add(result, row.getSourceItemId(), row.getSourceUnitIndex(),
                 new Asset("wardrobe", row.getId().toString(), row.getSourceProductId()));
+        var householdRows = lock ? household.lockCaptureOrder(user, platform, orderId)
+                : household.selectList(new LambdaQueryWrapper<HouseholdItemEntity>()
+                    .eq(HouseholdItemEntity::getUserId, user).eq(HouseholdItemEntity::getSourcePlatform, platform)
+                    .eq(HouseholdItemEntity::getSourceOrderId, orderId));
+        for (var row : householdRows) add(result, row.getSourceItemId(), row.getSourceUnitIndex(),
+                new Asset("household", row.getId().toString(), row.getSourceProductId()));
         return result;
     }
 

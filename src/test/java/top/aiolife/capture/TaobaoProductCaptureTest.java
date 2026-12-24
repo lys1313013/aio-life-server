@@ -33,7 +33,7 @@ class TaobaoProductCaptureTest {
     private final CaptureRequests requests = mock(CaptureRequests.class);
     private final PurchaseCaptureService service = new PurchaseCaptureService(
             devices, mock(RecordImageService.class), wardrobe, new CaptureSecurity(null, null, null),
-            requests, json, new PurchaseSourceGuard(null, null, null));
+            requests, json, new PurchaseSourceGuard(null, null, null, null), null);
 
     private ObjectNode product() {
         return (ObjectNode) json.readTree("""
@@ -81,6 +81,25 @@ class TaobaoProductCaptureTest {
             return 1;
         }).when(devices).insert(any(DeviceEntity.class));
         commit(input, "device");
+    }
+
+    @Test
+    void 生活用品拒绝无效日期周期状态和其他入口的字段() {
+        for (var fields : new ObjectNode[] {
+                json.createObjectNode().put("status", "0"),
+                json.createObjectNode().put("status", 4),
+                json.createObjectNode().put("typeId", 123),
+                json.createObjectNode().put("categoryId", "123"),
+                json.createObjectNode().put("startDate", "2026-02-29"),
+                json.createObjectNode().put("replacementDays", 0),
+                json.createObjectNode().put("afterOpenMonths", 1201),
+                json.createObjectNode().put("name", "长".repeat(101))}) {
+            var request = json.createObjectNode().put("idempotencyKey", "test").put("amountConfirmed", true);
+            request.set("order", product());
+            request.putArray("assets").addObject().put("kind", "household").put("sourceItemId", "item")
+                    .put("unitIndex", 1).set("fields", fields);
+            assertThrows(ResponseStatusException.class, () -> service.commit(1L, request), fields.toString());
+        }
     }
 
     @Test

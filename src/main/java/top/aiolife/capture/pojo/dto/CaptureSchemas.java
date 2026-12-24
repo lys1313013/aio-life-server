@@ -205,7 +205,7 @@ public final class CaptureSchemas {
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 maxLength = 128,
-                description = "当前请求内唯一商品行标识，仅用于页面映射，不持久化")
+                description = "订单内唯一商品行标识，按件查重时与件序号共同使用")
         private String sourceItemId;
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 255)
@@ -219,7 +219,7 @@ public final class CaptureSchemas {
         private Integer quantity;
 
         @Schema(
-                description = "商品行实付合计，订单提交必填，淘宝商品页可与总金额一起省略",
+                description = "商品行实付合计，多行订单提交必填，单行订单直接使用订单实付，淘宝商品页可与总金额一起省略",
                 example = "100.01",
                 pattern = "^(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$")
         private String paidAmount;
@@ -257,7 +257,7 @@ public final class CaptureSchemas {
                 })
         private String orderStatus;
 
-        @Schema(description = "实付元，订单提交必填，淘宝商品页可省略。金额须等于行实付合计", example = "100.01")
+        @Schema(description = "订单实付金额（元），订单提交必填，淘宝商品页可省略。多行订单须与各行实付合计一致", example = "100.01")
         private String paidAmount;
 
         @Schema(description = "可选，用于预填物品购买日期；未提供则使用下单时间", example = "2026-10-22 12:30:00")
@@ -281,18 +281,34 @@ public final class CaptureSchemas {
 
     @Data
     public static class AssetFields {
-        @Schema(description = "设备最多255字，衣物最多100字")
+        @Schema(description = "设备最多255字，衣物和生活用品最多100字")
         private String name;
 
-        @Schema(description = "本人上传的 device_cover 或 wardrobe_item_cover 图片 UUIDv4，可不填",
+        @Schema(description = "本人上传的 device_cover、wardrobe_item_cover 或 household_item_cover 图片 UUIDv4，可不填",
                 pattern = "^(?:" + AttachmentKey.PATTERN + ")?$", nullable = true)
         private String fileId;
 
         @Schema(description = "设备类型，options.deviceTypes.id")
         private String type;
 
-        @Schema(description = "设备状态1使用中/2已损坏/3已送人/4吃灰中")
-        private String status;
+        @Schema(description = "设备为字符串 1 使用中/2 已损坏/3 已送人/4 吃灰中。生活用品为整数 0 未使用（默认）/1 使用中/2 已用完/3 已丢弃。",
+                oneOf = {String.class, Integer.class})
+        private Object status;
+
+        @Schema(description = "生活用品分类，options.householdTypes 中的一级或二级 ID")
+        private String typeId;
+        @Schema(description = "生活用品存放位置", maxLength = 100)
+        private String location;
+        @Schema(description = "开始使用日期", format = "date")
+        private String startDate;
+        @Schema(description = "结束使用日期", format = "date")
+        private String endDate;
+        @Schema(description = "包装到期日", format = "date")
+        private String expiryDate;
+        @Schema(description = "开封后有效月数", minimum = "1", maximum = "1200")
+        private Integer afterOpenMonths;
+        @Schema(description = "建议更换天数", minimum = "1", maximum = "36525")
+        private Integer replacementDays;
 
         private String categoryId;
         private String color;
@@ -301,7 +317,6 @@ public final class CaptureSchemas {
         @Schema(maxLength = 20)
         private String size;
 
-        private String memo;
         private String remark;
     }
 
@@ -310,13 +325,13 @@ public final class CaptureSchemas {
         @Schema(description = "可选，本次保留的已保存物品ID；必须属于当前用户、平台、订单和商品，删除后拒绝重建")
         private String existingId;
 
-        @Schema(description = "当前请求内商品行标识，不持久化")
+        @Schema(description = "商品行标识，订单录入时与件序号共同查重")
         private String sourceItemId;
 
         @Schema(description = "第几件，1..quantity")
         private Integer unitIndex;
 
-        @Schema(allowableValues = {"device", "wardrobe"})
+        @Schema(allowableValues = {"device", "wardrobe", "household"})
         private String kind;
 
         private AssetFields fields;
@@ -347,6 +362,7 @@ public final class CaptureSchemas {
     public static class AssetLink {
         private String sourceItemId;
         private Integer unitIndex;
+        @Schema(allowableValues = {"device", "wardrobe", "household"})
         private String kind;
         private String id;
     }

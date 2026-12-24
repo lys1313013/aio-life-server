@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import top.aiolife.core.id.AttachmentKey;
 import top.aiolife.record.enums.AttachmentBizType;
+import top.aiolife.record.enums.DictTypeEnum;
 import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
@@ -20,6 +21,7 @@ import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -56,7 +58,7 @@ public class CaptureSecurity {
 
     public void category(long user, Long id) {
         if (id != null && !id.equals(categories.lockVisibleCategory(id, user)))
-            throw bad("衣柜分类不存在或无权使用");
+            throw bad("衣橱分类不存在或无权使用");
     }
 
     public List<Map<String, String>> options(long user, String type, boolean useValue) {
@@ -71,10 +73,25 @@ public class CaptureSecurity {
                 .toList();
     }
 
-    /** 返回采集能力和设备选项。衣物分类通过衣橱分类树接口读取。 */
+    /** 只返回本人可用的分类 ID 和名称，保留字典排序和两级结构。 */
+    private List<Map<String, Object>> householdTypes(long user) {
+        var rows = dictionaries(user, DictTypeEnum.HOUSEHOLD_TYPE.getValue());
+        var children = rows.stream().filter(row -> row.getParentId() != null)
+                .collect(Collectors.groupingBy(UserDictDataEntity::getParentId));
+        return rows.stream().filter(row -> row.getParentId() == null)
+                .map(row -> Map.<String, Object>of("id", row.getId().toString(), "name", row.getDictLabel(),
+                        "children", children.getOrDefault(row.getId(), List.of()).stream()
+                                .map(child -> Map.of("id", child.getId().toString(), "name", child.getDictLabel()))
+                                .toList()))
+                .toList();
+    }
+
+    /** 衣物分类通过衣橱分类树接口单独读取。 */
     public Map<String, Object> options(long user) {
         return Map.of(
                 "taobaoProductCapture", true,
+                "householdCapture", true,
+                "householdTypes", householdTypes(user),
                 "deviceTypes", options(user, "device_type", false),
                 "deviceStatuses", List.of(
                         Map.of("id", "1", "name", "使用中"),
