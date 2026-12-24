@@ -12,8 +12,11 @@ import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.record.mapper.UserDictDataMapper;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
 import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
 import top.aiolife.record.service.UserDictDataCache;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -55,6 +58,87 @@ class UserDictDataOverrideLockTest {
         request.setId(7L);
         request.setIcon("run");
         return request;
+    }
+
+    @Test
+    void exercisePresetDefaultsApplyUntilUserExplicitlyOverridesMinutes() {
+        var preset = row(null);
+        var change = new UserDictDataAdminUpdateReq();
+        change.setExtraData("{\"measureInMinutes\":true}");
+        when(mapper.lockCategory(7L)).thenReturn(preset);
+        doReturn(true).when(service).update(any(UserDictDataEntity.class), anyWrapper());
+        service.updateBaseDictData(7L, change);
+        var saved = ArgumentCaptor.forClass(UserDictDataEntity.class);
+        verify(service).update(saved.capture(), anyWrapper());
+        assertEquals(change.getExtraData(), saved.getValue().getExtraData());
+        preset.setExtraData(saved.getValue().getExtraData());
+
+        var personal = row(1L);
+        personal.setId(8L);
+        personal.setTemplateId(7L);
+        personal.setExtraData("{\"keep\":7}");
+        when(cache.list(null, "exercise_type")).thenReturn(List.of(preset));
+        when(cache.list(1L, "exercise_type")).thenReturn(List.of(personal));
+        assertEquals("{\"keep\":7,\"measureInMinutes\":true}",
+                service.listUserVisibleDictData(1L, "exercise_type").getFirst().getExtraData());
+        personal.setExtraData("{\"measureInMinutes\":false}");
+        for (int readonly : List.of(0, 1)) {
+            preset.setIsReadonly(readonly);
+            assertEquals(personal.getExtraData(), service.listUserVisibleDictData(1L, "exercise_type").getFirst().getExtraData());
+            assertEquals(change.getExtraData(), service.listUserVisibleDictData(2L, "exercise_type").getFirst().getExtraData());
+        }
+    }
+
+    @Test
+    void readonlyExerciseMinutesArePersonalAndDoNotOverrideOtherPresetFields() {
+        var preset = row(null);
+        preset.setIsReadonly(1);
+        preset.setIcon("yoga");
+        preset.setExtraData("{\"keep\":7}");
+        doReturn(preset).when(service).getById(7L);
+        doReturn(null).when(service).getOne(anyWrapper());
+        when(mapper.insertOverride(any())).thenReturn(1);
+        var request = patch();
+        request.setExtraData("{\"measureInMinutes\":true}");
+        service.updateDictData(request, 1L);
+
+        var saved = ArgumentCaptor.forClass(UserDictDataEntity.class);
+        verify(mapper).insertOverride(saved.capture());
+        var override = saved.getValue();
+        assertNull(override.getIcon());
+        assertNull(override.getIsEnabled());
+        assertEquals(request.getExtraData(), override.getExtraData());
+        when(cache.list(null, "exercise_type")).thenReturn(List.of(preset));
+        when(cache.list(1L, "exercise_type")).thenReturn(List.of(override));
+        var visible = service.listUserVisibleDictData(1L, "exercise_type").getFirst();
+        assertEquals("yoga", visible.getIcon());
+        assertEquals("{\"keep\":7,\"measureInMinutes\":true}", visible.getExtraData());
+        assertEquals("{\"keep\":7}", service.listUserVisibleDictData(2L, "exercise_type").getFirst().getExtraData());
+
+        override.setId(8L);
+        doReturn(override).when(service).getOne(anyWrapper());
+        doReturn(true).when(service).update(any(UserDictDataEntity.class), anyWrapper());
+        request.setExtraData("{\"measureInMinutes\":false}");
+        service.updateDictData(request, 1L);
+        verify(service).update(saved.capture(), anyWrapper());
+        assertEquals(request.getExtraData(), saved.getValue().getExtraData());
+    }
+
+    @Test
+    void readonlyExerciseAcceptsOnlyTheBooleanPreference() {
+        var preset = row(null);
+        preset.setIsReadonly(1);
+        doReturn(preset).when(service).getById(7L);
+        doReturn(null).when(service).getOne(anyWrapper());
+        var request = patch();
+        for (String invalid : List.of("{\"measureInMinutes\":1}", "{\"measureInMinutes\":true,\"other\":1}")) {
+            request.setExtraData(invalid);
+            assertThrows(IllegalArgumentException.class, () -> service.updateDictData(request, 1L));
+        }
+        preset.setDictType("device_type");
+        request.setExtraData("{\"measureInMinutes\":true}");
+        assertThrows(IllegalArgumentException.class, () -> service.updateDictData(request, 1L));
+        verify(mapper, never()).insertOverride(any());
     }
 
     @Test

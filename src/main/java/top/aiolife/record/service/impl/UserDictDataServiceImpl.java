@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.resq.PageResp;
@@ -35,6 +37,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, UserDictDataEntity> implements UserDictDataService {
+
+    private static final JsonMapper DICT_JSON = JsonMapper.builder().build();
+    private static final String MINUTES = "measureInMinutes";
 
     private final UserDictDataCache dictDataCache;
     private final DistributedLockExecutor locks;
@@ -105,8 +110,7 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
                 merged.setDictValue((!readonly && overrideRecord.getDictValue() != null) ? overrideRecord.getDictValue() : publicCategory.getDictValue());
                 merged.setColor((!readonly && overrideRecord.getColor() != null) ? overrideRecord.getColor() : publicCategory.getColor());
                 merged.setIcon((!readonly && overrideRecord.getIcon() != null) ? overrideRecord.getIcon() : publicCategory.getIcon());
-                merged.setExtraData((!readonly && overrideRecord.getExtraData() != null)
-                        ? overrideRecord.getExtraData() : publicCategory.getExtraData());
+                merged.setExtraData(mergedExtraData(publicCategory, overrideRecord, readonly));
                 merged.setSortOrder((!readonly && overrideRecord.getSortOrder() != null) ? overrideRecord.getSortOrder() : publicCategory.getSortOrder());
                 // 保留真实状态：覆盖记录的 isEnabled 优先；管理页需要看到停用项
                 merged.setIsEnabled(enabled);
@@ -142,6 +146,35 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
                 .thenComparing(UserDictDataEntity::getId, Comparator.nullsLast(Long::compareTo)));
 
         return result;
+    }
+
+    /** 运动类型单独继承分钟计量设置，其他属性仍遵守原有只读和个人覆盖规则。 */
+    private String mergedExtraData(UserDictDataEntity preset, UserDictDataEntity override, boolean readonly) {
+        String base = preset.getExtraData();
+        String personal = override.getExtraData();
+        if (personal == null) return base;
+        String visible = readonly ? base : personal;
+        if (!DictTypeEnum.EXERCISE_TYPE.getValue().equals(preset.getDictType())) return visible;
+
+        var own = DICT_JSON.readTree(personal);
+        var minutes = own.path(MINUTES);
+        if (readonly) {
+            if (!minutes.isBoolean()) return base;
+            var options = base == null ? DICT_JSON.createObjectNode() : DICT_JSON.readTree(base);
+            if (options instanceof ObjectNode object) return object.put(MINUTES, minutes.booleanValue()).toString();
+        } else if (!minutes.isBoolean() && base != null && own instanceof ObjectNode object) {
+            var inherited = DICT_JSON.readTree(base).path(MINUTES);
+            if (inherited.isBoolean()) return object.put(MINUTES, inherited.booleanValue()).toString();
+        }
+        return visible;
+    }
+
+    private boolean readonlyMinutes(String extraData) {
+        var patch = extraData == null ? null : DICT_JSON.readTree(extraData);
+        if (patch == null || patch.size() != 1 || !patch.path(MINUTES).isBoolean()) {
+            throw new IllegalArgumentException("只读运动分类的扩展配置仅允许设置按分钟计量开关");
+        }
+        return patch.path(MINUTES).booleanValue();
     }
 
     @Override
@@ -260,7 +293,7 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         updates.setParentId(null);
     }
 
-    /** 非空值由实体写入，只有明确提交的 null 才额外 SET。只读模板只允许覆盖状态。 */
+    /** 非空值由实体写入，只有明确提交的 null 才额外 SET。只读模板的可写属性由 savePublicOverride 提取。 */
     private void applyPatch(UserDictDataEntity updates, UpdateFields request, Long owner, boolean statusOnly) {
         var patch = new LambdaUpdateWrapper<UserDictDataEntity>()
                 .eq(UserDictDataEntity::getId, updates.getId())
@@ -374,15 +407,23 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     private void savePublicOverride(UserDictDataEntity target, UserDictDataEntity updates, Long userId,
                                     UserDictDataUpdateReq request) {
         boolean readonly = Integer.valueOf(1).equals(target.getIsReadonly());
-        if (readonly) {
-            if (!request.hasField("isEnabled")) throw new IllegalArgumentException("只读分类只能更改启用状态");
-            updates = new UserDictDataEntity();
-            updates.setIsEnabled(request.getIsEnabled());
-        }
         var existing = this.getOne(new LambdaQueryWrapper<UserDictDataEntity>()
                 .eq(UserDictDataEntity::getUserId, userId)
                 .eq(UserDictDataEntity::getTemplateId, target.getId())
                 .last("LIMIT 1"));
+        if (readonly) {
+            updates = new UserDictDataEntity();
+            updates.setIsEnabled(request.getIsEnabled());
+            if (request.hasField("extraData") && DictTypeEnum.EXERCISE_TYPE.getValue().equals(target.getDictType())) {
+                boolean minutes = readonlyMinutes(request.getExtraData());
+                var options = existing == null || existing.getExtraData() == null
+                        ? DICT_JSON.createObjectNode() : DICT_JSON.readTree(existing.getExtraData());
+                if (!(options instanceof ObjectNode object)) throw new IllegalArgumentException("运动分类扩展配置格式错误");
+                updates.setExtraData(object.put(MINUTES, minutes).toString());
+            } else if (!request.hasField("isEnabled")) {
+                throw new IllegalArgumentException("只读分类只能更改启用状态");
+            }
+        }
         updates.setUserId(userId);
         updates.setTemplateId(target.getId());
         if (existing != null) {
