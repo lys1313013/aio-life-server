@@ -15,7 +15,9 @@ import org.springframework.ai.mcp.server.webmvc.transport.WebMvcModernServerTran
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.context.request.async.WebAsyncUtils;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
@@ -107,8 +109,16 @@ public class McpServerConfig {
     @Bean
     public RouterFunction<ServerResponse> mcpRouterFunction(WebMvcStreamableServerTransportProvider transportProvider,
                                                             McpSyncServer mcpSyncServer,
-                                                            WebMvcModernServerTransport modernTransport) {
-        var legacy = transportProvider.getRouterFunction();
+                                                            WebMvcModernServerTransport modernTransport,
+                                                            McpSseListeners listeners) {
+        RouterFunction<ServerResponse> legacy = transportProvider.getRouterFunction().filter((request, next) -> {
+            // POST 的工具结果也可能经 SSE 返回，只跟踪独立的 GET 监听。
+            if (HttpMethod.GET.equals(request.method())) {
+                WebAsyncUtils.getAsyncManager(request.servletRequest())
+                        .registerDeferredResultInterceptor(listeners, listeners);
+            }
+            return next.handle(request);
+        });
         var modern = modernTransport.getRouterFunction();
         return request -> {
             String version = request.headers().firstHeader("MCP-Protocol-Version");

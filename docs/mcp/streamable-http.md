@@ -80,6 +80,8 @@ JSON
 
 旧客户端先调用 `initialize`，按实际响应协商协议；若响应含 `Mcp-Session-Id`，后续请求必须携带该头和协商的 `MCP-Protocol-Version`，并发送 `notifications/initialized`。下方正文仅展示各请求形态，按服务返回补齐会话头；不要照搬独立 Query 服务的无会话假设。
 
+客户端可以用 `GET /api/mcp` 建立独立 SSE 监听。蓝绿切换后，旧实例会主动结束监听，正在执行的 `POST` 工具调用仍可返回结果。会话保存在实例内，携带旧 `Mcp-Session-Id` 收到 HTTP 404 时，重新执行初始化并使用新会话建立监听。写入结果不明时先核实业务状态，避免重复提交。
+
 #### 初始化
 
 ```bash

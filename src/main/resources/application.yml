@@ -132,7 +132,7 @@ management:
       default: none
     web:
       exposure:
-        include: "health,info,prometheus" # 暴露 Prometheus 端点
+        include: "health,info,prometheus,mcpdrain" # mcpdrain 默认关闭，由蓝绿部署单独开启
   endpoint:
     prometheus:
       access: read-only

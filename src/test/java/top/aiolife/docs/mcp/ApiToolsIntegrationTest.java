@@ -11,10 +11,13 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +27,7 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -78,13 +82,14 @@ import top.aiolife.wardrobe.pojo.vo.WardrobeItemVO;
 import top.aiolife.wardrobe.service.IWardrobeCategoryService;
 import top.aiolife.wardrobe.service.IWardrobeItemService;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /** 使用真实 MCP、springdoc、MVC 和鉴权链，隔离用户、数据库、文件存储和 Redis。 */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = ApiToolsIntegrationTest.App.class,
         properties = {"server.servlet.context-path=/api", "springdoc.api-docs.enabled=true",
-                "spring.main.allow-bean-definition-overriding=true"})
+                "spring.main.allow-bean-definition-overriding=true", "management.endpoint.mcpdrain.access=unrestricted"})
 class ApiToolsIntegrationTest {
     @Configuration
     @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class, DataSourceTransactionManagerAutoConfiguration.class,
@@ -100,6 +105,7 @@ class ApiToolsIntegrationTest {
     }
 
     @LocalServerPort int port;
+    @LocalManagementPort int managementPort;
     @MockitoBean IApiKeyService keys;
     @MockitoBean IApiKeyLogService logs;
     @MockitoBean AccountStatusGuard accounts;
@@ -251,6 +257,63 @@ class ApiToolsIntegrationTest {
         assertTrue(call("api_describe", mcp, false).has("restriction"));
         call("api_write", mcp, true);
         verifyNoInteractions(cbti, memberships);
+    }
+
+    @Test
+    void 蓝绿切换只结束监听并允许同会话的工具执行完毕() throws Exception {
+        var started = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        when(homeCards.visibleTypes(42L)).thenReturn(List.of("EXERCISE"));
+        when(dashboard.listCards(42L)).thenAnswer(invocation -> {
+            started.countDown();
+            assertTrue(finish.await(10, TimeUnit.SECONDS));
+            return List.of();
+        });
+        var mcp = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/mcp"))
+                .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer ak-test")
+                .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream");
+        var drain = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + managementPort + "/actuator/mcpdrain"))
+                .timeout(Duration.ofSeconds(3)).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+        var text = HttpResponse.BodyHandlers.ofString();
+        try (var client = HttpClient.newHttpClient()) {
+            var init = client.send(mcp.POST(HttpRequest.BodyPublishers.ofString("""
+                    {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",
+                     "capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
+                    """)).build(), text);
+            assertEquals(200, init.statusCode(), init.body());
+            mcp.header("Mcp-Session-Id", init.headers().firstValue("Mcp-Session-Id").orElseThrow())
+                    .header("MCP-Protocol-Version", "2025-06-18");
+            var initialized = mcp.POST(HttpRequest.BodyPublishers.ofString("""
+                    {"jsonrpc":"2.0","method":"notifications/initialized","params":{}}
+                    """)).build();
+            assertEquals(202, client.send(initialized, text).statusCode());
+            var listen = mcp.copy().setHeader("Accept", "text/event-stream").GET().build();
+            var stream = client.sendAsync(listen, text);
+            var tool = client.sendAsync(mcp.POST(HttpRequest.BodyPublishers.ofString("""
+                    {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"api_query",
+                     "arguments":{"operationId":"get_dashboard_tasks"}}}
+                    """)).build(), text);
+            try {
+                assertTrue(started.await(10, TimeUnit.SECONDS));
+                await().atMost(Duration.ofSeconds(4)).until(() -> {
+                    var response = client.send(drain, text);
+                    assertEquals(200, response.statusCode(), response.body());
+                    return "1".equals(response.body());
+                });
+                var closed = stream.get(3, TimeUnit.SECONDS);
+                assertEquals(200, closed.statusCode());
+                assertTrue(closed.headers().firstValue("Content-Type").orElseThrow().startsWith("text/event-stream"));
+                assertEquals("0", client.send(drain, text).body());
+                assertFalse(tool.isDone());
+            } finally {
+                finish.countDown();
+            }
+            var result = tool.get(5, TimeUnit.SECONDS);
+            assertEquals(200, result.statusCode(), result.body());
+            assertTrue(result.body().contains("\"isError\":false"), result.body());
+            assertEquals(2, client.send(mcp.DELETE().build(), text).statusCode() / 100);
+        }
     }
 
     @Test
