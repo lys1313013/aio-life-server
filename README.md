@@ -44,6 +44,8 @@ mvn -version
 
 先准备 PostgreSQL 和 Redis，再按[数据库初始化与验证](docs/数据库初始化与验证.md)创建 `aio_life` 数据库并完成结构和种子初始化。地址变量 `AIO_LIFE_DB_URL` 只填 `host:port`；库名、用户名、密码分别使用 `AIO_LIFE_DB_NAME`、`AIO_LIFE_DB_USERNAME`、`AIO_LIFE_DB_PASSWORD` 配置。
 
+Druid 连接池最多同时使用 20 个连接。获取连接等待上限由 `AIO_LIFE_DB_MAX_WAIT_MS` 配置，默认 5000 毫秒，独立于建连和读写超时。
+
 数据库迁移通过独立 Flyway 工具执行，需要 Maven 和 Java 21。连接通过 `FLYWAY_URL`、`FLYWAY_USER`、`FLYWAY_PASSWORD` 环境变量注入；创建好空库后，在后端仓库执行：
 
 ```bash
