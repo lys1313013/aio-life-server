@@ -39,7 +39,7 @@ USER appuser
 EXPOSE 45678
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD ["curl", "--fail", "--silent", "--show-error", "--output", "/dev/null", "http://127.0.0.1:45679/actuator/health"]
+    CMD ["curl", "--fail", "--silent", "--show-error", "--output", "/dev/null", "http://127.0.0.1:45679/actuator/health/container"]
 
 ENV JAVA_OPTS="-Xms256m -Xmx512m -XX:+UseG1GC"
 # Agent 默认不加载；部署时通过 JAVA_TOOL_OPTIONS 添加 -javaagent。

@@ -139,6 +139,9 @@ management:
     health:
       access: read-only
       show-details: never
+      group:
+        container:
+          include: "*" # MailHealthConfig 仅在邮件检查启用时排除 SMTP
     info:
       access: read-only
 

@@ -101,7 +101,9 @@ mvn spring-boot:run
 | API 模块目录 | `http://localhost:45678/api/docs/catalog` |
 | 完整 OpenAPI JSON | `http://localhost:45678/api/v3/api-docs` |
 | MCP Streamable HTTP | `http://localhost:45678/api/mcp` |
-| 健康检查 | `http://localhost:45679/actuator/health` |
+| 完整健康检查（含已启用的邮件检查） | `http://localhost:45679/actuator/health` |
+| Docker 容器检查（排除邮件） | `http://localhost:45679/actuator/health/container` |
+| SMTP 连接检查（邮件检查开启时可用） | `http://localhost:45679/actuator/health/smtp` |
 | Prometheus 指标 | `http://localhost:45679/actuator/prometheus` |
 
 ```bash
@@ -172,6 +174,8 @@ docker run -d --name aio-life-server \
 ```
 
 [Dockerfile](Dockerfile)分阶段构建并以非 root 用户运行，构建阶段使用 BuildKit 缓存 Maven 依赖，仅编译生产源码。`JAVA_OPTS` 可覆盖 JVM 参数。示例只发布业务端口；管理端口 45679 按监控网络需要单独开放。
+
+两种镜像的 Docker 探针均访问 `/actuator/health/container`，保留数据库、Redis 和其他已启用的检查，仅跳过 SMTP 连接。监控邮件可用性时使用 `/actuator/health/smtp`，它会测试连接，不发送邮件。邮件故障仍会影响 `/actuator/health` 的整体状态。
 
 两种 Docker 构建均先复制固定 SkyWalking Agent，再按 Spring Boot `dependencies`、`spring-boot-loader`、`snapshot-dependencies`、`application` 分层复制。最终 `/app/app.jar` 是引用外部依赖的精简启动 JAR，不再包含全部依赖；启动命令仍为 `java $JAVA_OPTS -jar app.jar`。解包文件的时间戳归一化，避免同一依赖因重新打包时间不同生成新层。普通业务代码更新只改变应用层；依赖、Agent 或基础镜像升级时，对应层仍需重新下载。首次切换分层布局需要下载新层，后续更新才能复用。
 
