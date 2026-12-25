@@ -27,7 +27,8 @@ public interface WardrobeOutfitMapper extends BaseMapper<WardrobeOutfitEntity> {
             </if>
             <if test="query.keyword != null and !query.keyword.isEmpty()">
               AND (strpos(lower(o.name), lower(#{query.keyword})) > 0
-                OR strpos(lower(o.scene), lower(#{query.keyword})) > 0
+                OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(o.scene) AS s(label)
+                           WHERE strpos(lower(s.label), lower(#{query.keyword})) > 0)
                 OR EXISTS (
                   SELECT 1 FROM wardrobe_outfit_item i
                   JOIN wardrobe_item w ON w.id=i.item_id AND w.user_id=i.user_id AND w.is_deleted=0
@@ -41,20 +42,30 @@ public interface WardrobeOutfitMapper extends BaseMapper<WardrobeOutfitEntity> {
                       OR strpos(lower(p.name), lower(#{query.keyword})) > 0)))
             </if>
             """;
+    // pgJDBC 用 ?? 转义 PostgreSQL 的 ?| 运算符，保留 GIN 索引支持。
     String SCENE = """
-            <if test="query.scene != null and !query.scene.isEmpty()">AND o.scene=#{query.scene}</if>
+            <if test="query.scene != null and !query.scene.isEmpty()">
+              AND o.scene IS NOT NULL AND o.scene ??| ARRAY[
+                <foreach collection="query.scene" item="label" separator=",">#{label}</foreach>
+              ]::text[]
+            </if>
             """;
 
     @Select("<script> SELECT count(*) " + SCOPE + SCENE + "</script>")
     long countMatching(@Param("userId") long userId, @Param("query") WardrobeOutfitQuery query);
 
-    @Select("<script> SELECT o.scene " + SCOPE + """
-            AND o.scene IS NOT NULL GROUP BY o.scene ORDER BY max(o.update_time) DESC, o.scene
+    @Select("<script> SELECT s.label FROM (SELECT o.scene, o.update_time " + SCOPE + """
+            AND o.scene IS NOT NULL) matched
+            CROSS JOIN LATERAL jsonb_array_elements_text(matched.scene) AS s(label)
+            GROUP BY s.label ORDER BY max(matched.update_time) DESC, s.label
             </script>
             """)
     List<String> scenes(@Param("userId") long userId, @Param("query") WardrobeOutfitQuery query);
 
-    @Results(@Result(column = "season", property = "season", typeHandler = StringListJsonTypeHandler.class))
+    @Results({
+            @Result(column = "scene", property = "scene", typeHandler = StringListJsonTypeHandler.class),
+            @Result(column = "season", property = "season", typeHandler = StringListJsonTypeHandler.class)
+    })
     @Select("<script> SELECT o.* " + SCOPE + SCENE + """
             ORDER BY
             <choose>

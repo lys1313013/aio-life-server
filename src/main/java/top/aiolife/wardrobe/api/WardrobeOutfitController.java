@@ -32,7 +32,7 @@ import top.aiolife.wardrobe.service.WardrobeOutfitService;
 public class WardrobeOutfitController {
     private final WardrobeOutfitService outfits;
 
-    @Operation(summary = "分页查询搭配", description = "itemId 反查包含指定衣物的搭配。第一页返回关键词、衣物和季节范围内使用的场景，不受场景选项限制。")
+    @Operation(summary = "分页查询搭配", description = "itemId 反查包含指定衣物的搭配。重复 scene 参数匹配任一场景。第一页返回关键词、衣物和季节范围内使用的场景，不受场景选项限制。")
     @GetMapping
     public ApiResponse<WardrobeOutfitPageVO> list(@CurrentUserId String userId, @Valid @QueryParams WardrobeOutfitQuery query) {
         return ApiResponse.success(outfits.list(IdCodec.decode(userId), query));
@@ -50,7 +50,7 @@ public class WardrobeOutfitController {
         return ApiResponse.success(outfits.create(IdCodec.decode(userId), request));
     }
 
-    @Operation(summary = "更新搭配", description = "version 必填。省略保留，name、scene、season、remark 可传 null 清空。items 传入时完整替换选品与两套排版，不允许空数组。")
+    @Operation(summary = "更新搭配", description = "version 必填。省略保留，name、scene、season、remark 可传 null 清空，scene 和 season 也可传空数组清空。items 传入时完整替换选品与两套排版，不允许空数组。")
     @PutMapping("/{id}")
     public ApiResponse<WardrobeOutfitVO> update(@CurrentUserId String userId, @PathVariable String id,
                                                 @Valid @RequestBody OutfitUpdateReq request) {

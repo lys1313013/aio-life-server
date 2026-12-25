@@ -62,6 +62,22 @@ class WardrobeOutfitMigrationIT {
                 sql.execute("INSERT INTO wardrobe_outfit(id,user_id) VALUES (13,8)");
                 sql.execute("UPDATE wardrobe_outfit SET name=NULL WHERE id=11");
                 assertEquals(List.of(List.of("3")), rows(connection, "SELECT count(*) FROM wardrobe_outfit WHERE name IS NULL"));
+                sql.execute("UPDATE wardrobe_outfit SET scene='通勤,约会' WHERE id=11");
+                sql.execute("UPDATE wardrobe_outfit SET scene='夜跑', is_deleted=1 WHERE id=12");
+                var multiple = config.target("20261225.02").load();
+                assertEquals(1, multiple.migrate().migrationsExecuted);
+                assertEquals(0, multiple.migrate().migrationsExecuted);
+                assertEquals(List.of(List.of("3")), rows(connection, """
+                        SELECT count(*) FROM wardrobe_outfit WHERE (id=11 AND scene='["通勤,约会"]')
+                          OR (id=12 AND scene='["夜跑"]' AND is_deleted=1) OR (id=13 AND scene IS NULL)
+                        """));
+                assertEquals(pieces, rows(connection, "SELECT * FROM wardrobe_outfit_item ORDER BY id"));
+                sql.execute("UPDATE wardrobe_outfit SET scene='[\"通勤\",\"旅行\"]' WHERE id=11");
+                for (String invalid : List.of("[]", "[null]", "[1]", "[[]]", "\"通勤\"", "[\"\"]",
+                        "[\"全部\"]", "[\"通勤\",\"其他\"]", "[\" 旅行\"]", "[\"" + "衣".repeat(51) + "\"]")) {
+                    assertThrows(SQLException.class,
+                            () -> sql.execute("UPDATE wardrobe_outfit SET scene='" + invalid + "' WHERE id=11"), invalid);
+                }
                 assertEquals("23502", assertThrows(SQLException.class,
                         () -> sql.execute("INSERT INTO wardrobe_item(id,user_id) VALUES (103,8)")).getSQLState());
             }

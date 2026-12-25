@@ -41,7 +41,7 @@ public class WardrobeOutfitService {
     public WardrobeOutfitPageVO list(long user, WardrobeOutfitQuery query) {
         query.validatePagination();
         query.setKeyword(clean(query.getKeyword()));
-        query.setScene(clean(query.getScene()));
+        query.setScene(scenes(query.getScene()));
         int total = Math.toIntExact(outfits.countMatching(user, query));
         List<String> scenes = query.getPage() == 1 ? outfits.scenes(user, query) : null;
         long offset = (query.getPage() - 1L) * query.getPageSize();
@@ -89,7 +89,7 @@ public class WardrobeOutfitService {
         row.fillCreateCommonField(user);
         row.setUserId(user);
         row.setName(clean(req.getName()));
-        row.setScene(scene(req.getScene()));
+        row.setScene(scenes(req.getScene()));
         row.setSeason(seasons(req.getSeason()));
         row.setDisplayMode(Objects.requireNonNullElse(req.getDisplayMode(), "WEAR"));
         row.setRating(Objects.requireNonNullElse(req.getRating(), 0));
@@ -110,10 +110,13 @@ public class WardrobeOutfitService {
                 .set(WardrobeOutfitEntity::getUpdateUser, user)
                 .set(WardrobeOutfitEntity::getUpdateTime, LocalDateTime.now())
                 .set(req.hasField("name"), WardrobeOutfitEntity::getName, clean(req.getName()))
-                .set(req.hasField("scene"), WardrobeOutfitEntity::getScene, scene(req.getScene()))
                 .set(req.getDisplayMode() != null, WardrobeOutfitEntity::getDisplayMode, req.getDisplayMode())
                 .set(req.getRating() != null, WardrobeOutfitEntity::getRating, req.getRating())
                 .set(req.hasField("remark"), WardrobeOutfitEntity::getRemark, clean(req.getRemark()));
+        if (req.hasField("scene")) {
+            var values = scenes(req.getScene());
+            change.set(WardrobeOutfitEntity::getScene, values == null ? null : json.writeValueAsString(values));
+        }
         if (req.hasField("season")) {
             var values = seasons(req.getSeason());
             change.set(WardrobeOutfitEntity::getSeason, values == null ? null : json.writeValueAsString(values));
@@ -187,10 +190,15 @@ public class WardrobeOutfitService {
         return text == null || text.isBlank() ? null : text.strip();
     }
 
-    private static String scene(String value) {
-        String label = clean(value);
-        if ("其他".equals(label) || "全部".equals(label)) throw new IllegalArgumentException("请填写具体场景，或留空");
-        return label;
+    private static List<String> scenes(List<String> values) {
+        if (values == null || values.isEmpty()) return null;
+        return values.stream().map(value -> {
+            String label = clean(value);
+            if (label == null || "其他".equals(label) || "全部".equals(label)) {
+                throw new IllegalArgumentException("请填写具体场景，或取消选择");
+            }
+            return label;
+        }).distinct().toList();
     }
 
     private static List<String> seasons(List<String> values) {

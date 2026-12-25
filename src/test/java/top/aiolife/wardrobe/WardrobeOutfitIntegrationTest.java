@@ -74,17 +74,17 @@ class WardrobeOutfitIntegrationTest {
         return response.path("data");
     }
 
-    private JsonNode create(String scene) throws Exception {
+    private JsonNode create(String... scene) throws Exception {
         return ok(post(PATH).contentType(MediaType.APPLICATION_JSON).content("""
-                {"scene":"%s","season":["春","秋"],"rating":4,"remark":"双戒","items":[%s,%s]}
-                """.formatted(scene, part(FIRST), part(SECOND))));
+                {"scene":%s,"season":["春","秋"],"rating":4,"remark":"双戒","items":[%s,%s]}
+                """.formatted(json.writeValueAsString(scene), part(FIRST), part(SECOND))));
     }
 
     @Test
     void 同类多件与两套布局_动态场景反查_更新与删除() throws Exception {
         setup();
         var saved = create("  年会  ");
-        assertEquals("年会", saved.path("scene").asString());
+        assertEquals("年会", saved.path("scene").path(0).asString());
         assertTrue(saved.path("name").isNull());
         assertTrue(saved.path("id").isString());
         assertEquals(1, saved.path("version").asInt());
@@ -116,6 +116,34 @@ class WardrobeOutfitIntegrationTest {
         ok(delete(path).param("version","3"));
         assertEquals(1, ok(get(PATH)).path("total").asInt());
         assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM wardrobe_item WHERE id IN (901234567890123456,901234567890123457,901234567890123458) AND is_deleted=0", Integer.class));
+    }
+
+    @Test
+    void 多场景按顺序去重_筛选任一不重计_逐项搜索和局部更新() throws Exception {
+        setup();
+        var saved = create(" 通勤 ", "约会", "通勤");
+        var labels = json.readTree("[\"通勤\",\"约会\"]");
+        assertEquals(labels, saved.path("scene"));
+        create("旅行", "约会");
+        create("通勤日");
+        var page = ok(get(PATH).param("scene", "通勤", "约会").param("pageSize", "1"));
+        assertEquals(2, page.path("total").asInt());
+        assertEquals(4, page.path("scenes").size());
+        assertEquals(2, page.path("items").path(0).path("scene").size());
+        var second = ok(get(PATH).param("scene", "通勤", "约会").param("pageSize", "1").param("page", "2"));
+        assertTrue(second.path("scenes").isNull());
+        assertNotEquals(page.path("items").get(0).get("id"), second.path("items").get(0).get("id"));
+        assertEquals(1, ok(get(PATH).param("scene", "通勤")).path("total").asInt());
+        assertEquals(2, ok(get(PATH).param("keyword", "勤")).path("total").asInt());
+        assertEquals(0, ok(get(PATH).param("keyword", "\", \"")).path("total").asInt());
+        String path = PATH + "/" + saved.get("id").asString();
+        assertEquals(labels, ok(put(path).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":1,\"rating\":0}")).path("scene"));
+        var changed = ok(put(path).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":2,\"scene\":[\" 旅行\",\"夜跑\",\"旅行\"]}"));
+        assertEquals(json.readTree("[\"旅行\",\"夜跑\"]"), changed.path("scene"));
+        ok(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"version\":3,\"scene\":[]}"));
+        assertTrue(ok(get(path)).path("scene").isNull());
     }
 
     @Test
@@ -182,7 +210,7 @@ class WardrobeOutfitIntegrationTest {
     void 仅本人可读写且保留词和空选品均不写入() throws Exception {
         setup();
         jdbc.update("INSERT INTO wardrobe_outfit(id,user_id,name,scene) VALUES(?,?,?,?)",
-                Long.parseLong(OTHER), user - 1, "他人搭配", "私人场景");
+                Long.parseLong(OTHER), user - 1, "他人搭配", "[\"私人场景\"]");
         String hidden = PATH + "/" + OTHER;
         assertNotEquals(0, call(get(hidden)).path("code").asInt());
         assertNotEquals(0, call(put(hidden).contentType(MediaType.APPLICATION_JSON)
@@ -190,9 +218,10 @@ class WardrobeOutfitIntegrationTest {
         assertNotEquals(0, call(delete(hidden).param("version", "1")).path("code").asInt());
         assertEquals(0, ok(get(PATH)).path("scenes").size());
         var original = create(" 露营 ");
-        assertEquals("露营", original.path("scene").asString());
+        assertEquals("露营", original.path("scene").path(0).asString());
         String path = PATH + "/" + original.path("id").asString();
-        for (String field : List.of("\"scene\":\"其他\"", "\"scene\":\"全部\"", "\"items\":[]",
+        for (String field : List.of("\"scene\":\"通勤\"", "\"scene\":[\"其他\"]", "\"scene\":[\"全部\"]",
+                "\"scene\":[\"通勤\",\"  \"]", "\"scene\":[null]", "\"scene\":[\"" + "衣".repeat(51) + "\"]", "\"items\":[]",
                 "\"items\":null", "\"name\":\"" + "衣".repeat(101) + "\"", "\"displayMode\":\"WRONG\"", "\"rating\":6")) {
             assertNotEquals(0, call(put(path).contentType(MediaType.APPLICATION_JSON)
                     .content("{\"version\":1," + field + "}")).path("code").asInt(), field);

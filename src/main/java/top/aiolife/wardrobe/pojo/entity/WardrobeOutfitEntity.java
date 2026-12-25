@@ -15,7 +15,8 @@ public class WardrobeOutfitEntity extends BaseEntity {
     private Long userId;
     /** 搭配名称，未命名时为空。 */
     private String name;
-    private String scene;
+    @TableField(typeHandler = StringListJsonTypeHandler.class)
+    private List<String> scene;
     @TableField(typeHandler = StringListJsonTypeHandler.class)
     private List<String> season;
     private String displayMode;

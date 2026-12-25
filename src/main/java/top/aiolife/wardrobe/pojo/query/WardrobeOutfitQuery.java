@@ -20,8 +20,7 @@ public class WardrobeOutfitQuery implements PaginationRequest {
     private String keyword;
     @Positive
     private Long itemId;
-    @Size(max = 50)
-    private String scene;
+    private List<@NotNull @Size(max = 50) String> scene;
     @Size(max = 4)
     private List<@NotNull @Pattern(regexp = "春|夏|秋|冬") String> season;
     @Pattern(regexp = "RATING_DESC|RATING_ASC")

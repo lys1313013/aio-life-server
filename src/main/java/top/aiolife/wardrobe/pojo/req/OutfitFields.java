@@ -19,8 +19,7 @@ public class OutfitFields extends UpdateFields {
     @Size(max = 100)
     private String name;
 
-    @Size(max = 50)
-    private String scene;
+    private List<@NotNull @Size(max = 50) String> scene;
 
     @Size(max = 4)
     private List<@NotNull @Pattern(regexp = "春|夏|秋|冬") String> season;
@@ -40,7 +39,7 @@ public class OutfitFields extends UpdateFields {
         this.name = provided("name", name);
     }
 
-    public void setScene(String scene) {
+    public void setScene(List<String> scene) {
         this.scene = provided("scene", scene);
     }
 
