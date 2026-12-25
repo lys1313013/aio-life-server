@@ -17,7 +17,6 @@ import top.aiolife.core.web.UpdateFields;
 @EqualsAndHashCode(callSuper = true)
 public class OutfitFields extends UpdateFields {
     @Size(max = 100)
-    @JsonSetter(nulls = Nulls.FAIL)
     private String name;
 
     @Size(max = 50)
@@ -36,6 +35,10 @@ public class OutfitFields extends UpdateFields {
 
     @Size(max = 500)
     private String remark;
+
+    public void setName(String name) {
+        this.name = provided("name", name);
+    }
 
     public void setScene(String scene) {
         this.scene = provided("scene", scene);

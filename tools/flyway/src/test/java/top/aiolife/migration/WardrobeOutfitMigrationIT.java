@@ -50,6 +50,20 @@ class WardrobeOutfitMigrationIT {
                 sql.execute("UPDATE wardrobe_outfit_item SET is_deleted=1 WHERE id=1");
                 sql.execute(insert.formatted(3, 101));
                 assertEquals(List.of(List.of("2")), rows(connection, "SELECT count(*) FROM wardrobe_outfit_item WHERE is_deleted=0"));
+
+                config.target("20261224.02").load().migrate();
+                sql.execute("INSERT INTO wardrobe_outfit(id,user_id,name) VALUES (12,8,'未命名搭配')");
+                var saved = rows(connection, "SELECT * FROM wardrobe_outfit WHERE id=11");
+                var pieces = rows(connection, "SELECT * FROM wardrobe_outfit_item ORDER BY id");
+                var optionalName = config.target("20261225.01").load();
+                assertEquals(1, optionalName.migrate().migrationsExecuted);
+                assertEquals(saved, rows(connection, "SELECT * FROM wardrobe_outfit WHERE id=11"));
+                assertEquals(pieces, rows(connection, "SELECT * FROM wardrobe_outfit_item ORDER BY id"));
+                sql.execute("INSERT INTO wardrobe_outfit(id,user_id) VALUES (13,8)");
+                sql.execute("UPDATE wardrobe_outfit SET name=NULL WHERE id=11");
+                assertEquals(List.of(List.of("3")), rows(connection, "SELECT count(*) FROM wardrobe_outfit WHERE name IS NULL"));
+                assertEquals("23502", assertThrows(SQLException.class,
+                        () -> sql.execute("INSERT INTO wardrobe_item(id,user_id) VALUES (103,8)")).getSQLState());
             }
         }
     }

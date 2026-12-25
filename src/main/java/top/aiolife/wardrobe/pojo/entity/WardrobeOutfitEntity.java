@@ -13,6 +13,7 @@ import top.aiolife.core.pojo.entity.BaseEntity;
 @TableName(value = "wardrobe_outfit", autoResultMap = true)
 public class WardrobeOutfitEntity extends BaseEntity {
     private Long userId;
+    /** 搭配名称，未命名时为空。 */
     private String name;
     private String scene;
     @TableField(typeHandler = StringListJsonTypeHandler.class)

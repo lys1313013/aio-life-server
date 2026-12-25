@@ -88,7 +88,7 @@ public class WardrobeOutfitService {
         var row = new WardrobeOutfitEntity();
         row.fillCreateCommonField(user);
         row.setUserId(user);
-        row.setName(Objects.requireNonNullElse(clean(req.getName()), "未命名搭配"));
+        row.setName(clean(req.getName()));
         row.setScene(scene(req.getScene()));
         row.setSeason(seasons(req.getSeason()));
         row.setDisplayMode(Objects.requireNonNullElse(req.getDisplayMode(), "WEAR"));
@@ -103,14 +103,13 @@ public class WardrobeOutfitService {
     @Transactional(rollbackFor = Exception.class)
     public WardrobeOutfitVO update(long user, long id, OutfitUpdateReq req) {
         if (req.getItems() != null) lockSelection(user, req.getItems());
-        if (req.getName() != null && req.getName().isBlank()) throw new IllegalArgumentException("搭配名称不能为空");
         var change = Wrappers.<WardrobeOutfitEntity>lambdaUpdate()
                 .eq(WardrobeOutfitEntity::getUserId, user).eq(WardrobeOutfitEntity::getId, id)
                 .eq(WardrobeOutfitEntity::getVersion, req.getVersion())
                 .set(WardrobeOutfitEntity::getVersion, Math.incrementExact(req.getVersion()))
                 .set(WardrobeOutfitEntity::getUpdateUser, user)
                 .set(WardrobeOutfitEntity::getUpdateTime, LocalDateTime.now())
-                .set(req.getName() != null, WardrobeOutfitEntity::getName, clean(req.getName()))
+                .set(req.hasField("name"), WardrobeOutfitEntity::getName, clean(req.getName()))
                 .set(req.hasField("scene"), WardrobeOutfitEntity::getScene, scene(req.getScene()))
                 .set(req.getDisplayMode() != null, WardrobeOutfitEntity::getDisplayMode, req.getDisplayMode())
                 .set(req.getRating() != null, WardrobeOutfitEntity::getRating, req.getRating())

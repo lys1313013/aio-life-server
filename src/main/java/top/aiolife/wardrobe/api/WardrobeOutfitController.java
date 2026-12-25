@@ -44,13 +44,13 @@ public class WardrobeOutfitController {
         return ApiResponse.success(outfits.detail(IdCodec.decode(userId), IdCodec.decode(id)));
     }
 
-    @Operation(summary = "新增搭配", description = "至少一件本人衣物；按数组顺序保存两种排版，名称留空自动生成。")
+    @Operation(summary = "新增搭配", description = "至少一件本人衣物，按数组顺序保存两种排版。名称选填，留空返回 null。")
     @PostMapping
     public ApiResponse<WardrobeOutfitVO> create(@CurrentUserId String userId, @Valid @RequestBody OutfitCreateReq request) {
         return ApiResponse.success(outfits.create(IdCodec.decode(userId), request));
     }
 
-    @Operation(summary = "更新搭配", description = "version 必填。省略保留，scene、season、remark 可传 null 清空。items 传入时完整替换选品与两套排版，不允许空数组。")
+    @Operation(summary = "更新搭配", description = "version 必填。省略保留，name、scene、season、remark 可传 null 清空。items 传入时完整替换选品与两套排版，不允许空数组。")
     @PutMapping("/{id}")
     public ApiResponse<WardrobeOutfitVO> update(@CurrentUserId String userId, @PathVariable String id,
                                                 @Valid @RequestBody OutfitUpdateReq request) {
