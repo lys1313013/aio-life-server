@@ -1,6 +1,7 @@
 package top.aiolife.scheduling.pojo.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -14,7 +15,11 @@ import top.aiolife.core.pojo.entity.BaseEntity;
 public class ScheduledJobEntity extends BaseEntity {
     private String jobCode;
     private String name;
+    private String scheduleType = "CRON";
+    private Integer intervalMs;
+    private Integer initialDelayMs;
     private String cron;
+    private LocalDateTime nextTriggerTime;
     private Integer isEnabled;
     private Integer revision;
 }

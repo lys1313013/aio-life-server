@@ -95,9 +95,12 @@ class ScheduledJobHttpTest {
         for (String token : List.of("", "Bearer " + user)) {
             mvc.perform(get("/system/scheduled-jobs").header("Authorization", token)).andExpect(jsonPath("$.code").value(not(0)));
             mvc.perform(get("/system/scheduled-jobs/1/logs").header("Authorization", token)).andExpect(jsonPath("$.code").value(not(0)));
+            mvc.perform(post("/system/scheduled-jobs/preview").header("Authorization", token).contentType("application/json")
+                    .content("{\"scheduleType\":\"CRON\",\"cron\":\"0 0 7 * * ?\",\"isEnabled\":1,\"revision\":0}"))
+                    .andExpect(jsonPath("$.code").value(not(0)));
             mvc.perform(post("/system/scheduled-jobs/1/run").header("Authorization", token)).andExpect(jsonPath("$.code").value(not(0)));
             mvc.perform(put("/system/scheduled-jobs/1").header("Authorization", token).contentType("application/json")
-                    .content("{\"cron\":\"0 0 7 * * ?\",\"isEnabled\":1,\"revision\":0}")).andExpect(jsonPath("$.code").value(not(0)));
+                    .content("{\"scheduleType\":\"CRON\",\"cron\":\"0 0 7 * * ?\",\"isEnabled\":1,\"revision\":0}")).andExpect(jsonPath("$.code").value(not(0)));
         }
         verifyNoInteractions(service, runtime);
     }
@@ -110,10 +113,21 @@ class ScheduledJobHttpTest {
                 .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data[0].id").value("9223372036854775806"))
                 .andExpect(jsonPath("$.data[0].revision").value(0));
         mvc.perform(put("/system/scheduled-jobs/1").header("Authorization", "Bearer " + admin).contentType("application/json")
-                .content("{\"cron\":\"0 0 7 * * ?\"}")).andExpect(jsonPath("$.code").value(not(0)));
+                .content("{\"scheduleType\":\"CRON\",\"cron\":\"0 0 7 * * ?\"}")).andExpect(jsonPath("$.code").value(not(0)));
         verify(service, never()).update(any(), any(), any());
         mvc.perform(post("/system/scheduled-jobs/9223372036854775806/run").header("Authorization", "Bearer " + admin))
                 .andExpect(jsonPath("$.code").value(0));
         verify(runtime).runNow(9223372036854775806L, 1L);
+    }
+
+    @Test void 管理员预览间隔时间且不保存配置() throws Exception {
+        String admin = StpUtil.getStpLogic().createLoginSession(1L);
+        when(service.preview(any())).thenReturn(LocalDateTime.of(2026, 12, 25, 7, 0));
+        mvc.perform(post("/system/scheduled-jobs/preview").header("Authorization", "Bearer " + admin)
+                .contentType("application/json")
+                .content("{\"scheduleType\":\"FIXED_RATE\",\"intervalMs\":5000,\"initialDelayMs\":0,\"isEnabled\":1,\"revision\":0}"))
+                .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data").value("2026-12-25 07:00:00"));
+        verify(service).preview(argThat(req -> req.getInitialDelayMs() == 0 && req.getIntervalMs() == 5000));
+        verifyNoMoreInteractions(service);
     }
 }

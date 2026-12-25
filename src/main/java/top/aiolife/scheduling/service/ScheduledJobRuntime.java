@@ -3,6 +3,7 @@ package top.aiolife.scheduling.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,7 +17,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.task.TaskRejectedException;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.scheduling.support.CronTrigger;
@@ -26,7 +26,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import top.aiolife.scheduling.mapper.ScheduledJobMapper;
 import top.aiolife.scheduling.pojo.entity.ScheduledJobEntity;
 
-/** 独立的小线程池，防止第三方 API 阻塞现有内部轮询；不提供持久化任务队列。 */
+/** 每个自动任务至多一个同步回调，配置刷新和手动执行使用独立线程。 */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -36,6 +36,7 @@ public class ScheduledJobRuntime {
     private final ScheduledJobExecutionService execution;
     private final ScheduledJobRegistry registry;
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+    private final ThreadPoolTaskScheduler refresher = new ThreadPoolTaskScheduler();
     private final ThreadPoolTaskExecutor workers = new ThreadPoolTaskExecutor();
     private final Map<Long, Registration> registrations = new HashMap<>();
     @Value("${aio.life.scheduling.enabled:true}")
@@ -46,7 +47,13 @@ public class ScheduledJobRuntime {
 
     @PostConstruct
     public void initialize() {
-        scheduler.setPoolSize(1); scheduler.setThreadNamePrefix("managed-schedule-");
+        refresher.setThreadNamePrefix("schedule-refresh-");
+        refresher.initialize();
+        scheduler.setPoolSize(registry.codes().size());
+        scheduler.setThreadNamePrefix("managed-schedule-");
+        scheduler.setWaitForTasksToCompleteOnShutdown(true);
+        scheduler.setAwaitTerminationSeconds(30);
+        scheduler.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
         scheduler.setRemoveOnCancelPolicy(true); scheduler.initialize();
         workers.setCorePoolSize(2); workers.setMaxPoolSize(2); workers.setQueueCapacity(0);
         workers.setThreadNamePrefix("managed-job-");
@@ -57,7 +64,10 @@ public class ScheduledJobRuntime {
     public void start() {
         service.initializeDefaults();
         ready = true;
+        if (!enabled) return;
         refresh();
+        var interval = Duration.ofSeconds(15);
+        refresher.scheduleWithFixedDelay(this::refresh, Instant.now().plus(interval), interval);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -66,7 +76,6 @@ public class ScheduledJobRuntime {
         try { refresh(false); } catch (Exception exception) { log.error("任务配置已保存，调度刷新待重试", exception); }
     }
 
-    @Scheduled(fixedDelay = 15000, initialDelay = 15000)
     public void refresh() {
         refresh(true);
     }
@@ -82,39 +91,54 @@ public class ScheduledJobRuntime {
             if (!Integer.valueOf(1).equals(row.getIsEnabled())) { cancel(row.getId()); continue; }
             if (existing != null && Objects.equals(existing.revision(), row.getRevision()) && !existing.future().isDone()) continue;
             cancel(row.getId());
-            ScheduledJobRules.validateCron(row.getCron());
-            var trigger = new CronTrigger(row.getCron(), ScheduledJobRules.ZONE);
-            var scheduled = new AtomicReference<Instant>();
-            var future = scheduler.schedule(() -> dispatch(row, scheduled.get(), null), context -> {
-                Instant next = trigger.nextExecution(context);
-                scheduled.set(next);
-                return next;
-            });
-            if (future != null) registrations.put(row.getId(), new Registration(row.getRevision(), future));
+            try {
+                var future = schedule(row);
+                if (future != null) registrations.put(row.getId(), new Registration(row.getRevision(), future));
+            } catch (RuntimeException error) {
+                log.error("任务排期失败，等待下次刷新 jobId={}", row.getId(), error);
+            }
         }
         remaining.forEach(this::cancel);
         // 配置提交后的回调只重排触发器，避免在已提交事务中写日志。
         if (checkLogs) execution.recover(rows.stream().map(ScheduledJobEntity::getId).toList());
     }
 
-    public void runNow(Long id, Long operator) {
-        if (!ready || !enabled) throw new IllegalArgumentException("当前服务未开启任务调度");
-        dispatch(service.require(id), null, operator);
+    private ScheduledFuture<?> schedule(ScheduledJobEntity row) {
+        var planned = new AtomicReference<Instant>();
+        if (row.getCron() != null) {
+            var cron = new CronTrigger(ScheduledJobRules.validateCron(row.getCron()), ScheduledJobRules.ZONE);
+            return scheduler.schedule(() -> execute(row, planned.get(), null), context -> {
+                Instant next = cron.nextExecution(context);
+                planned.set(next);
+                return next;
+            });
+        }
+        planned.set(service.firstInterval(row));
+        // 等业务真正返回再排下一次。锁冲突或基础设施故障时也避免紧密重试。
+        return scheduler.schedule(() -> {
+            Instant next = execute(row, planned.get(), null);
+            planned.set(next != null ? next : ScheduledJobRules.nextInterval(row, planned.get(), Instant.now()));
+        }, context -> planned.get());
     }
 
-    private void dispatch(ScheduledJobEntity row, Instant scheduled, Long operator) {
+    public void runNow(Long id, Long operator) {
+        if (!ready || !enabled) throw new IllegalArgumentException("当前服务未开启任务调度");
+        var row = service.require(id);
         try {
-            workers.execute(() -> {
-                try { execution.execute(row, scheduled, operator); }
-                catch (Exception exception) {
-                    log.error("任务执行基础设施异常 jobId={}", row.getId(), exception);
-                    try { execution.infrastructureFailed(row, scheduled, operator); }
-                    catch (Exception recordFailure) { log.error("任务异常记录写入失败 jobId={}", row.getId(), recordFailure); }
-                }
-            });
+            workers.execute(() -> execute(row, null, operator));
         } catch (TaskRejectedException exception) {
-            if (scheduled == null) throw new IllegalArgumentException("任务执行器忙，请稍后重试");
-            execution.skipped(row, scheduled, null, "任务执行器忙，本次跳过");
+            throw new IllegalArgumentException("任务执行器忙，请稍后重试");
+        }
+    }
+
+    private Instant execute(ScheduledJobEntity row, Instant scheduled, Long operator) {
+        try {
+            return execution.execute(row, scheduled, operator);
+        } catch (Exception exception) {
+            log.error("任务执行基础设施异常 jobId={}", row.getId(), exception);
+            try { execution.infrastructureFailed(row, scheduled, operator); }
+            catch (Exception recordFailure) { log.error("任务异常记录写入失败 jobId={}", row.getId(), recordFailure); }
+            return null;
         }
     }
 
@@ -127,6 +151,9 @@ public class ScheduledJobRuntime {
     public synchronized void close() {
         ready = false;
         registrations.values().forEach(item -> item.future().cancel(false));
-        registrations.clear(); scheduler.shutdown(); workers.shutdown();
+        registrations.clear();
+        refresher.shutdown();
+        scheduler.shutdown();
+        workers.shutdown();
     }
 }

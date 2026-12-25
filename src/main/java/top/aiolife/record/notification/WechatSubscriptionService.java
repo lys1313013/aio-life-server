@@ -7,7 +7,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -154,7 +153,6 @@ public class WechatSubscriptionService {
         return result[0];
     }
 
-    @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
     public void deliverPending() {
         List<NotificationDeliveryEntity> pending = deliveries.selectPage(new Page<NotificationDeliveryEntity>(1, 50, false),
                 new LambdaQueryWrapper<NotificationDeliveryEntity>()

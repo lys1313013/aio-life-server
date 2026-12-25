@@ -3,7 +3,6 @@ package top.aiolife.sso.autotask;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import top.aiolife.sso.service.UserLastActiveStore;
@@ -32,7 +31,6 @@ public class UserLastActiveSyncTask {
     /**
      * 定时批量同步（默认 60s 一次）
      */
-    @Scheduled(fixedDelayString = "${spring.user.last-active.sync-delay-ms:60000}")
     public void syncToDb() {
         try {
             long count = Math.max(0, batchSize);

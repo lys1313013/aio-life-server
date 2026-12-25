@@ -8,6 +8,9 @@ public class ScheduledJobVO {
     private Long id;
     private String jobCode;
     private String name;
+    private String scheduleType;
+    private Integer intervalMs;
+    private Integer initialDelayMs;
     private String cron;
     private Integer isEnabled;
     private Integer revision;

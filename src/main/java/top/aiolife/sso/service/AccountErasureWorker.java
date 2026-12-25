@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import top.aiolife.sso.mapper.AccountErasureMapper;
 
@@ -15,7 +14,6 @@ public class AccountErasureWorker {
     private final AccountErasureMapper mapper;
     private final AccountErasureService erasure;
 
-    @Scheduled(fixedDelay = 60000, initialDelay = 60000)
     public void cleanup() {
         for (Long userId : mapper.pending(LocalDateTime.now(ZoneId.of("Asia/Shanghai")))) {
             try { erasure.erase(userId); }

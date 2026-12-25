@@ -1,36 +1,44 @@
 package top.aiolife.scheduling;
 
-import top.aiolife.record.service.WeeklyAnalysisJob;
-import top.aiolife.record.service.achievement.AchievementJob;
-
-import static top.aiolife.support.MockMatchers.anyWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import org.apache.ibatis.builder.MapperBuilderAssistant;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import top.aiolife.core.lock.DistributedLockExecutor;
+import top.aiolife.export.service.ExportWorker;
+import top.aiolife.record.autotask.NotificationRetryTask;
 import top.aiolife.record.notification.HomeCardReminderJob;
-import top.aiolife.scheduling.mapper.ScheduledJobMapper;
+import top.aiolife.record.notification.WechatSubscriptionService;
+import top.aiolife.record.service.MovieCoverBackfillService;
+import top.aiolife.record.service.VideoCoverWorker;
+import top.aiolife.record.service.WeeklyAnalysisJob;
+import top.aiolife.record.service.achievement.AchievementJob;
 import top.aiolife.scheduling.mapper.ScheduledJobLogMapper;
+import top.aiolife.scheduling.mapper.ScheduledJobMapper;
 import top.aiolife.scheduling.pojo.entity.ScheduledJobEntity;
 import top.aiolife.scheduling.pojo.entity.ScheduledJobLogEntity;
 import top.aiolife.scheduling.pojo.req.ScheduledJobUpdateReq;
 import top.aiolife.scheduling.service.*;
+import top.aiolife.sso.autotask.UserLastActiveSyncTask;
+import top.aiolife.sso.service.AccountErasureWorker;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static top.aiolife.support.MockMatchers.anyWrapper;
 
 class ScheduledJobTest {
     ScheduledJobMapper jobs = mock(ScheduledJobMapper.class);
@@ -38,7 +46,15 @@ class ScheduledJobTest {
     HomeCardReminderJob reminders = mock(HomeCardReminderJob.class);
     WeeklyAnalysisJob weekly = mock(WeeklyAnalysisJob.class);
     AchievementJob achievements = mock(AchievementJob.class);
-    ScheduledJobRegistry registry = new ScheduledJobRegistry(achievements, reminders, weekly);
+    VideoCoverWorker video = mock(VideoCoverWorker.class);
+    MovieCoverBackfillService movie = mock(MovieCoverBackfillService.class);
+    NotificationRetryTask retry = mock(NotificationRetryTask.class);
+    WechatSubscriptionService wechat = mock(WechatSubscriptionService.class);
+    AccountErasureWorker erasure = mock(AccountErasureWorker.class);
+    UserLastActiveSyncTask active = mock(UserLastActiveSyncTask.class);
+    ExportWorker exports = mock(ExportWorker.class);
+    ScheduledJobRegistry registry = new ScheduledJobRegistry(achievements, reminders, weekly,
+            video, movie, retry, wechat, erasure, active, exports);
     ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     MockEnvironment environment = new MockEnvironment();
     ScheduledJobService service = new ScheduledJobService(jobs, logs, registry, events, environment);
@@ -65,7 +81,7 @@ class ScheduledJobTest {
     }
 
     @Test void 保存并发冲突不得发布调度事件() {
-        var req = new ScheduledJobUpdateReq(); req.setCron(row.getCron()); req.setIsEnabled(0); req.setRevision(0);
+        var req = new ScheduledJobUpdateReq(); req.setScheduleType("CRON"); req.setCron(row.getCron()); req.setIsEnabled(0); req.setRevision(0);
         when(jobs.update(isNull(), anyWrapper())).thenReturn(0);
         assertThrows(IllegalArgumentException.class, () -> service.update(row.getId(), req, 1L));
         verifyNoInteractions(events);
@@ -242,5 +258,141 @@ class ScheduledJobTest {
             assertThrows(IllegalArgumentException.class, () -> runtime.runNow(row.getId(), 1L));
             assertTrue(((Map<?, ?>) ReflectionTestUtils.getField(runtime, "registrations")).isEmpty());
         } finally { runtime.close(); }
+    }
+
+    @Test void 原有轮询频率和首次延迟及业务入口全部保留() {
+        service.initializeDefaults();
+        var rows = ArgumentCaptor.forClass(ScheduledJobEntity.class);
+        verify(jobs, times(11)).insertIfAbsent(rows.capture());
+        var defaults = Map.of(
+                "life.video-cover", List.of(5000, 15000), "life.movie-cover", List.of(2000, 15000),
+                "life.feishu-retry", List.of(60000, 30000), "life.wechat-delivery", List.of(60000, 30000),
+                "sso.account-erasure", List.of(60000, 60000), "sso.last-active", List.of(60000, 0),
+                "export.poll", List.of(5000, 0), "export.cleanup", List.of(60000, 0));
+        for (var job : rows.getAllValues()) {
+            if (!defaults.containsKey(job.getJobCode())) continue;
+            assertEquals("FIXED_DELAY", job.getScheduleType());
+            assertEquals(1, job.getIsEnabled());
+            assertNull(job.getCron());
+            assertEquals(defaults.get(job.getJobCode()), List.of(job.getIntervalMs(), job.getInitialDelayMs()));
+            registry.execute(job.getJobCode());
+        }
+        verify(video).runBatch();
+        verify(movie).processNext();
+        verify(retry).retryFeishuNotifications();
+        verify(wechat).deliverPending();
+        verify(erasure).cleanup();
+        verify(active).syncToDb();
+        verify(exports).poll();
+        verify(exports).cleanup();
+    }
+
+    @Test void 首次注册读取现有毫秒间隔且数据库已有记录时跳过读取() {
+        environment.setProperty("aio.life.server.video-cover.poll-ms", "7500");
+        environment.setProperty("spring.user.last-active.sync-delay-ms", "90000");
+        service.initializeDefaults();
+        verify(jobs).insertIfAbsent(argThat((ScheduledJobEntity job) -> "life.video-cover".equals(job.getJobCode())
+                && job.getIntervalMs() == 7500));
+        verify(jobs).insertIfAbsent(argThat((ScheduledJobEntity job) -> "sso.last-active".equals(job.getJobCode())
+                && job.getIntervalMs() == 90000));
+        when(jobs.selectCount(any())).thenReturn(1L);
+        environment.setProperty("aio.life.server.video-cover.poll-ms", "invalid");
+        service.initializeDefaults();
+    }
+
+    @Test void 预览与保存使用相同的参数校验且不改变排期() {
+        var req = new ScheduledJobUpdateReq();
+        req.setScheduleType("FIXED_DELAY");
+        req.setIntervalMs(1000);
+        req.setInitialDelayMs(0);
+        assertNotNull(service.preview(req));
+        req.setIntervalMs(999);
+        assertThrows(IllegalArgumentException.class, () -> service.preview(req));
+        req.setIntervalMs(1000);
+        req.setInitialDelayMs(-1);
+        assertThrows(IllegalArgumentException.class, () -> service.preview(req));
+        req.setInitialDelayMs(0);
+        req.setCron("0 0 7 * * ?");
+        assertThrows(IllegalArgumentException.class, () -> service.preview(req));
+        req.setScheduleType("CRON");
+        assertThrows(IllegalArgumentException.class, () -> service.preview(req));
+        req.setIntervalMs(null);
+        req.setInitialDelayMs(null);
+        assertEquals(7, service.preview(req).getHour());
+        req.setScheduleType("UNKNOWN");
+        assertThrows(IllegalArgumentException.class, () -> service.preview(req));
+        verifyNoInteractions(events, jobs);
+    }
+
+    private ScheduledJobEntity intervalRow(long id, String code) {
+        var job = new ScheduledJobEntity();
+        job.setId(id);
+        job.setJobCode(code);
+        job.setRevision(0);
+        job.setIsEnabled(1);
+        job.setScheduleType("FIXED_DELAY");
+        job.setIntervalMs(1000);
+        job.setInitialDelayMs(0);
+        return job;
+    }
+
+    @Test void 延迟按业务完成计算且固定频率跳过错过的周期() {
+        var job = intervalRow(1L, "export.poll");
+        Instant planned = Instant.parse("2026-10-25T15:30:00Z");
+        Instant completed = planned.plusMillis(2350);
+        assertEquals(completed.plusSeconds(1), ScheduledJobRules.nextInterval(job, planned, completed));
+        job.setScheduleType("FIXED_RATE");
+        assertEquals(planned.plusSeconds(3), ScheduledJobRules.nextInterval(job, planned, completed));
+    }
+
+    @Test void 慢任务不阻塞其他任务和动态改期且暂停不中断在途执行() throws Exception {
+        var slow = intervalRow(1L, "life.movie-cover");
+        var fast = intervalRow(2L, "export.poll");
+        fast.setInitialDelayMs(60000);
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var completed = new CountDownLatch(1);
+        var execution = mock(ScheduledJobExecutionService.class);
+        when(execution.execute(eq(slow), any(Instant.class), isNull())).thenAnswer(call -> {
+            started.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            completed.countDown();
+            return Instant.now().plusSeconds(1);
+        });
+        var runtime = new ScheduledJobRuntime(jobs, service, execution, registry);
+        ReflectionTestUtils.setField(runtime, "enabled", true);
+        when(jobs.selectCount(any())).thenReturn(1L);
+        when(jobs.selectList(any())).thenReturn(List.of(slow, fast));
+        runtime.initialize();
+        try {
+            runtime.start();
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            verify(execution, never()).execute(eq(fast), any(), any());
+            var changed = intervalRow(2L, "export.poll");
+            changed.setRevision(1);
+            when(jobs.selectList(any())).thenReturn(List.of(changed));
+            runtime.changed(new ScheduledJobChanged(2L));
+            verify(execution, timeout(2000)).execute(eq(changed), any(Instant.class), isNull());
+            assertEquals(1, completed.getCount());
+            release.countDown();
+            assertTrue(completed.await(2, TimeUnit.SECONDS));
+        } finally {
+            release.countDown();
+            runtime.close();
+        }
+    }
+
+    @Test void 高频轮询不写成功日志但保留失败和手动执行记录() {
+        var job = intervalRow(1L, "life.movie-cover");
+        when(jobs.selectById(1L)).thenReturn(job);
+        var execution = execution();
+        execution.execute(job, Instant.now(), null);
+        verifyNoInteractions(logs);
+        doThrow(new IllegalStateException("remote failure")).when(movie).processNext();
+        execution.execute(job, Instant.now(), null);
+        verify(logs).insert(argThat((ScheduledJobLogEntity e) -> "FAILED".equals(e.getStatus())
+                && "AUTO".equals(e.getTriggerType()) && !e.getMessage().contains("remote failure")));
+        execution.execute(job, null, 1L);
+        verify(logs).insertIfAbsent(argThat((ScheduledJobLogEntity e) -> "MANUAL".equals(e.getTriggerType())));
     }
 }

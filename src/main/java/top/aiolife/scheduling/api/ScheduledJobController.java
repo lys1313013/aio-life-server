@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 import cn.dev33.satoken.annotation.SaCheckRole;
 import jakarta.validation.Valid;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
@@ -48,7 +49,13 @@ public class ScheduledJobController {
         return ApiResponse.success(service.list());
     }
 
-    @Operation(summary = "管理员更新定时任务")
+    @Operation(summary = "预览按当前规则启用后的首次执行时间（北京时间）")
+    @PostMapping("/preview")
+    public ApiResponse<String> preview(@Valid @RequestBody ScheduledJobUpdateReq req) {
+        return ApiResponse.success(service.preview(req).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+    }
+
+    @Operation(summary = "管理员完整替换定时任务调度参数和启用状态")
     @PutMapping("/{id}")
     public ApiResponse<ScheduledJobVO> update(@CurrentUserId String userId, @PathVariable String id,
                                               @Valid @RequestBody ScheduledJobUpdateReq req) {

@@ -8,7 +8,6 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import top.aiolife.export.config.ExportProperties;
@@ -48,7 +47,6 @@ public class ExportWorker {
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final ScheduledExecutorService heartbeat = Executors.newScheduledThreadPool(2);
 
-    @Scheduled(fixedDelay = 5000)
     public void poll() {
         if (!properties.isEnabled()) return;
         while (localSlots.tryAcquire()) {
@@ -140,7 +138,6 @@ public class ExportWorker {
         }
     }
 
-    @Scheduled(fixedDelay = 60000)
     public void cleanup() {
         if (!properties.isEnabled()) return;
         try {
