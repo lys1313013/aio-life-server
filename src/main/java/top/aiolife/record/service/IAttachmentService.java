@@ -8,6 +8,7 @@ import top.aiolife.record.pojo.vo.AttachmentVO;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 public interface IAttachmentService extends IService<AttachmentEntity> {
 
@@ -52,7 +53,12 @@ public interface IAttachmentService extends IService<AttachmentEntity> {
      * @param bizType  业务类型
      * @return 文件信息
      */
-    AttachmentVO uploadFromUrl(String imageUrl, AttachmentBizType bizType);
+    default AttachmentVO uploadFromUrl(String imageUrl, AttachmentBizType bizType) {
+        return prepareCover(imageUrl, bizType).get();
+    }
+
+    /** 事务外准备共享来源，调用返回函数时才创建个人附件，参与调用方的写入事务。 */
+    Supplier<AttachmentVO> prepareCover(String imageUrl, AttachmentBizType bizType);
 
     /**
      * 将 Entity 转换为 VO

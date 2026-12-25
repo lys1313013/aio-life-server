@@ -3,20 +3,17 @@ package top.aiolife.capture.service;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.service.IAttachmentService;
 
-/** 封面上传使用独立事务，失败不会使影片状态同步事务回滚。 */
+/** 在影片写入前准备封面，下载完成后由附件服务独立提交。 */
 @Service
 @RequiredArgsConstructor
 public class DoubanSyncCoverService {
     private final IAttachmentService files;
     private final CaptureSecurity access;
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public String upload(long user, String url) {
         // 复用既有豆瓣CDN白名单、禁止跳转、图片内容和大小校验。
         var uploaded = files.uploadFromUrl(url, AttachmentBizType.MOVIE);

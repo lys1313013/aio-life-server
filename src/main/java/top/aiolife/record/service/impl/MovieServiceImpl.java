@@ -5,6 +5,7 @@ import top.aiolife.record.service.CreativeWorkService;
 import cn.dev33.satoken.stp.StpUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import top.aiolife.capture.service.DoubanSourceGuard;
 import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.pojo.entity.BaseEntity;
@@ -55,6 +56,7 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
 
     private final IAttachmentService fileService;
     private final RecordImageService images;
+    private final TransactionOperations transactions;
 
     @Autowired
     private CreativeWorkService works;
@@ -105,17 +107,23 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Long saveRecord(MovieReq req) {
         Long userId = StpUtil.getLoginIdAsLong();
         var source = DoubanSourceGuard.optionalSubject(req.getUrl(), DoubanSubjectUrl.MediaType.MOVIE);
+        if (source == null) validateRating(req.getRating());
+        // 下载复用共享来源，个人附件与本条记录一起提交或回滚。
+        Runnable cover = source == null ? prepareCover(req, true) : null;
+        return transactions.execute(tx -> insertRecord(req, userId, source, cover));
+    }
+
+    private Long insertRecord(MovieReq req, Long userId, DoubanSubjectUrl.Subject source, Runnable cover) {
         if (source != null) {
             BaseEntity existing = doubanSources.lockExisting(userId, source);
             if (existing != null) return existing.getId();
             req.setUrl(source.canonicalUrl());
+            validateRating(req.getRating());
         }
-        validateRating(req.getRating());
-        if (source == null) ensureCoverUploaded(req, true);
+        if (cover != null) cover.run();
         MovieEntity entity = new MovieEntity();
         BeanUtil.copyProperties(req, entity);
         entity.setUserId(userId);
@@ -134,13 +142,32 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void updateRecord(MovieReq req) {
         Long userId = StpUtil.getLoginIdAsLong();
-        MovieEntity existing = this.getById(req.getId());
+        Runnable cover = prepareUpdateCover(req, userId);
+        transactions.executeWithoutResult(tx -> writeRecord(req, userId, cover));
+    }
+
+    private Runnable prepareUpdateCover(MovieReq req, Long userId) {
+        if (req.hasFileId() || StrUtil.isBlank(req.getCoverImgUrl())) return null;
+        // 下载前检查归属，下载完成后在写入事务中重新读取最新状态。
+        var existing = owned(userId, req.getId());
+        String url = req.hasField("url") ? req.getUrl() : existing.getUrl();
+        if (DoubanSourceGuard.optionalSubject(url, DoubanSubjectUrl.MediaType.MOVIE) != null) return null;
+        validateRating(req.getRating());
+        return prepareCover(req, true);
+    }
+
+    private MovieEntity owned(Long userId, Long id) {
+        MovieEntity existing = this.getById(id);
         if (existing == null || !existing.getUserId().equals(userId)) {
             throw new IllegalArgumentException("记录不存在或无权限");
         }
+        return existing;
+    }
+
+    private void writeRecord(MovieReq req, Long userId, Runnable cover) {
+        var existing = owned(userId, req.getId());
         String url = req.hasField("url") ? req.getUrl() : existing.getUrl();
         var source = DoubanSourceGuard.optionalSubject(url, DoubanSubjectUrl.MediaType.MOVIE);
         if (req.hasField("url") && source != null) {
@@ -151,7 +178,7 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
             req.setUrl(source.canonicalUrl());
         }
         validateRating(req.getRating());
-        if (source == null && !req.hasFileId()) ensureCoverUploaded(req, true);
+        if (source == null && cover != null) cover.run();
 
         var entity = new MovieEntity();
         BeanUtil.copyProperties(req, entity);
@@ -217,19 +244,19 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
         if (subject.mediaType() != DoubanSubjectUrl.MediaType.MOVIE) {
             throw new IllegalArgumentException("该地址不是豆瓣电影条目地址");
         }
-        var work = works.resolve(subject, DoubanSubjectUrl.MediaType.MOVIE, StpUtil.getLoginIdAsLong(), target -> {
-            var details = fetchDetails(subject.canonicalUrl());
-            target.setTitle(details.getTitle().strip());
-            target.setDirector(details.getDirector());
-            target.setCastNames(details.getCastNamesJson());
-            if (details.getCoverImgUrl() != null) target.setCoverUrl(details.getCoverImgUrl());
-            Integer total = details.getTotalProgress();
-            if (total != null && total <= 0) total = null;
-            boolean series = Integer.valueOf(2).equals(details.getType());
-            target.setKind(series ? "series" : "film");
-            target.setEpisodeCount(series ? total : null);
-            target.setDurationMinutes(series ? null : total);
-        });
+        var work = works.resolve(subject, DoubanSubjectUrl.MediaType.MOVIE, StpUtil.getLoginIdAsLong(),
+                () -> fetchDetails(subject.canonicalUrl()), (target, details) -> {
+                    target.setTitle(details.getTitle().strip());
+                    target.setDirector(details.getDirector());
+                    target.setCastNames(details.getCastNamesJson());
+                    if (details.getCoverImgUrl() != null) target.setCoverUrl(details.getCoverImgUrl());
+                    Integer total = details.getTotalProgress();
+                    if (total != null && total <= 0) total = null;
+                    boolean series = Integer.valueOf(2).equals(details.getType());
+                    target.setKind(series ? "series" : "film");
+                    target.setEpisodeCount(series ? total : null);
+                    target.setDurationMinutes(series ? null : total);
+                });
         var result = new MovieReq();
         result.setTitle(work.getTitle());
         result.setUrl(subject.canonicalUrl());
@@ -430,14 +457,13 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
         return null;
     }
 
-    void ensureCoverUploaded(MovieReq res, boolean required) {
+    Runnable prepareCover(MovieReq res, boolean required) {
         if (StrUtil.isBlank(res.getCoverImgUrl()) || StrUtil.isNotBlank(res.getFileId())) {
-            return;
+            return null;
         }
         try {
-            var fileVO = fileService.uploadFromUrl(res.getCoverImgUrl(), AttachmentBizType.MOVIE);
-            res.setFileId(fileVO.getId());
-            log.info("封面图已上传至 MinIO: fileId={}", fileVO.getId());
+            var upload = fileService.prepareCover(res.getCoverImgUrl(), AttachmentBizType.MOVIE);
+            return () -> res.setFileId(upload.get().getId());
         } catch (IllegalArgumentException e) {
             if (required) {
                 throw e;
@@ -451,6 +477,7 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
             }
             log.warn("封面图上传 MinIO 失败，解析结果暂时保留原始 URL: {}", res.getCoverImgUrl(), e);
         }
+        return null;
     }
 
     /**

@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -84,18 +85,21 @@ public class AttachmentServiceImpl extends ServiceImpl<IAttachmentMapper,Attachm
     }
 
     @Override
-    @Transactional(rollbackFor=Exception.class)
-    public AttachmentVO uploadFromUrl(String url,AttachmentBizType type) {
+    public Supplier<AttachmentVO> prepareCover(String url, AttachmentBizType type) {
         if(type!=AttachmentBizType.MOVIE && type!=AttachmentBizType.READ_RECORD) throw new IllegalArgumentException("该业务请使用图片上传");
         long owner=StpUtil.getLoginIdAsLong();
         var source=sources.image(url,type,owner);
-        var object=storage.hold(source.getStorageObjectId());
-        var attachment=new AttachmentEntity(); attachment.fillCreateCommonField(owner);
-        attachment.setStorageObjectId(source.getStorageObjectId()); attachment.setExternalResourceId(source.getId());
-        attachment.setBizType(type.getBizType()); attachment.setIsPublic(0);
-        attachment.setFileName("cover."+object.getObjectKey().substring(object.getObjectKey().lastIndexOf('.')+1));
-        save(attachment);
-        return toVO(attachment);
+        return () -> storage.withObject(source.getStorageObjectId(), object -> {
+            var attachment = new AttachmentEntity();
+            attachment.fillCreateCommonField(owner);
+            attachment.setStorageObjectId(source.getStorageObjectId());
+            attachment.setExternalResourceId(source.getId());
+            attachment.setBizType(type.getBizType());
+            attachment.setIsPublic(0);
+            attachment.setFileName("cover." + object.getObjectKey().substring(object.getObjectKey().lastIndexOf('.') + 1));
+            save(attachment);
+            return toVO(attachment, object.getFileSize(), object.getContentType());
+        });
     }
 
     @Override

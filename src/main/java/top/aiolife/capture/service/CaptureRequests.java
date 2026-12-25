@@ -53,6 +53,7 @@ public class CaptureRequests {
         private final Instant expiresAt;
         private final JsonNode replay;
         private ObjectNode response;
+        private boolean bound;
 
         Attempt(String key, String pending, String hash, Instant expiresAt, JsonNode replay) {
             this.key = key;
@@ -66,6 +67,13 @@ public class CaptureRequests {
     public Attempt begin(long user, String scope, JsonNode request) {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("采集提交必须在事务中执行");
+        Attempt attempt = reserve(user, scope, request);
+        if (attempt.replay == null) bind(attempt);
+        return attempt;
+    }
+
+    /** 原生同步在准备图片之前预占，最终写入时才绑定事务回调。 */
+    Attempt reserve(long user, String scope, JsonNode request) {
         String requestKey = text(request, "idempotencyKey", true, 100);
         String key =
                 "aio:capture:request:v2:"
@@ -108,7 +116,12 @@ public class CaptureRequests {
                     Instant.parse(state.path("expiresAt").asString("")),
                     state.path("result"));
         }
-        Attempt attempt = new Attempt(key, serialized, hash, expiry, null);
+        return new Attempt(key, serialized, hash, expiry, null);
+    }
+
+    void bind(Attempt attempt) {
+        if (attempt.bound || !TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("采集请求必须绑定一次写入事务");
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
                     @Override
@@ -137,15 +150,23 @@ public class CaptureRequests {
 
                     @Override
                     public void afterCompletion(int status) {
-                        if (status != STATUS_ROLLED_BACK) return;
-                        try {
-                            redis.execute(REMOVE, List.of(attempt.key), attempt.pending);
-                        } catch (RuntimeException e) {
-                            log.warn("采集事务已回滚，但pending清理失败；重试将要求用户先核对");
-                        }
+                        if (status == STATUS_ROLLED_BACK) release(attempt);
                     }
                 });
-        return attempt;
+        attempt.bound = true;
+    }
+
+    /** 只清理尚未进入写入事务的预占。提交结果未知时必须保留 pending。 */
+    void releaseUnbound(Attempt attempt) {
+        if (!attempt.bound && attempt.pending != null) release(attempt);
+    }
+
+    private void release(Attempt attempt) {
+        try {
+            redis.execute(REMOVE, List.of(attempt.key), attempt.pending);
+        } catch (RuntimeException e) {
+            log.warn("采集未写入，但 pending 清理失败，重试将要求用户先核对");
+        }
     }
 
     private void markUnconfirmed(Attempt attempt) {

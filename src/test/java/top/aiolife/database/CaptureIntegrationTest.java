@@ -30,6 +30,8 @@ import top.aiolife.capture.service.DoubanSyncCoverService;
 import top.aiolife.capture.service.PurchaseCaptureService;
 import top.aiolife.capture.service.PurchaseSourceGuard;
 import top.aiolife.config.JsonConfig;
+import top.aiolife.config.RedissonConfig;
+import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.household.service.HouseholdService;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.mapper.IDeviceMapper;
@@ -68,6 +70,8 @@ import java.util.concurrent.TimeUnit;
         classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Import({
+    RedissonConfig.class,
+    DistributedLockExecutor.class,
     CaptureRequests.class,
     CaptureSecurity.class,
     DoubanCaptureService.class,

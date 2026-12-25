@@ -7,13 +7,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.util.FileContentPolicy;
 import top.aiolife.core.util.MinioUtil;
 import top.aiolife.record.enums.AttachmentBizType;
@@ -43,6 +44,8 @@ public class CreativeWorkService {
     private final ExternalResourceMapper sources;
     private final StorageObjectMapper objects;
     private final MinioUtil minio;
+    private final TransactionOperations transactions;
+    private final DistributedLockExecutor locks;
 
     public List<RankingOptionVO> rankings(String media) {
         if (!List.of("movie", "book").contains(media)) throw new IllegalArgumentException("榜单类型无效");
@@ -59,62 +62,82 @@ public class CreativeWorkService {
         return rows;
     }
 
-    private Long ensureSubject(Subject subject, MediaType expected) {
+    private CreativeWorkEntity findSubject(Subject subject, MediaType expected) {
         if (subject.mediaType() != expected) throw new IllegalArgumentException("条目与记录类型不一致");
         if (subject.subjectId().length() > 255) throw new IllegalArgumentException("外部条目ID过长");
-        boolean book = expected == MediaType.BOOK;
-        String type = expected.resourceType();
-        var work = works.findSubject(type, subject.subjectId());
-        if (work == null) {
-            works.register(IdWorker.getId(), type, subject.subjectId(), book ? "book" : "film");
-            work = works.findSubject(type, subject.subjectId());
-        }
-        return work.getId();
+        return works.findSubject(expected.resourceType(), subject.subjectId());
     }
 
-    /** 首次解析按作品行锁串行化。个人记录、导入表格及采集草稿均不能写入共享详情。 */
-    @Transactional
-    public CreativeWorkEntity resolve(Subject subject, MediaType expected, long owner, Consumer<CreativeWorkEntity> fetch) {
-        long id = ensureSubject(subject, expected);
-        var work = works.selectById(id);
-        if (work.getMetadataReadyTime() != null) return work;
-        work = works.lock(id);
-        if (work.getMetadataReadyTime() != null) return work;
-        fetch.accept(work);
-        var type = imageType(work);
-        if (work.getCoverUrl() != null) {
-            try {
-                images.identity(work.getCoverUrl(), type);
-            } catch (IllegalArgumentException unsupported) {
-                work.setCoverUrl(null);
-            }
+    private String workKey(Subject subject) {
+        return "douban:work:" + subject.mediaType().resourceType() + ":" + subject.subjectId();
+    }
+
+    private CreativeWorkEntity lockSubject(Subject subject) {
+        String type = subject.mediaType().resourceType();
+        var work = works.findSubject(type, subject.subjectId());
+        if (work == null) {
+            works.register(IdWorker.getId(), type, subject.subjectId(),
+                    subject.mediaType() == MediaType.BOOK ? "book" : "film");
+            work = works.findSubject(type, subject.subjectId());
         }
-        work.setMetadataReadyTime(LocalDateTime.now());
-        work.setUpdateTime(work.getMetadataReadyTime());
-        works.updateById(work);
-        if (work.getCoverUrl() != null) {
-            try {
-                images.image(work.getCoverUrl(), type, owner);
-            } catch (RuntimeException failure) {
-                log.warn("作品 {} 封面暂不可用", id);
+        return works.lock(work.getId());
+    }
+
+    /** 首次解析按作品串行。抓取时不占用数据库连接，写回时在行锁内再次确认。 */
+    public <T> CreativeWorkEntity resolve(Subject subject, MediaType expected, long owner,
+                                          Supplier<T> fetch, BiConsumer<CreativeWorkEntity, T> apply) {
+        var cached = findSubject(subject, expected);
+        if (cached != null && cached.getMetadataReadyTime() != null) return cached;
+        return locks.inOrder(workKey(subject), () -> {
+            var existing = findSubject(subject, expected);
+            if (existing != null && existing.getMetadataReadyTime() != null) return existing;
+            T details = fetch.get();
+            var work = transactions.execute(tx -> {
+                var current = lockSubject(subject);
+                if (current.getMetadataReadyTime() != null) return current;
+                apply.accept(current, details);
+                if (current.getCoverUrl() != null) {
+                    try {
+                        images.identity(current.getCoverUrl(), imageType(current));
+                    } catch (IllegalArgumentException unsupported) {
+                        current.setCoverUrl(null);
+                    }
+                }
+                current.setMetadataReadyTime(LocalDateTime.now());
+                current.setUpdateTime(current.getMetadataReadyTime());
+                works.updateById(current);
+                return current;
+            });
+            if (work.getCoverUrl() != null) {
+                try {
+                    images.image(work.getCoverUrl(), imageType(work), owner);
+                } catch (RuntimeException failure) {
+                    log.warn("作品 {} 封面暂不可用", work.getId());
+                }
             }
-        }
-        return work;
+            return work;
+        });
     }
 
     /** 补图只写共享封面来源，保留已经解析的作品资料和个人观影字段。 */
-    @Transactional
     public CreativeWorkEntity movieCoverSource(Subject subject, Supplier<String> fetchCover) {
-        long id = ensureSubject(subject, MediaType.MOVIE);
-        var work = works.lock(id);
-        if (work.getCoverUrl() == null) {
+        var existing = findSubject(subject, MediaType.MOVIE);
+        if (existing != null && existing.getCoverUrl() != null) return existing;
+        return locks.inOrder(workKey(subject), () -> {
+            var cached = findSubject(subject, MediaType.MOVIE);
+            if (cached != null && cached.getCoverUrl() != null) return cached;
             String url = fetchCover.get();
             images.identity(url, AttachmentBizType.MOVIE);
-            work.setCoverUrl(url);
-            work.setUpdateTime(LocalDateTime.now());
-            works.updateById(work);
-        }
-        return work;
+            return transactions.execute(tx -> {
+                var current = lockSubject(subject);
+                if (current.getCoverUrl() == null) {
+                    current.setCoverUrl(url);
+                    current.setUpdateTime(LocalDateTime.now());
+                    works.updateById(current);
+                }
+                return current;
+            });
+        });
     }
 
     public boolean detailsReady(Subject subject) {

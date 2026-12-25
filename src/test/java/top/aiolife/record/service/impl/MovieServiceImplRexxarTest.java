@@ -1,6 +1,7 @@
 package top.aiolife.record.service.impl;
 
 import tools.jackson.databind.json.JsonMapper;
+import org.springframework.transaction.support.TransactionOperations;
 import top.aiolife.record.service.RecordImageService;
 
 import tools.jackson.databind.JsonNode;
@@ -20,7 +21,7 @@ import static org.mockito.Mockito.when;
 class MovieServiceImplRexxarTest {
 
     private final IAttachmentService fileService = mock(IAttachmentService.class);
-    private final MovieServiceImpl movieService = new MovieServiceImpl(fileService, mock(RecordImageService.class));
+    private final MovieServiceImpl movieService = new MovieServiceImpl(fileService, mock(RecordImageService.class), TransactionOperations.withoutTransaction());
     private final JsonMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
     @Test
@@ -70,28 +71,28 @@ class MovieServiceImplRexxarTest {
     }
 
     @Test
-    void ensureCoverUploaded_上传成功后回填FileId() {
+    void prepareCover_上传成功后回填FileId() {
         MovieReq result = new MovieReq();
         result.setCoverImgUrl("https://img1.doubanio.com/cover.jpg");
         AttachmentVO file = new AttachmentVO();
         file.setId("cover-file-id");
-        when(fileService.uploadFromUrl(anyString(), any())).thenReturn(file);
+        when(fileService.prepareCover(anyString(), any())).thenReturn(() -> file);
 
-        movieService.ensureCoverUploaded(result, true);
+        movieService.prepareCover(result, true).run();
 
         assertEquals("cover-file-id", result.getFileId());
-        verify(fileService).uploadFromUrl(anyString(), any());
+        verify(fileService).prepareCover(anyString(), any());
     }
 
     @Test
-    void ensureCoverUploaded_保存阶段上传失败时不再静默忽略() {
+    void prepareCover_保存阶段上传失败时不再静默忽略() {
         MovieReq result = new MovieReq();
         result.setCoverImgUrl("https://img1.doubanio.com/cover.jpg");
-        when(fileService.uploadFromUrl(anyString(), any()))
+        when(fileService.prepareCover(anyString(), any()))
                 .thenThrow(new IllegalStateException("MinIO unavailable"));
 
         IllegalStateException exception = assertThrows(IllegalStateException.class,
-                () -> movieService.ensureCoverUploaded(result, true));
+                () -> movieService.prepareCover(result, true));
 
         assertEquals("封面图上传失败，请确认 MinIO 服务可用后重试", exception.getMessage());
     }

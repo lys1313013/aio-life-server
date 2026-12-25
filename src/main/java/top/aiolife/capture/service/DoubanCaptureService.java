@@ -1,25 +1,27 @@
 package top.aiolife.capture.service;
 
-import top.aiolife.record.service.CreativeWorkService;
-
 import static top.aiolife.capture.service.CaptureValues.*;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
+import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.pojo.entity.BaseEntity;
 import top.aiolife.record.mapper.IMovieMapper;
 import top.aiolife.record.mapper.ReadRecordMapper;
 import top.aiolife.record.pojo.entity.MovieEntity;
 import top.aiolife.record.enums.AttachmentBizType;
+import top.aiolife.record.service.CreativeWorkService;
 import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.pojo.entity.ReadRecordEntity;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
@@ -45,6 +47,8 @@ public class DoubanCaptureService {
     private final DoubanSyncCoverService syncCovers;
     private final RecordImageService images;
     private final CreativeWorkService works;
+    private final DistributedLockExecutor locks;
+    private final TransactionOperations transactions;
     private static final String[] EDITABLE = {
         "title",
         "author",
@@ -224,7 +228,6 @@ public class DoubanCaptureService {
     }
 
     /** 豆瓣原生标记确认成功后的原子状态同步；绝不以页面元数据覆盖已有个人记录。 */
-    @Transactional(rollbackFor = Exception.class)
     public JsonNode sync(long user, ObjectNode request) {
         fields(request, "url", "idempotencyKey", "status", "metadata");
         var subject = DoubanSubjectUrl.parse(text(request, "url", true, 2048));
@@ -235,10 +238,28 @@ public class DoubanCaptureService {
                         ? object(request.get("metadata"), "metadata")
                         : json.createObjectNode();
         fields(metadata, "title", "director", "type", "totalProgress", "coverImgUrl");
-        var attempt = requests.begin(user, "douban-native-sync", request);
+        var attempt = requests.reserve(user, "douban-native-sync", request);
         JsonNode replay = requests.replay(attempt);
         if (replay != null) return replay;
 
+        try {
+            String key = "capture:douban:sync:" + user + ":" + subject.subjectId();
+            return locks.inOrder(key, () -> {
+                var warnings = json.createArrayNode();
+                MovieEntity prepared = !"removed".equals(status) && sources.previewExisting(user, subject) == null
+                        ? prepareMovie(user, subject, status, metadata, warnings) : null;
+                return transactions.execute(tx -> {
+                    requests.bind(attempt);
+                    return writeSync(user, subject, status, prepared, warnings, attempt);
+                });
+            });
+        } finally {
+            requests.releaseUnbound(attempt);
+        }
+    }
+
+    private JsonNode writeSync(long user, DoubanSubjectUrl.Subject subject, String status,
+                               MovieEntity prepared, ArrayNode warnings, CaptureRequests.Attempt attempt) {
         MovieEntity movie = (MovieEntity) sources.lockExisting(user, subject);
         if ("removed".equals(status)) {
             if (movie != null) {
@@ -259,8 +280,13 @@ public class DoubanCaptureService {
             return requests.finish(attempt, result);
         }
         ProgressStatusEnum target = ProgressStatusEnum.fromCode(status);
-        var warnings = json.createArrayNode();
         String operation;
+        if (movie != null && prepared != null) {
+            // 其他录入入口抢先建档时只更新状态，保留个人封面。
+            if (prepared.getFileId() != null)
+                images.discardUnbound(user, AttachmentBizType.MOVIE, prepared.getFileId());
+            warnings.removeAll();
+        }
         if (movie != null && movie.getStatus() == target) {
             // 相同标记不重写进度或时间，也不重新解析页面、下载封面。
             operation = "unchanged";
@@ -285,49 +311,9 @@ public class DoubanCaptureService {
             // startDate保留历史开始日期；标题、类型、总进度、封面、评分及备注不参与更新。
             operation = "updated";
         } else {
-            ObjectNode draft = metadata.deepCopy();
-            if (!draft.hasNonNull("title") || draft.path("title").asString("").isBlank()) {
-                try {
-                    JsonNode parsed =
-                            json.valueToTree(movies.parseDoubanMetadata(subject.canonicalUrl()));
-                    for (String field :
-                            new String[] {
-                                "title", "director", "type", "totalProgress", "coverImgUrl"
-                            }) {
-                        if ((!draft.hasNonNull(field) || draft.path(field).asString("").isBlank())
-                                && parsed.hasNonNull(field)) {
-                            draft.set(field, parsed.get(field));
-                        }
-                    }
-                } catch (RuntimeException error) {
-                    warnings.add("影片元数据补充失败，请检查页面提取的信息");
-                }
-            }
-            movie = new MovieEntity();
-            movie.setUserId(user);
-            movie.setUrl(subject.canonicalUrl());
-            movie.setTitle(text(draft, "title", true, 255));
-            movie.setDirector(text(draft, "director", false, 100));
-            movie.setType(draft.hasNonNull("type") ? integer(draft, "type", 1, 5) : 1);
-            int total =
-                    draft.hasNonNull("totalProgress")
-                            ? integer(draft, "totalProgress", 0, 1000000)
-                            : 0;
-            movie.setTotalProgress(total);
-            movie.setStatus(target);
-            movie.setCurrentProgress(
-                    target == ProgressStatusEnum.COMPLETED && total > 0 ? total : 0);
-            if (target == ProgressStatusEnum.COMPLETED) movie.setFinishDate(LocalDate.now());
-            String cover = text(draft, "coverImgUrl", false, 2048);
-            if (cover != null && !cover.isBlank() && !works.detailsReady(subject)) {
-                try {
-                    movie.setFileId(syncCovers.upload(user, cover));
-                } catch (RuntimeException error) {
-                    warnings.add("状态已同步，封面暂不可用，可稍后在观影记录中补充");
-                }
-            } else {
-                warnings.add("状态已同步，页面未提供可用封面");
-            }
+            // 预查有记录但写入时已移除，不能用旧请求重新创建。
+            if (prepared == null) throw conflict("观影记录已变化，请重新同步");
+            movie = prepared;
             movie.fillCreateCommonField(user);
             movieMapper.insert(movie);
             images.replace(user, AttachmentBizType.MOVIE, movie.getId(), movie.getFileId());
@@ -340,6 +326,55 @@ public class DoubanCaptureService {
         result.put("status", status);
         if (!warnings.isEmpty()) result.set("warnings", warnings);
         return requests.finish(attempt, result);
+    }
+
+    private MovieEntity prepareMovie(long user, DoubanSubjectUrl.Subject subject, String status,
+                                     ObjectNode metadata, ArrayNode warnings) {
+        var target = ProgressStatusEnum.fromCode(status);
+        ObjectNode draft = metadata.deepCopy();
+        if (!draft.hasNonNull("title") || draft.path("title").asString("").isBlank()) {
+            try {
+                JsonNode parsed =
+                        json.valueToTree(movies.parseDoubanMetadata(subject.canonicalUrl()));
+                for (String field :
+                        new String[] {
+                            "title", "director", "type", "totalProgress", "coverImgUrl"
+                        }) {
+                    if ((!draft.hasNonNull(field) || draft.path(field).asString("").isBlank())
+                            && parsed.hasNonNull(field)) {
+                        draft.set(field, parsed.get(field));
+                    }
+                }
+            } catch (RuntimeException error) {
+                warnings.add("影片元数据补充失败，请检查页面提取的信息");
+            }
+        }
+        var movie = new MovieEntity();
+        movie.setUserId(user);
+        movie.setUrl(subject.canonicalUrl());
+        movie.setTitle(text(draft, "title", true, 255));
+        movie.setDirector(text(draft, "director", false, 100));
+        movie.setType(draft.hasNonNull("type") ? integer(draft, "type", 1, 5) : 1);
+        int total =
+                draft.hasNonNull("totalProgress")
+                        ? integer(draft, "totalProgress", 0, 1000000)
+                        : 0;
+        movie.setTotalProgress(total);
+        movie.setStatus(target);
+        movie.setCurrentProgress(
+                target == ProgressStatusEnum.COMPLETED && total > 0 ? total : 0);
+        if (target == ProgressStatusEnum.COMPLETED) movie.setFinishDate(LocalDate.now());
+        String cover = text(draft, "coverImgUrl", false, 2048);
+        if (cover != null && !cover.isBlank() && !works.detailsReady(subject)) {
+            try {
+                movie.setFileId(syncCovers.upload(user, cover));
+            } catch (RuntimeException error) {
+                warnings.add("状态已同步，封面暂不可用，可稍后在观影记录中补充");
+            }
+        } else {
+            warnings.add("状态已同步，页面未提供可用封面");
+        }
+        return movie;
     }
 
     private DoubanSubjectUrl.Subject subject(JsonNode req) {

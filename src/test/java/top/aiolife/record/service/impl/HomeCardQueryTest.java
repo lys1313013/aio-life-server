@@ -1,5 +1,6 @@
 package top.aiolife.record.service.impl;
 
+import org.springframework.transaction.support.TransactionOperations;
 import top.aiolife.record.service.RecordImageService;
 
 import cn.dev33.satoken.stp.StpUtil;
@@ -29,7 +30,7 @@ class HomeCardQueryTest {
     @Test
     void 阅读首页查询限定活跃状态并优先在读且顺序稳定() {
         init(ReadRecordEntity.class);
-        var service = spy(new ReadRecordServiceImpl(mock(IAttachmentService.class), mock(RecordImageService.class)));
+        var service = spy(new ReadRecordServiceImpl(mock(IAttachmentService.class), mock(RecordImageService.class), TransactionOperations.withoutTransaction()));
         ReflectionTestUtils.setField(service, "works", mock(CreativeWorkService.class));
         doAnswer(invocation -> {
             Page<ReadRecordEntity> page = invocation.getArgument(0);
@@ -51,7 +52,7 @@ class HomeCardQueryTest {
     @Test
     void 观影首页查询限定活跃状态并优先在看且顺序稳定() {
         init(MovieEntity.class);
-        var service = spy(new MovieServiceImpl(mock(IAttachmentService.class), mock(RecordImageService.class)));
+        var service = spy(new MovieServiceImpl(mock(IAttachmentService.class), mock(RecordImageService.class), TransactionOperations.withoutTransaction()));
         ReflectionTestUtils.setField(service, "works", mock(CreativeWorkService.class));
         doAnswer(invocation -> {
             Page<MovieEntity> page = invocation.getArgument(0);
@@ -73,7 +74,7 @@ class HomeCardQueryTest {
     @Test
     void 观影默认列表保持原有状态顺序并增加稳定ID兜底() {
         init(MovieEntity.class);
-        var service = spy(new MovieServiceImpl(mock(IAttachmentService.class), mock(RecordImageService.class)));
+        var service = spy(new MovieServiceImpl(mock(IAttachmentService.class), mock(RecordImageService.class), TransactionOperations.withoutTransaction()));
         ReflectionTestUtils.setField(service, "works", mock(CreativeWorkService.class));
         doAnswer(invocation -> {
             Page<MovieEntity> page = invocation.getArgument(0);

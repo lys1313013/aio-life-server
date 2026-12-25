@@ -1,5 +1,6 @@
 package top.aiolife.core.lock;
 
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -7,16 +8,27 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** 非阻塞分布式互斥；不指定租期，由 Redisson watchdog 续期。 */
+/** 分布式互斥；不指定租期，由 Redisson watchdog 续期。 */
 @Component
 @RequiredArgsConstructor
 public class DistributedLockExecutor {
 
     private final RedissonClient redissonClient;
 
-    /** 只观察当前锁状态，不占用锁。需要互斥的操作仍须使用 tryRun。 */
+    /** 只观察当前锁状态，不占用锁。需要互斥的操作应直接获取锁。 */
     public boolean isLocked(String key) {
         return redissonClient.getLock(key).isLocked();
+    }
+
+    /** 在事务外排队，按同一业务键串行执行准备和提交，等待期间不借用数据库连接。 */
+    public <T> T inOrder(String key, Supplier<T> action) {
+        RLock lock = redissonClient.getFairLock(key);
+        lock.lock();
+        try {
+            return action.get();
+        } finally {
+            unlockIfOwned(lock);
+        }
     }
 
     public boolean tryRun(String key, Runnable action) {

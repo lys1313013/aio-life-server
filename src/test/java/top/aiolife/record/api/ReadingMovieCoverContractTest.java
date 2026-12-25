@@ -21,6 +21,7 @@ import top.aiolife.record.pojo.req.MovieReq;
 import top.aiolife.record.pojo.req.ReadRecordReq;
 import top.aiolife.record.pojo.vo.AttachmentVO;
 import top.aiolife.record.service.IAttachmentService;
+import org.springframework.transaction.support.TransactionOperations;
 import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.service.impl.MovieServiceImpl;
 import top.aiolife.record.service.impl.ReadRecordServiceImpl;
@@ -91,7 +92,7 @@ class ReadingMovieCoverContractTest {
     void 仅提供图片地址时绑定导入的文件(AttachmentBizType type) throws Exception {
         var uploaded = new AttachmentVO();
         uploaded.setId(FILE_ID);
-        when(files.uploadFromUrl(COVER_URL, type)).thenReturn(uploaded);
+        when(files.prepareCover(COVER_URL, type)).thenReturn(() -> uploaded);
         update(type, """
                 {"id":"2","coverImgUrl":"%s"}
                 """.formatted(COVER_URL));
@@ -102,7 +103,7 @@ class ReadingMovieCoverContractTest {
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
             if (type == AttachmentBizType.MOVIE) {
-                var service = spy(new MovieServiceImpl(files, images));
+                var service = spy(new MovieServiceImpl(files, images, TransactionOperations.withoutTransaction()));
                 var entity = new MovieEntity();
                 entity.setId(2L);
                 entity.setUserId(1L);
@@ -111,7 +112,7 @@ class ReadingMovieCoverContractTest {
                 service.updateRecord(json.readValue(body, MovieReq.class));
                 verify(service).update(any(MovieEntity.class), any());
             } else {
-                var service = spy(new ReadRecordServiceImpl(files, images));
+                var service = spy(new ReadRecordServiceImpl(files, images, TransactionOperations.withoutTransaction()));
                 var entity = new ReadRecordEntity();
                 entity.setId(2L);
                 entity.setUserId(1L);

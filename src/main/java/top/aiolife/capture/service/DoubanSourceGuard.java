@@ -58,6 +58,12 @@ public class DoubanSourceGuard {
         return existing;
     }
 
+    /** 耗时准备之前先检查用户。最终写入必须再调用 lockExisting。 */
+    public BaseEntity previewExisting(long user, DoubanSubjectUrl.Subject subject) {
+        if (users.selectById(user) == null) throw CaptureValues.missing();
+        return find(user, subject, false);
+    }
+
     private void lockUser(long user) {
         if (users.selectForAuthUpdate(user) == null) throw CaptureValues.missing();
     }

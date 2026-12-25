@@ -94,17 +94,17 @@ public class ExternalResourceService {
                 ?downloader.downloadDouban(douban.validate(source.getSourceUrl())):downloader.download(source.getSourceUrl());
             var image=FileContentPolicy.requireImage(bytes);
             phase="STORE";
-            transactions.executeWithoutResult(status -> {
+            storage.uploadRemote(bytes, image, upload -> transactions.executeWithoutResult(status -> {
                 var claimed=sources.lockClaim(id,token);
                 if(claimed==null) return;
-                var object=storage.store(bytes,claimed.getCreateUser(),image);
+                var object=storage.publish(upload,claimed.getCreateUser());
                 sources.update(null,new LambdaUpdateWrapper<ExternalResourceEntity>().eq(ExternalResourceEntity::getId,id)
                     .set(ExternalResourceEntity::getStorageObjectId,object.getId()).set(ExternalResourceEntity::getState,"READY")
                     .set(ExternalResourceEntity::getAttempts,0).set(ExternalResourceEntity::getFetchedAt,LocalDateTime.now())
                     .set(ExternalResourceEntity::getErrorCode,null).set(ExternalResourceEntity::getNextAttemptAt,null)
                     .set(ExternalResourceEntity::getLeaseToken,null).set(ExternalResourceEntity::getLeaseUntil,null)
                     .set(ExternalResourceEntity::getUpdateTime,LocalDateTime.now()));
-            });
+            }));
         } catch(Exception exception) {
             String error=failureCode(phase,exception);
             transactions.executeWithoutResult(status -> {

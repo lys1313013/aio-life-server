@@ -1,5 +1,6 @@
 package top.aiolife.record.service.impl;
 
+import org.springframework.transaction.support.TransactionOperations;
 import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.service.VideoCoverDownloader;
 import top.aiolife.record.service.ExternalResourceService;
@@ -82,39 +83,39 @@ class CoverUploadSecurityTest {
     }
 
     @Test
-    void ensureCoverUploaded_自定义FileId不触发远程抓取() {
+    void prepareCover_自定义FileId不触发远程抓取() {
         var uploader = mock(IAttachmentService.class);
         var movie = new MovieReq();
         movie.setFileId("uploaded-movie-id");
         movie.setCoverImgUrl("https://example.com/legacy-cover.jpg");
-        new MovieServiceImpl(uploader, org.mockito.Mockito.mock(RecordImageService.class)).ensureCoverUploaded(movie, true);
+        new MovieServiceImpl(uploader, org.mockito.Mockito.mock(RecordImageService.class), TransactionOperations.withoutTransaction()).prepareCover(movie, true);
         var read = new ReadRecordReq();
         read.setFileId("uploaded-read-id");
         read.setCoverImgUrl("https://example.com/legacy-cover.jpg");
-        ReflectionTestUtils.invokeMethod(new ReadRecordServiceImpl(uploader, org.mockito.Mockito.mock(RecordImageService.class)), "ensureCoverUploaded", read, true);
+        ReflectionTestUtils.invokeMethod(new ReadRecordServiceImpl(uploader, org.mockito.Mockito.mock(RecordImageService.class), TransactionOperations.withoutTransaction()), "prepareCover", read, true);
         verifyNoInteractions(uploader);
         assertEquals("uploaded-movie-id", movie.getFileId());
         assertEquals("uploaded-read-id", read.getFileId());
     }
 
     @Test
-    void ensureCoverUploaded_安全拒绝不会被包装成Minio故障且解析不回填危险URL() {
+    void prepareCover_安全拒绝不会被包装成Minio故障且解析不回填危险URL() {
         var uploader = mock(IAttachmentService.class);
         var error = new IllegalArgumentException("自定义封面请上传图片");
-        when(uploader.uploadFromUrl(anyString(), any())).thenThrow(error);
-        var movieService = new MovieServiceImpl(uploader, org.mockito.Mockito.mock(RecordImageService.class));
+        when(uploader.prepareCover(anyString(), any())).thenThrow(error);
+        var movieService = new MovieServiceImpl(uploader, org.mockito.Mockito.mock(RecordImageService.class), TransactionOperations.withoutTransaction());
         var movie = new MovieReq();
         movie.setCoverImgUrl("https://127.0.0.1/cover.jpg");
         assertSame(error, assertThrows(IllegalArgumentException.class,
-                () -> movieService.ensureCoverUploaded(movie, true)));
-        movieService.ensureCoverUploaded(movie, false);
+                () -> movieService.prepareCover(movie, true)));
+        movieService.prepareCover(movie, false);
         assertNull(movie.getCoverImgUrl());
-        var readService = new ReadRecordServiceImpl(uploader, org.mockito.Mockito.mock(RecordImageService.class));
+        var readService = new ReadRecordServiceImpl(uploader, org.mockito.Mockito.mock(RecordImageService.class), TransactionOperations.withoutTransaction());
         var read = new ReadRecordReq();
         read.setCoverImgUrl("https://127.0.0.1/cover.jpg");
         assertSame(error, assertThrows(IllegalArgumentException.class,
-                () -> ReflectionTestUtils.invokeMethod(readService, "ensureCoverUploaded", read, true)));
-        ReflectionTestUtils.invokeMethod(readService, "ensureCoverUploaded", read, false);
+                () -> ReflectionTestUtils.invokeMethod(readService, "prepareCover", read, true)));
+        ReflectionTestUtils.invokeMethod(readService, "prepareCover", read, false);
         assertNull(read.getCoverImgUrl());
     }
 }

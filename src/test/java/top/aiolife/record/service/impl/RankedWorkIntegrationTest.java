@@ -165,13 +165,13 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
     @Test
     void 首次可信详情入库后同一外部身份复用() {
         var subject = DoubanSubjectUrl.parse("https://movie.douban.com/subject/90000123456/");
-        var first = catalog.resolve(subject, subject.mediaType(), TEST_USER_ID, work -> {
+        var first = catalog.resolve(subject, subject.mediaType(), TEST_USER_ID, () -> "测试剧集", (work, title) -> {
             work.setKind("series");
-            work.setTitle("测试剧集");
+            work.setTitle(title);
             work.setEpisodeCount(12);
         });
         var second = catalog.resolve(subject, subject.mediaType(), TEST_USER_ID + 1,
-                work -> fail("重复解析试图查询外部详情"));
+                () -> fail("重复解析试图查询外部详情"), (work, details) -> fail("不应改写已有详情"));
         assertEquals(first.getId(), second.getId());
         assertNotNull(second.getMetadataReadyTime());
         try (var network = mockStatic(Jsoup.class)) {
