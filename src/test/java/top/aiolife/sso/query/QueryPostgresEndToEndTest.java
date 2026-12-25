@@ -35,14 +35,14 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 显式启动隔离测试栈后执行：真实 AIO Life → Java 网关 → Hasura → PostgreSQL Connector → PostgreSQL。 */
+/** 显式启动隔离测试栈后执行：真实 AIO Life 鉴权和独立 Query 只读 PostgreSQL 查询。 */
 @EnabledIfEnvironmentVariable(named = "AIO_QUERY_E2E", matches = "1")
 @ActiveProfiles("test")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @SpringBootTest(classes = AioLifeMain.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "aio.life.neo4j.enabled=false", "aio.life.query-access.enabled=true",
         "aio.life.query-access.service-key=fixture-service-key-at-least-32-characters"})
-class QueryHasuraEndToEndTest {
+class QueryPostgresEndToEndTest {
     @LocalServerPort int port;
     @Autowired ObjectMapper json;
     @Autowired UserMapper users;
@@ -73,10 +73,11 @@ class QueryHasuraEndToEndTest {
         env.put("AIO_QUERY_PORT", Integer.toString(gatewayPort));
         env.put("AIO_QUERY_MANAGEMENT_PORT", "0");
         env.put("AIO_QUERY_ACCESS_URL", "http://127.0.0.1:" + port + "/api/internal/query/access/check-token");
-        env.put("AIO_QUERY_HASURA_URL", System.getenv().getOrDefault("AIO_QUERY_TEST_HASURA_URL", "http://127.0.0.1:45682/graphql"));
+        env.put("AIO_QUERY_DATABASE_URL", System.getenv("AIO_QUERY_TEST_DATABASE_URL"));
+        env.put("AIO_QUERY_REDIS_HOST", "127.0.0.1");
+        env.put("AIO_QUERY_REDIS_PASSWORD", "");
         env.put("AIO_QUERY_REDIS_PORT", System.getenv().getOrDefault("AIO_LIFE_REDIS_PORT", "6379"));
         env.put("AIO_QUERY_SERVICE_KEY", "fixture-service-key-at-least-32-characters");
-        env.put("AIO_QUERY_WEBHOOK_KEY", "fixture-webhook-key-at-least-32-characters");
         env.put("AIO_QUERY_AUDIT_DIRECTORY", output.resolve("audit").toAbsolutePath().toString());
         gateway = process.redirectErrorStream(true).redirectOutput(output.resolve("gateway.log").toFile()).start();
         boolean ready = false;
@@ -164,8 +165,12 @@ class QueryHasuraEndToEndTest {
         }
         String otherUser = where.replace("}}", "},userId:{_eq:\"" + userIds.get(1) + "\"}}");
         assertTrue(result(tokenA, "query Q { timeRecords(" + otherUser + "){id userId} }").path("timeRecords").isEmpty());
-        var directly = call("POST", System.getenv().getOrDefault("AIO_QUERY_TEST_HASURA_URL", "http://127.0.0.1:45682/graphql"), tokenA, Map.of("query", details));
-        assertTrue(directly.statusCode() != 200 || json.readTree(directly.body()).has("errors"), "登录凭据不能直接访问 Hasura");
+        var graphql = call("POST", gatewayUrl + "/graphql", tokenA, Map.of("query", details));
+        assertEquals(200, graphql.statusCode(), graphql.body());
+        assertEquals(a, json.readTree(graphql.body()).at("/data/timeRecords"));
+        var deleted = where.replace("}}", "},isDeleted:{_eq:1}}");
+        assertEquals("0", result(tokenA, "query Q { timeRecordStats(" + deleted + "){count} }")
+                .at("/timeRecordStats/count").stringValue());
         // MCP 与 REST 共用真实查询链；不使用测试模拟响应。
         assertEquals(401, mcp(null, "tools/list", Map.of()).statusCode());
         var initialized = rpc(tokenA, "initialize", Map.of("protocolVersion", "2025-06-18", "capabilities", Map.of(),

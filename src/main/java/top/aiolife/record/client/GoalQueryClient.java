@@ -12,7 +12,7 @@ import top.aiolife.record.config.GoalProgressProperties;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** 仅向部署指定 Query 网关转发当前请求凭据，禁止直接调用 Hasura 管理入口。 */
+/** 仅向部署指定的独立 Query 服务转发当前请求凭据。 */
 @Component
 @RequiredArgsConstructor
 public class GoalQueryClient {
