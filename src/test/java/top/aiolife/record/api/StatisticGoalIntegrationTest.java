@@ -136,6 +136,40 @@ class StatisticGoalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void 阅读时长_先筛单次时长再按日累计_累计达标与单次达标分别计数() {
+        jdbc.update("INSERT INTO time_tracker_category(id,user_id,name) VALUES (87650888,?,'阅读')", USER);
+        // 周一 25 + 15，周二 10 + 20，周三 30。另有他人、已删除、跨周和夹具中的无分类记录。
+        jdbc.update("""
+                INSERT INTO time_record(id,user_id,date,category_id,start_minute,end_minute,duration_minutes,is_deleted)
+                VALUES (87651001,87650601,'2026-06-01',87650888,480,504,25,0),
+                       (87651002,87650601,'2026-06-01',87650888,600,614,15,0),
+                       (87651003,87650601,'2026-06-02',87650888,480,489,10,0),
+                       (87651004,87650601,'2026-06-02',87650888,600,619,20,0),
+                       (87651005,87650601,'2026-06-03',87650888,480,509,30,0),
+                       (87651006,87650602,'2026-06-04',87650888,480,539,60,0),
+                       (87651007,87650601,'2026-06-05',87650888,480,539,60,1),
+                       (87651008,87650601,'2026-06-08',87650888,480,539,60,0)
+                """);
+        var reading = new StatisticFilterReq("category", "eq", "87650888");
+        var total = new StatisticMeasureReq("time_activity", "duration", "sum", List.of(reading));
+        var single = new StatisticMeasureReq("time_activity", "duration", "max", List.of(reading));
+        var eligible = new StatisticMeasureReq("time_activity", "duration", "sum",
+                List.of(reading, new StatisticFilterReq("duration", "gte", "20")));
+
+        assertEquals(100, queries.query(USER, query(total)).value().intValueExact());
+        var filtered = queries.query(USER, query(eligible));
+        assertEquals(List.of(25, 20, 30), filtered.days().stream().map(day -> day.value().intValueExact()).toList());
+        assertEquals(3, qualifyingDays(total));
+        assertEquals(1, qualifyingDays(single));
+        assertEquals(1, qualifyingDays(eligible));
+    }
+
+    private int qualifyingDays(StatisticMeasureReq measure) {
+        var daily = new StatisticQueryReq(measure, MONDAY, MONDAY.plusDays(6), "day", BigDecimal.valueOf(30));
+        return queries.query(USER, daily).value().intValueExact();
+    }
+
+    @Test
     void 运动数量限制单个二级项目_整组仍可统计记录数和天数() {
         jdbc.update("INSERT INTO user_dict_data (id,user_id,dict_type,dict_label,parent_id,extra_data) "
                 + "VALUES (9007199254740993124,87650601,'exercise_type','计时运动',9007199254740993122,?::jsonb)",
