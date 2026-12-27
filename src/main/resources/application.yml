@@ -46,7 +46,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 10MB
-      max-request-size: 10MB
+      max-request-size: 11MB # 为 10 MiB 文件的 multipart 边界和表单字段预留空间
   datasource:
     username: ${AIO_LIFE_DB_USERNAME:aio_life}
     password: ${AIO_LIFE_DB_PASSWORD:root}
