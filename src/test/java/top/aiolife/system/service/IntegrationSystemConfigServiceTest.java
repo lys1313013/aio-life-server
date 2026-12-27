@@ -1,5 +1,6 @@
 package top.aiolife.system.service;
 
+import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.config.JsonConfig;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -56,7 +57,8 @@ class IntegrationSystemConfigServiceTest {
         defaults.getMbti().setApiKey("environment-secret");
         defaults.getMbti().setBaseUrl("https://old.example.com");
         var registry = new SystemConfigServiceImpl(mapper, mock(WechatSystemConfigService.class), service,
-                mock(FootprintMapConfigService.class), mock(FootprintTencentConfigService.class));
+                mock(FootprintMapConfigService.class), mock(FootprintTencentConfigService.class),
+                mock(FeedbackRecipients.class));
         assertEquals(1, registry.list("mbti.").size());
         assertEquals("environment-secret", service.mbti().apiKey());
         SystemConfigUpdateReq update = new SystemConfigUpdateReq();

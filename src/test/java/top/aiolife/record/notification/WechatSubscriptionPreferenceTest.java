@@ -1,5 +1,6 @@
 package top.aiolife.record.notification;
 
+import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.config.JsonConfig;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,8 @@ class WechatSubscriptionPreferenceTest {
     private final FeishuNotificationServiceImpl service = new FeishuNotificationServiceImpl(
             mock(NotificationChannelConfigMapper.class), preferences, mock(NotificationDeliveryMapper.class),
             mock(NotificationCryptoService.class), mock(FeishuAppClient.class), JsonMapper.builderWithJackson2Defaults().build(),
-            mock(DistributedLockExecutor.class), mock(DataSourceTransactionManager.class));
+            mock(DistributedLockExecutor.class), mock(DataSourceTransactionManager.class),
+                mock(FeedbackRecipients.class));
 
     @Test void 空数组恢复默认但缺少列表或开关不得覆盖偏好() throws Exception {
         var json = JsonConfig.apiMapper();

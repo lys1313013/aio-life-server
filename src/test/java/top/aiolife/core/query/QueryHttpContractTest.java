@@ -20,7 +20,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.core.exception.ExceptionHandle;
+import top.aiolife.feedback.api.FeedbackAdminController;
 import top.aiolife.feedback.api.FeedbackController;
+import top.aiolife.feedback.service.IFeedbackService;
 import top.aiolife.feedback.pojo.query.FeedbackAdminQuery;
 import top.aiolife.record.api.*;
 import top.aiolife.record.enums.LedgerSort;
@@ -100,6 +102,30 @@ class QueryHttpContractTest {
             mvc.perform(getRequest).andExpect(status().isOk());
         }
         assertEquals(1, mockingDetails(controller).getInvocations().size());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 管理员反馈分页保留平铺筛选条件() throws Exception {
+        var service = mock(IFeedbackService.class);
+        mvc(new FeedbackAdminController(service)).perform(get("/feedback/admin/list")
+                        .param("page", "3").param("pageSize", "20")
+                        .param("status", "PENDING").param("feedbackType", "BUG")
+                        .param("keyword", "同步").param("userId", "123")
+                        .param("startTime", "2026-01-01 00:00:00").param("endTime", "2026-02-01 00:00:00"))
+                .andExpect(status().isOk());
+        ArgumentCaptor<CommonQuery<FeedbackAdminQuery>> captor = ArgumentCaptor.forClass(CommonQuery.class);
+        verify(service).listAdmin(captor.capture());
+        var query = captor.getValue();
+        assertEquals(3, query.getPage());
+        assertEquals(20, query.getPageSize());
+        var filters = query.getCondition();
+        assertEquals("PENDING", filters.getStatus());
+        assertEquals("BUG", filters.getFeedbackType());
+        assertEquals("同步", filters.getKeyword());
+        assertEquals(123L, filters.getUserId());
+        assertEquals("2026-01-01 00:00:00", filters.getStartTime());
+        assertEquals("2026-02-01 00:00:00", filters.getEndTime());
     }
 
     @Test

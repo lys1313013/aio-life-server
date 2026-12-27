@@ -1,5 +1,6 @@
 package top.aiolife.system.service;
 
+import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.config.JsonConfig;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
@@ -78,7 +79,8 @@ class ConfigUpdateFieldsTest {
     @Test void 普通配置省略拒绝且显式空值清空() throws Exception {
         var service = new SystemConfigServiceImpl(session.getMapper(ISystemConfigMapper.class),
                 mock(WechatSystemConfigService.class), mock(IntegrationSystemConfigService.class),
-                mock(FootprintMapConfigService.class), mock(FootprintTencentConfigService.class));
+                mock(FootprintMapConfigService.class), mock(FootprintTencentConfigService.class),
+                mock(FeedbackRecipients.class));
         var missing = json.readValue("{}", SystemConfigUpdateReq.class);
         assertThrows(IllegalArgumentException.class, () -> service.update("test", missing, 7L));
         assertEquals("before", service.getValueByKey("test"));
@@ -93,7 +95,8 @@ class ConfigUpdateFieldsTest {
         when(crypto.decrypt("mock")).thenReturn("fixture");
         var service = new FeishuNotificationServiceImpl(session.getMapper(NotificationChannelConfigMapper.class),
                 mock(NotificationPreferenceMapper.class), mock(NotificationDeliveryMapper.class), crypto,
-                mock(FeishuAppClient.class), json, mock(DistributedLockExecutor.class), mock(DataSourceTransactionManager.class));
+                mock(FeishuAppClient.class), json, mock(DistributedLockExecutor.class), mock(DataSourceTransactionManager.class),
+                mock(FeedbackRecipients.class));
         var unchanged = service.saveConfig(7L, json.readValue("{\"appId\":\"fixture\"}", FeishuChannelSaveReq.class));
         assertEquals(1, unchanged.getIsEnabled());
         assertEquals("原接收人", unchanged.getReceiverName());

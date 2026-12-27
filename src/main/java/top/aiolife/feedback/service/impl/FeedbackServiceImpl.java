@@ -5,8 +5,6 @@ import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.query.QueryOrder;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,7 +27,9 @@ import top.aiolife.feedback.pojo.vo.AdminUserVO;
 import top.aiolife.feedback.pojo.vo.FeedbackCommentVO;
 import top.aiolife.feedback.pojo.vo.FeedbackDetailVO;
 import top.aiolife.feedback.pojo.vo.FeedbackVO;
+import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.feedback.service.IFeedbackService;
+import top.aiolife.record.notification.NotificationBizType;
 import top.aiolife.record.notification.SystemNotificationSender;
 import top.aiolife.record.notification.NotificationRequest;
 import top.aiolife.record.pojo.vo.AttachmentVO;
@@ -37,15 +37,10 @@ import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.record.service.FeishuNotificationService;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
-import top.aiolife.system.service.ISystemConfigService;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * 反馈服务实现
@@ -62,16 +57,14 @@ public class FeedbackServiceImpl implements IFeedbackService {
     private static final int SUMMARY_LENGTH = 80;
     private static final String BIZ_TYPE_FEEDBACK = "feedback";
     private static final String BIZ_TYPE_COMMENT = "feedback_comment";
-    private static final String NOTIFY_ADMIN_IDS_KEY = "feedback.notify_admin_ids";
 
     private final FeedbackMapper feedbackMapper;
     private final FeedbackCommentMapper commentMapper;
     private final IAttachmentService fileService;
-    private final ISystemConfigService systemConfigService;
+    private final FeedbackRecipients recipients;
     private final SystemNotificationSender notificationSender;
     private final FeishuNotificationService feishuNotificationService;
     private final UserMapper userMapper;
-    private final ObjectMapper objectMapper;
 
     // ========================= 用户侧 =========================
 
@@ -270,59 +263,32 @@ public class FeedbackServiceImpl implements IFeedbackService {
 
     @Override
     public List<AdminUserVO> listAdminUsers() {
-        return userMapper.selectList(new LambdaQueryWrapper<UserEntity>()
-                        .like(UserEntity::getRole, "admin")
-                        .eq(UserEntity::getIsDeleted, 0)
-                        .orderByAsc(UserEntity::getId))
-                .stream().map(user -> {
-                    AdminUserVO vo = new AdminUserVO();
-                    vo.setId(String.valueOf(user.getId()));
-                    vo.setUsername(user.getUsername());
-                    vo.setNickname(user.getNickname());
-                    return vo;
-                }).toList();
+        return recipients.candidates().stream().map(user -> {
+            AdminUserVO vo = new AdminUserVO();
+            vo.setId(String.valueOf(user.getId()));
+            vo.setUsername(user.getUsername());
+            vo.setNickname(user.getNickname());
+            return vo;
+        }).toList();
     }
 
-    // ========================= 通知 =========================
-
-    /**
-     * 通知管理员：有新反馈 / 新评论
-     */
+    /** 新反馈和追加评论只发送给名单中的现任管理员，跳过提交人。 */
     private void notifyAdmins(long fromUserId, long feedbackId, String eventKey, String feedbackTitle) {
         try {
-            String json = systemConfigService.getValueByKey(NOTIFY_ADMIN_IDS_KEY);
-            if (!StringUtils.hasText(json)) {
-                return;
-            }
-            List<String> adminIds = objectMapper.readValue(json, new TypeReference<List<String>>() {});
-            if (adminIds.isEmpty()) {
-                return;
-            }
-
-            String fromName = getUserName(fromUserId);
+            List<UserEntity> admins = recipients.current();
+            if (admins.isEmpty()) return;
             String title = "新反馈通知：" + feedbackTitle;
-            String content = fromName + " 提交了新的反馈，请及时查看。";
-
-            for (String adminIdStr : adminIds) {
+            String content = getUserName(fromUserId) + " 提交了新的反馈，请及时查看。";
+            for (UserEntity admin : admins) {
+                long adminId = admin.getId();
+                if (adminId == fromUserId) continue;
                 try {
-                    long adminId = Long.parseLong(adminIdStr);
-                    if (adminId == fromUserId) {
-                        continue; // 不通知自己
-                    }
-                    UserEntity admin = userMapper.selectById(adminId);
-                    if (admin != null && admin.getIsDeleted() == 0) {
-                        notificationSender.send(admin, title, content, content);
-                        feishuNotificationService.sendIfEnabled(new NotificationRequest(
-                                adminId,
-                                "FEEDBACK_ADMIN",
-                                title,
-                                content,
-                                null,
-                                "feedback:" + feedbackId + ":" + eventKey + ":" + adminId
-                        ));
-                    }
+                    notificationSender.send(admin, title, content, content);
+                    feishuNotificationService.sendIfEnabled(new NotificationRequest(
+                            adminId, NotificationBizType.FEEDBACK_ADMIN.name(), title, content, null,
+                            "feedback:" + feedbackId + ":" + eventKey + ":" + adminId));
                 } catch (Exception e) {
-                    log.warn("通知管理员 {} 失败", adminIdStr, e);
+                    log.warn("通知管理员 {} 失败", adminId, e);
                 }
             }
         } catch (Exception e) {

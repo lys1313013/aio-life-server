@@ -15,6 +15,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.redis.RedisUtil;
+import top.aiolife.core.util.LogSafeException;
+import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.record.mapper.NotificationChannelConfigMapper;
 import top.aiolife.record.mapper.NotificationDeliveryMapper;
 import top.aiolife.record.mapper.NotificationPreferenceMapper;
@@ -38,6 +40,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -48,8 +51,22 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class FeishuNotificationServiceImpl implements FeishuNotificationService {
 
+    /** 接收端与正文一起加密。旧载荷没有绑定信息时禁止猜测收件人。 */
+    private record PendingMessage(Long configId, String appId, String openId, NotificationRequest request) {
+        boolean matches(NotificationChannelConfigEntity config, NotificationDeliveryEntity delivery) {
+            return configId != null && configId.equals(config.getId())
+                    && StringUtils.hasText(appId) && appId.equals(config.getAppId())
+                    && StringUtils.hasText(openId) && openId.equals(config.getReceiverOpenId())
+                    && request != null && Objects.equals(delivery.getUserId(), request.receiverUserId())
+                    && Objects.equals(delivery.getBizType(), request.bizType())
+                    && Objects.equals(delivery.getDedupKey(), request.dedupKey());
+        }
+    }
+
     private static final String CHANNEL = "FEISHU";
     private static final String STATUS_PENDING = "PENDING";
+    private static final String STATUS_SENDING = "SENDING";
+    private static final int SEND_LEASE_MINUTES = 5;
     private static final String STATUS_SUCCESS = "SUCCESS";
     private static final String STATUS_RETRY = "RETRY";
     private static final String STATUS_FAILED = "FAILED";
@@ -64,6 +81,7 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
     private final ObjectMapper objectMapper;
     private final DistributedLockExecutor locks;
     private final DataSourceTransactionManager transactionManager;
+    private final FeedbackRecipients feedbackRecipients;
     @Autowired(required = false)
     private RedisUtil redisUtil;
 
@@ -181,7 +199,11 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
                             NotificationChannelConfigEntity::getIsEnabled, entity.getIsEnabled())
                     .set(NotificationChannelConfigEntity::getUpdateUser, userId)
                     .set(NotificationChannelConfigEntity::getUpdateTime, entity.getUpdateTime());
-            if (configMapper.update(null, update) != 1) throw new IllegalArgumentException("渠道配置已变化，请刷新重试");
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                if (configMapper.update(null, update) != 1) throw new IllegalArgumentException("渠道配置已变化，请刷新重试");
+                // 即使稍后重新绑回原接收人，也不恢复本次解绑前的投递。
+                if (saveReceiver) cancelPending(userId);
+            });
         }
         return getConfig(userId);
     }
@@ -217,8 +239,23 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
         }
     }
 
+    private void cancelPending(long userId) {
+        deliveryMapper.update(null, new LambdaUpdateWrapper<NotificationDeliveryEntity>()
+                .eq(NotificationDeliveryEntity::getUserId, userId)
+                .eq(NotificationDeliveryEntity::getChannel, CHANNEL)
+                .in(NotificationDeliveryEntity::getStatus, STATUS_PENDING, STATUS_RETRY, STATUS_SENDING)
+                .set(NotificationDeliveryEntity::getStatus, STATUS_FAILED)
+                .set(NotificationDeliveryEntity::getProviderCode, "RECIPIENT_CHANGED")
+                .set(NotificationDeliveryEntity::getErrorMessage, "飞书接收人已变更")
+                .set(NotificationDeliveryEntity::getNextRetryTime, null)
+                .set(NotificationDeliveryEntity::getUpdateTime, LocalDateTime.now())
+                .set(NotificationDeliveryEntity::getUpdateUser, userId));
+    }
+
     @Override
+    @Transactional
     public void deleteConfig(long userId) {
+        cancelPending(userId);
         configMapper.delete(new LambdaQueryWrapper<NotificationChannelConfigEntity>()
                 .eq(NotificationChannelConfigEntity::getUserId, userId)
                 .eq(NotificationChannelConfigEntity::getChannel, CHANNEL));
@@ -377,7 +414,8 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
         delivery.setBizType(request.bizType());
         delivery.setChannel(CHANNEL);
         delivery.setStatus(STATUS_PENDING);
-        delivery.setPayloadCiphertext(encryptPayload(request));
+        delivery.setPayloadCiphertext(encryptPayload(new PendingMessage(config.getId(), config.getAppId(),
+                config.getReceiverOpenId(), request)));
         delivery.setRetryCount(0);
         delivery.fillCreateCommonField(request.receiverUserId());
         deliveryMapper.insertIfAbsent(delivery);
@@ -391,9 +429,9 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
                         .and(wrapper -> wrapper
                                 .eq(NotificationDeliveryEntity::getStatus, STATUS_PENDING)
                                 .or(retry -> retry
-                                        .eq(NotificationDeliveryEntity::getStatus, STATUS_RETRY)
+                                        .in(NotificationDeliveryEntity::getStatus, STATUS_RETRY, STATUS_SENDING)
                                         .le(NotificationDeliveryEntity::getNextRetryTime, LocalDateTime.now())))
-                        .orderByAsc(NotificationDeliveryEntity::getCreateTime)
+                        .orderByAsc(NotificationDeliveryEntity::getCreateTime, NotificationDeliveryEntity::getId)
                         .last("LIMIT 50"));
         for (NotificationDeliveryEntity delivery : deliveries) {
             try {
@@ -402,43 +440,70 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
                         markFailed(delivery, "EXPIRED", "首页卡片提醒已过期");
                         continue;
                     }
-                    var preference = findPreference(delivery.getUserId(), delivery.getBizType(), CHANNEL);
-                    if (preference != null && !Integer.valueOf(1).equals(preference.getIsEnabled())) {
-                        markFailed(delivery, "CHANNEL_DISABLED", "首页卡片提醒已关闭飞书渠道");
-                        continue;
-                    }
                 }
                 NotificationChannelConfigEntity config = findConfig(delivery.getUserId());
                 if (config == null || !Integer.valueOf(1).equals(config.getIsEnabled())) {
                     markFailed(delivery, "CHANNEL_DISABLED", "飞书渠道已关闭");
                     continue;
                 }
-                NotificationRequest request = objectMapper.readValue(
-                        cryptoService.decrypt(delivery.getPayloadCiphertext()), NotificationRequest.class);
-                attempt(delivery, config, request);
+                var preference = findPreference(delivery.getUserId(), delivery.getBizType(), CHANNEL);
+                if (preference != null && !Integer.valueOf(1).equals(preference.getIsEnabled())) {
+                    markFailed(delivery, "CHANNEL_DISABLED", "已关闭该类飞书通知");
+                    continue;
+                }
+                PendingMessage message;
+                try {
+                    message = objectMapper.readValue(
+                            cryptoService.decrypt(delivery.getPayloadCiphertext()), PendingMessage.class);
+                } catch (Exception e) {
+                    markFailed(delivery, "PAYLOAD_ERROR", "通知重试载荷解析失败");
+                    log.error("飞书通知载荷解析失败，deliveryId={}", delivery.getId(), LogSafeException.withoutMessages(e));
+                    continue;
+                }
+                if (message == null || !message.matches(config, delivery)) {
+                    markFailed(delivery, "RECIPIENT_CHANGED", "飞书接收人已变更或无法确认");
+                    continue;
+                }
+                if (NotificationBizType.FEEDBACK_ADMIN.name().equals(delivery.getBizType())
+                        && !feedbackRecipients.canDeliver(delivery.getUserId())) {
+                    markFailed(delivery, "RECIPIENT_REVOKED", "已无反馈管理通知接收资格");
+                    continue;
+                }
+                attempt(delivery, config, message.request());
             } catch (Exception e) {
-                markFailed(delivery, "PAYLOAD_ERROR", "通知重试载荷解析失败");
-                log.error("飞书通知重试失败，deliveryId={}", delivery.getId(), e);
+                // 数据库故障或发送中断不能改写取消状态；已领取的任务到期后可再次领取。
+                log.error("飞书通知重试失败，deliveryId={}", delivery.getId(), LogSafeException.withoutMessages(e));
             }
         }
     }
 
     private void attempt(NotificationDeliveryEntity delivery, NotificationChannelConfigEntity config,
                          NotificationRequest request) {
-        FeishuAppClient.SendResult result = send(config, request);
+        // 批次快照仅用于筛选。发送前原子核对当前任务与绑定，外部请求不持有数据库锁。
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime leaseUntil = now.plusMinutes(SEND_LEASE_MINUTES).withNano(0);
+        if (deliveryMapper.claimFeishu(delivery, config, now, leaseUntil) != 1) return;
+        delivery.setStatus(STATUS_SENDING);
+        delivery.setNextRetryTime(leaseUntil);
+        FeishuAppClient.SendResult result;
+        try {
+            result = send(config, request);
+        } catch (IllegalArgumentException | IllegalStateException invalidConfig) {
+            markFailed(delivery, "CONFIG_ERROR", "飞书凭证或接收人无效");
+            return;
+        }
         if (result.success()) {
-            updateDelivery(delivery, STATUS_SUCCESS, result.providerCode(), null, null);
+            updateDelivery(delivery, STATUS_SUCCESS, result.providerCode(), null, null, delivery.getRetryCount());
             log.info("飞书通知发送成功，deliveryId={}, userId={}, bizType={}",
                     delivery.getId(), delivery.getUserId(), delivery.getBizType());
             return;
         }
         int retryCount = delivery.getRetryCount() + 1;
-        delivery.setRetryCount(retryCount);
         if (result.retryable() && retryCount <= MAX_RETRIES) {
             LocalDateTime nextRetry = LocalDateTime.now().plusMinutes(RETRY_MINUTES[retryCount - 1]);
-            updateDelivery(delivery, STATUS_RETRY, result.providerCode(), result.errorMessage(), nextRetry);
+            updateDelivery(delivery, STATUS_RETRY, result.providerCode(), result.errorMessage(), nextRetry, retryCount);
         } else {
-            updateDelivery(delivery, STATUS_FAILED, result.providerCode(), result.errorMessage(), null);
+            updateDelivery(delivery, STATUS_FAILED, result.providerCode(), result.errorMessage(), null, retryCount);
         }
         log.warn("飞书通知发送失败，deliveryId={}, userId={}, bizType={}, code={}, retryable={}",
                 delivery.getId(), delivery.getUserId(), delivery.getBizType(), result.providerCode(), result.retryable());
@@ -450,17 +515,28 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
     }
 
     private void updateDelivery(NotificationDeliveryEntity delivery, String status, String providerCode,
-                                String errorMessage, LocalDateTime nextRetryTime) {
-        delivery.setStatus(status);
-        delivery.setProviderCode(providerCode);
-        delivery.setErrorMessage(errorMessage);
-        delivery.setNextRetryTime(nextRetryTime);
-        delivery.fillUpdateCommonField(delivery.getUserId());
-        deliveryMapper.updateById(delivery);
+                                String errorMessage, LocalDateTime nextRetryTime, int retryCount) {
+        // 发送前的失效判断只能终止原快照，发送后的结果只能完成本次租约。
+        LocalDateTime expectedTime = delivery.getNextRetryTime();
+        deliveryMapper.update(null, new LambdaUpdateWrapper<NotificationDeliveryEntity>()
+                .eq(NotificationDeliveryEntity::getId, delivery.getId())
+                .eq(NotificationDeliveryEntity::getUserId, delivery.getUserId())
+                .eq(NotificationDeliveryEntity::getChannel, CHANNEL)
+                .eq(NotificationDeliveryEntity::getStatus, delivery.getStatus())
+                .eq(NotificationDeliveryEntity::getRetryCount, delivery.getRetryCount())
+                .isNull(expectedTime == null, NotificationDeliveryEntity::getNextRetryTime)
+                .eq(expectedTime != null, NotificationDeliveryEntity::getNextRetryTime, expectedTime)
+                .set(NotificationDeliveryEntity::getStatus, status)
+                .set(NotificationDeliveryEntity::getRetryCount, retryCount)
+                .set(NotificationDeliveryEntity::getProviderCode, providerCode)
+                .set(NotificationDeliveryEntity::getErrorMessage, errorMessage)
+                .set(NotificationDeliveryEntity::getNextRetryTime, nextRetryTime)
+                .set(NotificationDeliveryEntity::getUpdateUser, delivery.getUserId())
+                .set(NotificationDeliveryEntity::getUpdateTime, LocalDateTime.now()));
     }
 
     private void markFailed(NotificationDeliveryEntity delivery, String providerCode, String errorMessage) {
-        updateDelivery(delivery, STATUS_FAILED, providerCode, errorMessage, null);
+        updateDelivery(delivery, STATUS_FAILED, providerCode, errorMessage, null, delivery.getRetryCount());
     }
 
     private NotificationChannelConfigEntity requireConfig(
@@ -518,7 +594,7 @@ public class FeishuNotificationServiceImpl implements FeishuNotificationService 
                 .last("LIMIT 1")).isEmpty();
     }
 
-    private String encryptPayload(NotificationRequest request) {
+    private String encryptPayload(PendingMessage request) {
         try {
             return cryptoService.encrypt(objectMapper.writeValueAsString(request));
         } catch (Exception e) {

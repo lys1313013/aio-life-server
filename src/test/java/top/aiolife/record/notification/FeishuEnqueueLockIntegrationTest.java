@@ -15,6 +15,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.record.mapper.*;
 import top.aiolife.record.pojo.entity.NotificationChannelConfigEntity;
@@ -77,7 +78,8 @@ class FeishuEnqueueLockIntegrationTest {
         when(crypto.encrypt(any())).thenReturn("encrypted-payload");
         return new FeishuNotificationServiceImpl(configs, preferences, deliveries, crypto,
                 mock(FeishuAppClient.class), JsonMapper.builderWithJackson2Defaults().build(),
-                new DistributedLockExecutor(client), transactionManager);
+                new DistributedLockExecutor(client), transactionManager,
+                mock(FeedbackRecipients.class));
     }
 
     @AfterAll

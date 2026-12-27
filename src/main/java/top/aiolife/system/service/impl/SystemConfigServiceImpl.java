@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
+import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.system.mapper.ISystemConfigMapper;
 import top.aiolife.system.pojo.entity.SystemConfigEntity;
 import top.aiolife.system.pojo.req.SystemConfigUpdateReq;
@@ -41,6 +42,7 @@ public class SystemConfigServiceImpl implements ISystemConfigService {
     private final IntegrationSystemConfigService integrations;
     private final FootprintMapConfigService footprintMapConfig;
     private final FootprintTencentConfigService footprintTencentConfig;
+    private final FeedbackRecipients feedbackRecipients;
 
     @Override
     public List<SystemConfigVO> list(String keyPrefix) {
@@ -116,6 +118,7 @@ public class SystemConfigServiceImpl implements ISystemConfigService {
             throw new IllegalArgumentException("配置项不存在：" + key);
         }
 
+        if (FeedbackRecipients.KEY.equals(key)) feedbackRecipients.validate(req.getConfigValue());
         LambdaUpdateWrapper<SystemConfigEntity> updateWrapper = new LambdaUpdateWrapper<>();
         updateWrapper.eq(SystemConfigEntity::getId, entity.getId())
                 .set(SystemConfigEntity::getConfigValue, req.getConfigValue())
@@ -141,7 +144,8 @@ public class SystemConfigServiceImpl implements ISystemConfigService {
     private SystemConfigVO toVO(SystemConfigEntity entity) {
         SystemConfigVO vo = new SystemConfigVO();
         vo.setConfigKey(entity.getConfigKey());
-        vo.setConfigValue(entity.getConfigValue());
+        vo.setConfigValue(FeedbackRecipients.KEY.equals(entity.getConfigKey())
+                ? feedbackRecipients.visibleValue(entity.getConfigValue()) : entity.getConfigValue());
         vo.setConfigType(entity.getConfigType());
         vo.setDescription(entity.getDescription());
         vo.setUpdateTime(entity.getUpdateTime() == null ? null : entity.getUpdateTime().format(FORMATTER));

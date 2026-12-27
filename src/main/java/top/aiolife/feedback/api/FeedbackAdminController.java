@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.CommonQuery;
+import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.web.CurrentUserId;
@@ -40,7 +41,7 @@ public class FeedbackAdminController {
 
     @Operation(summary = "管理员分页查询反馈")
     @GetMapping("/list")
-    public ApiResponse<PageResp<FeedbackVO>> list(CommonQuery<FeedbackAdminQuery> query) {
+    public ApiResponse<PageResp<FeedbackVO>> list(@QueryParams CommonQuery<FeedbackAdminQuery> query) {
         return ApiResponse.success(feedbackService.listAdmin(query));
     }
 

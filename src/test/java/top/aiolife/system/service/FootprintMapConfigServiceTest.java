@@ -1,5 +1,6 @@
 package top.aiolife.system.service;
 
+import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.config.JsonConfig;
 import tools.jackson.databind.ObjectMapper;
 import top.aiolife.record.config.FootprintMapProperties;
@@ -95,7 +96,8 @@ class FootprintMapConfigServiceTest {
     }
 
     @Test void testSystemConfig_列表单项及通用读取均不泄露密文且可通过管理接口保存() {
-        var registry = new SystemConfigServiceImpl(mapper, mock(WechatSystemConfigService.class), mock(IntegrationSystemConfigService.class), service, mock(FootprintTencentConfigService.class));
+        var registry = new SystemConfigServiceImpl(mapper, mock(WechatSystemConfigService.class), mock(IntegrationSystemConfigService.class), service, mock(FootprintTencentConfigService.class),
+                mock(FeedbackRecipients.class));
         var request = new SystemConfigUpdateReq();
         request.setConfigValue("{\"browserAk\":\"browser\",\"serviceAk\":\"secret\"}");
         registry.update(FootprintMapConfigService.KEY, request, 9L);
