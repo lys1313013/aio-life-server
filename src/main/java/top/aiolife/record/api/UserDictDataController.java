@@ -100,7 +100,7 @@ public class UserDictDataController {
     }
 
     @PostMapping("/reSort")
-    @Operation(summary = "调整个人运动分类顺序", description = "exercise_type 同级移动，position 为 before 或 after，返回该组完整顺序。")
+    @Operation(summary = "调整个人运动分类字典顺序", description = "exercise_type 同级移动，position 为 before 或 after，返回该组完整顺序。")
     public ApiResponse<List<UserDictDataSortVO>> reSort(@CurrentUserId String userId,
                                                        @Valid @RequestBody UserDictDataReSortReq req) {
         return ApiResponse.success(userDictDataService.reSortForUser(IdCodec.decode(userId), req.getDictType(),
