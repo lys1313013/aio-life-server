@@ -32,7 +32,7 @@ public class ReadCardProvider implements DashboardCardProvider {
     private static final String PLATFORM = "weread";
     private static final ZoneId WE_READ_ZONE_ID = ZoneId.of("Asia/Shanghai");
     private static final long EFFECTIVE_READ_SECONDS = 60;
-    private static final String STREAK_CACHE_KEY_PREFIX = "weread:streak:";
+    private static final String STREAK_CACHE_KEY_PREFIX = "weread:streak:closed:";
     private static final long STREAK_CACHE_HOURS = 72;
     private static final int MAX_HISTORY_MONTHS = 24;
 
@@ -95,10 +95,9 @@ public class ReadCardProvider implements DashboardCardProvider {
             int previousStreak = getStreakEndingOn(
                     userId, bind.getAccessToken(), today.minusDays(1), today, data);
             boolean readToday = todaySeconds >= EFFECTIVE_READ_SECONDS;
-            int todayStreak = readToday ? previousStreak + 1 : 0;
-            int displayedStreak = readToday ? todayStreak : previousStreak;
+            // 当天仍可能补足阅读时长，只有已结束日期的连续天数才能跨日复用。
+            int displayedStreak = readToday ? previousStreak + 1 : previousStreak;
 
-            cacheStreak(userId, bind.getAccessToken(), today, todayStreak);
             card.setValue(formatDuration(todaySeconds));
             card.setValueColor(todaySeconds == 0 ? DashboardCardColors.NEGATIVE : DashboardCardColors.POSITIVE);
             card.setTotalValue(displayedStreak + " 天");
@@ -119,7 +118,8 @@ public class ReadCardProvider implements DashboardCardProvider {
             LocalDate currentDate,
             JSONObject currentMonthData) {
         Integer cached = getCachedStreak(userId, apiKey, targetDate);
-        if (cached != null) {
+        if (cached != null && (cached > 0 || !YearMonth.from(targetDate).equals(YearMonth.from(currentDate))
+                || getReadSeconds(currentMonthData, targetDate, WE_READ_ZONE_ID) < EFFECTIVE_READ_SECONDS)) {
             return cached;
         }
 

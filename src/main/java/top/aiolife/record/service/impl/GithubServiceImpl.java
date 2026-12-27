@@ -1,7 +1,10 @@
 package top.aiolife.record.service.impl;
 
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpRequest;
+import java.nio.charset.StandardCharsets;
+import top.aiolife.record.client.PlatformHttpClient;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -28,6 +31,7 @@ import top.aiolife.record.service.IUserThirdPartyAccountService;
 @RequiredArgsConstructor
 public class GithubServiceImpl implements IGithubService {
 
+    private final PlatformHttpClient http;
     private final IUserThirdPartyAccountService userThirdPartyAccountService;
 
     @Override
@@ -56,13 +60,13 @@ public class GithubServiceImpl implements IGithubService {
         }
 
         String url = "https://api.github.com/search/commits"
-                + "?q=author:" + username
+                + "?q=author:" + URLEncoder.encode(username, StandardCharsets.UTF_8)
                 + "&sort=committer-date"
                 + "&order=desc"
                 + "&page=" + page
                 + "&per_page=" + perPage;
 
-        HttpRequest request = HttpRequest.get(url)
+        var request = HttpRequest.newBuilder(URI.create(url)).GET()
                 .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28")
                 .header("User-Agent", "aio-life-server");
@@ -70,41 +74,39 @@ public class GithubServiceImpl implements IGithubService {
             request.header("Authorization", "Bearer " + token);
         }
 
-        try (HttpResponse response = request.execute()) {
-            if (!response.isOk()) {
-                log.error("GitHub search commits failed: status={}, body={}",
-                        response.getStatus(), response.body());
-                throw new IllegalStateException("GitHub 最近提交查询失败，请稍后重试");
-            }
-            JSONObject body = JSON.parseObject(response.body());
-            if (body == null || !(body.get("items") instanceof JSONArray)) {
-                throw new IllegalStateException("GitHub 最近提交响应异常，请稍后重试");
-            }
-            JSONArray items = body.getJSONArray("items");
-            if (items.isEmpty()) {
-                return Collections.emptyList();
-            }
-
-            List<GithubCommitVO> result = new ArrayList<>(items.size());
-            for (int i = 0; i < items.size(); i++) {
-                JSONObject item = items.getJSONObject(i);
-                JSONObject repo = item.getJSONObject("repository");
-                JSONObject commit = item.getJSONObject("commit");
-                JSONObject author = item.getJSONObject("author");
-                JSONObject commitAuthor = commit == null ? null : commit.getJSONObject("author");
-
-                GithubCommitVO vo = new GithubCommitVO();
-                vo.setId(item.getString("sha"));
-                vo.setRepo(repo == null ? null : repo.getString("name"));
-                vo.setRepoUrl(repo == null ? null : repo.getString("html_url"));
-                vo.setCommitUrl(item.getString("html_url"));
-                vo.setMessage(commit == null ? null : commit.getString("message"));
-                vo.setDate(commitAuthor == null ? null : commitAuthor.getString("date"));
-                vo.setAvatar(author == null ? null : author.getString("avatar_url"));
-                vo.setActor(author == null ? username : author.getString("login"));
-                result.add(vo);
-            }
-            return result;
+        var response = http.send(request);
+        if (response.statusCode() / 100 != 2) {
+            log.warn("GitHub search commits failed: status={}", response.statusCode());
+            throw new IllegalStateException("GitHub 最近提交查询失败，请稍后重试");
         }
+        JSONObject body = JSON.parseObject(response.body());
+        if (body == null || !(body.get("items") instanceof JSONArray)) {
+            throw new IllegalStateException("GitHub 最近提交响应异常，请稍后重试");
+        }
+        JSONArray items = body.getJSONArray("items");
+        if (items.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<GithubCommitVO> result = new ArrayList<>(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            JSONObject item = items.getJSONObject(i);
+            JSONObject repo = item.getJSONObject("repository");
+            JSONObject commit = item.getJSONObject("commit");
+            JSONObject author = item.getJSONObject("author");
+            JSONObject commitAuthor = commit == null ? null : commit.getJSONObject("author");
+
+            GithubCommitVO vo = new GithubCommitVO();
+            vo.setId(item.getString("sha"));
+            vo.setRepo(repo == null ? null : repo.getString("name"));
+            vo.setRepoUrl(repo == null ? null : repo.getString("html_url"));
+            vo.setCommitUrl(item.getString("html_url"));
+            vo.setMessage(commit == null ? null : commit.getString("message"));
+            vo.setDate(commitAuthor == null ? null : commitAuthor.getString("date"));
+            vo.setAvatar(author == null ? null : author.getString("avatar_url"));
+            vo.setActor(author == null ? username : author.getString("login"));
+            result.add(vo);
+        }
+        return result;
     }
 }

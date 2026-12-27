@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -69,15 +70,12 @@ class ReadCardProviderTest {
         assertEquals("23分", card.getValue());
         assertEquals("5 天", card.getTotalValue());
         assertEquals("连续阅读", card.getTotalTitle());
-        verify(redisUtil).set(
-                ReadCardProvider.streakCacheKey(1L, "wrk-test", today),
-                "5",
-                72,
-                TimeUnit.HOURS);
+        verify(redisUtil).get(ReadCardProvider.streakCacheKey(1L, "wrk-test", today.minusDays(1)));
+        verifyNoMoreInteractions(redisUtil);
     }
 
     @Test
-    void getCard_今日未阅读时保留昨日连续天数并缓存今日为零() {
+    void getCard_今日未阅读时保留昨日连续天数且不缓存今日() {
         UserThirdPartyAccountEntity bind = UserThirdPartyAccountEntity.builder().accessToken("wrk-test").build();
         when(userThirdPartyAccountService.getBindByUserIdAndPlatform(1L, "weread")).thenReturn(bind);
 
@@ -91,11 +89,23 @@ class ReadCardProviderTest {
 
         assertEquals("0分", card.getValue());
         assertEquals("4 天", card.getTotalValue());
-        verify(redisUtil).set(
-                ReadCardProvider.streakCacheKey(1L, "wrk-test", today),
-                "0",
-                72,
-                TimeUnit.HOURS);
+        verify(redisUtil).get(ReadCardProvider.streakCacheKey(1L, "wrk-test", today.minusDays(1)));
+        verifyNoMoreInteractions(redisUtil);
+    }
+
+    @Test
+    void getStreakEndingOn_昨晚补读后新明细优先于零值缓存() {
+        var today = LocalDate.of(2026, 9, 11);
+        var yesterday = today.minusDays(1);
+        var key = ReadCardProvider.streakCacheKey(1L, "wrk-test", yesterday);
+        when(redisUtil.get(key)).thenReturn("0");
+        var times = new JSONObject();
+        times.put(Long.toString(yesterday.atStartOfDay(SHANGHAI).toEpochSecond()), 180);
+        times.put(Long.toString(today.minusDays(2).atStartOfDay(SHANGHAI).toEpochSecond()), 60);
+        var data = new JSONObject();
+        data.put("readTimes", times);
+        assertEquals(2, provider.getStreakEndingOn(1L, "wrk-test", yesterday, today, data));
+        verify(redisUtil).set(key, "2", 72, TimeUnit.HOURS);
     }
 
     @Test

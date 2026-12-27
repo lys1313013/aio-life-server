@@ -1,7 +1,8 @@
 package top.aiolife.record.client;
 
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import lombok.RequiredArgsConstructor;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
@@ -12,11 +13,12 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class WeReadClient {
 
     private static final String GATEWAY_URL = "https://i.weread.qq.com/api/agent/gateway";
     private static final String SKILL_VERSION = "1.0.4";
-    private static final int TIMEOUT_MILLIS = 10_000;
+    private final PlatformHttpClient http;
 
     /**
      * 查询当前自然月的阅读统计。
@@ -47,30 +49,27 @@ public class WeReadClient {
         requestBody.put("baseTime", baseTime);
         requestBody.put("skill_version", SKILL_VERSION);
 
-        try (HttpResponse response = HttpRequest.post(GATEWAY_URL)
+        var response = http.send(HttpRequest.newBuilder(URI.create(GATEWAY_URL))
                 .header("Authorization", "Bearer " + normalizedApiKey)
                 .header("Content-Type", "application/json")
-                .timeout(TIMEOUT_MILLIS)
-                .body(requestBody.toJSONString())
-                .execute()) {
-            if (response.getStatus() == 401 || response.getStatus() == 403) {
-                throw new IllegalArgumentException("微信读书 API Key 无效或已过期");
-            }
-            if (!response.isOk()) {
-                log.warn("微信读书接口请求失败，status={}", response.getStatus());
-                throw new IllegalStateException("微信读书暂时无法访问，请稍后重试");
-            }
-
-            JSONObject result = JSON.parseObject(response.body());
-            if (result == null) {
-                throw new IllegalStateException("微信读书返回数据为空");
-            }
-            if (result.containsKey("errcode") && result.getIntValue("errcode") != 0) {
-                log.warn("微信读书接口返回错误，errcode={}, errmsg={}",
-                        result.getIntValue("errcode"), result.getString("errmsg"));
-                throw new IllegalStateException("微信读书阅读数据暂时无法获取");
-            }
-            return result;
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody.toJSONString())));
+        if (response.statusCode() == 401 || response.statusCode() == 403) {
+            throw new IllegalArgumentException("微信读书 API Key 无效或已过期");
         }
+        if (response.statusCode() / 100 != 2) {
+            log.warn("微信读书接口请求失败，status={}", response.statusCode());
+            throw new IllegalStateException("微信读书暂时无法访问，请稍后重试");
+        }
+
+        JSONObject result = JSON.parseObject(response.body());
+        if (result == null) {
+            throw new IllegalStateException("微信读书返回数据为空");
+        }
+        if (result.containsKey("errcode") && result.getIntValue("errcode") != 0) {
+            log.warn("微信读书接口返回错误，errcode={}, errmsg={}",
+                    result.getIntValue("errcode"), result.getString("errmsg"));
+            throw new IllegalStateException("微信读书阅读数据暂时无法获取");
+        }
+        return result;
     }
 }
