@@ -34,7 +34,8 @@ public class UserLastActiveStore {
     }
 
     public List<String> pending(long count) {
-        return redis.opsForSet().randomMembers(DIRTY, count);
+        var ids = redis.opsForSet().distinctRandomMembers(DIRTY, count);
+        return ids == null ? List.of() : List.copyOf(ids);
     }
 
     public List<String> timestamps(List<String> ids) {
