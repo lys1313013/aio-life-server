@@ -212,6 +212,12 @@ public interface AccountErasureMapper {
     @Delete("DELETE FROM \"user_body_profile\" WHERE user_id = #{userId}")
     int purgeUserBodyProfile(@Param("userId") long userId, @Param("email") String email);
 
+    @Delete("DELETE FROM \"daily_status_record\" WHERE user_id = #{userId}")
+    int purgeDailyStatusRecord(@Param("userId") long userId, @Param("email") String email);
+
+    @Delete("DELETE FROM \"daily_status_option\" WHERE user_id = #{userId}")
+    int purgeDailyStatusOption(@Param("userId") long userId, @Param("email") String email);
+
     @Delete("DELETE FROM \"life_footprint\" WHERE user_id = #{userId}")
     int purgeLifeFootprint(@Param("userId") long userId, @Param("email") String email);
 
@@ -290,6 +296,8 @@ public interface AccountErasureMapper {
         purgeCbtiResult(userId, email);
         purgeUserHomeCardPreference(userId, email);
         purgeUserBodyProfile(userId, email);
+        purgeDailyStatusRecord(userId, email);
+        purgeDailyStatusOption(userId, email);
         purgeLifeFootprint(userId, email);
         purgeDeviceExpense(userId, email);
         purgeDataExportAuditEvent(userId, email);

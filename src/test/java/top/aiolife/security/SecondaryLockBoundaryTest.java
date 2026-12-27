@@ -31,6 +31,13 @@ import static org.mockito.ArgumentMatchers.any;
 
 class SecondaryLockBoundaryTest {
     @Test
+    void 每日状态的记录历史与批量入口使用同一把锁() {
+        for (String suffix : List.of("", "/123", "/options", "/batch")) {
+            assertEquals(Set.of("/record/daily-status"), SecondaryLockPolicy.requestMenus("/daily-status-records" + suffix));
+        }
+    }
+
+    @Test
     void achievement_图鉴路由受锁且后台回算不复用交互解锁() {
         String path = "/profile/achievement";
         for (String api : List.of("/achievements", "/achievements/seen", "/achievements/refresh", "/achievements/01/wear")) {

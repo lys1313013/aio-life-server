@@ -173,7 +173,7 @@ class PostgresqlMigrationIT {
                         SELECT id, path, parent_id, roles, visible_clients, icon_color,
                                CASE WHEN path IN ('/record/anniversary','/my-hub/honor','/record/read','/record/movie')
                                     THEN meta - 'icon' ELSE meta END
-                        FROM sys_menu WHERE parent_id=1500 ORDER BY id
+                        FROM sys_menu WHERE parent_id=1500 AND id <> 1514 ORDER BY id
                         """;
                 var originalAttributes = SchemaSnapshot.rows(connection, recordAttributes);
                 int beforeAdminCategories = Flyway.configure().configuration(configuration).target("20261224.01")
@@ -202,6 +202,12 @@ class PostgresqlMigrationIT {
                 assertEquals(List.of(List.of("1904")), SchemaSnapshot.rows(connection,
                         "SELECT menu_id FROM user_menu_hidden WHERE user_id IN (91,92)"));
                 assertEquals(originalAttributes, SchemaSnapshot.rows(connection, recordAttributes));
+                assertEquals(List.of(List.of("1514", "3", "my-hub/daily-status/index", "每日状态", "ph:calendar-dot-duotone")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT id, visible_clients, component, meta->>'title', meta->>'icon'
+                                FROM sys_menu WHERE path='/record/daily-status' AND is_deleted=0 AND roles IS NULL
+                                  AND parent_id=1500
+                                """));
                 assertEquals(List.of(
                         List.of("/my-hub/honor", "ph:trophy-bold"),
                         List.of("/record/anniversary", "lucide:calendar-heart"),

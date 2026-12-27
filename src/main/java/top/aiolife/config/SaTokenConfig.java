@@ -102,6 +102,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
         // 消息中心的会话读取和操作遵循消息菜单锁，不影响其他页面的未读角标。
         registry.addInterceptor(secondaryLockInterceptor)
                 .addPathPatterns("/dashboard/**", "/home/sections/**", "/mcp", "/mcp/**", "/statistics/admin/**", "/goals/**",
+                        "/daily-status-records", "/daily-status-records/**",
                         "/message/conversations", "/message/conversations/**");
 
         // 记录最后活跃时间（仅 Token 请求），需在 Sa-Token 校验通过后执行
