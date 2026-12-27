@@ -23,37 +23,40 @@
 | 豆瓣电影和读书 Top 250 | [20261118.14](migrations/V20261118_14__douban_top250.sql) |
 | 高校目录 | [20261119.04](migrations/V20261119_04__seed_universities.sql) |
 
-[20261217.01](migrations/V20261217_01__add_user_extra_data.sql) 之后执行 [20261218.01](migrations/V20261218_01__username_change_log.sql)。停用旧版账号写入后，迁移将已有年度自助改名次数逐条写入 `username_change_log`，未知的前后账号和具体时间留空，再从 `sys_user.extra_data` 中删除 `usernameChange`，保留其他扩展属性。改名计数无效时整笔回滚，须先核实数据。
+上述种子之后继续执行 [migrations](migrations/) 中的适用增量。已登记数据库使用自身的 Flyway 历史确定待执行版本。合并前的库及无历史的非空库先看[已有库升级与登记](../docs/数据库初始化与验证.md#已有库升级与登记)。日常新增 `V` 必须高于仓库已有的最高版本，不能以历史合并日期作为起点。
 
-[20261218.02](migrations/V20261218_02__refresh_exercise_menu_icon.sql) 在 Web 和移动端包含 `tabler:run` 后执行。运动记录菜单的原图标 `mdi:run-fast` 更新为 `tabler:run`，空颜色补为 `#4D9470`，保留自定义图标和颜色。
+## 升级前重点核对
+
+以下按影响分类，实际执行顺序及待执行版本以 Flyway 为准。查阅各待执行文件的前置条件，不从本文挑选脚本单独执行。
+
+### 数据转换与约束
 
 **[20261219.01](migrations/V20261219_01__rebuild_task_board.sql) 会删除全部旧任务数据。** 先停用旧版任务读写和导出，确认可以丢弃历史任务。脚本在同一事务内删除 `task_detail`、`task`、`task_column`，新建空的 `task_project`、`task`、`task_step`，并替换相关图谱关系。失败时回滚，成功后切换到配套的新版本，不可手动重跑。
 
-[20261219.02](migrations/V20261219_02__wardrobe_category_admin_menu.sql) 增加系统管理下的衣橱分类菜单，仅管理员可见，Web 和移动端共用。不会改写已有分类和衣物。
+- [闪念备注](migrations/V20261129_02__thought_remark.sql)把未删除的关联事件按创建时间、ID 升序合并到备注并删除旧关联表。[移除豆瓣标题补全队列](migrations/V20261202_01__remove_douban_title_fetch.sql)会删除队列字段。先确认旧实例已停止依赖相应结构。
+- [20261217.01](migrations/V20261217_01__add_user_extra_data.sql) 之后执行 [20261218.01](migrations/V20261218_01__username_change_log.sql)。停用旧版账号写入后，迁移将已有年度自助改名次数逐条写入 `username_change_log`，未知的前后账号和具体时间留空，再从 `sys_user.extra_data` 中删除 `usernameChange`，保留其他扩展属性。改名计数无效时整笔回滚，须先核实数据。
+- [支出支付方式必填](migrations/V20261223_02__require_expense_payment.sql)要求包括逻辑删除行在内的全部支出均有正数支付方式 ID。缺失或非正数会使迁移失败，脚本不自动补值。
+- [密码库密钥封装](migrations/V20261223_07__password_vault_key.sql)只创建封装表和更新注释，不会转换已有记录。部署前核实已有记录的账号具备对应封装。当前[密钥服务](../src/main/java/top/aiolife/record/service/VaultKeyService.java)会阻止有记录但缺少封装的账号重新初始化。业务规则见[密码库](../../docs/密码库.md)。
+- [衣橱搭配](migrations/V20261223_06__wardrobe_outfits.sql)后续支持[名称留空](migrations/V20261225_01__optional_wardrobe_outfit_name.sql)和[多场景](migrations/V20261225_02__wardrobe_outfit_scenes.sql)。场景由单值转为数组，会锁表并重写已有数据，需核对发布窗口和各版本读写能力。
+
+### 服务与客户端配套
+
+- [周期目标](migrations/V20261223_03__goal_cycles.sql)、[统计视图](migrations/V20261223_04__statistic_views.sql)和[一次性目标视图](migrations/V20261223_05__goal_single_view.sql)配套上线。保留原手动及 GraphQL 目标，核对管理员入口及已发布视图。
+- [生活用品采购来源](migrations/V20261224_01__household_purchase_source.sql)与[浏览器采集](../docs/浏览器采集接口.md)配套。[定时任务间隔](migrations/V20261225_03__scheduled_job_intervals.sql)保留既有 Cron 和启停状态，后续间隔与下次触发时间由[调度服务](../docs/定时任务管理.md)维护。
+- [二级运动分类](migrations/V20261226_01__exercise_types.sql)将原项目就地归组，保留 ID。计量、筛选和目标口径见[运动分类说明](../../docs/需求/运动类型与时迹时长联动.md)。
+- [支付宝退款单号](migrations/V20261226_02__expense_alipay_refund_ids.sql)需先迁移再部署后端与两端导入器。只新增可空列，不回填历史批次或修改金额。
+
+### 菜单、资源与公共预设
 
 [20261219.03](migrations/V20261219_03__household_items.sql) 为用户字典增加可选父级，建立生活用品表、单图约束、双端菜单和 14 个公共一级分类、67 个二级分类。
 
 [20261219.04](migrations/V20261219_04__expand_wardrobe_categories.sql) 补齐衣橱公共预设。标准目录共 13 个一级分类、140 个二级分类。已有库按公共 ID 和同级名称补缺，保留管理员调整、软删除记录、个人分类与衣物引用。同名公共父级有多个有效候选时跳过该组，个人分类不作为公共父级。[迁移测试](../tools/flyway/src/test/java/top/aiolife/migration/WardrobeCategoryMigrationIT.java)
 
-[20261219.05](migrations/V20261219_05__refresh_household_menu_icon.sql) 将生活用品的默认购物袋换为洗护套装，未设置颜色时使用蓝紫色 `#687BD1`。先发布包含 `svg:household` 的 Web 和移动端，再升级菜单。
-
-[20261219.06](migrations/V20261219_06__refresh_device_menu_icon.sql) 将设备菜单的默认图标换为电脑与手机，保留已有颜色。先发布包含 `svg:device-desktop-phone` 的 Web 和移动端，再升级菜单。
-
-[20261219.07](migrations/V20261219_07__use_theme_color_for_device_menu.sql) 清空设备菜单中电脑与手机图标的固定颜色，让菜单、首页卡片和快捷导航跟随客户端主题。
-
-[20261220.01](migrations/V20261220_01__refresh_finance_menu_icons.sql) 更新财务概览、收入、支出和账单导入的默认图标与颜色。两端需包含圆环图、加减钱袋和账单箭头资源。银行卡及自定义图标不受影响。
-
-[20261220.02](migrations/V20261220_02__achievement_album.sql) 新增个人成就和平台逐日统计表，并新增双端「成就图鉴」菜单。先执行增量再启用新版应用，历史成就由应用回算，迁移不读取外部平台。
-
-[20261220.03](migrations/V20261220_03__expense_refund_amount.sql) 为支出新增累计退款金额，保留历史记账金额和备注，旧记录退款金额为空。先执行增量再启用新版应用。
-
-[20261220.07](migrations/V20261220_07__profile_achievement_and_honor_icon.sql) 将成就图鉴移至移动端「我」和 Web「个人中心」，路径改为 `/profile/achievement`，保留菜单 ID 和独立菜单锁。默认图标改为双色星标，荣誉改用双色奖杯。与新版服务端和两端入口一同更新。
-
-已有数据库按[合并前版本升级与登记](../docs/数据库初始化与验证.md#已有库升级与登记)执行。后续增量使用高于 `20261120.01` 的新版本。
-
-[20261124.01](migrations/V20261124_01__refresh_tablet_device_icon.sql) 将原平板预设替换为 `svg:ipad`，客户端需包含新资产。
-[20261124.02](migrations/V20261124_02__refresh_electronic_device_icons.sql) 同步手机、电脑和显示器的描边图标预设。
-[20261124.03](migrations/V20261124_03__refresh_vr_headset_device_icon.sql) 将 VR / AR 设备预设替换为实心头显图标。
+- [20261219.02](migrations/V20261219_02__wardrobe_category_admin_menu.sql) 增加系统管理下的衣橱分类菜单，仅管理员可见，Web 和移动端共用。不会改写已有分类和衣物。 [公共分类入口调整](migrations/V20261224_02__profile_admin_categories.sql)后，从个人中心的「分类管理（管理员）」进入。
+- [20261220.02](migrations/V20261220_02__achievement_album.sql) 新增个人成就和平台逐日统计表，并新增双端「成就图鉴」菜单。先执行增量再启用新版应用，历史成就由应用回算，迁移不读取外部平台。 [20261220.07](migrations/V20261220_07__profile_achievement_and_honor_icon.sql) 将成就图鉴移至移动端「我」和 Web「个人中心」，路径改为 `/profile/achievement`，保留菜单 ID 和独立菜单锁。默认图标改为双色星标，荣誉改用双色奖杯。与新版服务端和两端入口一同更新。 [佩戴状态](migrations/V20261220_08__achievement_wear.sql)保存在服务端。
+- [20261220.03](migrations/V20261220_03__expense_refund_amount.sql) 为支出新增累计退款金额，保留历史记账金额和备注，旧记录退款金额为空。先执行增量再启用新版应用。
+- 客户端应先具备对应资源，再启用变更后的菜单图标。设备相关调整包括[平板](migrations/V20261124_01__refresh_tablet_device_icon.sql)、[电子设备](migrations/V20261124_02__refresh_electronic_device_icons.sql)、[VR / AR](migrations/V20261124_03__refresh_vr_headset_device_icon.sql)、[设备菜单](migrations/V20261219_06__refresh_device_menu_icon.sql)和[主题色](migrations/V20261219_07__use_theme_color_for_device_menu.sql)。
+- 同步检查[运动](migrations/V20261218_02__refresh_exercise_menu_icon.sql)、[生活用品](migrations/V20261219_05__refresh_household_menu_icon.sql)、[财务](migrations/V20261220_01__refresh_finance_menu_icons.sql)及[记录菜单](migrations/V20261220_09__refresh_record_menu_icons.sql)。跨端来源见[图标与颜色统一规则](../../docs/图标与颜色统一规则.md)。
 
 ## 公共来源与后续维护
 
