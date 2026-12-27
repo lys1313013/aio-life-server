@@ -23,7 +23,7 @@ public final class StatisticCatalog {
     private static final List<StatisticOptionVO> MEDIA_TYPES = List.of(
             option("1", "电影"), option("2", "剧集"), option("3", "动漫"), option("4", "纪录片"), option("5", "其他"));
 
-    public record Column(String expression, StatisticFieldVO field) {}
+    public record Column(String expression, StatisticFieldVO field, String parentExpression) {}
     public record Join(String name, String menu, String sql) {}
     public record DateColumn(String name, String expression) {}
 
@@ -63,7 +63,7 @@ public final class StatisticCatalog {
                               String relation, String dictionary, boolean filterable, List<String> functions,
                               List<StatisticOptionVO> options) {
             columns.put(code, new Column(sql, new StatisticFieldVO(code, label, unit, kind, relation, dictionary,
-                    filterable, functions, options)));
+                    filterable, functions, options), null));
             return this;
         }
 
@@ -81,7 +81,9 @@ public final class StatisticCatalog {
                     + alias + ".id = r." + foreignKey + " AND " + alias + ".is_deleted = 0 AND "
                     + alias + ".template_id IS NULL AND " + alias + ".dict_type = '" + type + "' AND ("
                     + alias + ".user_id IS NULL OR " + alias + ".user_id = r.user_id)");
-            return column(code, label, "", "dictionary", alias + ".id", code, type, true, DIMENSION, List.of());
+            var field = new StatisticFieldVO(code, label, "", "dictionary", code, type, true, DIMENSION, List.of());
+            columns.put(code, new Column(alias + ".id", field, type.equals("exercise_type") ? alias + ".parent_id" : null));
+            return this;
         }
 
         public StatisticSourceVO describe() {

@@ -203,7 +203,8 @@ public class GoalServiceImpl extends ServiceImpl<IGoalMapper, GoalEntity> implem
         if (baseMapper.lockPinOwner(userId) == null) throw new IllegalArgumentException("用户不存在");
     }
 
-    private GoalEntity owned(long userId, Long id) {
+    @Override
+    public GoalEntity owned(long userId, Long id) {
         if (id == null) throw new IllegalArgumentException("记录 ID 不能为空");
         GoalEntity entity = baseMapper.selectOne(new LambdaQueryWrapper<GoalEntity>()
                 .eq(GoalEntity::getId, id).eq(GoalEntity::getUserId, userId)

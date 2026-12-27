@@ -44,8 +44,9 @@ class StatisticGoalIntegrationTest extends BaseIntegrationTest {
     void fixture() {
         jdbc.update("INSERT INTO sys_user (id,username,nickname) VALUES (?, 'goal-fixture','模拟用户')", USER);
         jdbc.execute("""
-            INSERT INTO user_dict_data (id, user_id, dict_type, dict_label)
-              VALUES (9007199254740993123,87650601,'exercise_type','模拟运动');
+            INSERT INTO user_dict_data (id, user_id, dict_type, dict_label, parent_id)
+              VALUES (9007199254740993122,87650601,'exercise_type','分组',NULL),
+                     (9007199254740993123,87650601,'exercise_type','模拟运动',9007199254740993122);
             INSERT INTO time_record(id,user_id,date,start_minute,end_minute,duration_minutes)
               VALUES(87650601,87650601,'2026-06-01',10,39,30),
                     (87650602,87650602,'2026-06-02',10,109,100);
@@ -126,10 +127,119 @@ class StatisticGoalIntegrationTest extends BaseIntegrationTest {
         for (var view : queries.list(USER)) {
             for (var field : view.fields()) {
                 for (var fn : field.functions()) {
-                    var measure = new StatisticMeasureReq(view.code(), field.code(), fn, List.of());
+                    var measure = "exercise_activity".equals(view.code()) && "quantity".equals(field.code())
+                            ? quantity(fn) : new StatisticMeasureReq(view.code(), field.code(), fn, List.of());
                     queries.query(USER, query(measure));
                 }
             }
+        }
+    }
+
+    @Test
+    void 运动数量限制单个二级项目_整组仍可统计记录数和天数() {
+        jdbc.update("INSERT INTO user_dict_data (id,user_id,dict_type,dict_label,parent_id,extra_data) "
+                + "VALUES (9007199254740993124,87650601,'exercise_type','计时运动',9007199254740993122,?::jsonb)",
+                "{\"measureInMinutes\":true}");
+        jdbc.update("INSERT INTO exercise_record(id,user_id,exercise_date,exercise_type_id,exercise_count) "
+                + "VALUES (87650608,87650601,'2026-06-01',9007199254740993124,5)");
+        var group = new StatisticFilterReq("exerciseType", "eq", "9007199254740993122");
+        var exclude = new StatisticFilterReq("exerciseType", "ne", "9007199254740993122");
+        var records = new StatisticMeasureReq("exercise_activity", "records", "count", List.of(group));
+        var days = new StatisticMeasureReq("exercise_activity", "days", "distinct", List.of(group));
+        assertEquals(5, queries.query(USER, query(records)).value().intValueExact());
+        assertEquals(3, queries.query(USER, query(days)).value().intValueExact());
+        assertEquals(0, queries.query(USER, query(new StatisticMeasureReq("exercise_activity", "records", "count",
+                List.of(exclude)))).value().intValueExact());
+        for (String fn : List.of("sum", "avg")) {
+            for (var filters : List.of(List.<StatisticFilterReq>of(), List.of(group), List.of(exclude),
+                    List.of(new StatisticFilterReq("exerciseType", "eq", "999999999")))) {
+                var invalid = new StatisticMeasureReq("exercise_activity", "quantity", fn, filters);
+                assertThrows(IllegalArgumentException.class, () -> queries.query(USER, query(invalid)));
+                assertThrows(IllegalArgumentException.class, () -> goals.createGoal(UID,
+                        goal("view","total",20,new GoalConditionReq(invalid, BigDecimal.TEN))));
+            }
+        }
+        jdbc.update("UPDATE user_dict_data SET is_enabled=0 WHERE id=9007199254740993123");
+        assertEquals(190, queries.query(USER, query(quantity("sum"))).value().intValueExact());
+        assertTrue(queries.options(USER,"exercise_activity","exerciseType").stream()
+                .anyMatch(option -> option.name().equals("分组 / 模拟运动")));
+    }
+
+    @Test
+    void 编辑预览保留暂停及手动记录_不落库_切换周期后与保存一致() {
+        var draft = goal("manual", "days", 2, new GoalConditionReq(null, BigDecimal.TEN));
+        var saved = assertSuccessWithData(goals.createGoal(UID, draft));
+        var id = saved.getId().toString();
+        jdbc.update("""
+                UPDATE goal SET cycle_log='{"entries":{"2026-06-01":10},
+                  "pauses":[{"start":"2026-06-02","resume":"2026-06-03"}],"revisions":[]}'::jsonb WHERE id=?
+                """, saved.getId());
+        String sql = "SELECT cycle_log::text FROM goal WHERE id=?";
+        String original = jdbc.queryForObject(sql, String.class, saved.getId());
+        assertEquals(7, assertSuccessWithData(goals.previewPeriod(UID, draft)).getEligibleDays());
+        assertThrows(IllegalArgumentException.class, () -> goals.previewEditedPeriod("87650602", id, draft));
+        draft.setType(3);
+        var preview = assertSuccessWithData(goals.previewEditedPeriod(UID, id, draft));
+        assertEquals(6, preview.getEligibleDays());
+        assertEquals(1, preview.getAchievedDays());
+        assertEquals(original, jdbc.queryForObject(sql, String.class, saved.getId()));
+        var patch = new GoalUpdateReq();
+        patch.setId(saved.getId());
+        patch.setType(3);
+        var updated = assertSuccessWithData(goals.updateGoal(UID, patch));
+        assertEquals(preview.getEligibleDays(), updated.getEligibleDays());
+        assertEquals(preview.getCurrentValue(), updated.getCurrentValue());
+        assertEquals(preview.getPeriodStart(), updated.getPeriodStart());
+    }
+
+    @Test
+    void 同一指标忽略筛选顺序重复条件与数值尾零() {
+        var lower = new StatisticFilterReq("amount", "gte", "2");
+        var upper = new StatisticFilterReq("amount", "lte", "12");
+        var first = new StatisticMeasureReq("expense_flow", "amount", "avg", List.of(lower, upper));
+        for (var min : List.of("2", "2.00", "3")) {
+            var second = new StatisticMeasureReq("expense_flow", "amount", "avg",
+                    List.of(upper, new StatisticFilterReq("amount", "gte", min), upper));
+            var draft = goal("view", "days", 1, new GoalConditionReq(first, BigDecimal.ONE),
+                    new GoalConditionReq(second, BigDecimal.TEN));
+            if (min.equals("3")) {
+                assertSuccess(goals.previewPeriod(UID, draft));
+                assertSuccess(goals.createGoal(UID, draft));
+            } else {
+                assertEquals("请勿重复添加同一指标", assertThrows(IllegalArgumentException.class,
+                        () -> goals.previewPeriod(UID, draft)).getMessage());
+                assertThrows(IllegalArgumentException.class, () -> goals.createGoal(UID, draft));
+            }
+        }
+    }
+
+    @Test
+    void 平均值按原始精度判定每日周期和一次性目标() {
+        jdbc.update("""
+                INSERT INTO expense(id,user_id,expense_type_id,pay_type_id,expense_time,bookkeeping_amount) VALUES
+                (87650601,87650601,1,1,'2026-06-01',9.99),(87650602,87650601,1,1,'2026-06-01',10),
+                (87650603,87650601,1,1,'2026-06-02',10),
+                (87650604,87650601,1,1,'2026-06-03',10.02),(87650605,87650601,1,1,'2026-06-03',10),
+                (87650606,87650601,1,1,'2026-06-03',10),(87650607,87650601,1,1,'2026-06-03',10),
+                (87650608,87650601,1,1,'2026-06-03',10)
+                """);
+        var average = new StatisticMeasureReq("expense_flow", "amount", "avg", List.of());
+        var daily = queries.query(USER, new StatisticQueryReq(average, MONDAY, MONDAY.plusDays(2), "day", BigDecimal.TEN));
+        assertEquals(2, daily.value().intValueExact());
+        assertEquals(new BigDecimal("9.995"), daily.days().getFirst().value());
+        var cycle = goal("view", "days", 2, new GoalConditionReq(average, BigDecimal.TEN));
+        assertEquals(2, assertSuccessWithData(goals.previewPeriod(UID, cycle)).getAchievedDays());
+        var input = new GoalProgressPreviewReq();
+        input.setProgressMode("view");
+        input.setViewMeasure(average);
+        input.setTargetValue(BigDecimal.TEN);
+        for (int day = 0; day < 3; day++) {
+            input.setStartDate(MONDAY.plusDays(day).atStartOfDay());
+            input.setEndDate(MONDAY.plusDays(day).atTime(23, 59, 59));
+            input.setTargetOperator("gte");
+            assertEquals(day >= 1, assertSuccessWithData(goals.previewProgress(UID, "fixture", input)).isAchieved());
+            input.setTargetOperator("gt");
+            assertEquals(day == 2, assertSuccessWithData(goals.previewProgress(UID, "fixture", input)).isAchieved());
         }
     }
 

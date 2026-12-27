@@ -48,7 +48,7 @@ public class StatisticViewService {
 
     @Transactional
     public StatisticAdminVO create(long user, StatisticDefinitionReq request) {
-        StatisticDefinition.resolve(request);
+        StatisticDefinition.resolve(request).validateMeasures();
         var row = new StatisticViewEntity();
         row.fillCreateCommonField(user);
         row.setCode(request.code());
@@ -67,7 +67,7 @@ public class StatisticViewService {
     public StatisticAdminVO save(long user, long id, int revision, StatisticDefinitionReq request) {
         var row = require(id);
         if (!row.getCode().equals(request.code())) throw new IllegalArgumentException("已保存的标识符不可更改，请复制为新视图");
-        StatisticDefinition.resolve(request);
+        StatisticDefinition.resolve(request).validateMeasures();
         row.setDraft(json.writeValueAsString(request));
         return persist(user, row, revision);
     }
@@ -76,7 +76,9 @@ public class StatisticViewService {
     public StatisticAdminVO enable(long user, long id, int revision, boolean enabled) {
         var row = require(id);
         if (enabled) {
-            var next = decode(row.getDraft()).data();
+            var definition = decode(row.getDraft());
+            definition.validateMeasures();
+            var next = definition.data();
             if (row.getPublished() != null) {
                 var live = decode(row.getPublished()).data();
                 if (!live.source().equals(next.source()) || !live.dateField().equals(next.dateField())

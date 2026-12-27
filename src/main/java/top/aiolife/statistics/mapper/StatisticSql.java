@@ -49,8 +49,17 @@ public final class StatisticSql {
                 case "lte" -> "<=";
                 default -> throw new IllegalArgumentException("筛选运算符无效");
             };
-            sql.append(" AND ").append(source.column(filter.field()).expression()).append(' ').append(op)
-                    .append(" #{plan.filters[").append(i).append("].value}");
+            var dimension = source.column(filter.field());
+            String parameter = "#{plan.filters[" + i + "].value}";
+            if (dimension.parentExpression() != null) {
+                // 同一运动维度可选整组或单项。复用已限制归属的字典关联，不展开记录行。
+                sql.append(" AND (").append(dimension.expression()).append(' ').append(op).append(' ').append(parameter)
+                        .append(op.equals("=") ? " OR " : " AND ")
+                        .append("COALESCE(").append(dimension.parentExpression()).append(", ")
+                        .append(dimension.expression()).append(") ").append(op).append(' ').append(parameter).append(')');
+            } else {
+                sql.append(" AND ").append(dimension.expression()).append(' ').append(op).append(' ').append(parameter);
+            }
         }
         if (plan.eligible() != null) {
             if (plan.eligible().isEmpty()) sql.append(" AND FALSE");

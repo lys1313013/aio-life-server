@@ -87,9 +87,26 @@ public class GoalController {
     @PostMapping("/period/preview")
     @Operation(summary = "预览当前周期目标进度")
     public ApiResponse<GoalVO> previewPeriod(@CurrentUserId String userId, @Valid @RequestBody GoalCreateReq request) {
+        return previewDraft(IdCodec.decode(userId), request, null);
+    }
+
+    @PostMapping("/{id}/period/preview")
+    @Operation(summary = "预览编辑中的周期目标", description = "提交完整草稿，沿用本人目标的暂停、手动记录和历史周期，不保存修改。")
+    public ApiResponse<GoalVO> previewEditedPeriod(@CurrentUserId String userId, @PathVariable String id,
+                                                  @Valid @RequestBody GoalCreateReq request) {
+        long owner = IdCodec.decode(userId);
+        return previewDraft(owner, request, goalService.owned(owner, IdCodec.decode(id)));
+    }
+
+    private ApiResponse<GoalVO> previewDraft(long owner, GoalCreateReq request, GoalEntity existing) {
+        cycles.validate(owner, request.getCycleRule(), request.getViewMeasure());
         var goal = RecordApiConvertor.INSTANCE.fromGoalCreateReq(request);
-        goal.setUserId(IdCodec.decode(userId));
-        progressEvaluator.validate(goal);
+        goal.setUserId(owner);
+        if (existing != null) {
+            goal.setId(existing.getId());
+            if (goal.getStatus() == null) goal.setStatus(existing.getStatus());
+        }
+        progressEvaluator.validate(goal, existing);
         return ApiResponse.success(cycles.preview(goal));
     }
 

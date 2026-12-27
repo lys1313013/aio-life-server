@@ -16,6 +16,8 @@ public interface IGoalService extends IService<GoalEntity> {
 
     GoalEntity createForUser(long userId, GoalEntity entity);
 
+    GoalEntity owned(long userId, Long id);
+
     GoalEntity updateForUser(long userId, GoalUpdateReq request);
 
     GoalEntity setPinned(long userId, long id, int isPinned);

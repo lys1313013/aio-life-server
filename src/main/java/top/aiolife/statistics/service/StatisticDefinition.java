@@ -86,6 +86,19 @@ record StatisticDefinition(StatisticDefinitionReq data, StatisticCatalog.Source 
                 .orElseThrow(() -> new IllegalArgumentException("数据源未开放该字段，请重新选择"));
     }
 
+    boolean requiresExerciseItem(String field, String function) {
+        return "exercise_record".equals(data.source()) && "quantity".equals(field)
+                && ("sum".equals(function) || "avg".equals(function));
+    }
+
+    /** 新建或重新发布时阻止配置不可用的指标，已有视图仍能打开编辑。 */
+    void validateMeasures() {
+        if (fields.stream().anyMatch(f -> f.functions().stream().anyMatch(fn -> requiresExerciseItem(f.code(), fn)))
+                && fields.stream().noneMatch(f -> "exerciseType".equals(f.code()) && f.filterable())) {
+            throw new IllegalArgumentException("运动数量求和或平均需要开放运动类型筛选");
+        }
+    }
+
     List<StatisticSql.Filter> bind(StatisticMeasureReq measure) {
         if (!data.code().equals(measure.view()) || !field(measure.field()).functions().contains(measure.function()))
             throw new IllegalArgumentException("数据源未开放该统计方式，请重新选择");

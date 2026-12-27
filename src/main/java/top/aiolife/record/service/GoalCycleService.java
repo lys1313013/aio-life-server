@@ -6,6 +6,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -43,8 +44,9 @@ public class GoalCycleService {
     public void validate(long userId, GoalCycleReq rule, StatisticMeasureReq single) {
         if (single != null) statistics.validate(userId, single);
         if (rule == null) return;
+        var seen = new HashSet<StatisticQueryService.MeasureKey>();
         for (var condition : rule.conditions()) {
-            if (condition.measure() != null) statistics.validate(userId, condition.measure());
+            if (condition.measure() != null) statistics.validate(userId, condition.measure(), seen);
         }
     }
 
@@ -144,6 +146,7 @@ public class GoalCycleService {
         List<String> names = new ArrayList<>();
         List<String> units = new ArrayList<>();
         var elapsed = valid.stream().filter(d -> !d.isAfter(today)).toList();
+        var seen = new HashSet<StatisticQueryService.MeasureKey>();
         for (var c : rule.conditions()) {
             if (c.measure() == null) {
                 names.add("手动记录");
@@ -152,7 +155,7 @@ public class GoalCycleService {
                 totals.add(elapsed.stream().map(d -> log.entries().getOrDefault(d, BigDecimal.ZERO))
                         .reduce(BigDecimal.ZERO, BigDecimal::add));
             } else {
-                var result = statistics.period(goal.getUserId(), c.measure(), start, today.isBefore(end) ? today : end, elapsed);
+                var result = statistics.period(goal.getUserId(), c.measure(), start, today.isBefore(end) ? today : end, elapsed, seen);
                 names.add(result.label());
                 units.add(result.unit());
                 totals.add(result.value());
