@@ -1,9 +1,13 @@
 package top.aiolife.record.api;
 
+import cn.dev33.satoken.SaManager;
+import cn.dev33.satoken.dao.SaTokenDao;
+import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpUtil;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -36,6 +40,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class AnnualReportHttpIntegrationTest {
     private static final String REPORT = "/profile/annual-report";
+    private static SaTokenDao previousDao;
+    private static StpInterface previousRoles;
 
     /** 由测试上下文管理容器，先关闭客户端，再释放 Redis 端口。 */
     @TestConfiguration(proxyBeanMethods = false)
@@ -57,6 +63,9 @@ class AnnualReportHttpIntegrationTest {
 
     @DynamicPropertySource
     static void isolatedServices(DynamicPropertyRegistry properties) throws Exception {
+        // 在隔离上下文注册自己的 Redis 和角色查询组件之前，保存 Sa-Token 的全局引用。
+        previousDao = SaManager.getSaTokenDao();
+        previousRoles = SaManager.getStpInterface();
         var jdbc = PostgresFixture.register(properties);
         jdbc.execute(Files.readString(Path.of("sql/migrations/V20261110_02_006__menus.sql")));
         properties.add("aio.life.server.minio.endpoint", () -> "http://127.0.0.1:1");
@@ -64,6 +73,13 @@ class AnnualReportHttpIntegrationTest {
         properties.add("aio.life.server.minio.access-key", () -> "annual-report-test");
         String secret = UUID.randomUUID().toString();
         properties.add("aio.life.server.minio.secret-key", () -> secret);
+    }
+
+    @AfterAll
+    static void restoreSaTokenComponents() {
+        // 其他用例可能复用已有的 Spring 上下文，不会重新注册这些组件。
+        SaManager.setSaTokenDao(previousDao);
+        SaManager.setStpInterface(previousRoles);
     }
 
     @Autowired MockMvc mvc;
