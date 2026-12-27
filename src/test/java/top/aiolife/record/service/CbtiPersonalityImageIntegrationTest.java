@@ -2,6 +2,7 @@ package top.aiolife.record.service;
 
 import tools.jackson.databind.exc.InvalidNullException;
 import top.aiolife.config.JsonConfig;
+import top.aiolife.core.exception.ApiException;
 import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -84,6 +85,23 @@ class CbtiPersonalityImageIntegrationTest extends AttachmentDatabaseFixture {
         assertNull(cleared.getWeaknesses());
         assertThrows(InvalidNullException.class,
                 () -> json.readValue("{\"isSpecial\":null}", CbtiPersonalitySaveReq.class));
+    }
+
+    @Test
+    void 删除人格同时撤销图片访问且不影响其他人格() {
+        upload("png", "image/png");
+        var old = onlyImage(SUDO);
+        assertTrue(controller.delete("42", "1").getData());
+        assertNull(mapper(ICbtiPersonalityMapper.class).selectById(SUDO));
+        assertNotNull(mapper(ICbtiPersonalityMapper.class).selectById(JAVA));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM cbti_personality WHERE id=? AND is_deleted=1 AND update_user=?",
+                Integer.class, SUDO, ADMIN));
+        assertNull(mapper(PublicImageMapper.class).selectPublished(old.getHashValue()));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM attachment WHERE file_key=?::uuid AND is_deleted=1 AND is_public=0",
+                Integer.class, old.getFileKey()));
+        assertThrows(ApiException.class, () -> controller.delete("42", "1"));
     }
 
     @Test

@@ -335,13 +335,15 @@ public class CbtiServiceImpl implements ICbtiService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deletePersonality(long userId, long id) {
-        CbtiPersonalityEntity exist = cbtiPersonalityMapper.selectById(id);
-        if (exist == null || !Objects.equals(exist.getIsDeleted(), 0)) {
-            return;
+        var now = LocalDateTime.now();
+        int deleted = cbtiPersonalityMapper.update(null, new LambdaUpdateWrapper<CbtiPersonalityEntity>()
+                .eq(CbtiPersonalityEntity::getId, id)
+                .set(CbtiPersonalityEntity::getIsDeleted, 1)
+                .set(CbtiPersonalityEntity::getUpdateUser, userId)
+                .set(CbtiPersonalityEntity::getUpdateTime, now));
+        if (deleted != 1) {
+            throw new ApiException(ResponseCodeConst.PARAM_FAIL, "人格不存在或已删除");
         }
-        exist.setIsDeleted(1);
-        exist.fillUpdateCommonField(userId);
-        cbtiPersonalityMapper.updateById(exist);
         attachmentMapper.update(null, new LambdaUpdateWrapper<AttachmentEntity>()
                 .eq(AttachmentEntity::getBizType, IMAGE_BIZ_TYPE)
                 .eq(AttachmentEntity::getBizId, id)
@@ -349,7 +351,7 @@ public class CbtiServiceImpl implements ICbtiService {
                 .set(AttachmentEntity::getIsDeleted, 1)
                 .set(AttachmentEntity::getIsPublic, 0)
                 .set(AttachmentEntity::getUpdateUser, userId)
-                .set(AttachmentEntity::getUpdateTime, LocalDateTime.now()));
+                .set(AttachmentEntity::getUpdateTime, now));
     }
 
     @Override

@@ -426,12 +426,13 @@ public class TimeTrackerCategoryServiceImpl extends ServiceImpl<ITimeTrackerCate
         } else if (target.getUserId().equals(userId)) {
             ensureNoChildren(categoryId);
             ensureNoRecords(categoryId);
-            // 目标是当前用户的记录，标记删除
-            TimeTrackerCategoryEntity update = new TimeTrackerCategoryEntity();
-            update.setId(categoryId);
-            update.setIsDeleted(1);
-            update.fillUpdateCommonField(userId);
-            changed = this.updateById(update);
+            changed = this.update(new LambdaUpdateWrapper<TimeTrackerCategoryEntity>()
+                    .eq(TimeTrackerCategoryEntity::getId, categoryId)
+                    .eq(TimeTrackerCategoryEntity::getUserId, userId)
+                    .set(TimeTrackerCategoryEntity::getIsDeleted, 1)
+                    .set(TimeTrackerCategoryEntity::getUpdateUser, userId)
+                    .set(TimeTrackerCategoryEntity::getUpdateTime, LocalDateTime.now()));
+            if (!changed) throw new IllegalStateException("分类删除失败，请刷新后重试");
         } else {
             throw new RuntimeException("无权删除此分类");
         }

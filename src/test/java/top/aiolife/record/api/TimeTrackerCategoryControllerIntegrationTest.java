@@ -2,6 +2,7 @@ package top.aiolife.record.api;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
 
@@ -21,6 +22,24 @@ class TimeTrackerCategoryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ITimeTrackerCategoryService categoryService;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void 删除私人分类后按主键不可见并保留删除人() {
+        var entity = createCategory();
+        entity.setUserId(TEST_USER_ID);
+        categoryService.createCategory(entity, TEST_USER_ID);
+        var id = entity.getId();
+        assertNotNull(categoryService.getById(id));
+        assertSuccess(timeTrackerCategoryController.delete(TEST_USER_ID.toString(), id.toString()));
+        assertNull(categoryService.getById(id));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM time_tracker_category
+                WHERE id=? AND user_id=? AND is_deleted=1 AND update_user=?
+                """, Integer.class, id, TEST_USER_ID, TEST_USER_ID));
+    }
 
     @Test
     void testList_获取分类列表() {

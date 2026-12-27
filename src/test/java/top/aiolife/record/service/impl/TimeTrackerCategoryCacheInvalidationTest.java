@@ -130,7 +130,7 @@ class TimeTrackerCategoryCacheInvalidationTest {
     @Test
     void testDelete_个人删除仅清本人缓存() {
         doReturn(category(7L, USER_ID)).when(service).getById(7L);
-        doReturn(true).when(service).updateById(any(TimeTrackerCategoryEntity.class));
+        doReturn(true).when(service).update(anyWrapper());
 
         service.deleteCategory(7L, USER_ID);
 
@@ -242,7 +242,7 @@ class TimeTrackerCategoryCacheInvalidationTest {
         doReturn(null).when(service).getOne(anyWrapper());
         service.createCategory(category(null, USER_ID), USER_ID);
         service.updateCategory(7L, new TimeTrackerCategoryEntity(), USER_ID);
-        service.deleteCategory(7L, USER_ID);
+        assertThrows(IllegalStateException.class, () -> service.deleteCategory(7L, USER_ID));
         service.updateCategory(5L, new TimeTrackerCategoryEntity(), USER_ID);
         service.deleteCategory(5L, USER_ID);
         doReturn(category(99L, USER_ID)).when(service).getOne(anyWrapper());
