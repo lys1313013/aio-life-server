@@ -30,6 +30,18 @@ public class SecondaryLockMenuResolver {
         return findLockedMenus(loadLockedPaths(userId), menus);
     }
 
+    /** 聚合页面需要分别判断每个来源及其全部父锁，一次读取同一棵锁树。 */
+    public Map<String, Set<String>> locksByMenu(long userId, Set<String> menus) {
+        var locks = loadLockedPaths(userId);
+        if (locks.isEmpty()) return Map.of();
+        Map<String, Set<String>> result = new HashMap<>();
+        for (String menu : menus) {
+            var required = findLockedMenus(locks, Set.of(menu));
+            if (!required.isEmpty()) result.put(menu, required);
+        }
+        return result;
+    }
+
     Set<String> findLockedMenus(Map<String, Set<String>> lockedPaths, Set<String> menus) {
         Set<String> canonical = menus.stream().map(SecondaryLockPolicy::canonicalMenu).collect(Collectors.toSet());
         Set<String> result = new TreeSet<>();
