@@ -46,8 +46,8 @@
 {"name":"api_query","arguments":{"operationId":"get_wardrobe_items","query":{"keyword":"黑色"}}}
 ```
 
-- `api_search` 传空对象返回模块。传 `keyword` 或 `module` 时返回操作摘要，`page/pageSize` 默认 1 和 10，每页上限 100。非管理员在分页前过滤管理员操作。目录不随搜索动态扩展 `tools/list`。
-- `api_describe` 提供单个操作的参数、请求体、响应和依赖的 Schema。只允许使用服务端返回的 `tool`。遇到 `restriction` 且没有可用工具时停止。登录、密钥、密码库、个人数据导出、凭据绑定、需要独立授权的操作等保留原入口。不能通过通用工具再次调用 MCP。
+- `api_search` 只列出当前角色可通过 `api_query` 或 `api_write` 执行的操作。传空对象返回模块和可用操作数，省略空模块。传 `keyword` 或 `module` 时先过滤，再计算 `total` 和分页，`page/pageSize` 默认 1 和 10，每页上限 100。搜索不改变 `tools/list`。
+- `api_describe` 提供单个可用操作的参数、请求体、响应和依赖的 Schema。只使用返回的 `tool`。管理员和普通用户均无法通过通用工具发现或调用登录、密钥、密码库、个人数据导出、凭据绑定、递归调用 MCP 等受限操作。普通用户也看不到管理操作。直接传入不可用的 `operationId` 查询详情或执行会被拒绝。
 - `api_query` 只接受允许的 GET。`api_write` 处理允许的 POST、PUT、DELETE，包括预览、同步等动作。调用写工具前核对用户授权和目标。局部更新示例为 `{"name":"api_write","arguments":{"operationId":"put_wardrobe_items_id","path":{"id":"101"},"body":{"isPinned":0,"remark":null}}}`，其中 ID 仅为示例。省略字段、清空和写入零值遵循原接口契约。
 - 参数按位置传入 `path`、`query` 和 `body`，重复查询键传数组。上传时传 `file: {name,contentType,base64}`，其余参数如 `bizType` 按契约放在 `query`。下载返回 `{contentType,base64}`。单文件限 1 MiB，JSON 响应限 4 MiB，过大时缩小范围或在应用内处理。
 - 调用时只接收登记的 `operationId`，服务端确定 HTTP 方法及路径，检查最终匹配的 Controller，在进程内走 MVC 绑定、校验、鉴权和原业务逻辑。工具参数不得指定地址、请求头或调用者。入口检查 MCP 菜单锁，执行时再校验目标业务及关联菜单。二级锁错误含 `code=2001` 和 `data.menuPath`。API Key 不继承登录会话解锁。

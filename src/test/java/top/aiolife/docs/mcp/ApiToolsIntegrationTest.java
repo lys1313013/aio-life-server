@@ -3,6 +3,7 @@ package top.aiolife.docs.mcp;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import cn.dev33.satoken.dao.SaTokenDaoForRedisTemplate;
+import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpUtil;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
@@ -62,6 +63,7 @@ import top.aiolife.record.service.FilePreviewGuard;
 import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.record.service.ICbtiService;
 import top.aiolife.record.service.ITimeRecordService;
+import top.aiolife.sso.api.ApiKeyController;
 import top.aiolife.sso.interceptor.ApiKeyInterceptor;
 import top.aiolife.sso.interceptor.SecondaryLockInterceptor;
 import top.aiolife.sso.interceptor.UserLastActiveInterceptor;
@@ -99,7 +101,7 @@ class ApiToolsIntegrationTest {
             DocumentationService.class, ApiSkill.class, SaTokenConfig.class, ApiKeyInterceptor.class,
             SecondaryLockInterceptor.class, UserLastActiveInterceptor.class, SecondaryLockGuard.class,
             ExceptionHandle.class, WardrobeController.class, MembershipController.class, CbtiAdminController.class,
-            TimeRecordController.class, SysFileController.class, DashboardController.class})
+            TimeRecordController.class, SysFileController.class, DashboardController.class, ApiKeyController.class})
     static class App {
         @Bean @Primary SaTokenDao saTokenDao() { return new SaTokenDaoDefaultImpl(); }
     }
@@ -107,6 +109,7 @@ class ApiToolsIntegrationTest {
     @LocalServerPort int port;
     @LocalManagementPort int managementPort;
     @MockitoBean IApiKeyService keys;
+    @MockitoBean StpInterface roles;
     @MockitoBean IApiKeyLogService logs;
     @MockitoBean AccountStatusGuard accounts;
     @MockitoBean SecondaryLockMenuResolver menus;
@@ -253,10 +256,36 @@ class ApiToolsIntegrationTest {
         call("api_describe", admin, true);
         call("api_query", admin, true);
         call("api_query", Map.of("operationId", "get_membership_id", "path", Map.of("id", "stats")), true);
-        var mcp = Map.of("operationId", "post_mcp_tools_call");
-        assertTrue(call("api_describe", mcp, false).has("restriction"));
-        call("api_write", mcp, true);
         verifyNoInteractions(cbti, memberships);
+    }
+
+    @Test
+    void 两种角色均隐藏无法执行的操作且直接传入标识也拒绝() throws Exception {
+        for (var role : List.of("user", "admin")) {
+            when(roles.getRoleList(any(), any())).thenReturn(List.of(role));
+            var modules = call("api_search", Map.of(), false).path("modules");
+            assertFalse(modules.isEmpty());
+            for (var module : modules) {
+                var id = module.path("id").asString();
+                assertNotEquals("mcp", id);
+                assertNotEquals("sso", id);
+                var page = call("api_search", Map.of("module", id, "pageSize", 1), false);
+                assertEquals(module.path("count").asInt(), page.path("total").asInt());
+                assertEquals(1, page.path("items").size());
+            }
+            var first = call("api_search", Map.of("keyword", "get_", "pageSize", 1), false);
+            assertEquals("api_query", first.at("/items/0/tool").asString());
+            var management = call("api_search", Map.of("keyword", "get_cbti_admin_personalities"), false);
+            assertEquals(role.equals("admin") ? 1 : 0, management.path("total").asInt());
+            for (var id : List.of("get_api_key_list", "post_mcp_tools_call")) {
+                var result = call("api_search", Map.of("keyword", id), false);
+                assertEquals(0, result.path("total").asInt());
+                assertTrue(result.path("items").isEmpty());
+                var input = Map.of("operationId", id);
+                assertEquals("未找到可用的操作", call("api_describe", input, true).asString());
+                assertEquals("未找到可用的操作", call(id.startsWith("get_") ? "api_query" : "api_write", input, true).asString());
+            }
+        }
     }
 
     @Test

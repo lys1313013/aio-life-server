@@ -53,7 +53,7 @@ public class ApiTools {
                          @NotBlank @McpDescription("文件 MIME 类型") String contentType,
                          @NotBlank @McpDescription("文件内容的标准 Base64 编码，原文件最多 1 MiB") String base64) {}
 
-    @McpTool(value = "搜索 AIO Life 全部业务 REST 操作。无关键词和模块时列出模块，按 keyword 或 module 分页返回摘要。tool 为空时查看 restriction。", readOnly = true)
+    @McpTool(value = "搜索当前角色可通过 MCP 调用的 AIO Life 业务接口。无关键词和模块时列出模块，按 keyword 或 module 分页返回摘要。", readOnly = true)
     public Object api_search(Search input) {
         return registry.search(request(), input);
     }
@@ -70,7 +70,6 @@ public class ApiTools {
         result.put("method", detail.method());
         result.put("path", detail.path());
         result.put("tool", route.tool(detail.method()));
-        if (route.restriction() != null) result.put("restriction", route.restriction());
         if (route.upload()) result.put("file", "上传单个文件，传 {name,contentType,base64}，最多 1 MiB");
         if (route.binary()) result.put("binary", "返回 contentType 和 base64，最多 1 MiB");
         var definition = detail.definition();
@@ -93,7 +92,6 @@ public class ApiTools {
     private Object execute(Call input, String tool) throws Exception {
         var request = request();
         var operation = registry.resolve(request, input.operationId());
-        if (operation.route().restriction() != null) throw new IllegalArgumentException(operation.route().restriction());
         if (!tool.equals(operation.route().tool(operation.detail().method()))) {
             throw new IllegalArgumentException("操作类型不匹配，请按 api_describe 指定的工具执行");
         }

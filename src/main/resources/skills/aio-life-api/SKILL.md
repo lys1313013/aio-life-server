@@ -22,8 +22,8 @@ description: 通过 AIO Life MCP 工具或 REST 接口查询和管理时迹、�
 
 ## 用 MCP 渐进式发现业务操作
 
-1. `api_search` 传 `{}` 查看模块，已知需求时直接传 `{"keyword":"衣物列表"}`。可加 `module` 限定模块，按 `page/pageSize` 翻页，默认第 1 页每页 10 条，上限 100。只从结果选取 `operationId`。
-2. `api_describe` 只传选中的 `operationId`。查看 `definition.paths` 和所引用的 `components`，确认参数位置、必填项、可空性及响应。若无 `tool`，向用户说明 `restriction` 并停止。
+1. `api_search` 只列出当前角色可通过 MCP 查询或写入的操作。传 `{}` 查看模块，已知需求时直接传 `{"keyword":"衣物列表"}`。可加 `module` 限定模块，按 `page/pageSize` 翻页，默认第 1 页每页 10 条，上限 100。只从结果选取 `operationId`。
+2. `api_describe` 只传选中的 `operationId`。查看 `definition.paths` 和所引用的 `components`，确认参数位置、必填项、可空性及响应。若操作不可用，停止调用，不猜测其他标识。
 3. 按详情的 `tool` 调用 `api_query` 或 `api_write`。只传 `operationId` 及需要的 `path`（路径变量对象）、`query`（平铺查询对象）、`body`（JSON 原值）或 `file`（单个上传文件）。不传方法、URL、请求头、凭据或登录身份。例如搜索结果确认后，用 `api_query` 传 `{"operationId":"get_wardrobe_items","query":{"keyword":"黑色"}}`。
 4. 写入须符合下文授权范围，先查清目标和版本。所有 ID 使用字符串，局部更新保留省略、显式 `null`、`0`、`false`、`[]` 的差别。上传传 `file.name/contentType/base64`，单文件上限 1 MiB。业务分页按单接口契约执行。
 5. 执行成功时 `content[0].text` 为业务 `data` 的 JSON，可能是 `null`。文件返回 `contentType` 和 `base64`。若 `isError=true`，读取错误说明。遇到 `2001` 时指出 `data.menuPath`，仅同一登录会话可使用解锁状态，API Key 无法继承应用登录会话的解锁。

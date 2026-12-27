@@ -42,7 +42,7 @@ public final class ApiOperationRegistry {
 
     record Route(HandlerMethod handler, String pattern, boolean admin, boolean upload, boolean binary,
                  String restriction) {
-        boolean visible(boolean isAdmin) { return !admin || isAdmin; }
+        boolean visible(boolean isAdmin) { return restriction == null && (!admin || isAdmin); }
         String tool(String method) {
             if (restriction != null) return null;
             return method.equals("GET") ? "api_query" : "api_write";
@@ -147,7 +147,9 @@ public final class ApiOperationRegistry {
     Operation resolve(HttpServletRequest request, String id) {
         var detail = documents.detail(request, id);
         var route = route(detail.method(), detail.path());
-        if (route.admin() && !StpUtil.hasRole("admin")) throw new IllegalArgumentException("未找到可用的操作");
+        if (!route.visible(route.admin() && StpUtil.hasRole("admin"))) {
+            throw new IllegalArgumentException("未找到可用的操作");
+        }
         return new Operation(route, detail);
     }
 }
