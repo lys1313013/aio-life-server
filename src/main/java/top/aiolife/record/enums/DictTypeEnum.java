@@ -16,7 +16,7 @@ import top.aiolife.record.pojo.vo.DictTypeOptionVO;
 @AllArgsConstructor
 public enum DictTypeEnum {
 
-    EXERCISE_TYPE("exercise_type", "运动类型", 1),
+    EXERCISE_TYPE("exercise_type", "运动类型", 2),
     DEVICE_TYPE("device_type", "设备类型", 1),
     EXP_TYPE("exp_type", "支出类型", 1),
     INCOME_TYPE("income_type", "收入类型", 1),

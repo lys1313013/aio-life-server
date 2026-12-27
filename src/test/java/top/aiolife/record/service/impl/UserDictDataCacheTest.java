@@ -40,7 +40,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class UserDictDataCacheTest {
-    private static final String TYPE = "exercise_type";
+    // 改属其他字典的缓存失效用例要求源字典只有一级。
+    private static final String TYPE = "device_type";
     private AnnotationConfigApplicationContext context;
     private UserDictDataMapper mapper;
     private UserDictDataCache dictionaries;

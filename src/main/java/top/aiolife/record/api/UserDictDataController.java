@@ -3,6 +3,7 @@ package top.aiolife.record.api;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +22,8 @@ import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.query.UserDictDataQuery;
+import top.aiolife.record.pojo.req.UserDictDataReSortReq;
+import top.aiolife.record.pojo.vo.UserDictDataSortVO;
 import top.aiolife.record.pojo.req.UserDictDataCreateReq;
 import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
 import top.aiolife.record.pojo.vo.UserDictDataVO;
@@ -94,6 +97,14 @@ public class UserDictDataController {
                                        @Valid @RequestBody UserDictDataUpdateReq entityReq) {
         userDictDataService.updateDictData(entityReq, IdCodec.decode(userId));
         return ApiResponse.success(true);
+    }
+
+    @PostMapping("/reSort")
+    @Operation(summary = "调整个人运动分类顺序", description = "exercise_type 同级移动，position 为 before 或 after，返回该组完整顺序。")
+    public ApiResponse<List<UserDictDataSortVO>> reSort(@CurrentUserId String userId,
+                                                       @Valid @RequestBody UserDictDataReSortReq req) {
+        return ApiResponse.success(userDictDataService.reSortForUser(IdCodec.decode(userId), req.getDictType(),
+                req.getDragId(), req.getTargetId(), req.getPosition()));
     }
 
     /**

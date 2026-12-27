@@ -116,13 +116,13 @@ public class WeeklyAnalysisJob {
         var filters = new ExerciseStatisticsQuery();
         filters.setStartDate(start.minusWeeks(1).toString());
         filters.setEndDate(start.plusDays(6).toString());
-        var grouped = exercises.selectStatisticsSummary(userId, filters).stream()
+        var grouped = exercises.selectStatisticsSummary(userId, filters, null).stream()
                 .collect(Collectors.groupingBy(ExerciseStatisticsPointVO::getExerciseDate, TreeMap::new, Collectors.toList()));
         var current = grouped.tailMap(start);
         int delta = current.size() - grouped.headMap(start).size();
         Map<Long, String> names = new HashMap<>();
         if (!current.isEmpty()) {
-            dictionaries.listUserVisibleDictData(userId, DictTypeEnum.EXERCISE_TYPE.getValue())
+            dictionaries.listUserVisibleDictData(userId, DictTypeEnum.EXERCISE_TYPE.getValue(), true)
                     .forEach(d -> names.put(d.getId(), d.getDictLabel()));
         }
         var days = current.entrySet().stream().map(entry -> {

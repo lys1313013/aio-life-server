@@ -13,6 +13,9 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class TimeRecordVO extends TimeRecordListVO {
+    /** 运动明细版本，空列表同样返回。替换或清空明细时原样回传。 */
+    private String exerciseVersion;
+
     /**
      * 运动记录列表
      */

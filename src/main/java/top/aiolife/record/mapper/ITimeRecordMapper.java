@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Select;
 import java.util.List;
 import java.time.LocalDate;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import top.aiolife.record.pojo.entity.ExerciseRecordEntity;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 
 /**
@@ -28,6 +29,15 @@ public interface ITimeRecordMapper extends BaseMapper<TimeRecordEntity> {
     @Select("SELECT * FROM time_record WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0 FOR UPDATE")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     TimeRecordEntity lockOwned(@Param("id") Long id, @Param("userId") long userId);
+
+    /** 主记录加锁后锁定当前有效明细，与独立运动编辑、删除互斥。 */
+    @Select("""
+        SELECT id, exercise_type_id, exercise_date, exercise_count, description
+        FROM exercise_record WHERE time_record_id = #{timeRecordId} AND user_id = #{userId} AND is_deleted = 0
+        ORDER BY id FOR UPDATE
+        """)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    List<ExerciseRecordEntity> lockExercises(@Param("timeRecordId") Long timeRecordId, @Param("userId") long userId);
 
     /** 整日删除先按 ID 顺序锁定主记录。若等锁期间记录已移走，原日期条件会排除它。 */
     @Select("""

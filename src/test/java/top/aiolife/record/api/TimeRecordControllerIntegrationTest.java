@@ -66,7 +66,11 @@ class TimeRecordControllerIntegrationTest extends BaseIntegrationTest {
         TimeRecordReq foreignReq = timeRecordReq();
         foreignReq.setRelateType(RelateTypeEnum.READ.getValue());
         foreignReq.setRelateId(other.getId());
-        timeRecordService.saveTimeRecord(TEST_USER_ID,foreignReq);
+        assertThrows(IllegalArgumentException.class, () -> timeRecordService.saveTimeRecord(TEST_USER_ID, foreignReq));
+        foreignReq.setRelateId(Long.MAX_VALUE);
+        assertThrows(IllegalArgumentException.class, () -> timeRecordService.saveTimeRecord(TEST_USER_ID, foreignReq));
+        foreignReq.setRelateType(7);
+        assertThrows(IllegalArgumentException.class, () -> timeRecordService.saveTimeRecord(TEST_USER_ID, foreignReq));
         assertEquals(ProgressStatusEnum.NOT_STARTED, readRecordService.getById(other.getId()).getStatus());
 
         TimeRecordReq ownReq = timeRecordReq();
@@ -98,12 +102,21 @@ class TimeRecordControllerIntegrationTest extends BaseIntegrationTest {
         req.setId(timeRecordService.saveTimeRecord(TEST_USER_ID,req));
         req.setRelateType(RelateTypeEnum.MOVIE.getValue());
         req.setRelateId(other.getId());
-        timeRecordService.updateTimeRecord(TEST_USER_ID,req);
+        assertThrows(IllegalArgumentException.class, () -> timeRecordService.updateTimeRecord(TEST_USER_ID, req));
+        assertNull(timeRecordMapper.selectById(Long.valueOf(req.getId())).getRelateId());
         assertEquals(ProgressStatusEnum.NOT_STARTED, movieService.getById(other.getId()).getStatus());
 
         req.setRelateId(own.getId());
         timeRecordService.updateTimeRecord(TEST_USER_ID,req);
         assertEquals(ProgressStatusEnum.IN_PROGRESS, movieService.getById(own.getId()).getStatus());
+        timeRecordService.updateTimeRecord(TEST_USER_ID, req);
+        assertEquals(own.getId(), timeRecordMapper.selectById(Long.valueOf(req.getId())).getRelateId());
+        movieService.removeById(own.getId());
+        assertThrows(IllegalArgumentException.class, () -> timeRecordService.updateTimeRecord(TEST_USER_ID, req));
+        req.setRelateId(null);
+        req.setRelateType(null);
+        timeRecordService.updateTimeRecord(TEST_USER_ID, req);
+        assertNull(timeRecordMapper.selectById(Long.valueOf(req.getId())).getRelateId());
     }
 
     private TimeRecordReq timeRecordReq() {

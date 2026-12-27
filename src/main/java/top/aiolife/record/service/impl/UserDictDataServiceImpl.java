@@ -46,13 +46,29 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
 
     @Override
     @Transactional
+    public void requireExerciseTypes(long userId, List<Long> typeIds) {
+        if (typeIds.isEmpty()) return;
+        if (typeIds.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new IllegalArgumentException("请选择有效的二级运动类型");
+        }
+        var ids = typeIds.stream().distinct().sorted().toList();
+        var types = baseMapper.lockExerciseTypes(userId, ids);
+        var categories = new TreeSet<>(ids);
+        for (var type : types) categories.add(type.getParentId());
+        if (types.size() != ids.size() || baseMapper.countDisabledCategories(userId, List.copyOf(categories)) != 0) {
+            throw new IllegalArgumentException("请选择已启用的二级运动类型");
+        }
+    }
+
+    @Override
+    @Transactional
     public void requireExpensePayments(long userId, List<Long> payTypeIds) {
         if (payTypeIds.isEmpty() || payTypeIds.stream().anyMatch(id -> id == null || id <= 0)) {
             throw new IllegalArgumentException("请选择支付方式");
         }
         var ids = payTypeIds.stream().distinct().sorted().toList();
         if (baseMapper.lockPaymentIds(userId, ids).size() != ids.size()
-                || baseMapper.countDisabledPayments(userId, ids) > 0) {
+                || baseMapper.countDisabledCategories(userId, ids) > 0) {
             throw new IllegalArgumentException("支付方式不存在、已停用或不属于当前用户");
         }
     }
@@ -162,9 +178,14 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
             if (!minutes.isBoolean()) return base;
             var options = base == null ? DICT_JSON.createObjectNode() : DICT_JSON.readTree(base);
             if (options instanceof ObjectNode object) return object.put(MINUTES, minutes.booleanValue()).toString();
-        } else if (!minutes.isBoolean() && base != null && own instanceof ObjectNode object) {
-            var inherited = DICT_JSON.readTree(base).path(MINUTES);
-            if (inherited.isBoolean()) return object.put(MINUTES, inherited.booleanValue()).toString();
+        } else if (base != null && own instanceof ObjectNode object) {
+            var defaults = DICT_JSON.readTree(base);
+            var inherited = defaults.path(MINUTES);
+            if (!minutes.isBoolean() && inherited.isBoolean()) object.put(MINUTES, inherited.booleanValue());
+            if (!object.has("aliases") && defaults.path("aliases").isArray()) {
+                object.set("aliases", defaults.path("aliases"));
+            }
+            return object.toString();
         }
         return visible;
     }
@@ -245,8 +266,28 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         if ("bank_card_tag".equals(type)) throw new IllegalArgumentException("请在银行卡页面管理标签");
     }
 
+    private static boolean isExercise(String type) {
+        return DictTypeEnum.EXERCISE_TYPE.getValue().equals(type);
+    }
+
+    private void validateExerciseOptions(UserDictDataEntity row, String options) {
+        if (options == null || !isExercise(row.getDictType())) return;
+        var data = DICT_JSON.readTree(options);
+        if (!data.has(MINUTES)) return;
+        if (row.getParentId() == null && row.getTemplateId() == null) {
+            throw new IllegalArgumentException("只有二级运动类型可以设置按分钟计量");
+        }
+        if (!data.path(MINUTES).isBoolean()) throw new IllegalArgumentException("按分钟计量必须为布尔值");
+    }
+
+    private static boolean isLedgerType(String type) {
+        return DictTypeEnum.EXP_TYPE.getValue().equals(type) || DictTypeEnum.INCOME_TYPE.getValue().equals(type);
+    }
+
     private void validateNewCategory(UserDictDataEntity row) {
-        if ((DictTypeEnum.supportsChildren(row.getDictType()) || isPayment(row.getDictType()))
+        validateExerciseOptions(row, row.getExtraData());
+        if ((DictTypeEnum.supportsChildren(row.getDictType()) || isPayment(row.getDictType())
+                || isLedgerType(row.getDictType()))
                 && (row.getDictLabel() == null || row.getDictLabel().isBlank())) {
             throw new IllegalArgumentException("请填写分类名称");
         }
@@ -269,6 +310,7 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
                     || DictTypeEnum.supportsChildren(updates.getDictType()))) {
             throw new IllegalArgumentException("不能更改字典类型");
         }
+        validateExerciseOptions(target, updates.getExtraData());
         if (request.hasField("parentId") && !Objects.equals(updates.getParentId(), target.getParentId())) {
             throw new IllegalArgumentException("不能更改上级分类");
         }
@@ -279,6 +321,12 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
                     || (updates.getDictLabel() == null && target.getDictLabel() == null))) {
                 throw new IllegalArgumentException("支付方式须为有名称的基础项");
             }
+        }
+        if (isLedgerType(nextType) && target.getTemplateId() == null
+                && (target.getUserId() != null || request instanceof UserDictDataAdminUpdateReq)
+                && (request.hasField("dictLabel") || !Objects.equals(nextType, target.getDictType()))) {
+            String label = request.hasField("dictLabel") ? updates.getDictLabel() : target.getDictLabel();
+            if (label == null || label.isBlank()) throw new IllegalArgumentException("请填写分类名称");
         }
         if (isPayment(nextType) && request.hasField("dictLabel") && updates.getDictLabel() == null
                 && target.getTemplateId() == null
@@ -314,6 +362,12 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
 
     private void checkRemoval(UserDictDataEntity target) {
         requirePaymentUnused(target);
+        if (isExercise(target.getDictType())) {
+            if (baseMapper.lockCategory(target.getId()) == null || baseMapper.hasExerciseReferences(target.getId())) {
+                throw new IllegalArgumentException("运动分类不存在或仍有子分类、运动记录引用，请改为停用");
+            }
+            return;
+        }
         if (DictTypeEnum.supportsChildren(target.getDictType()) &&
                 (baseMapper.lockCategory(target.getId()) == null || baseMapper.hasReferences(target.getId()))) {
             throw new IllegalArgumentException("分类不存在或仍有子分类、生活用品引用");
@@ -335,10 +389,10 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         dictDataCache.evictAfterCommit(userId, entity.getDictType());
     }
 
-    /** 修改支付方式或个人覆盖时与支出引用校验共用基础项行锁。 */
+    /** 修改支付方式、运动分类或个人覆盖时与新增引用共用基础项行锁。 */
     private UserDictDataEntity mutationTarget(Long id) {
         UserDictDataEntity row = this.getById(id);
-        if (row == null || !isPayment(row.getDictType())) return row;
+        if (row == null || !(isPayment(row.getDictType()) || isExercise(row.getDictType()))) return row;
         if (row.getTemplateId() != null) baseMapper.lockCategory(row.getTemplateId());
         return baseMapper.lockCategory(id);
     }
@@ -346,6 +400,10 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateDictData(UserDictDataUpdateReq request, Long userId) {
+        updateCategory(request, userId, true);
+    }
+
+    private void updateCategory(UserDictDataUpdateReq request, Long userId, boolean evict) {
         var updates = RecordApiConvertor.INSTANCE.fromUserDictDataUpdateReq(request);
         Long id = request.getId();
         rejectBankTag(updates.getDictType());
@@ -368,7 +426,52 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         } else {
             throw new IllegalArgumentException("无权修改此字典数据");
         }
-        dictDataCache.evictAfterCommit(userId, target.getDictType(), updates.getDictType());
+        if (evict) dictDataCache.evictAfterCommit(userId, target.getDictType(), updates.getDictType());
+    }
+
+    /** 事务内读取完整可见顺序，包含停用项。公共预设通过个人覆盖写入，失败时整组回滚。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public List<UserDictDataSortVO> reSortForUser(long userId, String dictType, Long dragId, Long targetId, String position) {
+        if (!isExercise(dictType) || dragId == null || targetId == null || dragId.equals(targetId)
+                || !("before".equals(position) || "after".equals(position))) {
+            throw new IllegalArgumentException("请指定运动分类、目标和移动方向");
+        }
+        var visible = listUserVisibleDictData(userId, dictType, true);
+        var drag = visible.stream().filter(row -> dragId.equals(row.getId())).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("分类不存在或无权限"));
+        var siblings = visible.stream().filter(row -> Objects.equals(drag.getParentId(), row.getParentId())).toList();
+        var target = siblings.stream().filter(row -> targetId.equals(row.getId())).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("只能移动到本人可见的同级分类"));
+        int from = siblings.indexOf(drag);
+        int to = siblings.indexOf(target);
+        if (siblings.subList(Math.min(from, to), Math.max(from, to) + 1).stream()
+                .anyMatch(row -> Integer.valueOf(1).equals(row.getIsReadonly()))) {
+            throw new IllegalArgumentException("不能移动或跨过只读分类");
+        }
+        var ordered = new ArrayList<>(siblings);
+        ordered.remove(from);
+        ordered.add(ordered.indexOf(target) + ("after".equals(position) ? 1 : 0), drag);
+        var result = new ArrayList<UserDictDataSortVO>();
+        // 沿用各位置的原排序值，仅修正重复序号，避免改写无关预设。
+        long previous = -1;
+        for (int i = 0; i < ordered.size(); i++) {
+            var row = ordered.get(i);
+            long sort = Math.max(previous + 1, siblings.get(i).getSortOrder());
+            if (sort > Integer.MAX_VALUE || (Integer.valueOf(1).equals(row.getIsReadonly()) && sort != row.getSortOrder())) {
+                throw new IllegalArgumentException("排序值冲突，请先调整分类序号");
+            }
+            if (sort != row.getSortOrder()) {
+                var change = new UserDictDataUpdateReq();
+                change.setId(row.getId());
+                change.setSortOrder((int) sort);
+                updateCategory(change, userId, false);
+            }
+            result.add(new UserDictDataSortVO(row.getId(), (int) sort));
+            previous = sort;
+        }
+        dictDataCache.evictAfterCommit(userId, dictType);
+        return result;
     }
 
     @Override

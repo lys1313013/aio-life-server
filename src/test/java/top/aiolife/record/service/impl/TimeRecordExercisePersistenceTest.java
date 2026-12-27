@@ -24,6 +24,7 @@ import org.mockito.MockedStatic;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,6 +34,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.record.api.TimeRecordController;
 import top.aiolife.record.mapper.IExerciseRecordMapper;
@@ -425,11 +427,88 @@ class TimeRecordExercisePersistenceTest {
     void update_显式空列表及空值清空明细且隔离其他用户时迹(String value) throws Exception {
         addExercise(3L, 2L, 1001L);
         addExercise(4L, 1L, 1002L);
-        controller.update("1", "1001", json.readValue("{\"exercises\":" + value + "}", TimeRecordUpdateReq.class));
+        var request = json.readValue("{\"exercises\":" + value + "}", TimeRecordUpdateReq.class);
+        assertThrows(IllegalArgumentException.class, () -> controller.update("1", "1001", request));
+        assertOriginal();
+        request.setExerciseVersion(version());
+        controller.update("1", "1001", request);
         assertEquals(4, totalCount());
         assertEquals(0, activeCount());
         assertEquals(0, jdbc.queryForObject("SELECT is_deleted FROM exercise_record WHERE id = 3", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT is_deleted FROM exercise_record WHERE id = 4", Integer.class));
+    }
+
+    @Test
+    void update_旧草稿不能删除其他端刚添加的组_也不能覆盖父记录() {
+        var stale = new TimeRecordReq();
+        stale.setId("1001");
+        stale.setTitle("旧草稿");
+        stale.setExerciseVersion(version());
+        stale.setExercises(List.of(exercise(FIRST_ID, 42), exercise(SECOND_ID, 10)));
+        save(List.of(exercise(FIRST_ID, 10), exercise(SECOND_ID, 10), exercise(null, 31)), DATE);
+        var conflict = assertThrows(ResponseStatusException.class, () -> service.updateTimeRecord(1L, stale));
+        assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+        assertEquals("更新时迹", service.getById(1001L).getTitle());
+        assertEquals(List.of(10, 10, 31), jdbc.queryForList(
+                "SELECT exercise_count FROM exercise_record WHERE is_deleted = 0 ORDER BY exercise_count", Integer.class));
+    }
+
+    @Test
+    void update_独立运动更新或删除后旧版本不能清空_空列表版本也能检测并发新增() {
+        var clear = new TimeRecordUpdateReq();
+        clear.setExercises(null);
+        clear.setExerciseVersion(version());
+        var change = new ExerciseRecordUpdateReq();
+        change.setDescription("独立更新|:含分隔符");
+        exercises.updateForUser(1L, FIRST_ID, change);
+        assertThrows(ResponseStatusException.class, () -> controller.update("1", "1001", clear));
+        assertEquals(2, activeCount());
+        clear.setExerciseVersion(version());
+        exercises.deleteForUser(1L, List.of(FIRST_ID));
+        assertThrows(ResponseStatusException.class, () -> controller.update("1", "1001", clear));
+        assertEquals(1, activeCount());
+        clear.setExerciseVersion(version());
+        controller.update("1", "1001", clear);
+        assertEquals(0, activeCount());
+        clear.setExerciseVersion(version());
+        assertFalse(clear.getExerciseVersion().isBlank());
+        save(List.of(exercise(null, 12)), DATE);
+        assertThrows(ResponseStatusException.class, () -> controller.update("1", "1001", clear));
+        assertEquals(1, activeCount());
+    }
+
+    @Test
+    void update_等待独立运动编辑提交后再核对版本() throws Exception {
+        var stale = new TimeRecordUpdateReq();
+        stale.setExercises(List.of());
+        stale.setExerciseVersion(version());
+        var changed = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var replacing = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var edit = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+                jdbc.update("UPDATE exercise_record SET exercise_count = 31 WHERE id = ?", FIRST_ID);
+                changed.countDown();
+                await(release);
+            }));
+            assertTrue(changed.await(5, TimeUnit.SECONDS));
+            var replace = executor.submit(() -> {
+                replacing.countDown();
+                return assertThrows(ResponseStatusException.class, () -> controller.update("1", "1001", stale));
+            });
+            assertTrue(replacing.await(5, TimeUnit.SECONDS));
+            assertThrows(TimeoutException.class, () -> replace.get(300, TimeUnit.MILLISECONDS));
+            release.countDown();
+            edit.get(5, TimeUnit.SECONDS);
+            assertEquals(HttpStatus.CONFLICT, replace.get(5, TimeUnit.SECONDS).getStatusCode());
+            assertEquals(2, activeCount());
+            assertEquals(31, exercises.getOwnedOrNull(1L, FIRST_ID).getExerciseCount());
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
     }
 
     @Test
@@ -481,12 +560,16 @@ class TimeRecordExercisePersistenceTest {
                         new top.aiolife.core.web.CurrentTokenArgumentResolver())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
         mvc.perform(put("/timeRecord/1001").contentType(MediaType.APPLICATION_JSON).content("""
-                {"date":"2026-10-20","exercises":[
+                {"date":"2026-10-20","exerciseVersion":"%s","exercises":[
                   {"id":"9223372036854775001","exerciseTypeId":"77","exerciseCount":21,"description":null},
                   {"id":"9223372036854775002","exerciseTypeId":"77","exerciseCount":10,"description":"原备注"}]}
-                """)).andExpect(status().isOk());
+                """.formatted(version()))).andExpect(status().isOk());
         assertEquals(21, jdbc.queryForObject("SELECT exercise_count FROM exercise_record WHERE id = ?", Integer.class, FIRST_ID));
         assertEquals(2, totalCount());
+    }
+
+    private String version() {
+        return controller.getById("1", "1001").getData().getExerciseVersion();
     }
 
     private void save(List<ExerciseRecordReq> exercises, LocalDate date) {
@@ -494,6 +577,7 @@ class TimeRecordExercisePersistenceTest {
         request.setId("1001");
         request.setDate(date);
         request.setTitle("更新时迹");
+        request.setExerciseVersion(version());
         request.setExercises(exercises);
         service.updateTimeRecord(1L, request);
     }

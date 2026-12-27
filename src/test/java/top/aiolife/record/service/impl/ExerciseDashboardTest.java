@@ -80,6 +80,7 @@ class ExerciseDashboardTest {
         for (int i = 1; i <= 510; i++) add(1, 20, today.minusDays(i), i, 0);
         for (int i = 1; i <= 5; i++) add(1, 10, today.minusDays(600L + i), 50 - i, 0);
         var result = service.getDashboardSummary(1L, null, 1);
+        assertNull(result.getDays().getFirst().getTotalCount());
         var item = result.getDays().getFirst().getItems().stream().filter(row -> row.getExerciseTypeId() == 10L).findFirst().orElseThrow();
         assertEquals(List.of(46, 47, 48, 49, 50), item.getTrend().stream().map(ExerciseDashboardTrendPointVO::count).toList());
         assertEquals(1, item.getDeltaCount());
@@ -90,6 +91,7 @@ class ExerciseDashboardTest {
         for (int i = 0; i < 60; i++) add(1, 10, today, 1, 0);
         for (int i = 1; i <= 7; i++) add(1, 10, today.minusDays(i), i, 0);
         var first = service.getDashboardSummary(1L, null, 2);
+        assertEquals(60, first.getDays().getFirst().getTotalCount());
         assertEquals(60, first.getDays().getFirst().getItems().getFirst().getCount());
         assertTrue(first.getHasMore());
         var second = service.getDashboardSummary(1L, first.getLastDate(), 2);

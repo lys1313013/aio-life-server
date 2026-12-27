@@ -22,9 +22,9 @@ public class ExerciseRecordReq {
     private String id;
 
     /**
-     * 运动类型ID(关联user_dict_data.id)
+     * 二级运动类型 ID，不能传一级分组 ID
      */
-    @McpDescription("运动类型ID")
+    @McpDescription("已启用的二级运动类型 ID，不可传一级分组 ID")
     private Long exerciseTypeId;
 
     /**

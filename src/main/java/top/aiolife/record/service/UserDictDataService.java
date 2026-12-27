@@ -16,6 +16,9 @@ import java.util.List;
  */
 public interface UserDictDataService extends IService<UserDictDataEntity> {
 
+    /** 批量校验新增、改选的运动项目，要求本人可用的二级项目及其一级分组均启用。 */
+    void requireExerciseTypes(long userId, List<Long> typeIds);
+
     /** 在支出写事务内锁定并校验本次新增或改选的支付方式，批量导入共用。 */
     void requireExpensePayments(long userId, List<Long> payTypeIds);
 
@@ -57,6 +60,8 @@ public interface UserDictDataService extends IService<UserDictDataEntity> {
      * 更新字典数据（支持覆盖基础值）
      */
     void updateDictData(UserDictDataUpdateReq request, Long userId);
+
+    List<UserDictDataSortVO> reSortForUser(long userId, String dictType, Long dragId, Long targetId, String position);
 
     /**
      * 删除/隐藏字典数据（支持隐藏基础值）

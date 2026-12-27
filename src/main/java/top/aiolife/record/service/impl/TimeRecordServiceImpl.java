@@ -2,16 +2,19 @@ package top.aiolife.record.service.impl;
 
 import jakarta.annotation.Resource;
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.CacheManager;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.convertor.TimeRecordConvertor;
@@ -208,10 +211,25 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         List<ExerciseRecordEntity> exercises = exerciseRecordService.lambdaQuery()
                 .eq(ExerciseRecordEntity::getTimeRecordId, id)
                 .eq(ExerciseRecordEntity::getUserId, userId)
+                .orderByAsc(ExerciseRecordEntity::getId)
                 .list();
         vo.setExercises(RecordApiConvertor.INSTANCE.toExerciseRecordVOList(exercises));
+        vo.setExerciseVersion(exerciseVersion(id, exercises));
 
         return vo;
+    }
+
+    /** 详情与加锁查询都按 ID 升序。使用实际业务值，避免审计时间精度或同秒多次更新造成漏检。 */
+    private static String exerciseVersion(Long timeRecordId, List<ExerciseRecordEntity> exercises) {
+        var snapshot = new StringBuilder().append(timeRecordId);
+        for (var row : exercises) {
+            String description = row.getDescription();
+            snapshot.append('|').append(row.getId()).append(':').append(row.getExerciseTypeId())
+                    .append(':').append(row.getExerciseDate()).append(':').append(row.getExerciseCount())
+                    .append(':').append(description == null ? -1 : description.length()).append(':');
+            if (description != null) snapshot.append(description);
+        }
+        return DigestUtil.sha256Hex(snapshot.toString());
     }
 
     @Override
@@ -291,10 +309,14 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         TimeRecordEntity entity = TimeRecordConvertor.INSTANCE.Req2Entity(timeRecordReq);
         // 新增时始终由服务端生成 ID。
         entity.setId(null);
-        validateRelate(entity);
+        validateRelate(entity, userId);
         if (entity.getDate() == null) entity.setDate(LocalDate.now());
         List<ExerciseRecordReq> exerciseRecordReqs = validatedExercises(timeRecordReq.getExercises());
 
+        if (!exerciseRecordReqs.isEmpty()) {
+            userDictDataService.requireExerciseTypes(userId,
+                    exerciseRecordReqs.stream().map(ExerciseRecordReq::getExerciseTypeId).toList());
+        }
         validateCategory(entity.getCategoryId(), userId, false);
         entity.setUserId(userId);
         entity.setCreateUser(userId);
@@ -351,12 +373,23 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         TimeRecordEntity entity = TimeRecordConvertor.INSTANCE.Req2Entity(timeRecordReq);
         entity.setId(IdCodec.decode(timeRecordReq.getId()));
         if (timeRecordReq.getCategoryId() != null) entity.setCategoryId(IdCodec.decode(timeRecordReq.getCategoryId()));
-        validateRelate(entity);
+        validateRelate(entity, userId);
         var exercises = replaceExercises ? validatedExercises(timeRecordReq.getExercises()) : null;
 
         TimeRecordEntity existing = timeRecordMapper.lockOwned(entity.getId(), userId);
         if (existing == null) {
             throw new RuntimeException("记录不存在或无权限");
+        }
+        List<ExerciseRecordEntity> lockedExercises = List.of();
+        if (replaceExercises) {
+            String version = timeRecordReq.getExerciseVersion();
+            if (version == null || version.isBlank()) {
+                throw new IllegalArgumentException("请先读取时迹详情并提交运动明细版本");
+            }
+            lockedExercises = timeRecordMapper.lockExercises(existing.getId(), userId);
+            if (!version.equals(exerciseVersion(existing.getId(), lockedExercises))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "运动明细已变更，请重新打开时迹并核对后再保存");
+            }
         }
         validateCategory(entity.getCategoryId(), userId, Objects.equals(entity.getCategoryId(), existing.getCategoryId()));
         // 防止请求方篡改记录归属
@@ -388,7 +421,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
 
         LocalDate newDate = entity.getDate();
         if (replaceExercises) {
-            syncExercises(userId, entity.getId(), newDate == null ? existing.getDate() : newDate, exercises);
+            syncExercises(userId, entity.getId(), newDate == null ? existing.getDate() : newDate, exercises, lockedExercises);
         } else if (newDate != null && !newDate.equals(existing.getDate())) {
             moveExercisesToDate(userId, entity.getId(), newDate);
         }
@@ -413,10 +446,25 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     }
 
     /** 关联类型和关联业务 ID 必须成对提交，单独出现任何一个都会写成无法解释的半关联。 */
-    private void validateRelate(TimeRecordEntity entity) {
-        if ((entity.getRelateType() == null) != (entity.getRelateId() == null)) {
+    private void validateRelate(TimeRecordEntity entity, long userId) {
+        Integer type = entity.getRelateType();
+        Long id = entity.getRelateId();
+        if ((type == null) != (id == null)) {
             throw new IllegalArgumentException("关联业务类型和关联业务ID必须同时提交");
         }
+        if (type == null) return;
+        // 有效性不依赖是否需要从未开始切换为进行中。逻辑删除由 Mapper 过滤。
+        boolean exists;
+        if (type.equals(RelateTypeEnum.READ.getValue())) {
+            exists = readRecordService.exists(new LambdaQueryWrapper<ReadRecordEntity>()
+                    .eq(ReadRecordEntity::getId, id).eq(ReadRecordEntity::getUserId, userId));
+        } else if (type.equals(RelateTypeEnum.MOVIE.getValue())) {
+            exists = movieService.exists(new LambdaQueryWrapper<MovieEntity>()
+                    .eq(MovieEntity::getId, id).eq(MovieEntity::getUserId, userId));
+        } else {
+            throw new IllegalArgumentException("关联业务类型无效");
+        }
+        if (!exists) throw new IllegalArgumentException("关联记录不存在或无权限");
     }
 
     /** 分钟采用闭区间；时长只由有效起止时间计算，不能由请求独立写入。 */
@@ -447,15 +495,17 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     }
 
     /** 按完整明细列表同步：已有 ID 原位更新，无 ID 新增，未提交的旧明细逻辑删除。 */
-    private void syncExercises(long userId, Long timeRecordId, LocalDate date, List<ExerciseRecordReq> exercises) {
-        Map<Long, ExerciseRecordEntity> remaining = exerciseRecordService.list(
-                        new LambdaQueryWrapper<ExerciseRecordEntity>()
-                                .eq(ExerciseRecordEntity::getTimeRecordId, timeRecordId)
-                                .eq(ExerciseRecordEntity::getUserId, userId))
+    private void syncExercises(long userId, Long timeRecordId, LocalDate date, List<ExerciseRecordReq> exercises,
+                               List<ExerciseRecordEntity> lockedExercises) {
+        Map<Long, ExerciseRecordEntity> remaining = lockedExercises
                 .stream().collect(Collectors.toMap(ExerciseRecordEntity::getId, exercise -> exercise));
         Set<Long> submittedIds = new HashSet<>();
+        List<Long> changedTypes = new ArrayList<>();
         for (ExerciseRecordReq request : exercises) {
-            if (request.getId() == null) continue;
+            if (request.getId() == null) {
+                changedTypes.add(request.getExerciseTypeId());
+                continue;
+            }
             Long id = parseExerciseId(request.getId());
             if (!remaining.containsKey(id)) {
                 throw new IllegalArgumentException("运动记录不存在或不属于当前时迹");
@@ -463,7 +513,12 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
             if (!submittedIds.add(id)) {
                 throw new IllegalArgumentException("运动记录ID不能重复");
             }
+            // 未改选的历史项目即使已停用，也可保留并修改数量。
+            if (!Objects.equals(remaining.get(id).getExerciseTypeId(), request.getExerciseTypeId())) {
+                changedTypes.add(request.getExerciseTypeId());
+            }
         }
+        if (!changedTypes.isEmpty()) userDictDataService.requireExerciseTypes(userId, changedTypes);
 
         List<ExerciseRecordEntity> additions = new ArrayList<>();
         for (ExerciseRecordReq request : exercises) {

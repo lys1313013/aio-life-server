@@ -11,6 +11,7 @@ import top.aiolife.record.pojo.query.ExerciseRecordQuery;
 import top.aiolife.record.pojo.query.ExerciseStatisticsQuery;
 import top.aiolife.record.pojo.vo.ExerciseDashboardSummaryVO;
 import top.aiolife.record.pojo.vo.ExerciseStatisticsPointVO;
+import top.aiolife.record.pojo.vo.ExerciseTypeVO;
 
 /**
  * 运动记录Service接口
@@ -45,6 +46,9 @@ public interface IExerciseRecordService extends IService<ExerciseRecordEntity> {
      * @return 汇总结果（含 hasMore / 下一游标）
      */
     ExerciseDashboardSummaryVO getDashboardSummary(Long userId, LocalDate lastDate, int limit);
+
+    /** 一次返回完整字典及当前用户的快捷选择顺序。 */
+    List<ExerciseTypeVO> listTypes(long userId);
 
     /** 当前用户的运动记录分页，运动日期与 ID 倒序。 */
     PageResp<ExerciseRecordEntity> pageForUser(long userId, ExerciseRecordQuery filters, int page, int pageSize);

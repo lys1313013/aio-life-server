@@ -24,6 +24,7 @@ import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
 import top.aiolife.record.pojo.vo.ExerciseDashboardSummaryVO;
 import top.aiolife.record.pojo.vo.ExerciseRecordVO;
 import top.aiolife.record.pojo.vo.ExerciseStatisticsPointVO;
+import top.aiolife.record.pojo.vo.ExerciseTypeVO;
 import top.aiolife.record.service.IExerciseRecordService;
 
 /**
@@ -39,6 +40,12 @@ import top.aiolife.record.service.IExerciseRecordService;
 public class ExerciseRecordController {
 
     private final IExerciseRecordService exerciseRecordService;
+
+    @Operation(summary = "查询运动分组与项目", description = "含停用项供历史回显。录入只选启用的二级项目，最近和常用排名按当前用户的运动日计算。")
+    @GetMapping("/types")
+    public ApiResponse<List<ExerciseTypeVO>> types(@CurrentUserId String userId) {
+        return ApiResponse.success(exerciseRecordService.listTypes(IdCodec.decode(userId)));
+    }
 
     @Operation(summary = "分页查询运动记录")
     @GetMapping("/query")

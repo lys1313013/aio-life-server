@@ -78,6 +78,9 @@ public class TimeRecordReq extends UpdateFields {
     @McpDescription("关联业务ID")
     private Long relateId;
 
+    /** 本次编辑读取的运动明细版本，仅在 REST 替换明细时校验。 */
+    private String exerciseVersion;
+
     /**
      * 关联的练习记录
      */

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDate;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.EqualsAndHashCode;
@@ -20,10 +21,11 @@ import lombok.Setter;
 public class ExerciseRecordUpdateReq extends UpdateFields {
 
     /**
-     * 运动类型ID(关联user_dict_data.id)
+     * 二级运动类型 ID，不能传一级分组 ID
      */
     @Positive(message = "运动类型ID必须为正数")
     @JsonSetter(nulls = Nulls.FAIL)
+    @Schema(description = "已启用的二级运动类型 ID，不能传一级分组 ID")
     private Long exerciseTypeId;
 
     /**

@@ -10,9 +10,7 @@ import lombok.Data;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class ExerciseRecordQuery {
 
-    /**
-     * 运动类型ID(关联user_dict_data.id)
-     */
+    @Schema(description = "一级运动分组 ID（含全部子项）或二级运动类型 ID")
     private Long exerciseTypeId;
     @Schema(description = "开始日期，yyyy-MM-dd，含当天")
     private LocalDate startDate;

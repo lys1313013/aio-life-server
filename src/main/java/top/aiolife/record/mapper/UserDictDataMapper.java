@@ -26,6 +26,23 @@ public interface UserDictDataMapper extends BaseMapper<UserDictDataEntity> {
             """)
     int insertOverride(UserDictDataEntity override);
 
+    /** 新增引用与分类删除、停用互斥。只接受二级基础项，不允许直接引用个人覆盖行。 */
+    @Select("""
+            <script>
+            SELECT t.id, t.parent_id
+            FROM user_dict_data t JOIN user_dict_data p ON p.id = t.parent_id
+            WHERE t.dict_type = 'exercise_type' AND p.dict_type = t.dict_type
+              AND t.template_id IS NULL AND p.template_id IS NULL AND p.parent_id IS NULL
+              AND t.is_deleted = 0 AND p.is_deleted = 0
+              AND (t.user_id IS NULL OR t.user_id = #{userId})
+              AND (p.user_id IS NULL OR p.user_id = t.user_id)
+              AND t.id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY p.id, t.id FOR SHARE OF p, t
+            </script>
+            """)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    List<UserDictDataEntity> lockExerciseTypes(@Param("userId") long userId, @Param("ids") List<Long> ids);
+
     /** 先按 ID 共享锁定基础项，再读个人覆盖，避免等待并发停用后读取旧快照。 */
     @Select("""
             <script>
@@ -51,7 +68,7 @@ public interface UserDictDataMapper extends BaseMapper<UserDictDataEntity> {
             </script>
             """)
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    long countDisabledPayments(@Param("userId") long userId, @Param("ids") List<Long> ids);
+    long countDisabledCategories(@Param("userId") long userId, @Param("ids") List<Long> ids);
 
     /** 软删除支出仍保留原支付方式，不能通过删除字典破坏其历史引用。 */
     @Select("SELECT CASE WHEN EXISTS (SELECT 1 FROM expense WHERE pay_type_id = #{id}) THEN 1 ELSE 0 END")
@@ -68,6 +85,15 @@ public interface UserDictDataMapper extends BaseMapper<UserDictDataEntity> {
                 OR EXISTS (SELECT 1 FROM household_item WHERE type_id = #{id} AND is_deleted = 0) THEN 1 ELSE 0 END
             """)
     boolean hasReferences(long id);
+
+    /** 删除前与写入共用分类行锁，保留有效运动及其时迹明细的名称。 */
+    @Select("""
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM user_dict_data WHERE parent_id = #{id} AND is_deleted = 0)
+                OR EXISTS (SELECT 1 FROM exercise_record WHERE exercise_type_id = #{id} AND is_deleted = 0)
+                THEN 1 ELSE 0 END
+            """)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    boolean hasExerciseReferences(long id);
 
     @Select("SELECT CASE WHEN EXISTS (SELECT 1 FROM wechat_bill_rule WHERE expense_type_id=#{id} AND is_deleted=0) THEN 1 ELSE 0 END")
     boolean hasWechatBillRules(long id);

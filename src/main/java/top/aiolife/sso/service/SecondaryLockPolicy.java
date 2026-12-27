@@ -18,7 +18,7 @@ public final class SecondaryLockPolicy {
             Map.entry("/record/body-profile", List.of("/body-profile")),
             Map.entry("/record/life-footprints", List.of("/life-footprints")),
             Map.entry("/record/exercise", List.of("/exerciseRecord", "/dashboard/card/EXERCISE")),
-            Map.entry("/my-hub/exercise/category-config", List.of("/userDictData", "/userDictType")),
+            Map.entry("/my-hub/exercise/category-config", List.of("/userDictData", "/userDictType", "/exerciseRecord/types")),
             Map.entry("/record/videoWatch", List.of("/b-video")),
             Map.entry("/record/think", List.of("/thought")),
             Map.entry("/record/memo", List.of("/memo")),

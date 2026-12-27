@@ -22,7 +22,7 @@ public class ExerciseDashboardDayVO {
     private LocalDate date;
 
     /**
-     * 当日所有运动的总次数
+     * 当日仅一项运动时返回该项目的数量，多项目时为 null
      */
     private Integer totalCount;
 

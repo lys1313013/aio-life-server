@@ -80,10 +80,12 @@ public class TimeRecordUpdateReq extends UpdateFields {
     @McpDescription("关联业务ID")
     private Long relateId;
 
-    /**
-     * 关联的练习记录
-     */
-    @McpDescription("完整运动明细列表，每项必填运动类型；省略保留并跟随日期移动，null 或空列表清空原明细")
+    /** 替换或清空运动明细时，回传打开本次编辑时从时迹详情取得的版本。 */
+    @Schema(description = "提交 exercises（含 [] 或 null）时必填，原样回传本次编辑读取的时迹详情 exerciseVersion")
+    private String exerciseVersion;
+
+    /** 关联的练习记录 */
+    @McpDescription("提交时须同时回传原 exerciseVersion。省略保留并跟随日期移动，null 或空列表清空原明细")
     @Valid
     List<@NotNull TimeRecordExerciseReq> exercises;
 
