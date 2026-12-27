@@ -14,8 +14,8 @@
 | 生活足迹 | [腾讯地图代理](腾讯地图代理接入.md)、[地区数据来源](data/china-regions.md)、[业务说明](../README.md#生活足迹) |
 | 调度、日志与通知 | [定时任务管理](定时任务管理.md)、[操作和访问日志](操作和访问日志.md)、[Redisson 通知互斥](Redisson通知互斥.md) |
 | 业务接入 | [微信读书](update/2026-09-11_weread.md)；数据库执行只维护上方统一入口 |
-| 历史评估 | [早期架构评估](架构优化方案.md)、[2026-09-26 权限修复](权限修复说明-2026-09-26.md) |
+| 历史评估 | [2026-08-26 架构评估](https://github.com/lys1313013/aio-life-server/blob/e550bc58b5b9b3ce06875c496aa16bfd552b2cd5/docs/架构优化方案.md)、[2026-09-26 权限修复](权限修复说明-2026-09-26.md)、[2026-11-25 Spring Boot 启动对照](update/spring-boot-4.2-startup-2026-11-25.md) |
 
-`update/` 及仓库根 `update/` 保留历史变更，重复日期文件不作为当前部署入口。早期 AI／LLM 方案不能用于恢复已移除的会话、消息和模型密钥 API。当前跨端需求和历史审查见[主仓库文档目录](../../docs/README.md)；独立克隆时查看[在线目录](https://github.com/lys1313013/aio-life/blob/main/docs/README.md)。
+[2026 年 4 月变更记录](https://github.com/lys1313013/aio-life-server/tree/9c3ec1d0c78e4e2f36dba2c4ca0b0beaa0d70041/update)保留在 Git 历史中。LLM 会话、消息和模型密钥 API 已移除。当前跨端需求和历史审查见[主仓库文档目录](../../docs/README.md)；独立克隆时查看[在线目录](https://github.com/lys1313013/aio-life/blob/main/docs/README.md)。
 
 历史验证保留日期与环境。`target/`、`artifacts/` 中的输出为本机生成物，可能已清理，不代表本次重跑；数据库版本与生产发布均须在目标环境单独核验。

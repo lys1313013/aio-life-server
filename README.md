@@ -25,7 +25,7 @@ Spring Cache 默认使用 [Redis](src/main/java/top/aiolife/config/RedisConfig.j
 
 - 用户资料和基本信息共用 `userInfo:v1`，按用户 ID 缓存 1 小时。资料变更时清理该用户的条目。头像地址按当前服务配置生成，鉴权直接读取对应权威数据。
 - 时迹推荐复用日列表、分类和工作日历的同类日查询。推荐时段与分类按当前时间计算，见[时迹单日查询](docs/HTTP接口请求约定.md#时迹单日查询2026-10-04)。
-- 微信读书成功结果缓存 5 分钟，失败冷却 30 秒。CSDN 主页解析结果缓存 30 秒，微信扫码入口探测结果缓存 1 分钟。飞书应用令牌使用通知加密配置加密后写入 Redis，提前 1 分钟过期。
+- 微信读书经[共享读取缓存](src/main/java/top/aiolife/record/weread/WereadReadCache.java)的请求成功保留 5 分钟，读取异常冷却 30 秒。CSDN 主页解析结果缓存 30 秒，微信扫码入口探测结果缓存 1 分钟。飞书应用令牌使用通知加密配置加密后写入 Redis，提前 1 分钟过期。
 
 ## 本地启动
 
@@ -76,7 +76,7 @@ export AIO_LIFE_SERVER_BASE_URL='http://localhost:45678/api'
 | `AIO_LIFE_MINIO_ENDPOINT`、`AIO_LIFE_MINIO_ACCESS_KEY`、`AIO_LIFE_MINIO_SECRET_KEY`、`AIO_LIFE_MINIO_BUCKET_NAME` | 文件存储；默认地址 `http://localhost:1300`，业务桶 `aiolife`，需准备可访问的桶与相应权限 |
 | `AIO_LIFE_MAIL_USERNAME`、`AIO_LIFE_MAIL_PASSWORD` | 邮箱账号与 SMTP 授权凭据；其他供应商需同时覆盖 `spring.mail.*` |
 | `AIO_LIFE_BANK_CARD_ENCRYPTION_KEY` | 保存或读取卡号需要；值为 **32 字节随机数据的 Base64 编码**，不是任意 32 位文本 |
-| `AIO_LIFE_NOTIFICATION_ENCRYPTION_KEY` | 加密通知凭据、微信 AppSecret、地图及其他系统配置密钥；至少 16 位，保存加密数据后应保持稳定 |
+| `AIO_LIFE_NOTIFICATION_ENCRYPTION_KEY` | 加密通知凭据、[微信读书](docs/update/2026-09-11_weread.md)等第三方账号令牌、微信 AppSecret、地图及其他系统配置密钥；至少 16 位，保存加密数据后应保持稳定 |
 | `AIO_LIFE_NEO4J_ENABLED`、`AIO_LIFE_NEO4J_URI`、`AIO_LIFE_NEO4J_USERNAME`、`AIO_LIFE_NEO4J_PASSWORD` | 启用并连接关系图谱；开关默认 `false` |
 | `AIO_LIFE_SCHEDULING_ENABLED` | 定时调度总开关，默认 `true`；具体任务在 Web「系统管理 → 定时任务」维护 |
 | `AIO_LIFE_OPENAPI_ENABLED` | 控制公开 OpenAPI、渐进文档、HTTP Skill 和四个需认证的通用 MCP 工具，默认 `true` |
@@ -236,10 +236,10 @@ Compose 示例中的默认账号和密码仅供本地使用。镜像发布流程
 
 ### 文件、头像与对象存储
 
-- 附件内部主键与导入结果引用保持 bigint。业务接口中的附件标识（含上传 `FileVO.id`、`avatarFileId`、`fileId`、`coverFileId`、`fileIds`）统一使用 `attachment.file_key` 的 UUIDv4，由应用以 Java `UUID.randomUUID()` 生成。新库在当前建表脚本中直接创建该列，旧库按其历史迁移回填。[附件升级说明](docs/数据库初始化与验证.md#附件四表升级)
+- 附件内部主键与导入结果引用保持 bigint。业务接口中的附件标识（含上传 [`AttachmentVO.id`](src/main/java/top/aiolife/record/pojo/vo/AttachmentVO.java)、`avatarFileId`、`fileId`、`coverFileId`、`fileIds`）统一使用 `attachment.file_key` 的 UUIDv4，由应用以 Java `UUID.randomUUID()` 生成。新库在当前建表脚本中直接创建该列，旧库按其历史迁移回填。[附件升级说明](docs/数据库初始化与验证.md#附件四表升级)
 - 头像保存为 `attachment.biz_type='avatar'`、`attachment.biz_id=用户ID` 的单条关联，资料更新不传 `avatarFileId` 保持、`null` 解除关联。公开图片路径为 `/f/{content_hash}.{ext}`；私有附件通过 `/file/preview/{fileKey}`、`/file/download/{fileKey}` 登录并校验归属及业务权限，MinIO 桶保持私有。
 - 阅读、观影远程封面只允许配置白名单域名的 HTTPS 地址，不跟随重定向。`AIO_LIFE_DOUBAN_COVER_ALLOWED_DOMAINS` 默认 `doubanio.com`，信任其全部子域名；显式空值禁用远程下载。其他来源使用上传得到的 `fileId`。相关安全修复记录见[文件内容安全](docs/file-content-security.md)，接口行为以当前实现为准。
-- Web「系统管理 → 对象存储」仅管理员可用，按前缀和游标浏览当前业务桶，支持预览、下载及删除无业务引用的单个对象。已有 `file` 记录（含软删除）或 CBTI 引用的对象不能删除；不提供上传、批量目录删除或桶策略修改。MinIO 凭据需具备 `ListBucket` / `GetObject` / `DeleteObject` 权限；入口种子为 `sql/migrations/V20261110_02_006__menus.sql`。
+- Web「系统管理 → 对象存储」仅管理员可用，按前缀和游标浏览当前业务桶，支持预览、下载及删除无业务引用的单个对象。[删除保护](src/main/java/top/aiolife/system/service/StorageFileReferenceGuard.java)会拒绝删除已登记的 `storage_object`，并核对 `attachment` 引用（含未绑定和逻辑删除记录）。不提供上传、批量目录删除或桶策略修改。MinIO 凭据需具备 `ListBucket` / `GetObject` / `DeleteObject` 权限；入口种子为 `sql/migrations/V20261110_02_006__menus.sql`。
 
 ### 登录、隐私与通知
 
@@ -260,7 +260,7 @@ Web 入口为 `/auth/app-qrcode-login`，已登录的 App / 微信小程序通�
 
 入口 `/record/life-footprints`，接口前缀 `/api/life-footprints`。起止日期使用 `yyyy-MM-dd`，结束日期必填，`9999-12-31` 表示至今；不使用 `ongoing`。暂不使用乐观锁，同账号多端编辑以最后成功保存为准；请求结果不确定时先重新读取确认。
 
-Web 使用腾讯 GL，H5 使用 Leaflet 底图，微信和 App 使用原生 GCJ02 地图。管理员维护 `footprints.tencent` 的展示 Key、搜索解析 Key，以及 `footprints.baidu` 的查询 AK / H5 底图；密钥加密存入 `sys_config`，不发给客户端。搜索采用百度优先，配额耗尽或并发受限时切换腾讯；不根据免费余额判断切换。
+Web 和[移动端 H5](../aio-life-mobile/src/pages/life-footprints/tencent-map.ts)使用腾讯 GL 同源代理，微信和 App 使用原生地图。各端统一使用 GCJ02。iOS 未配置原生地图 Key 时可使用时间线、统计和外部地图核对。管理员维护 `footprints.tencent` 的展示 Key、搜索解析 Key，以及 `footprints.baidu` 的查询 AK。这些服务端凭据加密存入 `sys_config`，不下发给客户端。搜索采用百度优先，配额耗尽或并发受限时切换腾讯；不根据免费余额判断切换。
 
 两个腾讯 Key 必须不同，搜索解析凭据需按服务商要求配置出口 IP 权限。GL 代理依赖本站登录和限定路径 Cookie；默认 `style1` 需在腾讯控制台绑定白浅模板。具体路由、权限、配额回退与配置语义见[腾讯地图代理接入](docs/腾讯地图代理接入.md)。模拟测试不代表真实地图权限、额度或定位精度验收。
 
