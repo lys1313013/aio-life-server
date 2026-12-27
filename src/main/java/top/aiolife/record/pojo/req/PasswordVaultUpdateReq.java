@@ -41,8 +41,12 @@ public class PasswordVaultUpdateReq extends UpdateFields {
     @JsonSetter(nulls = Nulls.FAIL)
     private String password;
 
+    /** 仅修改密码时必传，值为打开详情时的密码密文。 */
+    @JsonSetter(nulls = Nulls.FAIL)
+    private String previousPassword;
+
     /**
-     * 记录随机标识，绑定字段认证数据
+     * 修改密码或备注时必传，使用原记录标识，不允许更新。
      */
     @JsonSetter(nulls = Nulls.FAIL)
     private String salt;
@@ -51,6 +55,9 @@ public class PasswordVaultUpdateReq extends UpdateFields {
      * 备注密文。加密方式同 password 字段
      */
     private String remark;
+
+    /** 仅修改或清空备注时必传，值为打开详情时的备注密文，原无备注显式传 null。 */
+    private String previousRemark;
 
     /**
      * 是否收藏
@@ -72,5 +79,9 @@ public class PasswordVaultUpdateReq extends UpdateFields {
 
     public void setRemark(String value) {
         this.remark = provided("remark", value);
+    }
+
+    public void setPreviousRemark(String value) {
+        this.previousRemark = provided("previousRemark", value);
     }
 }

@@ -21,13 +21,11 @@ import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.PasswordVaultEntity;
 import top.aiolife.record.pojo.req.PasswordVaultCreateReq;
 import top.aiolife.record.pojo.req.PasswordVaultUpdateReq;
-import top.aiolife.record.pojo.req.VaultArchiveReq;
 import top.aiolife.record.pojo.req.VaultKeyReq;
 import top.aiolife.record.pojo.vo.PasswordVaultVO;
-import top.aiolife.record.pojo.vo.VaultArchiveVO;
 import top.aiolife.record.pojo.vo.VaultKeyVO;
 import top.aiolife.record.service.IPasswordVaultService;
-import top.aiolife.record.service.VaultArchiveService;
+import top.aiolife.record.service.VaultKeyService;
 
 /**
  * 密码库控制器。
@@ -44,31 +42,18 @@ import top.aiolife.record.service.VaultArchiveService;
 public class PasswordVaultController {
 
     private final IPasswordVaultService passwordVaultService;
-    private final VaultArchiveService archives;
+    private final VaultKeyService vaultKeys;
 
     @Operation(summary = "查询密码库密钥封装")
     @GetMapping("/key")
     public ApiResponse<VaultKeyVO> key(@CurrentUserId String userId) {
-        return ApiResponse.success(archives.status(IdCodec.decode(userId)));
+        return ApiResponse.success(vaultKeys.status(IdCodec.decode(userId)));
     }
 
     @Operation(summary = "初始化或更新密码库密钥封装")
     @PutMapping("/key")
     public ApiResponse<Boolean> saveKey(@CurrentUserId String userId, @Valid @RequestBody VaultKeyReq request) {
-        archives.saveKey(IdCodec.decode(userId), request);
-        return ApiResponse.success(true);
-    }
-
-    @Operation(summary = "获取密码库备份快照", description = "含逻辑删除行，仅供客户端制作加密备份")
-    @GetMapping("/archive")
-    public ApiResponse<VaultArchiveVO> archive(@CurrentUserId String userId) {
-        return ApiResponse.success(archives.archive(IdCodec.decode(userId)));
-    }
-
-    @Operation(summary = "恢复加密备份到空密码库")
-    @PostMapping("/archive")
-    public ApiResponse<Boolean> restore(@CurrentUserId String userId, @Valid @RequestBody VaultArchiveReq request) {
-        archives.restore(IdCodec.decode(userId), request);
+        vaultKeys.saveKey(IdCodec.decode(userId), request);
         return ApiResponse.success(true);
     }
 
@@ -108,7 +93,9 @@ public class PasswordVaultController {
     /**
      * 编辑密码
      */
-    @Operation(summary = "更新密码库记录")
+    @Operation(summary = "更新密码库记录",
+            description = "仅提交变更字段。修改密码或备注时携带原 salt 及对应的 previousPassword 或 previousRemark 原密文。"
+                    + "原无备注时 previousRemark 显式传 null，remark 传 null 清空备注。冲突时需重新打开记录核对。")
     @PutMapping("/{id}")
     public ApiResponse<Boolean> update(@CurrentUserId String userId,
                                        @PathVariable String id,

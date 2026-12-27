@@ -16,14 +16,14 @@ import top.aiolife.record.mapper.IPasswordVaultMapper;
 import top.aiolife.record.mapper.PasswordVaultKeyMapper;
 import top.aiolife.record.pojo.req.PasswordVaultUpdateReq;
 import top.aiolife.record.pojo.req.VaultKeyReq;
-import top.aiolife.record.service.VaultArchiveService;
+import top.aiolife.record.service.VaultKeyService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class PasswordVaultUpdateTest {
-    private VaultArchiveService archives;
+    private VaultKeyService vaultKeys;
     private JdbcTemplate jdbc;
     private PasswordVaultServiceImpl service;
 
@@ -53,9 +53,9 @@ class PasswordVaultUpdateTest {
         factory.setDataSource(source);
         factory.setConfiguration(configuration);
         var session = new SqlSessionTemplate(factory.getObject());
-        archives = new VaultArchiveService(session.getMapper(IPasswordVaultMapper.class),
+        vaultKeys = new VaultKeyService(session.getMapper(IPasswordVaultMapper.class),
                 session.getMapper(PasswordVaultKeyMapper.class));
-        service = new PasswordVaultServiceImpl(archives);
+        service = new PasswordVaultServiceImpl(vaultKeys);
         ReflectionTestUtils.setField(service, "baseMapper", session.getMapper(IPasswordVaultMapper.class));
     }
 
@@ -68,6 +68,9 @@ class PasswordVaultUpdateTest {
         assertEquals(0, jdbc.queryForObject("SELECT favorite FROM password_vault", Integer.class));
         assertEquals(note, jdbc.queryForObject("SELECT remark FROM password_vault", String.class));
         var clear = json.readValue("{\"remark\":null}", PasswordVaultUpdateReq.class);
+        assertThrows(ApiException.class, () -> service.updateForUser(42L, 1L, clear));
+        clear.setSalt(salt);
+        clear.setPreviousRemark(note);
         assertThrows(ApiException.class, () -> service.updateForUser(43L, 1L, clear));
         service.updateForUser(42L, 1L, clear);
         assertNull(jdbc.queryForObject("SELECT remark FROM password_vault", String.class));
@@ -77,33 +80,88 @@ class PasswordVaultUpdateTest {
 
     private final String wrapped = "k1." + "a".repeat(64) + "." + "b".repeat(120);
     private final String secret = "v1." + "a".repeat(58);
+    private final String salt = "a".repeat(64);
 
     private final String note = "v1." + "c".repeat(58);
+
+    @Test
+    void 修改密码后旧表单可改标题或备注但不能覆盖新密码() {
+        jdbc.update("INSERT INTO password_vault_key VALUES (42,?)", wrapped);
+        var changed = new PasswordVaultUpdateReq();
+        changed.setSalt(salt);
+        changed.setPassword("v1." + "d".repeat(58));
+        assertThrows(ApiException.class, () -> service.updateForUser(42, 1, changed));
+        changed.setPreviousPassword(secret);
+        changed.setTitle("首次修改");
+        service.updateForUser(42, 1, changed);
+        service.updateForUser(42, 1, changed);
+        assertEquals(note, service.getOwned(42, 1).getRemark());
+
+        var metadata = new PasswordVaultUpdateReq();
+        metadata.setTitle("仅改标题");
+        service.updateForUser(42, 1, metadata);
+        var editNote = new PasswordVaultUpdateReq();
+        editNote.setSalt(salt);
+        editNote.setPreviousRemark(note);
+        editNote.setRemark("v1." + "e".repeat(58));
+        service.updateForUser(42, 1, editNote);
+        assertThrows(ApiException.class, () -> service.updateForUser(42, 1, changed));
+        String latest = changed.getPassword();
+        changed.setPassword("v1." + "b".repeat(58));
+        changed.setFavorite(false);
+        assertThrows(ApiException.class, () -> service.updateForUser(42, 1, changed));
+        var current = service.getOwned(42, 1);
+        assertEquals(latest, current.getPassword());
+        assertEquals(editNote.getRemark(), current.getRemark());
+        assertEquals("仅改标题", current.getTitle());
+        assertEquals(true, current.getFavorite());
+    }
+
+    @Test
+    void 新增备注需显式传原空值且旧清空不能删除新备注() throws Exception {
+        jdbc.update("INSERT INTO password_vault_key VALUES (42,?)", wrapped);
+        var clear = new PasswordVaultUpdateReq();
+        clear.setSalt(salt);
+        clear.setPreviousRemark(note);
+        clear.setRemark(null);
+        service.updateForUser(42, 1, clear);
+        var insert = new PasswordVaultUpdateReq();
+        insert.setSalt(salt);
+        insert.setRemark("v1." + "d".repeat(58));
+        assertThrows(ApiException.class, () -> service.updateForUser(42, 1, insert));
+        var add = JsonConfig.apiMapper().readValue("{\"previousRemark\":null}", PasswordVaultUpdateReq.class);
+        add.setSalt(salt);
+        add.setRemark(secret);
+        assertThrows(ApiException.class, () -> service.updateForUser(42, 1, add));
+        add.setRemark(insert.getRemark());
+        service.updateForUser(42, 1, add);
+        assertThrows(ApiException.class, () -> service.updateForUser(42, 1, clear));
+        assertEquals(insert.getRemark(), service.getOwned(42, 1).getRemark());
+        assertEquals(secret, service.getOwned(42, 1).getPassword());
+    }
 
     @Test
     void 初始化和改密必须匹配当前密钥封装() {
         var key = new VaultKeyReq();
         key.setWrappedKey(wrapped);
-        assertNull(archives.status(43).getWrappedKey());
-        assertThrows(ApiException.class, () -> archives.archive(43));
-        archives.saveKey(43, key);
-        assertEquals(wrapped, archives.status(43).getWrappedKey());
-        assertThrows(ApiException.class, () -> archives.saveKey(43, key));
+        assertNull(vaultKeys.status(43).getWrappedKey());
+        vaultKeys.saveKey(43, key);
+        assertEquals(wrapped, vaultKeys.status(43).getWrappedKey());
+        assertThrows(ApiException.class, () -> vaultKeys.saveKey(43, key));
         key.setPreviousKey(wrapped);
         key.setWrappedKey(wrapped.replace('a', 'd'));
-        archives.saveKey(43, key);
-        assertEquals(key.getWrappedKey(), archives.status(43).getWrappedKey());
-        assertThrows(ApiException.class, () -> archives.saveKey(43, key));
+        vaultKeys.saveKey(43, key);
+        assertEquals(key.getWrappedKey(), vaultKeys.status(43).getWrappedKey());
+        assertThrows(ApiException.class, () -> vaultKeys.saveKey(43, key));
     }
 
     @Test
-    void 仅剩已删除记录且没有密钥时拒绝初始化和备份() {
+    void 仅剩已删除记录且没有密钥时拒绝初始化() {
         jdbc.update("UPDATE password_vault SET is_deleted=1");
         var key = new VaultKeyReq();
         key.setWrappedKey(wrapped);
-        assertThrows(ApiException.class, () -> archives.status(42));
-        assertThrows(ApiException.class, () -> archives.saveKey(42, key));
-        assertThrows(ApiException.class, () -> archives.archive(42));
+        assertThrows(ApiException.class, () -> vaultKeys.status(42));
+        assertThrows(ApiException.class, () -> vaultKeys.saveKey(42, key));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM password_vault_key", Integer.class));
     }
 }
