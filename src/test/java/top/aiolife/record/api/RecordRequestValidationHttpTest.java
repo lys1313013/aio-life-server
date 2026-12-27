@@ -26,6 +26,8 @@ import top.aiolife.record.pojo.req.TaskUpdateReq;
 import top.aiolife.record.service.DeviceExpenseService;
 import top.aiolife.record.service.IDeviceService;
 import top.aiolife.record.service.IExerciseRecordService;
+import top.aiolife.record.service.IExpenseService;
+import top.aiolife.record.service.IIncomeService;
 import top.aiolife.record.service.ITaskService;
 import top.aiolife.record.service.ITimeRecordService;
 
@@ -47,6 +49,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** 通过真实控制器、JSON 配置和 Bean Validation 验证请求边界；持久化层用 mock 隔离。 */
 class RecordRequestValidationHttpTest {
     private final IDeviceService devices = mock(IDeviceService.class);
+    private final DeviceExpenseService deviceExpenses = mock(DeviceExpenseService.class);
+    private final IExpenseService expenses = mock(IExpenseService.class);
+    private final IIncomeService incomes = mock(IIncomeService.class);
     private final IExerciseRecordService exercises = mock(IExerciseRecordService.class);
     private final ITimeRecordService timeRecords = mock(ITimeRecordService.class);
     private final JsonMapper json = JsonConfig.apiMapper();
@@ -61,7 +66,9 @@ class RecordRequestValidationHttpTest {
         stpUtil.when(StpUtil::getLoginIdAsString).thenReturn("7");
         stpUtil.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
         mvc = MockMvcBuilders.standaloneSetup(
-                        new DeviceController(devices, mock(DeviceExpenseService.class)),
+                        new DeviceController(devices, deviceExpenses),
+                        new ExpController(expenses, deviceExpenses),
+                        new IncomeController(incomes),
                         new TaskController(taskService),
                         new ExerciseRecordController(exercises),
                         new TimeRecordController(timeRecords))
@@ -75,6 +82,24 @@ class RecordRequestValidationHttpTest {
     @AfterEach
     void tearDown() {
         if (stpUtil != null) stpUtil.close();
+    }
+
+    @Test
+    void 收支超精度金额在写入前拒绝且批量整批拒绝() throws Exception {
+        String expense = """
+                {"bookkeepingAmount":12.34,"expenseTypeId":"1","payTypeId":"2","expenseTime":"2026-12-21 12:00:00"}
+                """;
+        String invalid = expense.replace("12.34", "1.005");
+        for (var request : List.of(
+                post("/expense").content(invalid),
+                post("/expense/saveBatch").content("[" + expense + "," + invalid + "]"),
+                put("/expense").content("{\"id\":\"3\",\"transactionAmount\":\"1.005\"}"),
+                post("/income").content("{\"grossAmount\":1.005,\"incomeDate\":\"2026-12-21\",\"incomeTypeId\":\"4\"}"),
+                put("/income/5").content("{\"taxAmount\":1.005}"))) {
+            mvc.perform(request.contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
+        }
+        verifyNoInteractions(expenses, deviceExpenses, incomes);
     }
 
     @Test

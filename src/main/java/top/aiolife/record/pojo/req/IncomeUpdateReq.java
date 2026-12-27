@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import jakarta.validation.constraints.Digits;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import lombok.EqualsAndHashCode;
@@ -22,6 +23,7 @@ public class IncomeUpdateReq extends UpdateFields {
      * 收入金额，未减税额
      */
     @JsonSetter(nulls = Nulls.FAIL)
+    @Digits(integer = 8, fraction = 2, message = "收入金额最多8位整数、两位小数")
     private BigDecimal grossAmount;
 
     @JsonFormat(pattern = "yyyy-MM-dd")
@@ -39,6 +41,7 @@ public class IncomeUpdateReq extends UpdateFields {
     /**
      * 收入税额；NULL表示未记录，0表示零税额
      */
+    @Digits(integer = 8, fraction = 2, message = "税额最多8位整数、两位小数")
     private BigDecimal taxAmount;
 
     public void setRemark(String remark) {

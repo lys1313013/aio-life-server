@@ -1,6 +1,7 @@
 package top.aiolife.database;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import top.aiolife.config.JsonConfig;
 import tools.jackson.databind.exc.InvalidNullException;
 import java.math.BigDecimal;
@@ -18,6 +19,9 @@ import top.aiolife.record.pojo.req.DeviceUpdateReq;
 import top.aiolife.record.service.impl.DeviceServiceImpl;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -519,6 +523,99 @@ class DeviceExpenseIntegrationTest {
         var unused = paymentFixture(uid, "pay_type", null, 1);
         dictionaries.deleteDictData(unused.getId(), uid);
         assertNull(dictionaryRows.selectById(unused.getId()));
+    }
+
+    @Test void 折叠退款和独立退款均占用同一批次_重叠整批拒绝且不误伤后续退款() {
+        var controller = new ExpController(expenseService, service);
+        var folded = alipay("T001", 100, 30, "T001_A", "T001_B");
+        var separate = alipay("T001_A", -10, 0, "T001_A");
+        controller.saveBatch("9911", List.of(folded));
+        assertThrows(ApiException.class, () -> controller.saveBatch("9911", List.of(draftExpense(), separate)));
+        assertEquals("70.00", expenseService.pageForUser(9911L, null, 1, 20).getTotalAmount());
+        var stored = expenses.selectOne(new LambdaQueryWrapper<ExpenseEntity>().eq(ExpenseEntity::getUserId, 9911L));
+        assertEquals(folded.getAlipayRefundIds(), stored.getAlipayRefundIds());
+        controller.saveBatch("9911", List.of(alipay("T001_C", -5, 0, "T001_C")));
+        assertEquals("65.00", expenseService.pageForUser(9911L, null, 1, 20).getTotalAmount());
+
+        controller.saveBatch("9912", List.of(separate));
+        assertThrows(ApiException.class, () -> controller.saveBatch("9912", List.of(folded)));
+        assertEquals("-10.00", expenseService.pageForUser(9912L, null, 1, 20).getTotalAmount());
+        assertTrue(service.deleteExpenses(9911L, List.of(stored.getId())));
+        controller.saveBatch("9911", List.of(folded));
+        assertEquals("65.00", expenseService.pageForUser(9911L, null, 1, 20).getTotalAmount());
+    }
+
+    @Test void 不同导入顺序均拦截缺少批次的累计退款_未退款原单仍可跨月单独退款() {
+        var controller = new ExpController(expenseService, service);
+        var totalOnly = alipay("T002", 100, 30);
+        var separate = alipay("T002_A", -30, 0, "T002_A");
+        controller.saveBatch("9913", List.of(totalOnly));
+        assertThrows(ApiException.class, () -> controller.saveBatch("9913", List.of(separate)));
+        controller.saveBatch("9914", List.of(separate));
+        assertThrows(ApiException.class, () -> controller.saveBatch("9914", List.of(totalOnly)));
+        controller.saveBatch("9914", List.of(alipay("T002", 100, 0)));
+        assertEquals("70.00", expenseService.pageForUser(9914L, null, 1, 20).getTotalAmount());
+    }
+
+    @Test void 同一批次不能跨行或行内重复_退款单号必须对应原单() {
+        var controller = new ExpController(expenseService, service);
+        var folded = alipay("T003", 100, 30, "T003_A");
+        var separate = alipay("T003_A", -30, 0, "T003_A");
+        assertThrows(ApiException.class, () -> controller.saveBatch("9915", List.of(folded, separate)));
+        for (var invalid : List.of(alipay("T003", 100, 30, "T003_A", "T003_A"),
+                alipay("T003", 100, 30, "X_A"), alipay("T003", 100, 30, "T003_"),
+                alipay("T003_A", -30, 0, "T003_B"), alipay("T003", 100, 0, "T003_A"))) {
+            assertThrows(ApiException.class, () -> controller.saveBatch("9915", List.of(invalid)));
+        }
+        assertEquals(0L, expenses.selectCount(new LambdaQueryWrapper<ExpenseEntity>().eq(ExpenseEntity::getUserId, 9915L)));
+    }
+
+    @Test void 历史独立退款仅有交易单号也能阻止同批次折叠() {
+        var row = expense(9917L);
+        row.setTransactionId("T005_A");
+        row.setTransactionStatus("退款成功");
+        row.setTransactionAmount(new BigDecimal("-30"));
+        row.setBookkeepingAmount(new BigDecimal("-30"));
+        expenses.updateById(row);
+        assertThrows(ApiException.class, () -> service.createExpensesWithTransactionCheck(9917L,
+                List.of(alipay("T005", 100, 30, "T005_A"))));
+        assertEquals("-30.00", expenseService.pageForUser(9917L, null, 1, 20).getTotalAmount());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 折叠与独立退款并发提交同一用户只成功一次() throws Exception {
+        long uid = IdWorker.getId();
+        var start = new CyclicBarrier(2);
+        var rows = List.of(alipay("T004", 100, 30, "T004_A"), alipay("T004_A", -30, 0, "T004_A"));
+        var query = new LambdaQueryWrapper<ExpenseEntity>().eq(ExpenseEntity::getUserId, uid)
+                .in(ExpenseEntity::getTransactionId, "T004", "T004_A");
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var attempts = rows.stream().map(row -> executor.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                try {
+                    return service.createExpensesWithTransactionCheck(uid, List.of(row));
+                } catch (ApiException conflict) {
+                    assertTrue(conflict.getMessage().contains("T004_A"));
+                    return false;
+                }
+            })).toList();
+            assertNotEquals(attempts.getFirst().get(20, TimeUnit.SECONDS), attempts.getLast().get(20, TimeUnit.SECONDS));
+            assertEquals(1L, expenses.selectCount(query));
+        } finally {
+            expenses.delete(query);
+        }
+    }
+
+    private ExpenseCreateReq alipay(String transaction, int amount, int refund, String... ids) {
+        var row = draftExpense();
+        row.setTransactionId(transaction);
+        row.setTransactionAmount(BigDecimal.valueOf(amount));
+        row.setBookkeepingAmount(BigDecimal.valueOf(amount - refund));
+        row.setRefundAmount(BigDecimal.valueOf(refund));
+        row.setTransactionStatus(amount < 0 ? "退款成功" : "交易成功");
+        if (ids.length > 0) row.setAlipayRefundIds(List.of(ids));
+        return row;
     }
 
     private ExpenseCreateReq draftExpense() {

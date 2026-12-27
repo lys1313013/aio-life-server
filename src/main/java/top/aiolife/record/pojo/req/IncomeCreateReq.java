@@ -1,5 +1,6 @@
 package top.aiolife.record.pojo.req;
 
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -16,6 +17,7 @@ public class IncomeCreateReq {
      * 收入金额，未减税额
      */
     @NotNull
+    @Digits(integer = 8, fraction = 2, message = "收入金额最多8位整数、两位小数")
     private BigDecimal grossAmount;
 
     @JsonFormat(pattern = "yyyy-MM-dd")
@@ -33,5 +35,6 @@ public class IncomeCreateReq {
     /**
      * 收入税额；NULL表示未记录，0表示零税额
      */
+    @Digits(integer = 8, fraction = 2, message = "税额最多8位整数、两位小数")
     private BigDecimal taxAmount;
 }

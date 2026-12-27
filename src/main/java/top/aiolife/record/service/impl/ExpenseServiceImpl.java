@@ -185,7 +185,7 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
             ExpStaticByYearVO year = new ExpStaticByYearVO();
             year.setYear(entry.getKey());
             List<ExpStaByYearVO> detail = entry.getValue();
-            detail.forEach(item -> item.setTypeName(dictMap.get(item.getTypeId())));
+            detail.forEach(item -> item.setTypeName(dictMap.getOrDefault(item.getTypeId(), "未命名分类")));
             year.setDetail(detail);
             result.add(year);
         }
@@ -205,7 +205,7 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
             month.setYear(Integer.parseInt(yearMonth[0]));
             month.setMonth(Integer.parseInt(yearMonth[1]));
             List<ExpStaByYearVO> detail = entry.getValue();
-            detail.forEach(item -> item.setTypeName(dictMap.get(item.getTypeId())));
+            detail.forEach(item -> item.setTypeName(dictMap.getOrDefault(item.getTypeId(), "未命名分类")));
             month.setDetail(detail);
             result.add(month);
         }
@@ -216,6 +216,7 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
         List<UserDictDataEntity> dictDataList = userDictDataService.listUserVisibleDictData(
                 userId, DictTypeEnum.EXP_TYPE.getValue());
         return dictDataList.stream()
+                .filter(row -> row.getDictLabel() != null && !row.getDictLabel().isBlank())
                 .collect(Collectors.toMap(UserDictDataEntity::getId, UserDictDataEntity::getDictLabel));
     }
 }

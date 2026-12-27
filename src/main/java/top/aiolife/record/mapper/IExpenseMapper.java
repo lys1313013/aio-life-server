@@ -35,8 +35,31 @@ public interface IExpenseMapper extends BaseMapper<ExpenseEntity> {
 
     @Select("SELECT * FROM expense WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0 FOR UPDATE")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    @Results(id = "expenseRow", value = @Result(column = "tag_ids", property = "tagIds", typeHandler = StringListJsonTypeHandler.class))
+    @Results(id = "expenseRow", value = {
+            @Result(column = "tag_ids", property = "tagIds", typeHandler = StringListJsonTypeHandler.class),
+            @Result(column = "alipay_refund_ids", property = "alipayRefundIds", typeHandler = StringListJsonTypeHandler.class)
+    })
     ExpenseEntity lockOwned(@Param("userId") long userId, @Param("id") long id);
+
+    /** 退款可能先以负支出入库，空账本也要在查重前串行化同一用户的退款导入。 */
+    @Select("SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('expense_refund:' || CAST(#{uid} AS text), 0))")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    int lockRefundImport(@Param("uid") long userId);
+
+    /** 同一原交易可能有多次部分退款，读取精确批次再比对。 */
+    @Select("""
+            <script>
+            SELECT transaction_id, refund_amount, alipay_refund_ids FROM expense
+            WHERE user_id = #{uid} AND is_deleted = 0
+              AND (alipay_refund_ids IS NOT NULL OR refund_amount > 0
+                   OR (transaction_status = '退款成功' AND transaction_amount &lt; 0))
+              AND SPLIT_PART(COALESCE(alipay_refund_ids ->> 0, transaction_id), '_', 1) IN
+              <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    @ResultMap("expenseRow")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    List<ExpenseEntity> refundsByOriginal(@Param("uid") long userId, @Param("ids") List<String> ids);
 
     @Select("""
             SELECT TO_CHAR(expense_time, 'YYYY') AS year ,sum(bookkeeping_amount) as bookkeeping_amount,expense_type_id AS type_id

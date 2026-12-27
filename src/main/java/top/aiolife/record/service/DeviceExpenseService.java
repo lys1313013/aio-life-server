@@ -51,6 +51,7 @@ public class DeviceExpenseService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "已有设备与新建设备只能选择一种");
             }
         }
+        ExpenseRefund.checkImport(expenses, userId, requests);
         dictionaries.requireExpensePayments(userId, requests.stream().map(ExpenseCreateReq::getPayTypeId).toList());
         expenseTags.prepareCreate(userId, requests);
         var rows = requests.stream().map(request -> {

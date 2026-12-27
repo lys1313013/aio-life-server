@@ -38,6 +38,10 @@ public class ExpenseEntity extends IdentityEntity {
     /** 原交易累计退款金额（人民币元），未记录时为空，零表示未退款。 */
     private BigDecimal refundAmount;
 
+    /** 导入时计入本笔支出的支付宝退款单号，后续编辑金额或备注不改动原始批次。 */
+    @TableField(typeHandler = StringListJsonTypeHandler.class)
+    private List<String> alipayRefundIds;
+
     /**
      * 记账金额，计入支出统计；退款或手工调整后可与原始交易金额不同
      */
