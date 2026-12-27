@@ -1,6 +1,5 @@
 package top.aiolife.sso.service.impl;
 
-import cn.hutool.core.util.IdUtil;
 import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -15,7 +14,9 @@ import top.aiolife.sso.mapper.ApiKeyMapper;
 import top.aiolife.sso.pojo.entity.ApiKeyEntity;
 import top.aiolife.sso.service.IApiKeyService;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.List;
 
 /**
@@ -28,6 +29,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ApiKeyServiceImpl extends ServiceImpl<ApiKeyMapper, ApiKeyEntity> implements IApiKeyService {
 
+    private static final SecureRandom RANDOM = new SecureRandom();
     private static final int MAX_GENERATE_ATTEMPTS = 5;
     private static final String HASH_DOMAIN = "api-key:v1:";
     private static final int KEY_PREFIX_LENGTH = 12;
@@ -61,7 +63,9 @@ public class ApiKeyServiceImpl extends ServiceImpl<ApiKeyMapper, ApiKeyEntity> i
             ApiKeyEntity entity = new ApiKeyEntity();
             entity.setUserId(userId);
             entity.setRemark(remark);
-            String apiKey = "ak-" + IdUtil.fastSimpleUUID();
+            byte[] bytes = new byte[16];
+            RANDOM.nextBytes(bytes);
+            String apiKey = "ak-" + HexFormat.of().formatHex(bytes);
             entity.setApiKey(apiKey);
             entity.setKeyPrefix(apiKey.substring(0, KEY_PREFIX_LENGTH));
             entity.setApiKeyHash(hash(apiKey));

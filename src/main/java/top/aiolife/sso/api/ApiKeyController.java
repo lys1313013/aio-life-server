@@ -17,6 +17,7 @@ import top.aiolife.sso.pojo.req.ApiKeyGenerateReq;
 import top.aiolife.sso.pojo.req.ApiKeyUpdateReq;
 import top.aiolife.sso.pojo.vo.ApiKeyCreatedVO;
 import top.aiolife.sso.pojo.vo.ApiKeyVO;
+import top.aiolife.sso.service.AuthService;
 import top.aiolife.sso.service.IApiKeyService;
 
 /**
@@ -36,6 +37,7 @@ public class ApiKeyController {
     @Operation(summary = "查询我的 API Key")
     @GetMapping("/list")
     public ApiResponse<List<ApiKeyVO>> list(@CurrentUserId String userId) {
+        AuthService.requireAccountSession();
         List<ApiKeyEntity> entities = apiKeyService.listByUserId(IdCodec.decode(userId));
         return ApiResponse.success(ApiKeyConvertor.INSTANCE.entityList2VOList(entities));
     }
@@ -44,6 +46,7 @@ public class ApiKeyController {
     @PostMapping("/generate")
     public ApiResponse<ApiKeyCreatedVO> generate(@CurrentUserId String userId,
                                                  @Valid @RequestBody ApiKeyGenerateReq req) {
+        AuthService.requireAccountSession();
         return ApiResponse.success(SsoApiConvertor.INSTANCE.toApiKeyCreatedVO(
                 apiKeyService.generateApiKey(IdCodec.decode(userId), req.getRemark(), req.getExpireDays())));
     }
@@ -52,6 +55,7 @@ public class ApiKeyController {
     @PutMapping("/{id}")
     public ApiResponse<ApiKeyVO> update(@CurrentUserId String userId, @PathVariable String id,
                                         @Valid @RequestBody ApiKeyUpdateReq req) {
+        AuthService.requireAccountSession();
         return ApiResponse.success(ApiKeyConvertor.INSTANCE.entity2VO(
                 apiKeyService.updateRemark(IdCodec.decode(userId), IdCodec.decode(id), req.getRemark())));
     }
@@ -59,6 +63,7 @@ public class ApiKeyController {
     @Operation(summary = "删除 API Key")
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(@CurrentUserId String userId, @PathVariable String id) {
+        AuthService.requireAccountSession();
         apiKeyService.deleteOwned(IdCodec.decode(userId), IdCodec.decode(id));
         return ApiResponse.success();
     }

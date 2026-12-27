@@ -89,17 +89,23 @@ class PasswordLoginCompatibilityTest {
     @Test void 修改密码验证旧bcrypt并写入新bcrypt() {
         UserEntity user = new UserEntity();
         user.setPassword(PasswordUtil.hashPassword("old-password"));
+        String initialHash = user.getPassword();
         when(users.selectById(1L)).thenReturn(user);
         var req = new ChangePasswordReq();
         req.setOldPassword("wrong");
         req.setNewPassword("new-password");
         assertThrows(RuntimeException.class, () -> service.changePassword(1L, req));
-        verify(users, never()).updateById(any(UserEntity.class));
+        verify(users, never()).replacePassword(anyLong(), any(), any(), any());
         req.setOldPassword("old-password");
+        when(users.replacePassword(eq(1L), eq(initialHash), anyString(), any())).thenReturn(1, 0);
         service.changePassword(1L, req);
-        assertTrue(PasswordUtil.matches("new-password", user.getPassword()));
-        assertFalse(PasswordUtil.matches("old-password", user.getPassword()));
-        verify(users).updateById(user);
+        var replacement = ArgumentCaptor.forClass(String.class);
+        verify(users).replacePassword(eq(1L), eq(initialHash), replacement.capture(), notNull());
+        assertTrue(PasswordUtil.matches("new-password", replacement.getValue()));
+        assertFalse(PasswordUtil.matches("old-password", replacement.getValue()));
+        assertEquals(initialHash, user.getPassword());
+        assertThrows(IllegalStateException.class, () -> service.changePassword(1L, req));
+        verify(users, never()).updateById(any(UserEntity.class));
     }
 
     @Test void 注册及管理员创建账号都只保存bcrypt() {

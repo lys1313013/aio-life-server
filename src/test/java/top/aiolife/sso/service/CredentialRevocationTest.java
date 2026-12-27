@@ -38,13 +38,16 @@ import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.interceptor.ApiKeyInterceptor;
 import top.aiolife.sso.interceptor.SecondaryLockInterceptor;
 import top.aiolife.sso.interceptor.UserLastActiveInterceptor;
+import top.aiolife.sso.api.UserCenterController;
 import top.aiolife.sso.mapper.*;
 import top.aiolife.sso.pojo.req.ResetPasswordReq;
+import top.aiolife.sso.pojo.req.UserUpdateReq;
 import top.aiolife.sso.service.impl.ApiKeyServiceImpl;
 import top.aiolife.sso.service.impl.UserServiceImpl;
 import top.aiolife.sso.service.AuthAttemptStore.EmailPurpose;
 import top.aiolife.sso.util.PasswordUtil;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -161,6 +164,45 @@ class CredentialRevocationTest {
         assertAccess(other, 2);
         assertAccess("ak-two", 2);
         assertFileRejected(web);
+    }
+
+    @Test
+    void 修改昵称保留其他管理员已调整的角色与登录名() {
+        jdbc.update("UPDATE sys_user SET username='current-name', role='user' WHERE id=1");
+        var request = new UserUpdateReq();
+        request.setId(1L);
+        request.setNickname("新昵称");
+        new UserCenterController(users).update("2", request);
+
+        var row = userMapper.selectById(1L);
+        assertEquals("新昵称", row.getNickname());
+        assertEquals("user", row.getRole());
+        assertEquals("current-name", row.getUsername());
+        assertEquals("one@example.com", row.getEmail());
+    }
+
+    @Test
+    void 两种密码各自按旧值更新且不回写其他字段() {
+        var snapshot = userMapper.selectById(1L);
+        jdbc.update("UPDATE sys_user SET role='user', nickname='已修改' WHERE id=1");
+        var now = LocalDateTime.of(2026, 1, 1, 12, 0);
+        assertEquals(1, userMapper.replaceSecondaryPassword(1L, snapshot.getSecondaryPassword(), "second", now));
+        assertEquals(1, userMapper.replacePassword(1L, snapshot.getPassword(), "first", now));
+        assertEquals(0, userMapper.replaceSecondaryPassword(1L, null, "stale", now));
+        assertEquals(0, userMapper.replacePassword(1L, snapshot.getPassword(), "stale", now));
+        assertEquals(1, userMapper.replaceSecondaryPassword(1L, "second", "new-second", now));
+        assertEquals(0, userMapper.replaceSecondaryPassword(1L, "second", "stale", now));
+
+        var row = userMapper.selectById(1L);
+        assertEquals("first", row.getPassword());
+        assertEquals("new-second", row.getSecondaryPassword());
+        assertEquals("user", row.getRole());
+        assertEquals("已修改", row.getNickname());
+        assertEquals(1L, row.getUpdateUser());
+        assertEquals(now, row.getUpdateTime());
+        jdbc.update("UPDATE sys_user SET is_deleted=1 WHERE id=1");
+        assertEquals(0, userMapper.replacePassword(1L, "first", "stale", now));
+        assertEquals(0, userMapper.replaceSecondaryPassword(1L, "new-second", "stale", now));
     }
 
     @Test

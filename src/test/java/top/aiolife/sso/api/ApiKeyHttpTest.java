@@ -1,6 +1,12 @@
 package top.aiolife.sso.api;
 
+import cn.dev33.satoken.context.SaHolder;
+import cn.dev33.satoken.context.model.SaStorage;
 import cn.dev33.satoken.stp.StpUtil;
+import org.junit.jupiter.api.AfterEach;
+import org.mockito.MockedStatic;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
@@ -30,9 +36,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ApiKeyHttpTest {
     private JdbcTemplate jdbc;
     private MockMvc mvc;
+    private final SaStorage storage = mock(SaStorage.class);
+    private MockedStatic<SaHolder> holder;
+
+    @AfterEach
+    void closeContext() {
+        holder.close();
+    }
 
     @BeforeEach
     void setup() throws Exception {
+        holder = mockStatic(SaHolder.class);
+        holder.when(SaHolder::getStorage).thenReturn(storage);
         var source = new JdbcDataSource();
         source.setURL("jdbc:h2:mem:key_" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
         jdbc = new JdbcTemplate(source);
@@ -58,6 +73,32 @@ class ApiKeyHttpTest {
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
+    }
+
+    @Test
+    void 仅本人会话可管理密钥且新密钥只展示一次() throws Exception {
+        try (var login = mockStatic(StpUtil.class)) {
+            login.when(StpUtil::getLoginIdAsString).thenReturn("11");
+            login.when(StpUtil::getLoginIdAsLong).thenReturn(11L);
+            String body = "{\"remark\":\"fixture\"}";
+            for (boolean delegated : new boolean[]{true, false}) {
+                when(storage.get("IS_API_KEY_AUTH")).thenReturn(delegated);
+                login.when(StpUtil::isSwitch).thenReturn(!delegated);
+                for (var request : java.util.List.of(get("/api-key/list"),
+                        post("/api-key/generate").contentType("application/json").content(body),
+                        put("/api-key/9007199254740993").contentType("application/json").content(body),
+                        delete("/api-key/9007199254740993"))) {
+                    mvc.perform(request).andExpect(status().isForbidden());
+                }
+            }
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM api_key WHERE is_deleted=0", Integer.class));
+            login.when(StpUtil::isSwitch).thenReturn(false);
+            mvc.perform(post("/api-key/generate").contentType("application/json").content(body))
+                    .andExpect(jsonPath("$.data.apiKey").value(org.hamcrest.Matchers.matchesPattern("ak-[0-9a-f]{32}")));
+            mvc.perform(get("/api-key/list"))
+                    .andExpect(jsonPath("$.data[*].apiKey").value(org.hamcrest.Matchers.everyItem(
+                            org.hamcrest.Matchers.matchesPattern("ak-.{9}[*]{3}"))));
+        }
     }
 
     @Test

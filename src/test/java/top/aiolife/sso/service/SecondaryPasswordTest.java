@@ -55,6 +55,11 @@ class SecondaryPasswordTest {
         user.setEmail("fixture@example.com");
         when(mapper.selectById(1L)).thenReturn(user);
         when(mapper.selectForAuthUpdate(1L)).thenReturn(user);
+        when(mapper.replaceSecondaryPassword(eq(1L), any(), anyString(), notNull())).thenAnswer(call -> {
+            assertEquals(user.getSecondaryPassword(), call.getArgument(1, String.class));
+            user.setSecondaryPassword(call.getArgument(2, String.class));
+            return 1;
+        });
     }
 
     @Test
@@ -75,6 +80,7 @@ class SecondaryPasswordTest {
     @AfterEach
     void closeSession() {
         session.close();
+        verify(mapper, never()).updateById(any(UserEntity.class));
     }
 
     @Test
@@ -83,7 +89,7 @@ class SecondaryPasswordTest {
             assertThrows(IllegalArgumentException.class, () -> service.setSecondaryPassword(1L, invalid, null));
             assertThrows(IllegalArgumentException.class, () -> service.resetSecondaryPassword(1L, "123456", invalid));
         }
-        verify(mapper, never()).updateById(any(UserEntity.class));
+        verify(mapper, never()).replaceSecondaryPassword(anyLong(), any(), any(), any());
         verifyNoInteractions(redis, authAttempts);
     }
 
@@ -105,7 +111,7 @@ class SecondaryPasswordTest {
             assertThrows(IllegalArgumentException.class, () -> service.setSecondaryPassword(1L, "0012", invalid));
             assertThrows(IllegalArgumentException.class, () -> service.saveSecondaryLockMenus(1L, List.of(), invalid));
         }
-        verify(mapper, never()).updateById(any(UserEntity.class));
+        verify(mapper, never()).replaceSecondaryPassword(anyLong(), any(), any(), any());
         verifyNoInteractions(redis);
     }
 
@@ -113,7 +119,7 @@ class SecondaryPasswordTest {
     void 修改数字密码仍受失败次数限制() {
         user.setSecondaryPassword(PasswordUtil.hashPassword("0011"));
         assertThrows(RuntimeException.class, () -> service.setSecondaryPassword(1L, "0012", "9999"));
-        verify(mapper, never()).updateById(any(UserEntity.class));
+        verify(mapper, never()).replaceSecondaryPassword(anyLong(), any(), any(), any());
         when(redis.get(SecondaryLockInterceptor.failCountKey(1L))).thenReturn("5");
         assertThrows(RuntimeException.class, () -> service.setSecondaryPassword(1L, "0012", "0011"));
         when(redis.get(SecondaryLockInterceptor.failCountKey(1L))).thenReturn(null);
@@ -122,11 +128,17 @@ class SecondaryPasswordTest {
     }
 
     @Test
+    void 首次设置二级密码并发冲突不能返回成功() {
+        doReturn(0).when(mapper).replaceSecondaryPassword(eq(1L), isNull(), anyString(), notNull());
+        assertThrows(IllegalStateException.class, () -> service.setSecondaryPassword(1L, "0012", null));
+    }
+
+    @Test
     void 邮箱找回正确验证码才设置数字密码() {
         doThrow(new IllegalArgumentException("验证码错误或已过期"))
                 .when(authAttempts).consumeEmailCode(EmailPurpose.RESET_SECONDARY_PASSWORD, "fixture@example.com", "bad");
         assertThrows(RuntimeException.class, () -> service.resetSecondaryPassword(1L, "bad", "0012"));
-        verify(mapper, never()).updateById(any(UserEntity.class));
+        verify(mapper, never()).replaceSecondaryPassword(anyLong(), any(), any(), any());
         service.resetSecondaryPassword(1L, "123456", "0012");
         assertTrue(PasswordUtil.matches("0012", user.getSecondaryPassword()));
         verify(authAttempts).consumeEmailCode(EmailPurpose.RESET_SECONDARY_PASSWORD, "fixture@example.com", "123456");

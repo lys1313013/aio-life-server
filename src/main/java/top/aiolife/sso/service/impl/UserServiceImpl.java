@@ -256,10 +256,13 @@ public class UserServiceImpl implements IUserService {
         if (!PasswordUtil.matches(changePasswordReq.getOldPassword(), userEntity.getPassword())) {
             throw new RuntimeException("旧密码错误");
         }
-        userEntity.setPassword(PasswordUtil.hashPassword(changePasswordReq.getNewPassword()));
-        userEntity.setUpdateTime(LocalDateTime.now());
-        userEntity.setUpdateUser(userId);
-        userMapper.updateById(userEntity);
+        replacePassword(userId, userEntity.getPassword(), changePasswordReq.getNewPassword());
+    }
+
+    private void replacePassword(long userId, String expected, String password) {
+        if (userMapper.replacePassword(userId, expected, PasswordUtil.hashPassword(password), LocalDateTime.now()) != 1) {
+            throw new IllegalStateException("登录密码已变更或用户不存在，请重试");
+        }
     }
 
     @Override
@@ -441,12 +444,7 @@ public class UserServiceImpl implements IUserService {
         }
         authAttempts.consumeEmailCode(EmailPurpose.RESET_PASSWORD, userEntity.getEmail(), resetPasswordReq.getCode());
 
-        userEntity.setPassword(PasswordUtil.hashPassword(resetPasswordReq.getPassword()));
-        userEntity.setUpdateTime(LocalDateTime.now());
-        userEntity.setUpdateUser(userEntity.getId());
-        if (userMapper.updateById(userEntity) != 1) {
-            throw new IllegalStateException("密码重置失败，请重试");
-        }
+        replacePassword(userEntity.getId(), userEntity.getPassword(), resetPasswordReq.getPassword());
         // 找回密码后，所有旧登录凭据必须重新登录；失败时不提交新密码。
         StpUtil.logout(userEntity.getId());
     }
@@ -510,10 +508,14 @@ public class UserServiceImpl implements IUserService {
             verifySecondaryPasswordOrThrow(user, oldPassword);
         }
 
-        user.setSecondaryPassword(PasswordUtil.hashPassword(password));
-        user.setUpdateTime(LocalDateTime.now());
-        user.setUpdateUser(user.getId());
-        userMapper.updateById(user);
+        replaceSecondaryPassword(user, password);
+    }
+
+    private void replaceSecondaryPassword(UserEntity user, String password) {
+        if (userMapper.replaceSecondaryPassword(user.getId(), user.getSecondaryPassword(),
+                PasswordUtil.hashPassword(password), LocalDateTime.now()) != 1) {
+            throw new IllegalStateException("二级密码已变更或用户不存在，请重试");
+        }
     }
 
     @Override
@@ -656,9 +658,6 @@ public class UserServiceImpl implements IUserService {
 
         authAttempts.consumeEmailCode(EmailPurpose.RESET_SECONDARY_PASSWORD, email, code);
 
-        user.setSecondaryPassword(PasswordUtil.hashPassword(password));
-        user.setUpdateTime(LocalDateTime.now());
-        user.setUpdateUser(user.getId());
-        userMapper.updateById(user);
+        replaceSecondaryPassword(user, password);
     }
 }
