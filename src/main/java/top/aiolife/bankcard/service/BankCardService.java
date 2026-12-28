@@ -1,26 +1,37 @@
 package top.aiolife.bankcard.service;
 
-import top.aiolife.record.mapper.IAttachmentMapper;
-import top.aiolife.record.service.VideoCoverStorage;
-
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import java.net.URI;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import top.aiolife.bankcard.mapper.*;
-import top.aiolife.bankcard.pojo.entity.BankCardTagRelEntity;
+import top.aiolife.bankcard.mapper.BankCardCoverTemplateMapper;
+import top.aiolife.bankcard.mapper.BankCardDictionaryMapper;
+import top.aiolife.bankcard.mapper.BankCardFileMapper;
+import top.aiolife.bankcard.mapper.BankCardMapper;
+import top.aiolife.bankcard.mapper.BankCardTagMapper;
+import top.aiolife.bankcard.mapper.BankCardTagRelMapper;
 import top.aiolife.bankcard.pojo.dto.BankCardTemplateCover;
-import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.bankcard.pojo.entity.BankCardEntity;
+import top.aiolife.bankcard.pojo.entity.BankCardTagRelEntity;
 import top.aiolife.bankcard.pojo.req.BankCardReq;
 import top.aiolife.bankcard.pojo.req.BankCardTagReq;
 import top.aiolife.bankcard.pojo.req.BankCardTagUpdateReq;
 import top.aiolife.bankcard.pojo.req.BankCardUpdateReq;
 import top.aiolife.bankcard.pojo.vo.BankCardVO;
+import top.aiolife.record.mapper.IAttachmentMapper;
+import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.service.VideoCoverStorage;
 
 @Service
 @RequiredArgsConstructor
@@ -45,23 +56,41 @@ public class BankCardService {
     public List<BankCardVO.Tag> tags(long userId) {
         return tagMapper.selectTags(userId);
     }
+
     public List<BankCardVO> list(long userId) {
+        return assemble(userId, null);
+    }
+
+    public BankCardVO detail(long userId, long id) {
+        return assemble(userId, id).getFirst();
+    }
+
+    /** 单卡只读取本卡关联数据，列表按卡片分组，组装时不再逐条查库。 */
+    private List<BankCardVO> assemble(long userId, Long cardId) {
+        var cards = cardId == null ? cardMapper.list(userId) : List.of(cardMapper.owned(userId, cardId));
+        if (cards.isEmpty()) return List.of();
         var bankMap = new HashMap<String, BankCardVO.Bank>();
-        banks().forEach(b -> bankMap.put(b.id(), b));
-        var tagMap = new HashMap<String, BankCardVO.Tag>();
-        tags(userId).forEach(t -> tagMap.put(t.id(), t));
+        if (cardId == null) {
+            banks().forEach(bank -> bankMap.put(bank.id(), bank));
+        } else if (cards.getFirst().getBankId() != null) {
+            var bank = dictionaryMapper.selectBank(cards.getFirst().getBankId());
+            if (bank != null) bankMap.put(bank.id(), bank);
+        }
+
         Map<Long, List<BankCardVO.Tag>> cardTags = new HashMap<>();
-        for (var relation : tagRelMapper.listByUser(userId)) {
-            var tag = tagMap.get(relation.getTagId().toString());
-            if (tag != null) cardTags.computeIfAbsent(relation.getBankCardId(), k -> new ArrayList<>()).add(tag);
+        for (var tag : tagRelMapper.selectBoundTags(userId, cardId)) {
+            cardTags.computeIfAbsent(tag.cardId(), k -> new ArrayList<>())
+                    .add(new BankCardVO.Tag(tag.id(), tag.name(), tag.color(), tag.isEnabled()));
         }
         Map<Long, List<String>> covers = new HashMap<>();
-        for (var file : fileMapper.selectPrivateCovers(userId)) {
+        for (var file : fileMapper.selectPrivateCovers(userId, cardId)) {
             covers.computeIfAbsent(file.bizId(), k -> new ArrayList<>()).add(file.id());
         }
         Map<Long, BankCardTemplateCover> templateCovers = new HashMap<>();
-        templateMapper.selectUsedCovers(userId).forEach(cover -> templateCovers.put(cover.id(), cover));
-        return cardMapper.list(userId).stream().map(card -> {
+        if (cards.stream().anyMatch(card -> card.getCoverTemplateId() != null)) {
+            templateMapper.selectUsedCovers(userId, cardId).forEach(cover -> templateCovers.put(cover.id(), cover));
+        }
+        return cards.stream().map(card -> {
             var vo = new BankCardVO();
             BeanUtils.copyProperties(card, vo);
             vo.setId(card.getId().toString());
@@ -73,21 +102,18 @@ public class BankCardService {
             vo.setBankCode(bank == null ? "" : bank.code());
             vo.setTags(cardTags.getOrDefault(card.getId(), List.of()));
             vo.setCoverFileIds(covers.getOrDefault(card.getId(), List.of()));
-            vo.setCoverTemplateId(card.getCoverTemplateId()==null ? null : card.getCoverTemplateId().toString());
-            var template=templateCovers.get(card.getCoverTemplateId());
-            if (template!=null) {
+            vo.setCoverTemplateId(card.getCoverTemplateId() == null ? null : card.getCoverTemplateId().toString());
+            var template = templateCovers.get(card.getCoverTemplateId());
+            if (template != null) {
                 vo.setCoverTemplateFileId(template.fileId());
-                vo.setCoverTemplatePublicUrl(templates.publicUrl(template.fileId()));
+                vo.setCoverTemplatePublicUrl(templates.publicUrl(template.contentHash(), template.contentType()));
                 vo.setCoverTemplateName(template.name());
                 vo.setCoverSourceUrl(template.sourceUrl());
             }
             return vo;
         }).toList();
     }
-    public BankCardVO detail(long userId, long id) {
-        return list(userId).stream().filter(c -> c.getId().equals(Long.toString(id))).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("银行卡不存在或无权访问"));
-    }
+
     public String reveal(long userId, long id) {
         var card = cardMapper.owned(userId, id);
         if (card.getCardNoCiphertext() == null) throw new IllegalArgumentException("尚未填写卡号");

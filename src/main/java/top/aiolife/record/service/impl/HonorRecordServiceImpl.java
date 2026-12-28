@@ -39,8 +39,9 @@ public class HonorRecordServiceImpl extends ServiceImpl<IHonorRecordMapper, Hono
         QueryOrder.descNullsLast(wrapper, HonorRecordEntity::getIsTop);
         wrapper.orderByDesc(HonorRecordEntity::getHonorDate);
         List<HonorRecordEntity> list = list(wrapper);
-        if (list != null) {
-            list.forEach(entity -> entity.setFiles(fileService.getByBiz(BIZ_TYPE, entity.getId())));
+        if (list != null && !list.isEmpty()) {
+            var files = fileService.getByBizIds(userId, BIZ_TYPE, list.stream().map(HonorRecordEntity::getId).toList());
+            list.forEach(entity -> entity.setFiles(files.getOrDefault(entity.getId(), List.of())));
         }
         return list;
     }

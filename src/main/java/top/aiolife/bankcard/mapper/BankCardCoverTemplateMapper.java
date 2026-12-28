@@ -2,13 +2,17 @@ package top.aiolife.bankcard.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import org.apache.ibatis.annotations.*;
-import top.aiolife.bankcard.pojo.entity.BankCardCoverTemplateEntity;
-import top.aiolife.bankcard.pojo.dto.BankCardTemplateCover;
-import top.aiolife.bankcard.pojo.vo.BankCardCoverTemplateVO;
-import top.aiolife.bankcard.pojo.query.BankCardCoverQuery;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+import top.aiolife.bankcard.pojo.dto.BankCardTemplateCover;
+import top.aiolife.bankcard.pojo.entity.BankCardCoverTemplateEntity;
+import top.aiolife.bankcard.pojo.query.BankCardCoverQuery;
+import top.aiolife.bankcard.pojo.vo.BankCardCoverTemplateVO;
 import top.aiolife.bankcard.pojo.vo.BankCardOrderVO;
 
 @Mapper
@@ -73,13 +77,22 @@ public interface BankCardCoverTemplateMapper extends BaseMapper<BankCardCoverTem
     @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
     List<Long> lockBankReferences(@Param("bankId") long bankId);
 
+    /** 停用模板仍回显历史引用，只有符合公开条件时才读出图片元数据。 */
     @Select("""
-        SELECT DISTINCT t.id,t.name,t.source_url,f.file_key AS file_id FROM bank_card c
+        <script>
+        SELECT DISTINCT t.id, t.name, t.source_url, a.file_key AS file_id, o.content_hash, o.content_type
+        FROM bank_card c
         JOIN bank_card_cover_template t ON t.id=c.cover_template_id AND t.is_deleted=0
-        LEFT JOIN attachment f ON f.biz_id=t.id AND f.biz_type='bank_card_template_face' AND f.is_deleted=0
+        LEFT JOIN attachment a ON a.biz_id=t.id AND a.biz_type='bank_card_template_face' AND a.is_deleted=0
+        LEFT JOIN sys_dict_data d ON d.id=t.bank_id
+        LEFT JOIN sys_dict_type dt ON dt.id=d.dict_type_id
+        LEFT JOIN storage_object o ON o.id=a.storage_object_id AND o.is_deleted=0
+        """ + BankCardFileMapper.PUBLISHED_TEMPLATE + """
         WHERE c.user_id=#{userId} AND c.is_deleted=0
+        <if test="cardId != null">AND c.id=#{cardId}</if>
+        </script>
         """)
-    List<BankCardTemplateCover> selectUsedCovers(@Param("userId") long userId);
+    List<BankCardTemplateCover> selectUsedCovers(@Param("userId") long userId, @Param("cardId") Long cardId);
 
     default int setEnabled(long userId, long id, int enabled) {
         return update(Wrappers.<BankCardCoverTemplateEntity>lambdaUpdate()

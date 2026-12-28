@@ -1,23 +1,28 @@
 package top.aiolife.bankcard.service;
 
-import top.aiolife.record.mapper.IAttachmentMapper;
-import top.aiolife.record.service.VideoCoverStorage;
-
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import java.net.URI;
-import java.util.*;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
-import top.aiolife.bankcard.mapper.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import top.aiolife.bankcard.mapper.BankCardCoverTemplateMapper;
+import top.aiolife.bankcard.mapper.BankCardDictionaryMapper;
+import top.aiolife.bankcard.mapper.BankCardFileMapper;
+import top.aiolife.bankcard.mapper.BankCardMapper;
 import top.aiolife.bankcard.pojo.entity.BankCardCoverTemplateEntity;
+import top.aiolife.bankcard.pojo.query.BankCardCoverQuery;
 import top.aiolife.bankcard.pojo.req.BankCardCoverTemplateReq;
 import top.aiolife.bankcard.pojo.req.BankCardCoverTemplateUpdateReq;
 import top.aiolife.bankcard.pojo.vo.BankCardCoverTemplateVO;
-import top.aiolife.bankcard.pojo.query.BankCardCoverQuery;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.util.MinioUtil;
+import top.aiolife.record.mapper.IAttachmentMapper;
+import top.aiolife.record.service.VideoCoverStorage;
 
 /** 公共模板及文件绑定；锁顺序为银行字典类型、模板、文件。 */
 @Service
@@ -34,10 +39,14 @@ public class BankCardCoverTemplateService {
     private final IAttachmentMapper attachments;
     private final VideoCoverStorage storage;
 
+    String publicUrl(String contentHash, String contentType) {
+        return minio.getPublicImageUrl(contentHash, contentType);
+    }
+
     public String publicUrl(String fileId) {
         if(fileId==null || fileMapper.countPublishedTemplateFile(fileId)==0) return null;
         var attachment=attachments.selectWithObjectByKey(fileId);
-        return attachment==null?null:minio.getPublicImageUrl(attachment.getHashValue(),attachment.getFileType());
+        return attachment==null?null:publicUrl(attachment.getHashValue(), attachment.getFileType());
     }
     private BankCardCoverTemplateVO withUrl(BankCardCoverTemplateVO cover) {
         return cover.withPublicUrl(publicUrl(cover.fileId()));
