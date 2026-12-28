@@ -23,6 +23,9 @@ public interface IMenuService {
         }
     }
 
+    /** 各端分别检查角色和完整父链，返回任一端可见的路径。 */
+    Set<String> getRoleMenuPaths(List<String> roles);
+
     MenuVisualNavigation getMenuVisualNavigation(long userId, List<String> roles, MenuClient client);
 
     List<MenuRouteVO> getAccessibleMenuTree(long userId, List<String> roles, MenuClient client);

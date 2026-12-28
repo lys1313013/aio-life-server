@@ -55,6 +55,18 @@ public class MenuServiceImpl implements IMenuService {
     private record Availability(List<SysMenuEntity> menus, List<String> bindingRequiredPaths) {}
 
     @Override
+    public Set<String> getRoleMenuPaths(List<String> roles) {
+        var all = menuAccessReader.getUndeletedMenus();
+        Set<String> paths = new HashSet<>();
+        for (var client : MenuClient.values()) {
+            for (var menu : roleMenus(MenuAccessReader.visibleMenus(all, client), roles)) {
+                paths.add(menu.getPath());
+            }
+        }
+        return paths;
+    }
+
+    @Override
     public MenuVisualNavigation getMenuVisualNavigation(long userId, List<String> roles, MenuClient client) {
         var all = menuAccessReader.getUndeletedMenus();
         var roleMenus = roleMenus(MenuAccessReader.visibleMenus(all, client), roles);

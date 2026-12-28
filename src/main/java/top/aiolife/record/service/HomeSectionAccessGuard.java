@@ -1,6 +1,7 @@
 package top.aiolife.record.service;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -25,6 +26,16 @@ public class HomeSectionAccessGuard {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权访问此卡片的业务数据");
         }
         locks.checkMenus(userId, requiredMenus);
+    }
+
+    /** 一批统计来源共用一次权限读取，单个来源受限不影响其他来源。 */
+    public Set<String> allowedSources(long userId, Set<String> required) {
+        if (required.isEmpty()) return Set.of();
+        var visible = visuals.roleMenuPaths(userId).stream()
+                .map(SecondaryLockPolicy::canonicalMenu).collect(Collectors.toCollection(HashSet::new));
+        visible.retainAll(required);
+        if (!visible.isEmpty()) visible.removeAll(locks.blockedMenus(userId, visible, true).keySet());
+        return visible;
     }
 
     public Set<String> accessibleMenus(long userId) {

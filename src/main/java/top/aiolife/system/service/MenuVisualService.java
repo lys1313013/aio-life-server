@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** 业务与菜单只在此关联，图标及颜色始终从当前菜单读取。 */
 @Service
@@ -50,12 +51,19 @@ public class MenuVisualService {
     private final IMenuService menus;
     private final UserMapper users;
 
-    public MenuVisualsVO get(long userId, MenuClient client) {
+    private List<String> roles(long userId) {
         var user = users.selectById(userId);
-        var roles = user == null || !StringUtils.hasText(user.getRole()) ? List.of("user")
+        return user == null || !StringUtils.hasText(user.getRole()) ? List.of("user")
             : Arrays.stream(user.getRole().split(",")).map(String::trim).filter(StringUtils::hasText).toList();
-        var navigation = menus.getMenuVisualNavigation(userId, roles, client);
-        return resolve(navigation);
+    }
+
+    /** 与 roleRoutes 一致，绑定提示和借用的卡片图标不参与授权。 */
+    public Set<String> roleMenuPaths(long userId) {
+        return menus.getRoleMenuPaths(roles(userId));
+    }
+
+    public MenuVisualsVO get(long userId, MenuClient client) {
+        return resolve(menus.getMenuVisualNavigation(userId, roles(userId), client));
     }
 
     public MenuVisualsVO resolve(List<MenuRouteVO> tree, List<String> bindingRequiredPaths) {

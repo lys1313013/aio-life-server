@@ -104,6 +104,17 @@ class MenuClientStatusTest {
         }
     }
 
+    @Test void 批量角色路径逐端检查父链且无需读取绑定状态() {
+        jdbc.update("UPDATE sys_menu SET meta=? WHERE id=2", "{\"requiredBindingPlatform\":\"github\"}");
+        assertEquals(Set.of("/web", "/group", "/group/child"), service.getRoleMenuPaths(List.of("user")));
+        jdbc.update("UPDATE sys_menu SET visible_clients=1 WHERE id=2");
+        assertEquals(Set.of("/web", "/group"), service.getRoleMenuPaths(List.of("user")));
+        jdbc.update("UPDATE sys_menu SET visible_clients=3, roles='admin' WHERE id=1");
+        assertEquals(Set.of("/web"), service.getRoleMenuPaths(List.of("user")));
+        assertEquals(Set.of("/web", "/group", "/group/child"), service.getRoleMenuPaths(List.of("admin")));
+        verifyNoInteractions(accountMapper);
+    }
+
     @Test void 分端过滤父级角色及删除状态并用于快捷菜单() {
         assertEquals(List.of("/web"), service.getAccessibleMenuTree(7L, List.of("user"), MenuClient.WEB).stream().map(m -> m.getPath()).toList());
         var mobile = service.getAccessibleMenuTree(7L, List.of("user"), MenuClient.MOBILE);
