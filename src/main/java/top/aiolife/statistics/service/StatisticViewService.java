@@ -1,11 +1,15 @@
 package top.aiolife.statistics.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import top.aiolife.statistics.mapper.StatisticViewMapper;
 import top.aiolife.statistics.pojo.entity.StatisticViewEntity;
@@ -39,10 +43,41 @@ public class StatisticViewService {
                 .orderByAsc(StatisticViewEntity::getId)).stream().map(row -> decode(row.getPublished())).toList();
     }
 
+    record PublishedViews(Map<String, StatisticDefinition> definitions, Map<String, String> errors) {
+        StatisticDefinition require(String code) {
+            var definition = definitions.get(code);
+            if (definition == null) throw new IllegalArgumentException(errors.getOrDefault(code, UNAVAILABLE));
+            return definition;
+        }
+    }
+
+    private static final String UNAVAILABLE = "数据源不存在或已下架，请重新选择";
+
+    /** 只读取本批用到的发布版。单个失效定义由引用它的目标报告。 */
+    PublishedViews publishedByCode(Set<String> codes) {
+        var definitions = new HashMap<String, StatisticDefinition>();
+        var errors = new HashMap<String, String>();
+        if (!codes.isEmpty()) {
+            var rows = views.selectList(Wrappers.<StatisticViewEntity>lambdaQuery()
+                    .select(StatisticViewEntity::getCode, StatisticViewEntity::getPublished)
+                    .eq(StatisticViewEntity::getEnabled, 1).in(StatisticViewEntity::getCode, codes));
+            for (var row : rows) {
+                try {
+                    definitions.put(row.getCode(), decode(row.getPublished()));
+                } catch (IllegalArgumentException error) {
+                    errors.put(row.getCode(), error.getMessage());
+                } catch (JacksonException error) {
+                    errors.put(row.getCode(), "统计视图格式无效");
+                }
+            }
+        }
+        return new PublishedViews(definitions, errors);
+    }
+
     StatisticDefinition published(String code) {
         var row = views.selectOne(Wrappers.<StatisticViewEntity>lambdaQuery()
                 .eq(StatisticViewEntity::getCode, code).eq(StatisticViewEntity::getEnabled, 1));
-        if (row == null) throw new IllegalArgumentException("数据源不存在或已下架，请重新选择");
+        if (row == null) throw new IllegalArgumentException(UNAVAILABLE);
         return decode(row.getPublished());
     }
 

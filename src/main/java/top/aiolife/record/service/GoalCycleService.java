@@ -6,6 +6,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.statistics.service.StatisticQueryService;
+import top.aiolife.statistics.service.StatisticQueryService.GoalBatch;
 import top.aiolife.statistics.pojo.req.StatisticMeasureReq;
 import top.aiolife.statistics.pojo.req.StatisticQueryReq;
 import top.aiolife.record.pojo.vo.GoalProgressPreviewVO;
@@ -57,27 +59,66 @@ public class GoalCycleService {
 
     /** 指定日期范围只统计一次，保留起止日和严格超过的原有语义。 */
     public GoalProgressPreviewVO single(GoalEntity goal) {
+        return GoalProgressEvaluator.previewResult(goal, singleValue(goal, null), json.createObjectNode());
+    }
+
+    private BigDecimal singleValue(GoalEntity goal, GoalBatch batch) {
         var measure = json.readValue(goal.getViewMeasure(), StatisticMeasureReq.class);
-        var result = statistics.query(goal.getUserId(), new StatisticQueryReq(measure,
-                goal.getStartDate().toLocalDate(), goal.getEndDate().toLocalDate(), "total", null));
-        return GoalProgressEvaluator.previewResult(goal, result.value(), json.createObjectNode());
+        var input = new StatisticQueryReq(measure, goal.getStartDate().toLocalDate(),
+                goal.getEndDate().toLocalDate(), "total", null);
+        return statistics.query(goal.getUserId(), input, batch).value();
+    }
+
+    private record CalendarRange(LocalDate start, LocalDate end) {}
+
+    private record Calculation(LocalDate today, GoalBatch batch, Map<CalendarRange, Map<LocalDate, Integer>> calendars) {
+        Calculation(GoalBatch batch) {
+            this(LocalDate.now(GoalCycle.ZONE), batch, new HashMap<>());
+        }
+    }
+
+    /** 按原列表顺序计算。仅在本次调用内共享来源权限、视图定义、工作日历和相同统计。 */
+    public List<GoalVO> currentAll(long userId, List<GoalEntity> rows) {
+        if (rows.isEmpty()) return List.of();
+        if (rows.stream().anyMatch(goal -> !Long.valueOf(userId).equals(goal.getUserId()))) {
+            throw new IllegalArgumentException("目标不属于当前用户");
+        }
+        var views = RecordApiConvertor.INSTANCE.toGoalVOList(rows);
+        var codes = new HashSet<String>();
+        for (var view : views) {
+            if (view.getViewMeasure() != null) codes.add(view.getViewMeasure().view());
+            var rule = view.getCycleRule();
+            if (rule != null && rule.conditions() != null) {
+                for (var condition : rule.conditions()) {
+                    if (condition != null && condition.measure() != null) codes.add(condition.measure().view());
+                }
+            }
+        }
+        var calculation = new Calculation(codes.isEmpty() ? null : statistics.goalBatch(userId, codes));
+        for (int i = 0; i < rows.size(); i++) {
+            views.set(i, current(rows.get(i), views.get(i), calculation));
+        }
+        return views;
     }
 
     public GoalVO current(GoalEntity goal) {
-        if (goal.getCycleRule() == null && goal.getViewMeasure() == null) return RecordApiConvertor.INSTANCE.toGoalVO(goal);
+        return current(goal, RecordApiConvertor.INSTANCE.toGoalVO(goal), new Calculation(null));
+    }
+
+    private GoalVO current(GoalEntity goal, GoalVO view, Calculation calculation) {
+        if (goal.getCycleRule() == null && goal.getViewMeasure() == null) return view;
         try {
             if (goal.getViewMeasure() != null) {
-                var result = RecordApiConvertor.INSTANCE.toGoalVO(goal);
-                result.setCurrentValue(single(goal).getCurrentValue());
-                result.setProgressCheckedAt(LocalDateTime.now(GoalCycle.ZONE));
-                return result;
+                view.setCurrentValue(singleValue(goal, calculation.batch()));
+                view.setProgressCheckedAt(LocalDateTime.now(GoalCycle.ZONE));
+                return view;
             }
-            return calculate(goal, LocalDate.now(GoalCycle.ZONE), false);
+            return calculate(goal, calculation.today(), false, view, calculation);
         } catch (SecondaryLockRequiredException | ResponseStatusException | IllegalArgumentException error) {
-            var view = RecordApiConvertor.INSTANCE.toGoalVO(goal);
-            view.setProgressError(error instanceof IllegalArgumentException ? error.getMessage() : "请检查来源权限或解锁后重试");
-            view.setCurrentValue(null);
-            return view;
+            var failed = RecordApiConvertor.INSTANCE.toGoalVO(goal);
+            failed.setProgressError(error instanceof IllegalArgumentException ? error.getMessage() : "请检查来源权限或解锁后重试");
+            failed.setCurrentValue(null);
+            return failed;
         }
     }
 
@@ -109,30 +150,34 @@ public class GoalCycleService {
         return current(owned(userId, id));
     }
 
-    private Map<LocalDate, Integer> calendar(GoalCycle rule, LocalDate start, LocalDate end) {
-        if (!rule.calendarRequired()) return Map.of();
+    private Map<LocalDate, Integer> calendar(CalendarRange range) {
         return calendar.selectList(Wrappers.<WorkCalendarEntity>lambdaQuery()
-                .between(WorkCalendarEntity::getCalendarDate, start, end)).stream()
+                .between(WorkCalendarEntity::getCalendarDate, range.start(), range.end())).stream()
                 .collect(Collectors.toMap(WorkCalendarEntity::getCalendarDate, WorkCalendarEntity::getDayType));
     }
 
     GoalVO calculate(GoalEntity source, LocalDate date, boolean details) {
+        return calculate(source, date, details, null, new Calculation(null));
+    }
+
+    private GoalVO calculate(GoalEntity source, LocalDate date, boolean details, GoalVO view, Calculation calculation) {
         GoalEntity goal = details ? RecordApiConvertor.INSTANCE.copyGoal(source) : source;
-        var today = LocalDate.now(GoalCycle.ZONE);
+        var today = calculation.today();
         var log = GoalCycleLog.read(json, goal);
         var since = details ? log.apply(goal, date) : log.revisions().isEmpty() ? null : log.revisions().getLast().until();
         var rule = GoalCycle.parse(json, goal);
         var period = rule.period(goal, date);
         var start = since != null && since.isAfter(period.start()) && !since.isAfter(period.end()) ? since : period.start();
         var end = period.end();
-        var view = RecordApiConvertor.INSTANCE.toGoalVO(goal);
+        if (view == null) view = RecordApiConvertor.INSTANCE.toGoalVO(goal);
         view.setPeriodStart(start.toString());
         view.setPeriodEnd(end.toString());
         view.setPeriodDays(details ? new ArrayList<>() : null);
         view.setCycleState(today.isBefore(start) ? "future"
                 : today.isAfter(end) || goal.getStatus() == ProgressStatusEnum.COMPLETED ? "ended"
                 : goal.getStatus() == ProgressStatusEnum.ON_HOLD ? "paused" : "active");
-        var kinds = calendar(rule, start, end);
+        Map<LocalDate, Integer> kinds = rule.calendarRequired()
+                ? calculation.calendars().computeIfAbsent(new CalendarRange(start, end), this::calendar) : Map.of();
         var valid = start.datesUntil(end.plusDays(1)).filter(day -> period.scheduled() && !log.paused(day)
                 && rule.includes(day, kinds.get(day))).toList();
         view.setEligibleDays(valid.size());
@@ -155,7 +200,8 @@ public class GoalCycleService {
                 totals.add(elapsed.stream().map(d -> log.entries().getOrDefault(d, BigDecimal.ZERO))
                         .reduce(BigDecimal.ZERO, BigDecimal::add));
             } else {
-                var result = statistics.period(goal.getUserId(), c.measure(), start, today.isBefore(end) ? today : end, elapsed, seen);
+                var result = statistics.period(goal.getUserId(), c.measure(), start,
+                        today.isBefore(end) ? today : end, elapsed, seen, calculation.batch());
                 names.add(result.label());
                 units.add(result.unit());
                 totals.add(result.value());

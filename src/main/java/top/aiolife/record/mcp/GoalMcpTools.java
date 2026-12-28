@@ -15,6 +15,7 @@ import top.aiolife.record.mcp.req.GoalQueryMcpReq;
 import top.aiolife.record.mcp.vo.GoalMcpVO;
 import top.aiolife.record.mcp.vo.GoalPageMcpVO;
 import top.aiolife.record.pojo.entity.GoalEntity;
+import top.aiolife.record.pojo.vo.GoalVO;
 import top.aiolife.record.pojo.enums.GoalTypeEnum;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.service.IGoalService;
@@ -88,7 +89,7 @@ public class GoalMcpTools {
                                 children.size()
                         })));
 
-        List<GoalMcpVO> records = page.getRecords().stream()
+        List<GoalMcpVO> records = cycles.currentAll(userId, page.getRecords()).stream()
                 .map(entity -> toMcpVO(entity, childStats.get(entity.getId())))
                 .toList();
         return GoalPageMcpVO.builder()
@@ -174,7 +175,7 @@ public class GoalMcpTools {
         return message.toString();
     }
 
-    private GoalMcpVO toMcpVO(GoalEntity entity, long[] childStats) {
+    private GoalMcpVO toMcpVO(GoalVO entity, long[] childStats) {
         GoalMcpVO vo = new GoalMcpVO();
         vo.setId(entity.getId());
         vo.setType(typeLabel(entity.getType()));
@@ -182,15 +183,14 @@ public class GoalMcpTools {
         vo.setDescription(entity.getDescription());
         vo.setStatus(statusLabel(entity.getStatus()));
         vo.setTargetValue(entity.getTargetValue());
-        var progress = cycles.current(entity);
-        vo.setCurrentValue(progress.getCurrentValue());
-        vo.setPeriodStart(progress.getPeriodStart());
-        vo.setPeriodEnd(progress.getPeriodEnd());
-        vo.setCycleState(progress.getCycleState());
+        vo.setCurrentValue(entity.getCurrentValue());
+        vo.setPeriodStart(entity.getPeriodStart());
+        vo.setPeriodEnd(entity.getPeriodEnd());
+        vo.setCycleState(entity.getCycleState());
         vo.setProgressMode(entity.getProgressMode());
         vo.setTargetOperator(entity.getTargetOperator());
-        vo.setProgressCheckedAt(progress.getProgressCheckedAt());
-        vo.setProgressError(progress.getProgressError());
+        vo.setProgressCheckedAt(entity.getProgressCheckedAt());
+        vo.setProgressError(entity.getProgressError());
         vo.setYear(entity.getYear());
         vo.setMonth(entity.getMonth());
         vo.setDay(entity.getDay());

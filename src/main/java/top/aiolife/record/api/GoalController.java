@@ -61,8 +61,8 @@ public class GoalController {
             @Parameter(description = "匹配目标标题、描述或标签")
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer isPinned) {
-        return ApiResponse.success(goalService.listForUser(IdCodec.decode(userId), type, status, keyword, isPinned)
-                .stream().map(cycles::current).toList());
+        long owner = IdCodec.decode(userId);
+        return ApiResponse.success(cycles.currentAll(owner, goalService.listForUser(owner, type, status, keyword, isPinned)));
     }
 
     @PostMapping
@@ -144,8 +144,8 @@ public class GoalController {
     @Operation(summary = "刷新目标查询进度", description = "单批最多十个目标；每项查询失败保留成功快照并返回 progressError，配置变化时丢弃过期结果。")
     public ApiResponse<List<GoalVO>> refreshProgress(@CurrentUserId String userId, @CurrentToken String token,
                                                      @Valid @RequestBody GoalProgressRefreshReq request) {
-        return ApiResponse.success(progressService.refresh(IdCodec.decode(userId), request.getIds(), token)
-                .stream().map(cycles::current).toList());
+        long owner = IdCodec.decode(userId);
+        return ApiResponse.success(cycles.currentAll(owner, progressService.refresh(owner, request.getIds(), token)));
     }
 
     @PostMapping("/batchDelete")

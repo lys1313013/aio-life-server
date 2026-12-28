@@ -4,13 +4,16 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.record.service.HomeSectionAccessGuard;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
 import top.aiolife.record.service.UserDictDataService;
@@ -77,12 +80,15 @@ public class StatisticQueryService {
     /** SQL 的 AND 条件与顺序和重复次数无关。只规范化实际的数值列，保留文本与字典的原义。 */
     public record MeasureKey(String view, String field, String function, Set<StatisticSql.Filter> filters) {}
 
-    private static void checkDistinct(StatisticMeasureReq measure, List<StatisticSql.Filter> filters, Set<MeasureKey> seen) {
-        if (seen == null) return;
+    private static MeasureKey measureKey(StatisticMeasureReq measure, List<StatisticSql.Filter> filters) {
         var normalized = filters.stream().map(filter -> filter.value() instanceof BigDecimal number
                 ? new StatisticSql.Filter(filter.field(), filter.operator(), number.stripTrailingZeros()) : filter)
                 .collect(Collectors.toUnmodifiableSet());
-        if (!seen.add(new MeasureKey(measure.view(), measure.field(), measure.function(), normalized))) {
+        return new MeasureKey(measure.view(), measure.field(), measure.function(), normalized);
+    }
+
+    private static void checkDistinct(MeasureKey key, Set<MeasureKey> seen) {
+        if (seen != null && !seen.add(key)) {
             throw new IllegalArgumentException("请勿重复添加同一指标");
         }
     }
@@ -92,52 +98,113 @@ public class StatisticQueryService {
     }
 
     public void validate(long user, StatisticMeasureReq measure, Set<MeasureKey> seen) {
-        checkDistinct(measure, bind(user, check(user, views.published(measure.view())), measure), seen);
+        var filters = bind(user, check(user, views.published(measure.view())), measure, null);
+        if (seen != null) checkDistinct(measureKey(measure, filters), seen);
     }
 
     /** 运动数量没有跨项目的统一单位。允许选择停用的历史项目，但分组和排除条件不能限定计量口径。 */
-    private List<StatisticSql.Filter> bind(long user, StatisticDefinition definition, StatisticMeasureReq measure) {
+    private List<StatisticSql.Filter> bind(long user, StatisticDefinition definition,
+                                           StatisticMeasureReq measure, GoalBatch batch) {
         var filters = definition.bind(measure);
         if (definition.requiresExerciseItem(measure.field(), measure.function())) {
             var selected = filters.stream()
                     .filter(f -> "exerciseType".equals(f.field()) && "eq".equals(f.operator()))
                     .map(StatisticSql.Filter::value).distinct().toList();
-            if (selected.size() != 1 || dictionaries.listUserVisibleDictData(user, "exercise_type", true).stream()
-                    .noneMatch(item -> item.getParentId() != null && item.getId().equals(selected.getFirst()))) {
+            if (selected.size() != 1 || !exerciseItems(user, batch).contains(selected.getFirst())) {
                 throw new IllegalArgumentException("运动数量求和或平均时，请用“等于”选择一个具体运动项目");
             }
         }
         return filters;
     }
 
+    private Set<Long> exerciseItems(long user, GoalBatch batch) {
+        if (batch != null && batch.exerciseItems != null) return batch.exerciseItems;
+        var ids = dictionaries.listUserVisibleDictData(user, "exercise_type", true).stream()
+                .filter(item -> item.getParentId() != null).map(item -> item.getId()).collect(Collectors.toSet());
+        if (batch != null) batch.exerciseItems = ids;
+        return ids;
+    }
+
+    private record QueryKey(MeasureKey measure, LocalDate start, LocalDate end, List<LocalDate> eligible,
+                            boolean groupDays, BigDecimal dailyMinimum) {}
+
+    /** 仅供本次同一用户的目标列表使用。每个视图编码在一批内固定对应一个发布版。 */
+    public static final class GoalBatch {
+        private final long user;
+        private final StatisticViewService.PublishedViews views;
+        private final Set<String> allowed;
+        private final Map<QueryKey, StatisticResultVO> results = new HashMap<>();
+        private Set<Long> exerciseItems;
+
+        private GoalBatch(long user, StatisticViewService.PublishedViews views, Set<String> allowed) {
+            this.user = user;
+            this.views = views;
+            this.allowed = allowed;
+        }
+
+        private StatisticDefinition require(long owner, String code) {
+            if (owner != user) throw new IllegalArgumentException("目标不属于当前用户");
+            var definition = views.require(code);
+            if (!allowed.containsAll(definition.menus())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "请检查来源权限或解锁后重试");
+            }
+            return definition;
+        }
+    }
+
+    public GoalBatch goalBatch(long user, Set<String> codes) {
+        var published = views.publishedByCode(codes);
+        var paths = published.definitions().values().stream()
+                .flatMap(definition -> definition.menus().stream()).collect(Collectors.toSet());
+        return new GoalBatch(user, published, access.allowedSources(user, paths));
+    }
+
     public StatisticResultVO preview(long user, StatisticDefinitionReq definition, StatisticQueryReq input) {
-        return query(user, StatisticDefinition.resolve(definition), input, null, null);
+        return execute(user, check(user, StatisticDefinition.resolve(definition)), input, null, null, null);
     }
 
     public StatisticResultVO query(long user, StatisticQueryReq input) {
-        return query(user, views.published(input.measure().view()), input, null, null);
+        return query(user, input, null);
     }
 
-    /** 仅用于服务端计算的工作日、指定星期及排除日期，不能由客户端传入归属范围。 */
+    public StatisticResultVO query(long user, StatisticQueryReq input, GoalBatch batch) {
+        return execute(user, resolve(user, input.measure(), batch), input, null, null, batch);
+    }
+
+    private StatisticDefinition resolve(long user, StatisticMeasureReq measure, GoalBatch batch) {
+        return batch == null ? check(user, views.published(measure.view())) : batch.require(user, measure.view());
+    }
+
+    /** 仅服务端提供周期有效日期。同一目标的重复指标检查先于跨目标的结果复用。 */
     public StatisticResultVO period(long user, StatisticMeasureReq measure, LocalDate start, LocalDate end,
-                                    List<LocalDate> eligible, Set<MeasureKey> seen) {
-        return query(user, views.published(measure.view()), new StatisticQueryReq(measure, start, end, "day", null),
-                eligible.size() == ChronoUnit.DAYS.between(start, end) + 1 ? null : eligible, seen);
+                                    List<LocalDate> eligible, Set<MeasureKey> seen, GoalBatch batch) {
+        var input = new StatisticQueryReq(measure, start, end, "day", null);
+        var definition = resolve(user, measure, batch);
+        var days = eligible.size() == ChronoUnit.DAYS.between(start, end) + 1 ? null : List.copyOf(eligible);
+        return execute(user, definition, input, days, seen, batch);
     }
 
-    private StatisticResultVO query(long user, StatisticDefinition definition, StatisticQueryReq input,
-                                    List<LocalDate> eligible, Set<MeasureKey> seen) {
-        check(user, definition);
+    private StatisticResultVO execute(long user, StatisticDefinition definition, StatisticQueryReq input,
+                                      List<LocalDate> eligible, Set<MeasureKey> seen, GoalBatch batch) {
         long range = ChronoUnit.DAYS.between(input.start(), input.end());
         if (range < 0 || range >= 3660) throw new IllegalArgumentException("日期范围需在 1 至 3660 天内");
         var measure = input.measure();
         boolean group = "day".equals(input.groupBy());
         if (!group && input.dailyMinimum() != null) throw new IllegalArgumentException("请先选择按天统计");
         var data = definition.data();
-        var filters = bind(user, definition, measure);
-        checkDistinct(measure, filters, seen);
+        var filters = bind(user, definition, measure, batch);
+        var key = batch != null || seen != null ? measureKey(measure, filters) : null;
+        checkDistinct(key, seen);
         var plan = new StatisticSql.Plan(user, data.source(), data.relations(), data.dateField(), measure.field(),
                 measure.function(), filters, input.start(), input.end(), eligible, group);
+        if (batch == null) return aggregate(definition, input, plan);
+        var queryKey = new QueryKey(key, input.start(), input.end(), eligible, group, input.dailyMinimum());
+        return batch.results.computeIfAbsent(queryKey, ignored -> aggregate(definition, input, plan));
+    }
+
+    private StatisticResultVO aggregate(StatisticDefinition definition, StatisticQueryReq input, StatisticSql.Plan plan) {
+        var data = definition.data();
+        var measure = input.measure();
         var rows = aggregates.aggregate(plan);
         BigDecimal value = null;
         var days = new ArrayList<StatisticDayVO>();
