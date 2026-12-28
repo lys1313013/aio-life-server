@@ -1,12 +1,12 @@
 package top.aiolife.record.service.impl;
 
 import static top.aiolife.support.MockMatchers.anyWrapper;
-import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -28,6 +28,7 @@ import top.aiolife.record.mapper.ITimeTrackerCategoryMapper;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.pojo.req.TimeTrackerCategorySortReq;
+import top.aiolife.record.pojo.vo.TimeTrackerCategoryOrderVO;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -36,6 +37,7 @@ import static org.mockito.Mockito.*;
 
 class TimeTrackerCategoryCacheInvalidationTest {
     private static final long USER_ID = 13L;
+    private ITimeTrackerCategoryMapper mapper;
     private TimeTrackerCategoryCache cache;
     private TimeTrackerCategoryServiceImpl service;
 
@@ -52,7 +54,8 @@ class TimeTrackerCategoryCacheInvalidationTest {
         when(cache.list(nullable(Long.class), any())).thenAnswer(invocation ->
                 invocation.<Supplier<List<TimeTrackerCategoryEntity>>>getArgument(1).get());
         service = spy(new TimeTrackerCategoryServiceImpl(cache));
-        ReflectionTestUtils.setField(service, "baseMapper", mock(ITimeTrackerCategoryMapper.class));
+        mapper = mock(ITimeTrackerCategoryMapper.class);
+        ReflectionTestUtils.setField(service, "baseMapper", mapper);
         doNothing().when(service).lockHierarchy();
         doReturn(0L).when(service).count(anyWrapper());
         var records = mock(ITimeRecordMapper.class);
@@ -166,12 +169,11 @@ class TimeTrackerCategoryCacheInvalidationTest {
     }
 
     @Test
-    void testSort_接口排序个人和公共覆盖均清本人缓存() {
-        doReturn(category(7L, USER_ID)).when(service).getById(7L);
-        doReturn(category(5L, null)).when(service).getById(5L);
-        doReturn(null).when(service).getOne(anyWrapper());
-        doReturn(true).when(service).save(any(TimeTrackerCategoryEntity.class));
-        doReturn(true).when(service).update(any(TimeTrackerCategoryEntity.class), anyWrapper());
+    void testSort_整批更新个人和新增公共覆盖只清一次本人缓存() {
+        when(mapper.lockOrderTargets(USER_ID, Set.of(7L, 5L)))
+                .thenReturn(List.of(category(5L, null), category(7L, USER_ID)));
+        when(mapper.updateOrders(eq(USER_ID), anyList(), any())).thenReturn(1);
+        when(mapper.insertOrderOverrides(eq(USER_ID), anyList(), any())).thenReturn(1);
         var personal = new TimeTrackerCategorySortReq();
         personal.setId(7L);
         personal.setSortOrder(20);
@@ -180,15 +182,27 @@ class TimeTrackerCategoryCacheInvalidationTest {
         shared.setTemplateId(5L);
         shared.setSortOrder(10);
 
-        try (var login = mockStatic(StpUtil.class)) {
-            login.when(StpUtil::getLoginIdAsLong).thenReturn(USER_ID);
-            assertEquals(0, new TimeTrackerCategoryController(service).reSort(String.valueOf(USER_ID), List.of(personal, shared)).getCode());
-        }
+        assertEquals(0, new TimeTrackerCategoryController(service)
+                .reSort(String.valueOf(USER_ID), List.of(personal, shared)).getCode());
 
-        verify(service).updateCategory(eq(7L), argThat(c -> c.getSortOrder() == 20), eq(USER_ID));
-        verify(service).updateCategory(eq(5L), argThat(c -> c.getSortOrder() == 10), eq(USER_ID));
-        verify(cache, times(2)).evictAfterCommit(USER_ID);
-        verifyNoMoreInteractions(cache);
+        verify(mapper).updateOrders(eq(USER_ID), eq(List.of(new TimeTrackerCategoryOrderVO(7L, 20))), any());
+        verify(mapper).insertOrderOverrides(eq(USER_ID), argThat(rows -> rows.size() == 1
+                && rows.getFirst().getTemplateId() == 5L && rows.getFirst().getSortOrder() == 10), any());
+        verify(service, never()).lockHierarchy();
+        assertOnlyInvalidated(USER_ID);
+    }
+
+    @Test
+    void testSort_无变化和写入失败不清缓存() {
+        var current = category(7L, USER_ID);
+        when(mapper.lockOrderTargets(USER_ID, Set.of(7L))).thenReturn(List.of(current));
+        service.reSortCategories(List.of(current), USER_ID);
+        verify(mapper, never()).updateOrders(anyLong(), anyList(), any());
+
+        var moved = category(7L, USER_ID);
+        moved.setSortOrder(20);
+        assertThrows(IllegalStateException.class, () -> service.reSortCategories(List.of(moved), USER_ID));
+        verifyNoInteractions(cache);
     }
 
     @Test

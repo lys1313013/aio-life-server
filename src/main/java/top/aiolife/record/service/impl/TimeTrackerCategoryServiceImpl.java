@@ -1,10 +1,19 @@
 package top.aiolife.record.service.impl;
 
-import java.time.LocalDateTime;
-
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -19,8 +28,6 @@ import top.aiolife.record.pojo.vo.TimeTrackerCategoryOrderVO;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 
-import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * 时间追踪-分类配置表(TimeTrackerCategory) Service 实现类
@@ -227,8 +234,11 @@ public class TimeTrackerCategoryServiceImpl extends ServiceImpl<ITimeTrackerCate
 
     @Override
     public void updateCategory(Long categoryId, TimeTrackerCategoryEntity updates, Long userId, UpdateFields fields) {
-        // 覆盖记录的首次创建也参与串行化，避免并发插入同一模板的两条覆盖记录。
-        lockHierarchy();
+        if (updates.isParentIdSpecified() || updates.getInheritParent() != null) {
+            lockHierarchy();
+        } else {
+            baseMapper.lockOrderTargets(userId, List.of(categoryId));
+        }
         TimeTrackerCategoryEntity target = this.getById(categoryId);
         if (target == null) {
             throw new RuntimeException("分类不存在");
@@ -441,18 +451,49 @@ public class TimeTrackerCategoryServiceImpl extends ServiceImpl<ITimeTrackerCate
 
     @Override
     public void reSortCategories(List<TimeTrackerCategoryEntity> categories, Long userId) {
-        for (TimeTrackerCategoryEntity entity : categories) {
-            TimeTrackerCategoryEntity update = new TimeTrackerCategoryEntity();
-            update.setSortOrder(entity.getSortOrder());
+        if (categories.isEmpty()) return;
+        Map<Long, Integer> requested = new LinkedHashMap<>();
+        for (var item : categories) {
+            if (item == null || item.getSortOrder() == null) throw new IllegalArgumentException("分类排序值不能为空");
+            Long id = item.getTemplateId() != null ? item.getTemplateId() : item.getId();
+            if (id == null) throw new IllegalArgumentException("分类ID不能为空");
+            requested.put(id, item.getSortOrder());
+        }
 
-            if (entity.getTemplateId() != null) {
-                // 如果是公共分类（且可能没有覆盖记录），调用 updateCategory 创建/更新覆盖记录
-                updateCategory(entity.getTemplateId(), update, userId);
-            } else {
-                // 私有分类或原记录
-                updateCategory(entity.getId(), update, userId);
+        Map<Long, TimeTrackerCategoryEntity> targets = new HashMap<>();
+        Map<Long, TimeTrackerCategoryEntity> overrides = new HashMap<>();
+        for (var row : baseMapper.lockOrderTargets(userId, requested.keySet())) {
+            if (row.getTemplateId() == null) targets.put(row.getId(), row);
+            else overrides.put(row.getTemplateId(), row);
+        }
+        if (!targets.keySet().equals(requested.keySet())) {
+            throw new IllegalArgumentException("分类不存在或无权修改，请刷新后重试");
+        }
+
+        var changes = new ArrayList<TimeTrackerCategoryOrderVO>();
+        var additions = new ArrayList<TimeTrackerCategoryEntity>();
+        for (var target : targets.values()) {
+            int order = requested.get(target.getId());
+            var owned = target.getUserId() == null ? overrides.get(target.getId()) : target;
+            if (owned == null) {
+                var update = new TimeTrackerCategoryEntity();
+                update.setSortOrder(order);
+                var override = buildOverrideRecord(target, update, userId);
+                override.setId(IdWorker.getId());
+                additions.add(override);
+            } else if (!Objects.equals(owned.getSortOrder(), order)) {
+                changes.add(new TimeTrackerCategoryOrderVO(owned.getId(), order));
             }
         }
+        if (changes.isEmpty() && additions.isEmpty()) return;
+        var now = LocalDateTime.now();
+        if (!changes.isEmpty() && baseMapper.updateOrders(userId, changes, now) != changes.size()) {
+            throw new IllegalStateException("分类排序保存失败");
+        }
+        if (!additions.isEmpty() && baseMapper.insertOrderOverrides(userId, additions, now) != additions.size()) {
+            throw new IllegalStateException("分类排序覆盖保存失败");
+        }
+        categoryCache.evictAfterCommit(userId);
     }
 
     @Override

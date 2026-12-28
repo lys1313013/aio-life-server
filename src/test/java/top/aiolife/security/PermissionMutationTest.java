@@ -56,7 +56,7 @@ class PermissionMutationTest {
     void privateCategory_cannotBecomePublicOrAnotherUsersRecord() {
         for (long injectedOwner : List.of(0L, 22L)) {
             var service = spy(new TimeTrackerCategoryServiceImpl(mock(TimeTrackerCategoryCache.class)));
-            doNothing().when(service).lockHierarchy();
+            ReflectionTestUtils.setField(service, "baseMapper", mock(ITimeTrackerCategoryMapper.class));
             var existing = new TimeTrackerCategoryEntity();
             existing.setId(7L); existing.setUserId(11L);
             var updates = new TimeTrackerCategoryEntity();
@@ -94,6 +94,7 @@ class PermissionMutationTest {
     @Test
     void foreignParentCategory_isRejectedBeforeWriting() {
         var service = spy(new TimeTrackerCategoryServiceImpl(mock(TimeTrackerCategoryCache.class)));
+        ReflectionTestUtils.setField(service, "baseMapper", mock(ITimeTrackerCategoryMapper.class));
         var foreign = new TimeTrackerCategoryEntity(); foreign.setUserId(22L);
         doReturn(foreign).when(service).getById(7L);
         assertThrows(RuntimeException.class, () -> service.updateCategory(7L, new TimeTrackerCategoryEntity(), 11L));
