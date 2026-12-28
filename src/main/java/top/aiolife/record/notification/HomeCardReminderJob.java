@@ -19,7 +19,8 @@ public class HomeCardReminderJob {
     private final UserMapper users;
     private final HomeCardReminderService reminders;
     private final List<AbstractNotificationSender> senders;
-    private final NotificationDispatcher dispatcher;
+    private final NotificationPreferenceService notificationPreferences;
+    private final WechatSubscriptionService wechat;
     private final NotificationSendGuard guard;
 
     public void sendToday() {
@@ -51,10 +52,10 @@ public class HomeCardReminderJob {
         if (pending.isEmpty() || !today.equals(LocalDate.now(ScheduledJobRules.ZONE))) return;
         String content = String.join("、", pending);
         var request = new NotificationRequest(userId, type.name(), "今日还有 " + pending.size() + " 项未完成",
-                content, null, "home-card:" + today + ":" + userId);
+                content, "home-card:" + today + ":" + userId);
         for (var sender : senders) {
             try {
-                if (dispatcher.isChannelEnabled(userId, type.name(), sender.getChannel())) {
+                if (notificationPreferences.isChannelEnabled(userId, type.name(), sender.getChannel())) {
                     guard.sendOnce(sender, user, request, HtmlUtils.htmlEscape(content));
                 }
             } catch (RuntimeException ex) {
@@ -62,6 +63,6 @@ public class HomeCardReminderJob {
                         userId, sender.getChannel(), ex.getClass().getSimpleName());
             }
         }
-        dispatcher.sendIfEnabled(request);
+        wechat.sendIfEnabled(request);
     }
 }

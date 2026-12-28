@@ -5,7 +5,6 @@ public record NotificationRequest(
         String bizType,
         String title,
         String textContent,
-        String actionUrl,
         String dedupKey
 ) {
 }

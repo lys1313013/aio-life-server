@@ -25,7 +25,7 @@ Spring Cache 默认使用 [Redis](src/main/java/top/aiolife/config/RedisConfig.j
 
 - 用户资料和基本信息共用 `userInfo:v1`，按用户 ID 缓存 1 小时。资料变更时清理该用户的条目。头像地址按当前服务配置生成，鉴权直接读取对应权威数据。
 - 时迹推荐复用日列表、分类和工作日历的同类日查询。推荐时段与分类按当前时间计算，见[时迹单日查询](docs/HTTP接口请求约定.md#时迹单日查询2026-10-04)。
-- 微信读书经[共享读取缓存](src/main/java/top/aiolife/record/weread/WereadReadCache.java)的请求成功保留 5 分钟，读取异常冷却 30 秒。CSDN 主页解析结果缓存 30 秒，微信扫码入口探测结果缓存 1 分钟。飞书应用令牌使用通知加密配置加密后写入 Redis，提前 1 分钟过期。
+- 微信读书经[共享读取缓存](src/main/java/top/aiolife/record/weread/WereadReadCache.java)的请求成功保留 5 分钟，读取异常冷却 30 秒。CSDN 主页解析结果缓存 30 秒，微信扫码入口探测结果缓存 1 分钟。
 
 ## 本地启动
 

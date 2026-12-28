@@ -432,7 +432,7 @@ class PostgresqlMigrationIT {
                 assertEquals("31", SchemaSnapshot.rows(connection, "SELECT count(*) FROM sys_region WHERE parent_code IS NULL").getFirst().getFirst());
                 assertEquals("3196", SchemaSnapshot.rows(connection, "SELECT count(*) FROM university").getFirst().getFirst());
                 assertEquals("500", SchemaSnapshot.rows(connection, "SELECT count(*) FROM ranking_list_item WHERE is_deleted=0").getFirst().getFirst());
-                assertEquals("112", SchemaSnapshot.rows(connection, "SELECT count(*) FROM query_schema_relation WHERE is_deleted=0").getFirst().getFirst());
+                assertEquals("109", SchemaSnapshot.rows(connection, "SELECT count(*) FROM query_schema_relation WHERE is_deleted=0").getFirst().getFirst());
                 Path contract = temporary.resolve("contract.json");
                 SchemaContract.write(contract,root,latestVersion.getVersion(),connection);
                 SchemaContract.read(contract,root).check(connection);

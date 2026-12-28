@@ -29,12 +29,9 @@ import top.aiolife.feedback.pojo.vo.FeedbackDetailVO;
 import top.aiolife.feedback.pojo.vo.FeedbackVO;
 import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.feedback.service.IFeedbackService;
-import top.aiolife.record.notification.NotificationBizType;
 import top.aiolife.record.notification.SystemNotificationSender;
-import top.aiolife.record.notification.NotificationRequest;
 import top.aiolife.record.pojo.vo.AttachmentVO;
 import top.aiolife.record.service.IAttachmentService;
-import top.aiolife.record.service.FeishuNotificationService;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 
@@ -63,7 +60,6 @@ public class FeedbackServiceImpl implements IFeedbackService {
     private final IAttachmentService fileService;
     private final FeedbackRecipients recipients;
     private final SystemNotificationSender notificationSender;
-    private final FeishuNotificationService feishuNotificationService;
     private final UserMapper userMapper;
 
     // ========================= 用户侧 =========================
@@ -87,7 +83,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
         }
 
         // 通知管理员
-        notifyAdmins(userId, entity.getId(), "create:" + entity.getId(), entity.getTitle());
+        notifyAdmins(userId, entity.getTitle());
 
         return toVO(entity, userId);
     }
@@ -140,7 +136,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
         }
 
         // 通知管理员
-        notifyAdmins(userId, feedbackId, "comment:" + comment.getId(), feedback.getTitle());
+        notifyAdmins(userId, feedback.getTitle());
 
         return toCommentVO(comment, userId);
     }
@@ -209,7 +205,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
         }
 
         // 通知反馈人
-        notifyUser(feedback.getUserId(), feedbackId, "reply:" + comment.getId(), feedback.getTitle());
+        notifyUser(feedback.getUserId(), feedback.getTitle());
 
         return toCommentVO(comment, adminId);
     }
@@ -230,8 +226,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
         feedback.setStatus(req.getStatus());
 
         // 通知反馈人
-        notifyUser(feedback.getUserId(), feedbackId,
-                "status:" + feedbackId + ":" + req.getStatus(), feedback.getTitle());
+        notifyUser(feedback.getUserId(), feedback.getTitle());
 
         return toVO(feedback, feedback.getUserId());
     }
@@ -273,7 +268,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
     }
 
     /** 新反馈和追加评论只发送给名单中的现任管理员，跳过提交人。 */
-    private void notifyAdmins(long fromUserId, long feedbackId, String eventKey, String feedbackTitle) {
+    private void notifyAdmins(long fromUserId, String feedbackTitle) {
         try {
             List<UserEntity> admins = recipients.current();
             if (admins.isEmpty()) return;
@@ -284,9 +279,6 @@ public class FeedbackServiceImpl implements IFeedbackService {
                 if (adminId == fromUserId) continue;
                 try {
                     notificationSender.send(admin, title, content, content);
-                    feishuNotificationService.sendIfEnabled(new NotificationRequest(
-                            adminId, NotificationBizType.FEEDBACK_ADMIN.name(), title, content, null,
-                            "feedback:" + feedbackId + ":" + eventKey + ":" + adminId));
                 } catch (Exception e) {
                     log.warn("通知管理员 {} 失败", adminId, e);
                 }
@@ -299,7 +291,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
     /**
      * 通知反馈人：管理员已回复 / 状态已变更
      */
-    private void notifyUser(long userId, long feedbackId, String eventKey, String feedbackTitle) {
+    private void notifyUser(long userId, String feedbackTitle) {
         try {
             UserEntity user = userMapper.selectById(userId);
             if (user == null || user.getIsDeleted() != 0) {
@@ -308,14 +300,6 @@ public class FeedbackServiceImpl implements IFeedbackService {
             String title = "反馈回复通知：" + feedbackTitle;
             String content = "您的反馈「" + feedbackTitle + "」有了新的回复，请查看。";
             notificationSender.send(user, title, content, content);
-            feishuNotificationService.sendIfEnabled(new NotificationRequest(
-                    userId,
-                    "FEEDBACK_REPLY",
-                    title,
-                    content,
-                    null,
-                    "feedback:" + feedbackId + ":" + eventKey + ":" + userId
-            ));
         } catch (Exception e) {
             log.warn("通知用户 {} 失败", userId, e);
         }

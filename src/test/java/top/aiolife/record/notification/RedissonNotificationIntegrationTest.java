@@ -10,8 +10,6 @@ import org.redisson.config.Config;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import top.aiolife.core.lock.DistributedLockExecutor;
-import top.aiolife.record.autotask.NotificationRetryTask;
-import top.aiolife.record.service.FeishuNotificationService;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.pojo.entity.UserEntity;
 
@@ -150,33 +148,8 @@ class RedissonNotificationIntegrationTest {
         }
     }
 
-    @Test
-    void retryTask_竞争失败跳过且原实例失败后可恢复() throws Exception {
-        var entered = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        var firstService = mock(FeishuNotificationService.class);
-        var secondService = mock(FeishuNotificationService.class);
-        doAnswer(invocation -> { entered.countDown(); await(release); throw new IllegalStateException("retry failure"); })
-                .when(firstService).retryPending();
-        var task1 = new NotificationRetryTask(firstService, new DistributedLockExecutor(first));
-        var task2 = new NotificationRetryTask(secondService, new DistributedLockExecutor(second));
-        try (var pool = Executors.newSingleThreadExecutor()) {
-            var worker = pool.submit(task1::retryFeishuNotifications);
-            try {
-                assertTrue(entered.await(5, TimeUnit.SECONDS));
-                task2.retryFeishuNotifications();
-                verifyNoInteractions(secondService);
-            } finally {
-                release.countDown();
-            }
-            assertThrows(ExecutionException.class, () -> worker.get(5, TimeUnit.SECONDS));
-            task2.retryFeishuNotifications();
-            verify(secondService).retryPending();
-        }
-    }
-
     private NotificationRequest request(String key) {
-        return new NotificationRequest(7L, "HOME_CARD_REMINDER", "title", "text", null, key);
+        return new NotificationRequest(7L, "HOME_CARD_REMINDER", "title", "text", key);
     }
 
     static void await(CountDownLatch latch) {

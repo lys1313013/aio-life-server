@@ -176,9 +176,6 @@ public interface AccountErasureMapper {
     @Delete("DELETE FROM \"membership_record\" WHERE user_id = #{userId}")
     int purgeMembershipRecord(@Param("userId") long userId, @Param("email") String email);
 
-    @Delete("DELETE FROM \"notification_channel_config\" WHERE user_id = #{userId}")
-    int purgeNotificationChannelConfig(@Param("userId") long userId, @Param("email") String email);
-
     @Delete("DELETE FROM \"notification_preference\" WHERE user_id = #{userId}")
     int purgeNotificationPreference(@Param("userId") long userId, @Param("email") String email);
 
@@ -284,7 +281,6 @@ public interface AccountErasureMapper {
         purgeEventRecord(userId, email);
         purgeDevice(userId, email);
         purgeMembershipRecord(userId, email);
-        purgeNotificationChannelConfig(userId, email);
         purgeNotificationPreference(userId, email);
         purgeNotificationDelivery(userId, email);
         purgeWardrobeOutfitItems(userId);

@@ -46,10 +46,11 @@ class HomeCardReminderTest {
     private final UserMapper users = mock(UserMapper.class);
     private final AbstractNotificationSender email = mock(AbstractNotificationSender.class);
     private final AbstractNotificationSender station = mock(AbstractNotificationSender.class);
-    private final NotificationDispatcher dispatcher = mock(NotificationDispatcher.class);
+    private final NotificationPreferenceService notificationPreferences = mock(NotificationPreferenceService.class);
+    private final WechatSubscriptionService wechat = mock(WechatSubscriptionService.class);
     private final NotificationSendGuard guard = mock(NotificationSendGuard.class);
     private final HomeCardReminderJob job = new HomeCardReminderJob(mapper, users, service,
-            List.of(email, station), dispatcher, guard);
+            List.of(email, station), notificationPreferences, wechat, guard);
     private final UserEntity user = new UserEntity();
 
     private DashboardCardProvider provider(String type) {
@@ -75,7 +76,7 @@ class HomeCardReminderTest {
                 new Overview("overview.new", "新概览", 4, true)));
         when(email.getChannel()).thenReturn("EMAIL");
         when(station.getChannel()).thenReturn("STATION");
-        when(dispatcher.isChannelEnabled(7L, "HOME_CARD_REMINDER", "STATION")).thenReturn(true);
+        when(notificationPreferences.isChannelEnabled(7L, "HOME_CARD_REMINDER", "STATION")).thenReturn(true);
     }
 
     @Test
@@ -148,12 +149,12 @@ class HomeCardReminderTest {
         var read = provider("READ");
         provider("NEW");
         when(provider("DUOLINGO").isPendingToday(7L)).thenThrow(new IllegalStateException());
-        when(dispatcher.isChannelEnabled(7L, "HOME_CARD_REMINDER", "EMAIL")).thenReturn(true);
+        when(notificationPreferences.isChannelEnabled(7L, "HOME_CARD_REMINDER", "EMAIL")).thenReturn(true);
         doThrow(new IllegalStateException()).when(guard).sendOnce(eq(email), any(), any(), anyString());
         job.sendToday();
         verify(read, never()).isPendingToday(7L);
         var request = ArgumentCaptor.forClass(NotificationRequest.class);
-        verify(dispatcher).sendIfEnabled(request.capture());
+        verify(wechat).sendIfEnabled(request.capture());
         assertEquals("今日运动、新概览", request.getValue().textContent());
         assertEquals("home-card:" + LocalDate.now(ScheduledJobRules.ZONE) + ":7", request.getValue().dedupKey());
         verify(guard).sendOnce(station, user, request.getValue(), "今日运动、新概览");
@@ -165,7 +166,7 @@ class HomeCardReminderTest {
         when(provider("EXERCISE").isPendingToday(7L)).thenReturn(false);
         var read = provider("READ");
         job.sendToday();
-        verifyNoInteractions(guard, dispatcher, read);
+        verifyNoInteractions(guard, notificationPreferences, wechat, read);
     }
 
     @Test

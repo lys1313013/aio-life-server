@@ -15,7 +15,6 @@
   "user_menu_hidden": "隐藏菜单不纳入个人数据导出",
   "user_secondary_lock_menu": "菜单锁设置不纳入个人数据导出",
   "api_key": "API 密钥及其元数据不纳入个人数据导出",
-  "notification_channel_config": "通知渠道不纳入个人数据导出",
   "notification_preference": "通知偏好不纳入个人数据导出",
   "password_vault_key": "密码库密钥封装不纳入个人数据导出",
   "password_vault": "密码库及其元数据不纳入个人数据导出",

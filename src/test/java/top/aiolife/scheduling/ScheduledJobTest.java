@@ -19,7 +19,6 @@ import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.export.service.ExportWorker;
-import top.aiolife.record.autotask.NotificationRetryTask;
 import top.aiolife.record.notification.HomeCardReminderJob;
 import top.aiolife.record.notification.WechatSubscriptionService;
 import top.aiolife.record.service.MovieCoverBackfillService;
@@ -48,13 +47,12 @@ class ScheduledJobTest {
     AchievementJob achievements = mock(AchievementJob.class);
     VideoCoverWorker video = mock(VideoCoverWorker.class);
     MovieCoverBackfillService movie = mock(MovieCoverBackfillService.class);
-    NotificationRetryTask retry = mock(NotificationRetryTask.class);
     WechatSubscriptionService wechat = mock(WechatSubscriptionService.class);
     AccountErasureWorker erasure = mock(AccountErasureWorker.class);
     UserLastActiveSyncTask active = mock(UserLastActiveSyncTask.class);
     ExportWorker exports = mock(ExportWorker.class);
     ScheduledJobRegistry registry = new ScheduledJobRegistry(achievements, reminders, weekly,
-            video, movie, retry, wechat, erasure, active, exports);
+            video, movie, wechat, erasure, active, exports);
     ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     MockEnvironment environment = new MockEnvironment();
     ScheduledJobService service = new ScheduledJobService(jobs, logs, registry, events, environment);
@@ -263,10 +261,10 @@ class ScheduledJobTest {
     @Test void 原有轮询频率和首次延迟及业务入口全部保留() {
         service.initializeDefaults();
         var rows = ArgumentCaptor.forClass(ScheduledJobEntity.class);
-        verify(jobs, times(11)).insertIfAbsent(rows.capture());
+        verify(jobs, times(10)).insertIfAbsent(rows.capture());
         var defaults = Map.of(
                 "life.video-cover", List.of(5000, 15000), "life.movie-cover", List.of(2000, 15000),
-                "life.feishu-retry", List.of(60000, 30000), "life.wechat-delivery", List.of(60000, 30000),
+                "life.wechat-delivery", List.of(60000, 30000),
                 "sso.account-erasure", List.of(60000, 60000), "sso.last-active", List.of(60000, 0),
                 "export.poll", List.of(5000, 0), "export.cleanup", List.of(60000, 0));
         for (var job : rows.getAllValues()) {
@@ -279,7 +277,6 @@ class ScheduledJobTest {
         }
         verify(video).runBatch();
         verify(movie).processNext();
-        verify(retry).retryFeishuNotifications();
         verify(wechat).deliverPending();
         verify(erasure).cleanup();
         verify(active).syncToDb();

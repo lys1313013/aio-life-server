@@ -231,5 +231,5 @@ aio:
           content-field: ${AIO_LIFE_WECHAT_SUBSCRIBE_CONTENT_FIELD:thing2}
           time-field: ${AIO_LIFE_WECHAT_SUBSCRIBE_TIME_FIELD:time3}
           environment: ${AIO_LIFE_WECHAT_SUBSCRIBE_ENVIRONMENT:formal}
-        # 加密微信 AppSecret、用户飞书凭据和通知载荷；长度不少于 16 位，保存数据后不可直接更换
+        # 加密微信 AppSecret 和通知载荷；长度不少于 16 位，保存数据后不可直接更换
         credential-encryption-key: ${AIO_LIFE_NOTIFICATION_ENCRYPTION_KEY:aiolifeaiolifeaiolife}

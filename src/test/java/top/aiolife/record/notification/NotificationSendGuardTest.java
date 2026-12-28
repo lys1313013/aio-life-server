@@ -16,7 +16,7 @@ class NotificationSendGuardTest {
     private final AbstractNotificationSender sender = mock(AbstractNotificationSender.class);
     private final NotificationSendGuard guard = new NotificationSendGuard(locks, redis);
     private final UserEntity user = new UserEntity();
-    private final NotificationRequest request = new NotificationRequest(7L, "HOME_CARD_REMINDER", "title", "text", null, "reminder:2026-09-20:7");
+    private final NotificationRequest request = new NotificationRequest(7L, "HOME_CARD_REMINDER", "title", "text", "reminder:2026-09-20:7");
 
     @BeforeEach
     void setup() {

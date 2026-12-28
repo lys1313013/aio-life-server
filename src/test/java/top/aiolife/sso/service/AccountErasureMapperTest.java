@@ -31,6 +31,8 @@ class AccountErasureMapperTest {
         var matcher = tablePattern.matcher(CurrentSchema.baselineDdl() + "\n" + board);
         while (matcher.find()) {
             String table = matcher.group(1);
+            // 基线中的专用配置表已由 V20261228_01 删除。
+            if (table.equals("notification_channel_config")) continue;
             if (table.equals("task_column") || table.equals("task_detail")
                     || (table.equals("task") && matcher.group(2).contains("\"column_id\""))) continue;
             var columns = columnPattern.matcher(matcher.group(2)).results().map(m -> m.group(1)).toList();

@@ -16,7 +16,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.export.service.ExportWorker;
-import top.aiolife.record.autotask.NotificationRetryTask;
 import top.aiolife.record.notification.HomeCardReminderJob;
 import top.aiolife.record.notification.WechatSubscriptionService;
 import top.aiolife.record.service.MovieCoverBackfillService;
@@ -54,12 +53,12 @@ class ScheduledJobPersistenceTest {
     @Test void 配置保存日志分页和重复触发在真实PostgreSQL上闭环() {
         var reminders = mock(HomeCardReminderJob.class);
         var registry = new ScheduledJobRegistry(mock(AchievementJob.class), reminders, mock(WeeklyAnalysisJob.class),
-            mock(VideoCoverWorker.class), mock(MovieCoverBackfillService.class), mock(NotificationRetryTask.class),
+            mock(VideoCoverWorker.class), mock(MovieCoverBackfillService.class),
             mock(WechatSubscriptionService.class), mock(AccountErasureWorker.class), mock(UserLastActiveSyncTask.class),
             mock(ExportWorker.class));
         var service = new ScheduledJobService(jobs, logs, registry, mock(ApplicationEventPublisher.class), new MockEnvironment());
         service.initializeDefaults(); service.initializeDefaults();
-        assertEquals(11, service.list().size());
+        assertEquals(10, service.list().size());
         var row = jobs.selectOne(new LambdaQueryWrapper<ScheduledJobEntity>().eq(ScheduledJobEntity::getJobCode, ScheduledJobRegistry.HOME_REMINDER));
         var req = new ScheduledJobUpdateReq(); req.setScheduleType("CRON"); req.setCron("0 0 22 * * ?"); req.setIsEnabled(0); req.setRevision(0);
         var saved = service.update(row.getId(), req, 1L);

@@ -4,7 +4,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import top.aiolife.feedback.mapper.FeedbackMapper;
@@ -38,13 +37,6 @@ public class FeedbackRecipients {
 
     public List<UserEntity> current() {
         return eligible(mapper.lockRecipientConfig(KEY));
-    }
-
-    /** 出队时在同一事务中复核名单与身份，外部发送不占用数据库锁。 */
-    @Transactional
-    public boolean canDeliver(long userId) {
-        return configuredIds(mapper.lockRecipientConfig(KEY)).contains(userId)
-                && !mapper.selectFeedbackAdmins(List.of(userId)).isEmpty();
     }
 
     private List<UserEntity> eligible(String value) {

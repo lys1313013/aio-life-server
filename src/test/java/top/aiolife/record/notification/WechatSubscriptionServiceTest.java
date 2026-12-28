@@ -37,12 +37,12 @@ class WechatSubscriptionServiceTest {
     private final DistributedLockExecutor locks = mock(DistributedLockExecutor.class);
     private final NotificationCryptoService crypto = new NotificationCryptoService("test-encryption-key-only");
     private final WechatSubscriptionService service = new WechatSubscriptionService(properties, mini, client, users,
-            preferences, deliveries, crypto, JSON, locks, mock(DataSourceTransactionManager.class));
+            new NotificationPreferenceService(preferences), deliveries, crypto, JSON, locks, mock(DataSourceTransactionManager.class));
     private final UserEntity user = new UserEntity();
     private final NotificationPreferenceEntity preference = new NotificationPreferenceEntity();
     private NotificationDeliveryEntity row;
     private final NotificationRequest request = new NotificationRequest(7L, "HOME_CARD_REMINDER", "提醒😀".repeat(10),
-            "今天尚未打卡", null, "home-card:fixture:7");
+            "今天尚未打卡", "home-card:fixture:7");
 
     @BeforeEach
     void setup() {
@@ -95,7 +95,7 @@ class WechatSubscriptionServiceTest {
         service.sendIfEnabled(request);
         user.setWechatOpenid(null);
         service.sendIfEnabled(request);
-        service.sendIfEnabled(new NotificationRequest(7L, "FEEDBACK_REPLY", "反馈回复", "正文", null, "daily"));
+        service.sendIfEnabled(new NotificationRequest(7L, "FEEDBACK_REPLY", "反馈回复", "正文", "daily"));
         verify(deliveries, never()).insertIfAbsent(any(NotificationDeliveryEntity.class));
     }
 

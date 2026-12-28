@@ -14,9 +14,7 @@ import org.springframework.util.StringUtils;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.record.mapper.NotificationDeliveryMapper;
-import top.aiolife.record.mapper.NotificationPreferenceMapper;
 import top.aiolife.record.pojo.entity.NotificationDeliveryEntity;
-import top.aiolife.record.pojo.entity.NotificationPreferenceEntity;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.wechat.WechatMiniClient;
@@ -43,7 +41,7 @@ public class WechatSubscriptionService {
     private final WechatMiniProperties miniProperties;
     private final WechatMiniClient client;
     private final UserMapper users;
-    private final NotificationPreferenceMapper preferences;
+    private final NotificationPreferenceService preferences;
     private final NotificationDeliveryMapper deliveries;
     private final NotificationCryptoService crypto;
     private final ObjectMapper json;
@@ -59,7 +57,7 @@ public class WechatSubscriptionService {
     }
 
     public WechatSubscriptionService(WechatSubscriptionProperties properties, WechatMiniProperties miniProperties,
-            WechatMiniClient client, UserMapper users, NotificationPreferenceMapper preferences,
+            WechatMiniClient client, UserMapper users, NotificationPreferenceService preferences,
             NotificationDeliveryMapper deliveries, NotificationCryptoService crypto, ObjectMapper json,
             DistributedLockExecutor locks, DataSourceTransactionManager transactionManager) {
         this.properties = properties;
@@ -103,7 +101,7 @@ public class WechatSubscriptionService {
             throw new IllegalStateException("操作过于频繁，请 30 秒后重试");
         }
         NotificationRequest request = new NotificationRequest(userId, BIZ_TYPE, "首页卡片提醒",
-                "这是一条测试提醒", null, "wechat:test:" + UUID.randomUUID());
+                "这是一条测试提醒", "wechat:test:" + UUID.randomUUID());
         NotificationDeliveryEntity delivery = enqueue(request, true);
         if (delivery == null) throw new IllegalStateException("微信通知未启用或未绑定，请使用微信登录绑定账号");
         process(delivery.getId());
@@ -239,11 +237,7 @@ public class WechatSubscriptionService {
     }
 
     private boolean enabled(long userId) {
-        NotificationPreferenceEntity preference = preferences.selectOne(new LambdaQueryWrapper<NotificationPreferenceEntity>()
-                .eq(NotificationPreferenceEntity::getUserId, userId)
-                .eq(NotificationPreferenceEntity::getBizType, BIZ_TYPE)
-                .eq(NotificationPreferenceEntity::getChannel, CHANNEL));
-        return preference != null && Integer.valueOf(1).equals(preference.getIsEnabled());
+        return preferences.isChannelEnabled(userId, BIZ_TYPE, CHANNEL);
     }
 
     private boolean isBound(UserEntity user) {

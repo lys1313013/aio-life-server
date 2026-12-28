@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 import top.aiolife.export.service.ExportWorker;
-import top.aiolife.record.autotask.NotificationRetryTask;
 import top.aiolife.record.notification.HomeCardReminderJob;
 import top.aiolife.record.notification.WechatSubscriptionService;
 import top.aiolife.record.service.MovieCoverBackfillService;
@@ -30,7 +29,7 @@ public class ScheduledJobRegistry {
     private final List<String> codes;
 
     public ScheduledJobRegistry(AchievementJob achievements, HomeCardReminderJob reminders, WeeklyAnalysisJob weekly,
-                                VideoCoverWorker video, MovieCoverBackfillService movie, NotificationRetryTask retry,
+                                VideoCoverWorker video, MovieCoverBackfillService movie,
                                 WechatSubscriptionService wechat, AccountErasureWorker erasure,
                                 UserLastActiveSyncTask active, ExportWorker exports) {
         this.achievements = achievements;
@@ -40,7 +39,6 @@ public class ScheduledJobRegistry {
                 new PollingJob("life.video-cover", "视频封面导入", 5000, 15000,
                         "aio.life.server.video-cover.poll-ms", video::runBatch),
                 new PollingJob("life.movie-cover", "观影封面补全", 2000, 15000, null, movie::processNext),
-                new PollingJob("life.feishu-retry", "飞书通知重试", 60000, 30000, null, retry::retryFeishuNotifications),
                 new PollingJob("life.wechat-delivery", "微信订阅消息投递", 60000, 30000, null, wechat::deliverPending),
                 new PollingJob("sso.account-erasure", "注销账号清理", 60000, 60000, null, erasure::cleanup),
                 new PollingJob("sso.last-active", "用户活跃时间同步", 60000, 0,

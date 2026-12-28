@@ -82,7 +82,7 @@ public final class ApiOperationRegistry {
     private static final Set<String> SPECIAL = Set.of("/auth", "/api-key", "/query", "/docs",
             "/password", "/userbinds", "/me/data-exports", "/system-config", "/system/storage", "/life-footprints/map/tencent-proxy");
     private static final Set<String> CREDENTIAL_ACTIONS = Set.of("/bank-cards/{id}/number",
-            "/user-center", "/notification/channels/feishu", "/weread/connection");
+            "/user-center", "/weread/connection");
     private static final Set<String> DOWNLOADS = Set.of("/file/preview/{id}", "/file/download/{id}",
             "/membership/provider-icons/{key}", "/f/{id}.{extension}", "/creative-works/{id}/cover",
             "/creative-works/{id}/ranking-cover", "/system/logs/{type}/export");
