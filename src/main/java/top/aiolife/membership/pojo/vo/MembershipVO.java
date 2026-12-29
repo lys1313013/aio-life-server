@@ -28,8 +28,12 @@ public class MembershipVO {
 
     private String providerIconKey;
 
+    /** 只读平台图标主色，未绑定图标时为空。 */
+    private String providerIconColor;
+
     private String icon;
 
+    /** 用户保存的订阅卡片配色。 */
     private String color;
 
     private LocalDate startDate;

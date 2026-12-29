@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -35,10 +34,10 @@ public class MembershipProviderService {
                 .stream().map(this::toVO).toList();
     }
 
-    public Map<Long, MembershipProviderEntity> findAll(Collection<Long> ids) {
+    public Map<Long, MembershipProviderVO> findAll(Collection<Long> ids) {
         List<Long> nonNull = ids.stream().filter(Objects::nonNull).distinct().toList();
         if (nonNull.isEmpty()) return Map.of();
-        return mapper.selectByIds(nonNull).stream().collect(Collectors.toMap(MembershipProviderEntity::getId, Function.identity()));
+        return mapper.selectByIds(nonNull).stream().collect(Collectors.toMap(MembershipProviderEntity::getId, this::toVO));
     }
 
     /** 必须在记录保存事务内调用，序列化新增引用与平台停用、删除。 */
@@ -95,6 +94,8 @@ public class MembershipProviderService {
     }
 
     private MembershipProviderVO toVO(MembershipProviderEntity entity) {
-        return BeanUtil.copyProperties(entity, MembershipProviderVO.class);
+        MembershipProviderVO vo = BeanUtil.copyProperties(entity, MembershipProviderVO.class);
+        vo.setIconColor(icons.colorOf(entity.getIconKey()));
+        return vo;
     }
 }

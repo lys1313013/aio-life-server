@@ -22,10 +22,11 @@ public class MembershipIconCatalog {
             List<Definition> definitions = mapper.readValue(input, new TypeReference<>() {});
             for (Definition definition : definitions) {
                 if (definition.key() == null || !definition.key().matches("[a-z0-9_-]+")
+                        || definition.color() == null || !definition.color().matches("#[0-9A-F]{6}")
                         || definition.file() == null || !definition.file().matches("[a-z0-9_-]+\\.(svg|png|webp|jpg|jpeg|ico)")
                         || (definition.darkFile() != null && !definition.darkFile().matches("[a-z0-9_-]+\\.(svg|png|webp|jpg|jpeg|ico)"))
                         || icons.putIfAbsent(definition.key(), definition) != null) {
-                    throw new IllegalStateException("会员图标清单存在非法或重复条目");
+                    throw new IllegalStateException("会员图标清单存在非法或重复条目: " + definition.key());
                 }
                 if (!resource(definition.key()).exists()) throw new IllegalStateException("会员图标资源不存在: " + definition.key());
                 if (!resource(definition.key(), true).exists()) throw new IllegalStateException("会员深色图标资源不存在: " + definition.key());
@@ -34,12 +35,18 @@ public class MembershipIconCatalog {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Definition(String key, String name, String file, String darkFile, String source, String license) {}
-    public record IconVO(String key, String name, String url) {}
+    public record Definition(String key, String name, String file, String darkFile, String color, String source, String license) {}
+    public record IconVO(String key, String name, String url, String color) {}
 
     public List<IconVO> list() {
         return icons.values().stream().map(icon -> new IconVO(icon.key(), icon.name(),
-                "/api/membership/provider-icons/" + icon.key())).toList();
+                "/api/membership/provider-icons/" + icon.key(), icon.color())).toList();
+    }
+
+    /** 只读展示时，未绑定或不存在的图标无品牌色。 */
+    String colorOf(String key) {
+        Definition icon = icons.get(key);
+        return icon == null ? null : icon.color();
     }
 
     public String normalizeKey(String key) {

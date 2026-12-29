@@ -19,6 +19,7 @@ import top.aiolife.membership.mapper.IMembershipMapper;
 import top.aiolife.membership.pojo.entity.MembershipProviderEntity;
 import top.aiolife.membership.pojo.entity.MembershipRecordEntity;
 import top.aiolife.membership.pojo.req.MembershipReq;
+import top.aiolife.membership.pojo.vo.MembershipProviderVO;
 import top.aiolife.membership.pojo.vo.MembershipStatsVO;
 import top.aiolife.membership.pojo.vo.MembershipVO;
 
@@ -59,7 +60,7 @@ public class MembershipRecordWriteService {
     public List<MembershipVO> listVOs(long userId) {
         LocalDate today = LocalDate.now();
         var entities = list(userId);
-        Map<Long, MembershipProviderEntity> platformMap = providers.findAll(
+        Map<Long, MembershipProviderVO> platformMap = providers.findAll(
                 entities.stream().map(MembershipRecordEntity::getProviderId).toList());
         return entities.stream()
                 .map(entity -> toVO(entity, today,
@@ -229,12 +230,12 @@ public class MembershipRecordWriteService {
     }
 
     private MembershipVO toVO(MembershipRecordEntity entity, LocalDate today) {
-        MembershipProviderEntity provider = entity == null || entity.getProviderId() == null ? null
+        MembershipProviderVO provider = entity == null || entity.getProviderId() == null ? null
                 : providers.findAll(List.of(entity.getProviderId())).get(entity.getProviderId());
         return toVO(entity, today, provider);
     }
 
-    private MembershipVO toVO(MembershipRecordEntity entity, LocalDate today, MembershipProviderEntity provider) {
+    private MembershipVO toVO(MembershipRecordEntity entity, LocalDate today, MembershipProviderVO provider) {
         if (entity == null) {
             return null;
         }
@@ -242,6 +243,7 @@ public class MembershipRecordWriteService {
         if (provider != null) {
             vo.setProviderName(provider.getName());
             vo.setProviderIconKey(provider.getIconKey());
+            vo.setProviderIconColor(provider.getIconColor());
         }
         vo.setStatus(status(entity, today));
         if (entity.getExpiryDate() != null) vo.setRemainingDays(ChronoUnit.DAYS.between(today, entity.getExpiryDate()));

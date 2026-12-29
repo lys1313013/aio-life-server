@@ -222,6 +222,38 @@ class MembershipProviderServiceTest {
         assertEquals(1, result.size());
         assertNull(result.getFirst().getProviderId());
         assertNull(result.getFirst().getProviderIconKey());
+        assertNull(result.getFirst().getProviderIconColor());
+    }
+
+    @Test void 图标主色随平台更新且不覆盖订阅配色() {
+        var create = req(10L);
+        create.setColor("#112233");
+        var saved = tx.execute(status -> records.createVO(1, create));
+        assertEquals("#00A1D6", providers.list(true).getFirst().getIconColor());
+        assertEquals("#00A1D6", saved.getProviderIconColor());
+        assertEquals("#112233", saved.getColor());
+
+        var platform = new MembershipProviderReq();
+        platform.setName("平台A");
+        platform.setCategory("video");
+        platform.setIconKey("xunlei");
+        assertEquals("#4086FF", tx.execute(status -> providers.save(9, 10L, platform)).getIconColor());
+        var listed = records.listVOs(1).getFirst();
+        assertEquals("xunlei", listed.getProviderIconKey());
+        assertEquals("#4086FF", listed.getProviderIconColor());
+        assertEquals("#4086FF", records.detailVO(1, saved.getId()).getProviderIconColor());
+        var patch = new MembershipReq();
+        patch.setId(saved.getId());
+        patch.setRemark("只改备注");
+        var updated = tx.execute(status -> records.updateVO(1, patch));
+        assertEquals("#4086FF", updated.getProviderIconColor());
+        assertEquals("#112233", updated.getColor());
+
+        platform.setIconKey(null);
+        assertNull(tx.execute(status -> providers.save(9, 10L, platform)).getIconColor());
+        var cleared = records.detailVO(1, saved.getId());
+        assertNull(cleared.getProviderIconColor());
+        assertEquals("#112233", cleared.getColor());
     }
 
     @Test void 编辑订阅区分省略显式清空和零值() throws Exception {

@@ -11,6 +11,7 @@
       128,
       128
     ],
+    "color": "#049BFF",
     "conversion": "PNG exported as RGBA without resize or geometry changes; downscaled proportionally to maximum 128px with Lanczos",
     "notes": "",
     "sha256": "b0abd33882d1d598ff07b3d387308809ea3239737ac12efb17a94458979f8af3",
@@ -28,6 +29,7 @@
       64,
       64
     ],
+    "color": "#18D675",
     "conversion": "ICO largest frame decoded with Pillow; PNG exported as RGBA without resize",
     "notes": "",
     "sha256": "c9f739cc67a1e3524d6908e8193de330e029ffaa87efcd52e101361b6d14f0fb",
@@ -45,6 +47,7 @@
       128,
       128
     ],
+    "color": "#11A5FF",
     "conversion": "PNG exported as RGBA without resize or geometry changes; downscaled proportionally to maximum 128px with Lanczos",
     "notes": "",
     "sha256": "9a26cebac1eed2f746b0636ec89287d024aa934ecc75e7e20e207aab5b2d9c26",
@@ -80,6 +83,7 @@
       128,
       128
     ],
+    "color": "#FCDF0D",
     "conversion": "Official publisher app artwork from Apple public iTunes lookup API, JPEG 512px decoded to RGBA and proportionally downscaled to 128px with Lanczos; geometry/colors/background retained",
     "notes": "Public application icon, verified matching name/bundle/publisher; no user or login-state media",
     "sha256": "dd8fc59ec7caaffd4ef85cc1ef53ca24c3aacd0906cb94900068482195c70ad1",
@@ -99,6 +103,7 @@
       128,
       128
     ],
+    "color": "#FE2E0B",
     "conversion": "Official publisher JPEG 512px decoded to RGBA; deterministic 22%-radius rounded-square SVG alpha mask applied at original resolution; proportionally downscaled to 128px with Lanczos3. Original brand geometry, colors and red tile retained; only outside corners become transparent. No AI-generated artwork used.",
     "notes": "Public application icon, verified matching name/bundle/publisher; no user or login-state media",
     "sha256": "55dbc7d1138c34463d3be90035be085e79a486c155d91f3c33aeaf66a92ece42",
@@ -119,6 +124,7 @@
       128,
       128
     ],
+    "color": "#0364FE",
     "conversion": "Official publisher app artwork from Apple public iTunes lookup API, JPEG 512px decoded to RGBA and proportionally downscaled to 128px with Lanczos; geometry/colors/background retained",
     "notes": "Public application icon, verified matching name/bundle/publisher; no user or login-state media",
     "sha256": "ecaafced0d86e9ebf47400b21973729f64d118effdbc8cb8a17c934e759a2753",
@@ -174,6 +180,7 @@
       96,
       96
     ],
+    "color": "#FF0804",
     "conversion": "ICO largest frame decoded with Pillow; PNG exported as RGBA without resize",
     "notes": "",
     "sha256": "24bca0d227756d242d2108c484880a62b81f87bbbaffb9d1b9fc8d805c4f812e",
@@ -188,6 +195,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/taobao.png",
     "publisherMetadata": "sources/taobao-google-play.json",
+    "color": "#FF4F03",
     "conversion": "Official Google Play CDN 128px PNG preserved byte-for-byte",
     "sha256": "6ef5d73a6bc14ab866ab968a148819bc0b6d6934f93f2b863113ab9f2f604bc9",
     "bytes": 9890,
@@ -226,6 +234,7 @@
       128,
       128
     ],
+    "color": "#4DB9FD",
     "conversion": "Official publisher app artwork from Apple public iTunes lookup API, JPEG 512px decoded to RGBA and proportionally downscaled to 128px with Lanczos; geometry/colors/background retained",
     "notes": "Public application icon, verified matching name/bundle/publisher; no user or login-state media",
     "sha256": "b6d1e017fd1578effba4fd492244bd75b548d9db604e690fe0051065e51d821a",
@@ -245,6 +254,7 @@
       48,
       48
     ],
+    "color": "#185AFB",
     "conversion": "PNG exported as RGBA without resize or geometry changes",
     "notes": "",
     "sha256": "1fff68fa1a1e2002673403c0c0d42782ee636d644c022691a406615a1025059e",
@@ -262,6 +272,7 @@
       128,
       128
     ],
+    "color": "#6E7DF7",
     "conversion": "PNG exported as RGBA without resize or geometry changes; downscaled proportionally to maximum 128px with Lanczos",
     "notes": "",
     "sha256": "b636630f2c1cb1818c9c42e77fde52d59ea811c0db660c01bffde1367036a83d",
@@ -279,6 +290,7 @@
       128,
       128
     ],
+    "color": "#4086FF",
     "conversion": "PNG exported as RGBA without resize or geometry changes; downscaled proportionally to maximum 128px with Lanczos",
     "notes": "",
     "sha256": "9fb2a51d6eb89b15f33a5bcd96527165104aecffeca85f1a95504dcd24508658",
@@ -353,6 +365,7 @@
       128,
       128
     ],
+    "color": "#20616C",
     "conversion": "PNG exported as RGBA without resize or geometry changes; downscaled proportionally to maximum 128px with Lanczos",
     "notes": "",
     "sha256": "3bf7ef07a68f850f8fdd44ec0abb61141b956f54cf5038b52918b15b0262bdd5",
@@ -370,6 +383,7 @@
       128,
       128
     ],
+    "color": "#D97757",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "sha256": "9b9bac74314a9c8c0fa23aa6ffde422e9ac17755c8bf1d479981e144134a75f7",
     "bytes": 2693
@@ -386,6 +400,7 @@
       128,
       128
     ],
+    "color": "#3287F7",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "sha256": "92f85e7c5611e7dfe7b709cefe803d0feafdb7bf7b6d042e0b018e52be0633b2",
     "bytes": 5590
@@ -402,6 +417,7 @@
       128,
       128
     ],
+    "color": "#000000",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "darkFile": "grok_dark.png",
     "sha256": "7be2e69fcbfdcecfb2b7be991fc0522dc700bbd712d5828d3967f3d7b9f3ab18",
@@ -421,6 +437,7 @@
       128,
       128
     ],
+    "color": "#E648E9",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "darkFile": "poe_dark.png",
     "sha256": "c07f6e518e9ed5a38d55a5fa193dfb3ea2b55f884682e99df0414917848bf2d4",
@@ -440,6 +457,7 @@
       128,
       128
     ],
+    "color": "#1783FF",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants; white K stroke rendered black in light theme and original white in dark theme",
     "darkFile": "kimi_dark.png",
     "sha256": "219821009f5014688a57d0aeb87dbfb3b16348ddabeaca519e2e80d12fe37864",
@@ -459,6 +477,7 @@
       128,
       128
     ],
+    "color": "#000000",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "darkFile": "cursor_dark.png",
     "sha256": "76aefbf742fad9f1cf319d891e729f06643663eb9b59407893dd88b48e5ea8f5",
@@ -478,6 +497,7 @@
       128,
       128
     ],
+    "color": "#000000",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "sha256": "d2c83483e779b120e5268dff184a6c2eeb75cfed6cafe34722b95ef293be7872",
     "bytes": 1913,
@@ -497,6 +517,7 @@
       128,
       128
     ],
+    "color": "#3859FF",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "sha256": "fb32b03112ef5c2e66a0f6fa17582cb30cfbfcc97ac3d423d6ac2d3ac3fcd247",
     "bytes": 2190
@@ -513,6 +534,7 @@
       128,
       128
     ],
+    "color": "#000000",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "darkFile": "midjourney_dark.png",
     "sha256": "2c4fc87cacd8393eb86e400b1012ecba06db9c2177bf4342efbe55696000bd89",
@@ -532,6 +554,7 @@
       128,
       128
     ],
+    "color": "#4EEFFD",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "sha256": "91e7b63dd46ee6cf3c3d026fb614afd901df1134e3857b661cd8a0deee554437",
     "bytes": 7419
@@ -548,6 +571,7 @@
       128,
       128
     ],
+    "color": "#000000",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "darkFile": "suno_dark.png",
     "sha256": "47603759275ad1bad92bb52fa820feaa8e373eccdfee271ae358e9bf69af6c93",
@@ -567,6 +591,7 @@
       128,
       128
     ],
+    "color": "#00DECE",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "sha256": "a62f3e1b646f995510298440dcb44fd7f167c55d4893506ad446140b6c17d017",
     "bytes": 2148
@@ -583,6 +608,7 @@
       128,
       128
     ],
+    "color": "#006FFF",
     "conversion": "Original SVG rasterized by Chromium to transparent 128x128 PNG; geometry and brand colors retained; currentColor rendered black or white for theme variants",
     "sha256": "f6bf9cc5ab693cc054c7d298b607a4c3e3d671823b6a0b222f479c18c7d6cbbf",
     "bytes": 1744
@@ -600,6 +626,7 @@
       128,
       128
     ],
+    "color": "#000000",
     "conversion": "Original OpenCode SVG rasterized by Chromium to transparent 128x128 PNG; geometry retained; currentColor black for light theme and white for dark theme",
     "darkFile": "opencode_go_dark.png",
     "sha256": "0ba97b6726a302db6be78a05a52333c4f98c00bb00952ab309cf3e3a211268bf",
@@ -619,6 +646,7 @@
       180,
       180
     ],
+    "color": "#4EB2F8",
     "conversion": "Original official PNG preserved without modification",
     "notes": "Official iCloud apple-touch-icon",
     "sha256": "8b7dab8f2dbddf515b10289bc4605e98bd7761842e8ab256973a53e38fb06b24",
@@ -636,6 +664,7 @@
       256,
       256
     ],
+    "color": "#2BAEFF",
     "conversion": "Original official PNG preserved without modification",
     "notes": "Embedded PNG from official user guide header",
     "sha256": "5ceba73d044c856c649be1d51260c309a5d2bffebc64c68f4454fd5c589a76d0",
@@ -650,6 +679,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/weread.png",
     "publisherMetadata": "sources/weread-app-store.json",
+    "color": "#31A6FF",
     "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
     "sha256": "536a9285b90d1ef766bea72b52348f4def5a4df6de337c47386f0aa729a8d964",
     "bytes": 6818,
@@ -667,6 +697,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/duolingo.png",
     "publisherMetadata": "sources/duolingo-app-store.json",
+    "color": "#6AD40B",
     "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
     "sha256": "ed4f2b872b35e0dafc8fbdcd73f09a2f0d73249957ec2ed50d047e054cc4f050",
     "bytes": 8273,
@@ -684,6 +715,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/shanbay_words.png",
     "publisherMetadata": "sources/shanbay_words-app-store.json",
+    "color": "#30D0B0",
     "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
     "sha256": "2e9216be9ad05ad2700101bdbeb4a6cece42b305c189ac37d29df0f80d943c80",
     "bytes": 15212,
@@ -701,6 +733,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/kfc.png",
     "publisherMetadata": "sources/kfc-app-store.json",
+    "color": "#E4042C",
     "conversion": "Original PNG preserved byte-for-byte",
     "sha256": "0652d9cc163cff6ec052299f9a40dff4538dc0cf82f5d941333ae272b32dbf3c",
     "bytes": 63891,
@@ -718,6 +751,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/mcdonalds.png",
     "publisherMetadata": "sources/mcdonalds-app-store.json",
+    "color": "#DB0107",
     "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
     "sha256": "3ef384694016e2e27caca1764aaa5da9d71fbc446c22e0d7b190d64b8fe49079",
     "bytes": 8792,
@@ -735,6 +769,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/pizza_hut.png",
     "publisherMetadata": "sources/pizza_hut-app-store.json",
+    "color": "#C11D31",
     "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
     "sha256": "56ae41592d2f6416c0cce655ddea057bc0e33032580d088963045ca8f5aaea87",
     "bytes": 10161,
@@ -752,6 +787,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/burger_king.png",
     "publisherMetadata": "sources/burger_king-app-store.json",
+    "color": "#FE8C3C",
     "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
     "sha256": "fd1d9371bd36fa1ed0191163b98f5f80aa6d9226f3ff555f5de73e2046819b5d",
     "bytes": 8207,
@@ -769,6 +805,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/starbucks.png",
     "publisherMetadata": "sources/starbucks-app-store.json",
+    "color": "#08AA66",
     "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
     "sha256": "2645a03cd833c29e967a25460a5b9b5f6badb524def4c2d9ad9f63bd2b4a93f2",
     "bytes": 16462,
@@ -786,6 +823,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/luckin_coffee.png",
     "publisherMetadata": "sources/luckin_coffee-app-store.json",
+    "color": "#182B92",
     "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
     "sha256": "8284303cb85b341786e133a7ad50f268e2b9dbabd39e49ff5a2aaa61729ee6bb",
     "bytes": 12134,
@@ -803,6 +841,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/eleme.png",
     "publisherMetadata": "sources/eleme-app-store.json",
+    "color": "#FF6809",
     "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
     "sha256": "58db8c88809276bfd237d01e1501d36411932ee3b86ab6e583446ee1af2eb6f3",
     "bytes": 14110,
@@ -820,6 +859,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/sams_club.png",
     "publisherMetadata": "sources/sams_club-app-store.json",
+    "color": "#08468B",
     "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
     "sha256": "78423eb0da4b0c9494906ed5f7a993025e6c7ceb275ed8b61bf6a700263365be",
     "bytes": 8338,
@@ -837,6 +877,7 @@
     "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
     "sourceFile": "sources/costco.png",
     "publisherMetadata": "sources/costco-app-store.json",
+    "color": "#CA3939",
     "conversion": "Official Apple CDN 128px PNG preserved byte-for-byte",
     "sha256": "5df7756c53c1b3ad844bbd9550ece0f4eea9b0b967b3c7a2b7f323a6b3114100",
     "bytes": 8411,

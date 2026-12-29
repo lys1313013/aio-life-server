@@ -29,6 +29,9 @@ import top.aiolife.sso.interceptor.SecondaryLockInterceptor;
 import top.aiolife.sso.interceptor.UserLastActiveInterceptor;
 import top.aiolife.sso.service.AccountStatusGuard;
 
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -114,7 +117,10 @@ class MembershipProviderHttpTest {
         }
         String user = StpUtil.getStpLogic().createLoginSession(2L);
         mvc.perform(get("/membership/providers").header("Authorization", "Bearer " + user)).andExpect(jsonPath("$.code").value(0));
-        mvc.perform(get("/membership/provider-icons").header("Authorization", "Bearer " + user)).andExpect(jsonPath("$.data[0].key").exists());
+        mvc.perform(get("/membership/provider-icons").header("Authorization", "Bearer " + user))
+                .andExpect(jsonPath("$.data[0].key").exists())
+                .andExpect(jsonPath("$.data[*].color", hasSize(icons.list().size())))
+                .andExpect(jsonPath("$.data[*].color", everyItem(matchesPattern("#[0-9A-F]{6}"))));
         clearInvocations(service);
         mvc.perform(get("/system/membership-providers").header("Authorization", "Bearer " + user))
                 .andExpect(jsonPath("$.code").value(not(0)));
