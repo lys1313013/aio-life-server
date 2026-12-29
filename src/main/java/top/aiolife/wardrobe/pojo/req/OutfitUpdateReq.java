@@ -18,7 +18,7 @@ public class OutfitUpdateReq extends OutfitFields {
 
     /** 省略保留，传入时为两种布局共用的完整有序选品。 */
     @JsonSetter(nulls = Nulls.FAIL)
-    @Size(min = 1)
+    @Size(min = 1, message = "请至少选择一件衣物")
     @Valid
     private List<@NotNull OutfitItemReq> items;
 }

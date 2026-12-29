@@ -6,6 +6,7 @@ import jakarta.validation.Validation;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ExceptionHandle;
+import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.record.pojo.req.ExerciseRecordCreateReq;
 import top.aiolife.record.pojo.req.TaskCreateReq;
 import top.aiolife.record.pojo.req.TaskProjectCreateReq;
@@ -135,6 +137,41 @@ class RecordRequestValidationHttpTest {
                     .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         }
         verifyNoInteractions(taskService, exercises);
+    }
+
+    @Test
+    void 设备排序区分来源和目标错误并允许未固定及长整型字符串() throws Exception {
+        mvc.perform(put("/device/order").locale(Locale.US).contentType(MediaType.APPLICATION_JSON).content("""
+                {"id":"-1","targetId":"2","after":false,"isPinned":0}
+                """))
+                .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL))
+                .andExpect(jsonPath("$.message").value("要移动的记录无效，请刷新列表后重试"));
+        mvc.perform(put("/device/order").locale(Locale.US).contentType(MediaType.APPLICATION_JSON).content("""
+                {"id":"1","targetId":"-2","after":false,"isPinned":0}
+                """))
+                .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL))
+                .andExpect(jsonPath("$.message").value("目标记录无效，请刷新列表后重试"));
+        verifyNoInteractions(devices);
+        mvc.perform(put("/device/order").contentType(MediaType.APPLICATION_JSON).content("""
+                {"id":"9007199254740993","targetId":"2","after":false,"isPinned":0}
+                """))
+                .andExpect(jsonPath("$.code").value(0));
+        verify(devices).move(7L, new ItemMoveReq(9007199254740993L, 2L, false, 0));
+    }
+
+    @Test
+    void 英文环境下默认校验提示保留数值边界且不展示正则表达式() throws Exception {
+        mvc.perform(post("/device").locale(Locale.US).contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"设备","purchasePrice":-1}
+                """))
+                .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL))
+                .andExpect(jsonPath("$.message").value("数值必须大于或等于 0"));
+        mvc.perform(post("/device").locale(Locale.US).contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"设备","fileId":"invalid"}
+                """))
+                .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL))
+                .andExpect(jsonPath("$.message").value("输入格式不正确"));
+        verifyNoInteractions(devices);
     }
 
     @Test

@@ -32,6 +32,13 @@ import org.springframework.web.server.ResponseStatusException;
 @RestControllerAdvice
 public class ExceptionHandle {
 
+    /** 保留含产品名、字段名的中文提示，避免直接展示框架的默认英文错误。 */
+    private static String displayMessage(String message, String fallback) {
+        return message != null && message.codePoints().anyMatch(
+                point -> Character.UnicodeScript.of(point) == Character.UnicodeScript.HAN)
+                ? message : fallback;
+    }
+
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ApiResponse<Object>> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
         return ResponseEntity.status(e.getStatusCode()).headers(e.getHeaders())
@@ -41,7 +48,7 @@ public class ExceptionHandle {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ApiResponse<Object>> handleResponseStatus(ResponseStatusException e) {
         return ResponseEntity.status(e.getStatusCode()).headers(e.getHeaders())
-                .body(ApiResponse.error(ResponseCodeConst.PARAM_FAIL, e.getReason()));
+                .body(ApiResponse.error(ResponseCodeConst.PARAM_FAIL, displayMessage(e.getReason(), "请求未完成，请检查后重试")));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -65,13 +72,13 @@ public class ExceptionHandle {
     @ExceptionHandler(ApiException.class)
     public ApiResponse<Object> handleApiException(ApiException e) {
         log.warn("业务异常 code={} message={}", e.getCode(), e.getMessage());
-        return ApiResponse.error(e.getCode(), e.getMessage());
+        return ApiResponse.error(e.getCode(), displayMessage(e.getMessage(), "操作失败，请稍后重试"));
     }
 
     @ExceptionHandler(Exception.class)
     public ApiResponse<Object> handleException(Exception e) {
         log.error("接口调用异常", LogSafeException.withoutMessages(e));
-        return ApiResponse.error(ResponseCodeConst.COMMON_FAIL, e.getMessage());
+        return ApiResponse.error(ResponseCodeConst.COMMON_FAIL, displayMessage(e.getMessage(), "系统异常，请稍后重试"));
     }
 
     /**
@@ -88,10 +95,10 @@ public class ExceptionHandle {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ApiResponse<Object> handleMethodArgumentNotValidException(MethodArgumentNotValidException e) {
-        var fieldError = e.getBindingResult().getFieldError();
-        String message = fieldError == null ? "参数校验失败" : fieldError.getDefaultMessage();
+        var error = e.getBindingResult().getAllErrors().stream().findFirst().orElse(null);
+        String message = error == null ? null : error.getDefaultMessage();
         log.warn("参数校验失败，错误数量={}", e.getBindingResult().getErrorCount());
-        return ApiResponse.error(ResponseCodeConst.PARAM_FAIL, message);
+        return ApiResponse.error(ResponseCodeConst.PARAM_FAIL, displayMessage(message, "参数校验失败"));
     }
 
     /** 输入绑定错误不透传 Jackson 原文，避免泄露请求内容或内部类型。 */

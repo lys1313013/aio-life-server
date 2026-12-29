@@ -11,7 +11,7 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 public class OutfitCreateReq extends OutfitFields {
     @NotNull
-    @Size(min = 1)
+    @Size(min = 1, message = "请至少选择一件衣物")
     @Valid
     private List<@NotNull OutfitItemReq> items;
 }

@@ -10,7 +10,9 @@ import jakarta.validation.constraints.Positive;
  * 无锚点时必须指定组，after 为 true 放在组尾，否则放在组首。
  */
 public record ItemMoveReq(
-        @NotNull @Positive Long id,
-        @Positive Long targetId,
-        @NotNull Boolean after,
-        @Min(0) @Max(1) Integer isPinned) {}
+        @NotNull(message = "请选择要移动的记录")
+        @Positive(message = "要移动的记录无效，请刷新列表后重试") Long id,
+        @Positive(message = "目标记录无效，请刷新列表后重试") Long targetId,
+        @NotNull(message = "请选择移动方向") Boolean after,
+        @Min(value = 0, message = "固定状态无效")
+        @Max(value = 1, message = "固定状态无效") Integer isPinned) {}
