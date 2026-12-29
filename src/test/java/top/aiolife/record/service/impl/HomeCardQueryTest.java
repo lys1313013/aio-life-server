@@ -35,7 +35,8 @@ class HomeCardQueryTest {
         doAnswer(invocation -> {
             Page<ReadRecordEntity> page = invocation.getArgument(0);
             Wrapper<ReadRecordEntity> wrapper = invocation.getArgument(1);
-            assertQuery(page, wrapper);
+            String sql = assertQuery(page, wrapper);
+            assertTrue(sql.endsWith("finish_date DESC NULLS LAST, create_time DESC NULLS LAST, id DESC"));
             return page.setRecords(List.of());
         }).when(service).page(any(), any());
         try (var identity = mockStatic(StpUtil.class)) {
@@ -57,7 +58,12 @@ class HomeCardQueryTest {
         doAnswer(invocation -> {
             Page<MovieEntity> page = invocation.getArgument(0);
             Wrapper<MovieEntity> wrapper = invocation.getArgument(1);
-            assertQuery(page, wrapper);
+            String sql = assertQuery(page, wrapper);
+            assertTrue(sql.contains("CASE WHEN status = 'in_progress' THEN COALESCE("));
+            assertTrue(sql.contains("SELECT MAX(t.date + t.end_minute * INTERVAL '1 minute') FROM time_record t"));
+            assertTrue(sql.contains("t.user_id = movie.user_id AND t.is_deleted = 0 AND t.relate_type = 2 AND t.relate_id = movie.id"));
+            assertTrue(sql.endsWith("start_date, create_time) WHEN status = 'completed' THEN finish_date END DESC NULLS LAST, "
+                    + "create_time DESC NULLS LAST, id DESC"));
             return page.setRecords(List.of());
         }).when(service).page(any(), any());
         try (var identity = mockStatic(StpUtil.class)) {
@@ -79,8 +85,9 @@ class HomeCardQueryTest {
         doAnswer(invocation -> {
             Page<MovieEntity> page = invocation.getArgument(0);
             Wrapper<MovieEntity> wrapper = invocation.getArgument(1);
-            assertTrue(wrapper.getSqlSegment().contains("CASE status WHEN 'not_started' THEN 1 WHEN 'in_progress' THEN 2"));
-            assertTrue(wrapper.getSqlSegment().endsWith("id DESC"));
+            String sql = normalizedSql(wrapper);
+            assertTrue(sql.contains("CASE status WHEN 'not_started' THEN 1 WHEN 'in_progress' THEN 2"));
+            assertTrue(sql.endsWith("finish_date DESC NULLS LAST, create_time DESC NULLS LAST, id DESC"));
             return page.setRecords(List.of());
         }).when(service).page(any(), any());
         try (var identity = mockStatic(StpUtil.class)) {
@@ -89,14 +96,17 @@ class HomeCardQueryTest {
         }
     }
 
-    private static void assertQuery(Page<?> page, Wrapper<?> wrapper) {
+    private static String normalizedSql(Wrapper<?> wrapper) {
+        return wrapper.getSqlSegment().strip().replaceAll("\\s+", " ");
+    }
+
+    private static String assertQuery(Page<?> page, Wrapper<?> wrapper) {
         assertEquals(3, page.getCurrent());
         assertEquals(20, page.getSize());
-        String sql = wrapper.getSqlSegment();
+        String sql = normalizedSql(wrapper);
         assertTrue(sql.contains("user_id ="));
         assertTrue(sql.contains("status IN"));
         assertTrue(sql.contains("CASE status WHEN 'in_progress' THEN 1 WHEN 'not_started' THEN 2"));
-        assertTrue(sql.endsWith("finish_date DESC NULLS LAST, create_time DESC NULLS LAST, id DESC"));
         var values = ((AbstractWrapper<?, ?, ?>) wrapper)
                 .getParamNameValuePairs().values();
         assertTrue(values.contains(88L));
@@ -104,6 +114,7 @@ class HomeCardQueryTest {
         assertTrue(values.contains(ProgressStatusEnum.NOT_STARTED));
         assertFalse(values.contains(ProgressStatusEnum.COMPLETED));
         assertFalse(values.contains(ProgressStatusEnum.ON_HOLD));
+        return sql;
     }
 
     private static void init(Class<?> type) {
