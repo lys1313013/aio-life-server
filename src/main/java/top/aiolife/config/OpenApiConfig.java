@@ -304,6 +304,7 @@ public class OpenApiConfig {
                     schema.addExtension("x-date-format", format.pattern());
                     if ("yyyy-MM-dd HH:mm:ss".equals(format.pattern())) schema.setExample("2026-09-29 10:30:00");
                     if ("yyyy-MM-dd".equals(format.pattern())) schema.setExample("2026-09-29");
+                    if ("HH:mm:ss".equals(format.pattern())) schema.setExample("10:30:00");
                     if ("HH:mm".equals(format.pattern())) schema.setExample("10:30");
                 }
             }

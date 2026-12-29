@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,7 @@ import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.mybatis.IlikeQuery;
+import top.aiolife.core.query.QueryOrder;
 import top.aiolife.core.util.SysUtil;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.enums.DictTypeEnum;
@@ -74,12 +76,10 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
                 wrapper.eq(ExpenseEntity::getPayTypeId, IdCodec.decode(condition.getPayTypeId()));
             }
             if (SysUtil.isNotEmpty(condition.getYear())) {
-                LocalDateTime start = LocalDate.parse(condition.getYear() + "-01-01").atStartOfDay();
-                wrapper.ge(ExpenseEntity::getExpenseTime, start).lt(ExpenseEntity::getExpenseTime, start.plusYears(1));
+                LocalDate start = LocalDate.parse(condition.getYear() + "-01-01");
+                wrapper.ge(ExpenseEntity::getExpenseDate, start).lt(ExpenseEntity::getExpenseDate, start.plusYears(1));
             }
-            wrapper.ge(condition.getStartTime() != null, ExpenseEntity::getExpenseTime, condition.getStartTime());
-            wrapper.le(condition.getEndTime() != null, ExpenseEntity::getExpenseTime, condition.getEndTime());
-            wrapper.lt(condition.getEndTimeBefore() != null, ExpenseEntity::getExpenseTime, condition.getEndTimeBefore());
+            filterPeriod(wrapper, condition);
             IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(condition.getRemark()), condition.getRemark(),
                     ExpenseEntity::getRemark);
             IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(condition.getCounterparty()), condition.getCounterparty(),
@@ -105,12 +105,48 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
             };
             wrapper.orderBy(true, sort.ascending(), column);
         }
-        wrapper.orderBy(true, sort == LedgerSort.DATE_ASC, ExpenseEntity::getExpenseTime);
+        boolean ascending = sort == LedgerSort.DATE_ASC;
+        wrapper.orderBy(true, ascending, ExpenseEntity::getExpenseDate);
+        if (ascending) QueryOrder.ascNullsLast(wrapper, ExpenseEntity::getExpenseTime);
+        else QueryOrder.descNullsLast(wrapper, ExpenseEntity::getExpenseTime);
         wrapper.orderByDesc(ExpenseEntity::getId);
         Page<ExpenseEntity> details = baseMapper.selectPage(new Page<>(page, pageSize, false), wrapper);
         result.setItems(RecordApiConvertor.INSTANCE.toExpenseVOList(details.getRecords()));
         expenseTags.enrich(userId, details.getRecords(), result.getItems());
         return result;
+    }
+
+    /** 整日范围纳入仅有日期的账目。只覆盖某天部分时段时，该日必须有能确认落入范围的时刻。 */
+    private static void filterPeriod(LambdaQueryWrapper<ExpenseEntity> wrapper, ExpenseQuery condition) {
+        var start = condition.getStartTime();
+        if (start != null) {
+            var date = start.toLocalDate();
+            wrapper.ge(ExpenseEntity::getExpenseDate, date);
+            if (!start.toLocalTime().equals(LocalTime.MIDNIGHT)) {
+                wrapper.and(day -> day.gt(ExpenseEntity::getExpenseDate, date)
+                        .or().ge(ExpenseEntity::getExpenseTime, start.toLocalTime()));
+            }
+        }
+        var end = condition.getEndTime();
+        if (end != null) {
+            var date = end.toLocalDate();
+            wrapper.le(ExpenseEntity::getExpenseDate, date);
+            if (end.toLocalTime().isBefore(LocalTime.of(23, 59, 59))) {
+                wrapper.and(day -> day.lt(ExpenseEntity::getExpenseDate, date)
+                        .or().le(ExpenseEntity::getExpenseTime, end.toLocalTime()));
+            }
+        }
+        var before = condition.getEndTimeBefore();
+        if (before != null) {
+            var date = before.toLocalDate();
+            if (before.toLocalTime().equals(LocalTime.MIDNIGHT)) {
+                wrapper.lt(ExpenseEntity::getExpenseDate, date);
+            } else {
+                wrapper.le(ExpenseEntity::getExpenseDate, date)
+                        .and(day -> day.lt(ExpenseEntity::getExpenseDate, date)
+                                .or().lt(ExpenseEntity::getExpenseTime, before.toLocalTime()));
+            }
+        }
     }
 
     @Override
@@ -151,6 +187,8 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
             }
         }
         LambdaUpdateWrapper<ExpenseEntity> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.set(request.hasField("expenseTime") && entity.getExpenseTime() == null,
+                ExpenseEntity::getExpenseTime, null);
         wrapper.set(request.hasField("transactionAmount") && entity.getTransactionAmount() == null,
                 ExpenseEntity::getTransactionAmount, null);
         wrapper.set(request.hasField("refundAmount") && entity.getRefundAmount() == null,

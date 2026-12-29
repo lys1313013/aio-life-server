@@ -16,7 +16,7 @@ import top.aiolife.record.pojo.vo.ExpensePageVO;
  */
 public interface IExpenseService extends IService<ExpenseEntity> {
 
-    /** 当前用户的支出分页，保留支出时间与 ID 的稳定倒序。 */
+    /** 当前用户的支出分页，同日未记录时刻的支出排在最后，以 ID 倒序兜底。 */
     ExpensePageVO pageForUser(long userId, ExpenseQuery condition, int page, int pageSize);
 
     /** 仅更新当前用户拥有的支出，审计时间由服务端维护。 */

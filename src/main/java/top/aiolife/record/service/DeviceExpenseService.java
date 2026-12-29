@@ -108,7 +108,7 @@ public class DeviceExpenseService {
         defaults.setName(shortText(expense.getExpenseDesc()));
         if (defaults.getName() == null) defaults.setName(Objects.toString(shortText(expense.getRemark()), ""));
         defaults.setPurchasePrice(expense.getBookkeepingAmount());
-        defaults.setPurchaseDate(expense.getExpenseTime() == null ? null : expense.getExpenseTime().toLocalDate());
+        defaults.setPurchaseDate(expense.getExpenseDate());
         defaults.setPurchasePlace(shortText(expense.getCounterparty()));
         defaults.setRemark(shortText(expense.getRemark()));
         defaults.setStatus("1");

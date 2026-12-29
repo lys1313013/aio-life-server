@@ -117,6 +117,12 @@ class OpenApiIntegrationTest {
             assertTrue(exercise.at("/properties/description/nullable").asBoolean());
         }
         JsonNode schemas = full.at("/components/schemas");
+        assertTrue(schemas.at("/ExpenseCreateReq/required").toString().contains("expenseDate"));
+        assertFalse(schemas.at("/ExpenseCreateReq/required").toString().contains("expenseTime"));
+        assertFalse(schemas.at("/ExpenseUpdateReq/properties/expenseDate/nullable").asBoolean());
+        assertTrue(schemas.at("/ExpenseUpdateReq/properties/expenseTime/nullable").asBoolean());
+        assertEquals("HH:mm:ss", schemas.at("/ExpenseUpdateReq/properties/expenseTime/x-date-format").asString());
+        assertEquals("10:30:00", schemas.at("/ExpenseVO/properties/expenseTime/example").asString());
         assertTrue(schemas.at("/DeviceUpdateReq/properties/endDate/nullable").asBoolean());
         assertFalse(schemas.at("/DeviceUpdateReq/properties/rating/nullable").asBoolean());
         assertTrue(schemas.at("/SystemConfigUpdateReq/required").toString().contains("configValue"));

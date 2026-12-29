@@ -17,7 +17,8 @@ import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.pojo.req.DeviceUpdateReq;
 import top.aiolife.record.service.impl.DeviceServiceImpl;
-import java.time.LocalDateTime;
+import java.time.LocalTime;
+import top.aiolife.record.enums.LedgerSort;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -167,6 +168,61 @@ class DeviceExpenseIntegrationTest {
         assertEquals(LocalDate.of(2026, 4, 1), saved.getEndDate());
     }
 
+    @Test void 只记日期和真实零点独立入账且编辑可单独补填保留和清除时刻() throws Exception {
+        var json = JsonConfig.apiMapper();
+        var dateOnly = draftExpense();
+        dateOnly.setExpenseTime(null);
+        var midnight = draftExpense();
+        midnight.setExpenseTime(LocalTime.MIDNIGHT);
+        var precise = draftExpense();
+        precise.setExpenseTime(LocalTime.of(12, 30, 47));
+        long uid = 9817L;
+        assertTrue(service.createExpensesWithTransactionCheck(uid, List.of(dateOnly, midnight, precise)));
+        var filter = new ExpenseQuery();
+        var date = dateOnly.getExpenseDate();
+        filter.setStartTime(date.atStartOfDay());
+        filter.setEndTimeBefore(date.plusDays(1).atStartOfDay());
+        var page = expenseService.pageForUser(uid, filter, 1, 10);
+        assertEquals("127.50", page.getTotalAmount());
+        var items = page.getItems();
+        assertEquals(3, items.size());
+        assertEquals(precise.getExpenseTime(), items.getFirst().getExpenseTime());
+        assertEquals("00:00:00", json.valueToTree(items.get(1)).path("expenseTime").asString());
+        assertFalse(json.valueToTree(items.getLast()).has("expenseTime"));
+        assertEquals("2026-11-12", json.valueToTree(items.getLast()).path("expenseDate").asString());
+        long id = items.getLast().getId();
+        assertEquals(date, service.context(uid, id).getDefaults().getPurchaseDate());
+
+        filter.setSort(LedgerSort.DATE_ASC);
+        filter.setEndTime(date.atTime(23, 59, 59));
+        assertEquals(List.of(items.get(1), items.getFirst(), items.getLast()),
+                expenseService.pageForUser(uid, filter, 1, 10).getItems());
+        assertEquals(id, expenseService.pageForUser(uid, filter, 2, 2).getItems().getFirst().getId());
+        filter.setStartTime(date.atTime(8, 30));
+        assertEquals(List.of(items.getFirst()), expenseService.pageForUser(uid, filter, 1, 10).getItems());
+        filter.setStartTime(date.atStartOfDay());
+        filter.setEndTimeBefore(date.atTime(precise.getExpenseTime()));
+        assertEquals(List.of(items.get(1)), expenseService.pageForUser(uid, filter, 1, 10).getItems());
+        filter.setEndTimeBefore(null);
+        filter.setEndTime(date.atStartOfDay());
+        assertEquals(List.of(items.get(1)), expenseService.pageForUser(uid, filter, 1, 10).getItems());
+
+        var fill = json.readValue("{\"expenseTime\":\"09:08:07\"}", ExpenseUpdateReq.class);
+        fill.setId(id);
+        assertTrue(expenseService.updateForUser(uid, fill));
+        var datePatch = new ExpenseUpdateReq();
+        datePatch.setId(id);
+        datePatch.setExpenseDate(date.plusDays(1));
+        assertTrue(expenseService.updateForUser(uid, datePatch));
+        assertEquals(LocalTime.of(9, 8, 7), expenses.selectById(id).getExpenseTime());
+        var clear = json.readValue("{\"expenseTime\":null}", ExpenseUpdateReq.class);
+        clear.setId(id);
+        assertTrue(expenseService.updateForUser(uid, clear));
+        var saved = expenses.selectById(id);
+        assertNull(saved.getExpenseTime());
+        assertEquals(date.plusDays(1), saved.getExpenseDate());
+    }
+
     @Test void 支出省略支付方式保留原值且可清空备注() throws Exception {
         var row = expense(1L);
         var update = JsonConfig.apiMapper().readValue("""
@@ -188,7 +244,7 @@ class DeviceExpenseIntegrationTest {
         for (String field : List.of("name", "rating", "isPinned")) {
             assertThrows(InvalidNullException.class, () -> json.readValue("{\"" + field + "\":null}", DeviceUpdateReq.class));
         }
-        for (String field : List.of("bookkeepingAmount", "expenseTypeId", "payTypeId", "expenseTime")) {
+        for (String field : List.of("bookkeepingAmount", "expenseTypeId", "payTypeId", "expenseDate")) {
             assertThrows(InvalidNullException.class, () -> json.readValue("{\"" + field + "\":null}", ExpenseUpdateReq.class));
         }
         for (String field : List.of("grossAmount", "incomeTypeId", "incomeDate")) {
@@ -231,6 +287,7 @@ class DeviceExpenseIntegrationTest {
         request.setRemark(null);
         service.createExpenses(1L, List.of(request));
         var row = expenses.selectOne(new LambdaQueryWrapper<ExpenseEntity>().eq(ExpenseEntity::getUserId, 1L)
+                .eq(ExpenseEntity::getExpenseDate, request.getExpenseDate())
                 .eq(ExpenseEntity::getExpenseTime, request.getExpenseTime()).isNull(ExpenseEntity::getRemark));
         assertEquals("", service.context(1L, row.getId()).getDefaults().getName());
     }
@@ -621,7 +678,8 @@ class DeviceExpenseIntegrationTest {
     private ExpenseCreateReq draftExpense() {
         var request = new ExpenseCreateReq();
         request.setBookkeepingAmount(new BigDecimal("42.50")); request.setExpenseTypeId(81L); request.setPayTypeId(1L);
-        request.setExpenseTime(LocalDateTime.of(2026, 11, 12, 12, 0)); request.setRemark("新增关联测试");
+        request.setExpenseDate(LocalDate.of(2026, 11, 12));
+        request.setExpenseTime(LocalTime.NOON); request.setRemark("新增关联测试");
         return request;
     }
 
@@ -733,7 +791,8 @@ class DeviceExpenseIntegrationTest {
     private ExpenseEntity expense(long userId) {
         var row = new ExpenseEntity();
         row.setUserId(userId); row.setExpenseTypeId(81L); row.setPayTypeId(1L); row.setBookkeepingAmount(new BigDecimal("42.50")); row.setTransactionAmount(new BigDecimal("60.00"));
-        row.setExpenseTime(LocalDateTime.of(2026, 10, 22, 23, 30)); row.setExpenseDesc("模拟耳机");
+        row.setExpenseDate(LocalDate.of(2026, 10, 22));
+        row.setExpenseTime(LocalTime.of(23, 30)); row.setExpenseDesc("模拟耳机");
         row.setCounterparty("模拟商家"); row.setRemark("模拟备注"); row.setIsDeleted(0);
         expenses.insert(row); return row;
     }

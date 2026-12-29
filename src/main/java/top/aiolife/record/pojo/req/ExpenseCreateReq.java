@@ -4,11 +4,13 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import com.fasterxml.jackson.annotation.OptBoolean;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import lombok.Data;
 
@@ -73,12 +75,14 @@ public class ExpenseCreateReq {
      */
     private String remark;
 
-    /**
-     * 支出时间
-     */
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
-    @NotNull
-    private LocalDateTime expenseTime;
+    /** 支出发生的本地日期，按此日期归账。 */
+    @JsonFormat(shape = JsonFormat.Shape.STRING, lenient = OptBoolean.FALSE)
+    @NotNull(message = "请选择支出日期")
+    private LocalDate expenseDate;
+
+    /** 当天的本地时刻，未填写时只记日期，零点为有效时刻。 */
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm:ss", lenient = OptBoolean.FALSE)
+    private LocalTime expenseTime;
 
     /**
      * 交易号

@@ -40,7 +40,7 @@ public class ExpController {
 
     private final DeviceExpenseService deviceExpenseService;
 
-    @Operation(summary = "分页查询支出记录")
+    @Operation(summary = "分页查询支出记录", description = "按支出日期筛选，同日未填时刻的记录排在最后。")
     @GetMapping("/query")
     public ApiResponse<ExpensePageVO> query(@CurrentUserId String userId,
             @QueryParams CommonQuery<ExpenseQuery> requestQuery) {
@@ -51,7 +51,7 @@ public class ExpController {
         return ApiResponse.success(result);
     }
 
-    @Operation(summary = "新增支出记录", description = "支付方式必填，选择本人可用的支付方式。")
+    @Operation(summary = "新增支出记录", description = "支出日期 expenseDate 必填，时刻 expenseTime（HH:mm:ss）选填。支付方式必须为本人可用项。")
     @PostMapping
     public ApiResponse<Boolean> insert(@CurrentUserId String userId,
                                        @Valid @RequestBody ExpenseCreateReq entityReq) {
@@ -59,7 +59,7 @@ public class ExpController {
                 IdCodec.decode(userId), List.of(entityReq)));
     }
 
-    @Operation(summary = "更新支出记录", description = "支付方式省略时保留，不可清空或改选停用项。")
+    @Operation(summary = "更新支出记录", description = "日期与时刻可独立修改，省略保留，expenseTime 传 null 清除时刻。支付方式不可清空或改选停用项。")
     @PutMapping
     public ApiResponse<Boolean> update(@CurrentUserId String userId,
                                        @Valid @RequestBody ExpenseUpdateReq entityReq) {
@@ -69,7 +69,7 @@ public class ExpController {
         return ApiResponse.success(true);
     }
 
-    @Operation(summary = "批量新增支出记录", description = "每笔都必须提供本人可用的支付方式，任一不合规则整批拒绝。")
+    @Operation(summary = "批量新增支出记录", description = "每笔必须提供支出日期及本人可用的支付方式，时刻选填，任一不合规则整批拒绝。")
     @PostMapping("/saveBatch")
     public ApiResponse<Boolean> saveBatch(@CurrentUserId String userId,
                                           @Valid @NotEmpty @RequestBody List<@NotNull @Valid ExpenseCreateReq> requests) {

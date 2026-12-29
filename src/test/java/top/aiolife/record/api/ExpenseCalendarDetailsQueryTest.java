@@ -9,7 +9,9 @@ import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.lang.reflect.Modifier;
 import top.aiolife.record.enums.LedgerSort;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -37,16 +39,18 @@ class ExpenseCalendarDetailsQueryTest {
             if (Modifier.isStatic(field.getModifiers())) continue;
             String column = field.getName().replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase();
             String type = field.getType() == LocalDateTime.class ? "TIMESTAMP"
+                    : field.getType() == LocalDate.class ? "DATE"
+                    : field.getType() == LocalTime.class ? "TIME"
                     : field.getType() == BigDecimal.class ? "DECIMAL(14,2)"
                     : Number.class.isAssignableFrom(field.getType()) ? "BIGINT" : "VARCHAR(255)";
             columns.add(column + " " + type + (column.equals("id") ? " PRIMARY KEY" : ""));
         }
         jdbc.execute("CREATE TABLE expense (" + String.join(",", columns) + ")");
-        jdbc.execute("INSERT INTO expense(id,user_id,bookkeeping_amount,expense_time,is_deleted) VALUES "
-                + "(1,7,10,'2026-08-12 00:00:00',0),(2,7,20,'2026-08-12 00:00:00',0),"
-                + "(3,7,30,'2026-08-13 00:00:00',0),(4,8,999,'2026-08-12 12:00:00',0),"
-                + "(5,7,999,'2026-08-12 12:00:00',1),"
-                + "(7,7,50,'2026-08-11 23:59:59',0)");
+        jdbc.execute("INSERT INTO expense(id,user_id,bookkeeping_amount,expense_date,expense_time,is_deleted) VALUES "
+                + "(1,7,10,'2026-08-12','00:00:00',0),(2,7,20,'2026-08-12','00:00:00',0),"
+                + "(3,7,30,'2026-08-13','00:00:00',0),(4,8,999,'2026-08-12','12:00:00',0),"
+                + "(5,7,999,'2026-08-12','12:00:00',1),"
+                + "(7,7,50,'2026-08-11','23:59:59',0)");
         var config = new MybatisConfiguration();
         config.setMapUnderscoreToCamelCase(true);
         config.addMapper(IExpenseMapper.class);

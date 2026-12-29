@@ -14,7 +14,14 @@ public final class ExportDatasetSql {
     public static String select(Map<String, Object> parameters) {
         var definition = (SqlDatasetDefinition) parameters.get("definition");
         var projection = new StringJoiner(", ");
-        for (var column : definition.columns()) projection.add("d." + identifier(column.key()));
+        for (var column : definition.columns()) {
+            // 日期和时刻分别按本地值导出，避免 JDBC 日期经 JSON 序列化后跨日。
+            projection.add(switch (definition.table() + "." + column.key()) {
+                case "expense.expense_date" -> "TO_CHAR(d.expense_date, 'YYYY-MM-DD') AS expense_date";
+                case "expense.expense_time" -> "CAST(d.expense_time AS TEXT) AS expense_time";
+                default -> "d." + identifier(column.key());
+            });
+        }
         for (var column : definition.relatedColumns())
             projection.add(relatedValue(definition.table(), column.key()) + " AS " + identifier(column.key()));
         StringBuilder sql =

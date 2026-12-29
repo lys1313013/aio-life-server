@@ -1,6 +1,5 @@
 package top.aiolife.record.mapper;
 
-import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
@@ -11,23 +10,23 @@ import top.aiolife.record.pojo.vo.FinanceCalendarVO;
 public interface FinanceCalendarMapper {
     @Select("""
         <script>
-        SELECT MIN(CAST(expense_time AS DATE)) AS date, COALESCE(SUM(bookkeeping_amount), 0) AS amount
+        SELECT MIN(expense_date) AS date, COALESCE(SUM(bookkeeping_amount), 0) AS amount
         FROM expense
         WHERE user_id = #{userId} AND is_deleted = 0
-        <if test="start != null">AND expense_time &gt;= #{start}</if>
-        <if test="end != null">AND expense_time &lt; #{end}</if>
+        <if test="start != null">AND expense_date &gt;= #{start}</if>
+        <if test="end != null">AND expense_date &lt; #{end}</if>
         GROUP BY
         <choose>
-            <when test="granularity == 'year'">EXTRACT(YEAR FROM expense_time)</when>
-            <when test="granularity == 'month'">EXTRACT(YEAR FROM expense_time), EXTRACT(MONTH FROM expense_time)</when>
-            <otherwise>EXTRACT(YEAR FROM expense_time), EXTRACT(MONTH FROM expense_time), EXTRACT(DAY FROM expense_time)</otherwise>
+            <when test="granularity == 'year'">EXTRACT(YEAR FROM expense_date)</when>
+            <when test="granularity == 'month'">EXTRACT(YEAR FROM expense_date), EXTRACT(MONTH FROM expense_date)</when>
+            <otherwise>EXTRACT(YEAR FROM expense_date), EXTRACT(MONTH FROM expense_date), EXTRACT(DAY FROM expense_date)</otherwise>
         </choose>
         ORDER BY date
         </script>
         """)
     List<FinanceCalendarVO.Point> aggregate(@Param("userId") long userId,
-                                            @Param("start") LocalDateTime start,
-                                            @Param("end") LocalDateTime end,
+                                            @Param("start") LocalDate start,
+                                            @Param("end") LocalDate end,
                                             @Param("granularity") String granularity);
 
     @Select("""

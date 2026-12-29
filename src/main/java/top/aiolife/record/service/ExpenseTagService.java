@@ -113,7 +113,7 @@ public class ExpenseTagService {
     public List<ExpenseTagSummaryVO> summary(long uid, Integer year) {
         if (year == null) return expenses.tagSummary(uid, null, null);
         if (year < 1 || year > 9999) throw invalid("年份无效");
-        var start = LocalDate.of(year, 1, 1).atStartOfDay();
+        var start = LocalDate.of(year, 1, 1);
         return expenses.tagSummary(uid, start, start.plusYears(1));
     }
 

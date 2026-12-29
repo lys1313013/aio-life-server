@@ -44,6 +44,7 @@
 - [周期目标](migrations/V20261223_03__goal_cycles.sql)、[统计视图](migrations/V20261223_04__statistic_views.sql)和[一次性目标视图](migrations/V20261223_05__goal_single_view.sql)配套上线。保留原手动及 GraphQL 目标，核对管理员入口及已发布视图。
 - [生活用品采购来源](migrations/V20261224_01__household_purchase_source.sql)与[浏览器采集](../docs/浏览器采集接口.md)配套。[定时任务间隔](migrations/V20261225_03__scheduled_job_intervals.sql)保留既有 Cron 和启停状态，后续间隔与下次触发时间由[调度服务](../docs/定时任务管理.md)维护。
 - [二级运动分类](migrations/V20261226_01__exercise_types.sql)将原项目就地归组，保留 ID。计量、筛选和目标口径见[运动分类说明](../../docs/需求/运动类型与时迹时长联动.md)。
+- [支出日期与时刻拆分](migrations/V20261229_04__split_expense_date_time.sql)会锁表并重建明细索引。停用旧版读写和导出，迁移后同步部署后端、Web 和移动端。已有支出保留原时刻，无法区分旧版默认零点与实际零点。已有统计视图的支出日期字段同步改为 `expenseDate`。
 - [支付宝退款单号](migrations/V20261226_02__expense_alipay_refund_ids.sql)需先迁移再部署后端与两端导入器。只新增可空列，不回填历史批次或修改金额。
 
 ### 菜单、资源与公共预设

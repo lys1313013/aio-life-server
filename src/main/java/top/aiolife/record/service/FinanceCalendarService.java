@@ -108,8 +108,7 @@ public class FinanceCalendarService {
         } catch (DateTimeException | NumberFormatException error) {
             throw badRequest("无效的日历日期");
         }
-        var points = income ? mapper.aggregateIncome(userId, start, end, granularity) : mapper.aggregate(userId, start == null ? null : start.atStartOfDay(),
-                end == null ? null : end.atStartOfDay(), granularity);
+        var points = income ? mapper.aggregateIncome(userId, start, end, granularity) : mapper.aggregate(userId, start, end, granularity);
         List<Bucket> buckets = new ArrayList<>();
         Map<LocalDate, BigDecimal> amounts = new TreeMap<>();
         for (var point : points) {

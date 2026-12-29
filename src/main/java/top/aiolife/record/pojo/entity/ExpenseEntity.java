@@ -8,7 +8,9 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
@@ -72,11 +74,13 @@ public class ExpenseEntity extends IdentityEntity {
      */
     private String remark;
 
-    /**
-     * 支出时间
-     */
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
-    private LocalDateTime expenseTime;
+    /** 支出发生的本地日期，按此日期归账。 */
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate expenseDate;
+
+    /** 当天的本地时刻，未填写时只记日期，零点为有效时刻。 */
+    @JsonFormat(pattern = "HH:mm:ss")
+    private LocalTime expenseTime;
 
     /**
      * 交易号

@@ -1103,6 +1103,11 @@
         "type": "TEXT"
       },
       {
+        "key": "expense_date",
+        "label": "支出日期",
+        "type": "TEXT"
+      },
+      {
         "key": "expense_time",
         "label": "支出时间",
         "type": "TEXT"
@@ -1884,7 +1889,7 @@
       },
       {
         "key": "category",
-        "label": "分类:video/music/shopping/cloud/study/game/AI/other",
+        "label": "分类:video/music/shopping/lifestyle/cloud/reading/study/tool/game/AI/other",
         "type": "TEXT"
       },
       {

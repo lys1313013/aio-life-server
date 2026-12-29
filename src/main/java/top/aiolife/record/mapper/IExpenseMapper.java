@@ -4,7 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
@@ -62,18 +62,18 @@ public interface IExpenseMapper extends BaseMapper<ExpenseEntity> {
     List<ExpenseEntity> refundsByOriginal(@Param("uid") long userId, @Param("ids") List<String> ids);
 
     @Select("""
-            SELECT TO_CHAR(expense_time, 'YYYY') AS year ,sum(bookkeeping_amount) as bookkeeping_amount,expense_type_id AS type_id
+            SELECT TO_CHAR(expense_date, 'YYYY') AS year ,sum(bookkeeping_amount) as bookkeeping_amount,expense_type_id AS type_id
             FROM expense
             WHERE user_id = #{userId} and is_deleted = 0
-            GROUP BY TO_CHAR(expense_time, 'YYYY'), expense_type_id
+            GROUP BY TO_CHAR(expense_date, 'YYYY'), expense_type_id
             """)
     List<ExpStaByYearVO> statisticsByYear(long userId);
 
     @Select("""
-            SELECT TO_CHAR(expense_time, 'YYYY') AS year, TO_CHAR(expense_time, 'MM') AS month ,sum(bookkeeping_amount) as bookkeeping_amount,expense_type_id AS type_id
+            SELECT TO_CHAR(expense_date, 'YYYY') AS year, TO_CHAR(expense_date, 'MM') AS month ,sum(bookkeeping_amount) as bookkeeping_amount,expense_type_id AS type_id
             FROM expense
             WHERE user_id = #{userId} and is_deleted = 0  
-            GROUP BY TO_CHAR(expense_time, 'YYYY'), TO_CHAR(expense_time, 'MM'), expense_type_id
+            GROUP BY TO_CHAR(expense_date, 'YYYY'), TO_CHAR(expense_date, 'MM'), expense_type_id
             """)
     List<ExpStaByYearVO> statisticsByMonth(long userId);
 
@@ -103,12 +103,12 @@ public interface IExpenseMapper extends BaseMapper<ExpenseEntity> {
             JOIN user_tag t ON t.id::text = r.tag_id AND t.user_id = e.user_id AND t.is_deleted = 0
             WHERE e.user_id = #{uid} AND e.is_deleted = 0
               AND (t.scope = 'GLOBAL' OR jsonb_exists(t.biz_types, 'expense'))
-            <if test="start != null">AND e.expense_time &gt;= #{start} AND e.expense_time &lt; #{end}</if>
+            <if test="start != null">AND e.expense_date &gt;= #{start} AND e.expense_date &lt; #{end}</if>
             GROUP BY t.id ORDER BY total_amount DESC, t.id
             </script>
             """)
-    List<ExpenseTagSummaryVO> tagSummary(@Param("uid") long uid, @Param("start") LocalDateTime start,
-                                         @Param("end") LocalDateTime end);
+    List<ExpenseTagSummaryVO> tagSummary(@Param("uid") long uid, @Param("start") LocalDate start,
+                                         @Param("end") LocalDate end);
 
     /** 只对原始支出行筛选，分页和合计共用，不展开数组。 */
     static void filterTags(LambdaQueryWrapper<ExpenseEntity> filter, long userId, List<String> ids, String mode) {

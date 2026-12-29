@@ -85,9 +85,34 @@ class RecordRequestValidationHttpTest {
     }
 
     @Test
+    void 支出日期必填且时刻可空但不能把无效时刻当零点() throws Exception {
+        String fields = """
+                "bookkeepingAmount":12.34,"expenseTypeId":"1","payTypeId":"2"
+                """;
+        String valid = "{" + fields + ",\"expenseDate\":\"2026-12-21\"}";
+        for (String bad : List.of("", ",\"expenseDate\":null", ",\"expenseDate\":\"2026-02-30\"",
+                ",\"expenseDate\":\"2026-12-21\",\"expenseTime\":\"24:00:00\"",
+                ",\"expenseDate\":\"2026-12-21\",\"expenseTime\":\"2026-12-21 08:00:00\"")) {
+            String invalid = "{" + fields + bad + "}";
+            for (var request : List.of(post("/expense").content(invalid),
+                    post("/expense/saveBatch").content("[" + valid + "," + invalid + "]"))) {
+                mvc.perform(request.contentType(MediaType.APPLICATION_JSON))
+                        .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
+            }
+        }
+        verifyNoInteractions(deviceExpenses);
+        mvc.perform(post("/expense").contentType(MediaType.APPLICATION_JSON).content(valid))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(post("/expense/saveBatch").contentType(MediaType.APPLICATION_JSON).content("""
+                [%s,{%s,"expenseDate":"2026-12-21","expenseTime":"00:00:00"}]
+                """.formatted(valid, fields)))
+                .andExpect(jsonPath("$.code").value(0));
+    }
+
+    @Test
     void 收支超精度金额在写入前拒绝且批量整批拒绝() throws Exception {
         String expense = """
-                {"bookkeepingAmount":12.34,"expenseTypeId":"1","payTypeId":"2","expenseTime":"2026-12-21 12:00:00"}
+                {"bookkeepingAmount":12.34,"expenseTypeId":"1","payTypeId":"2","expenseDate":"2026-12-21","expenseTime":"12:00:00"}
                 """;
         String invalid = expense.replace("12.34", "1.005");
         for (var request : List.of(

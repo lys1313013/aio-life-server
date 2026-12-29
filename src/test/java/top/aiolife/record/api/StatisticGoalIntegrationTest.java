@@ -250,7 +250,7 @@ class StatisticGoalIntegrationTest extends BaseIntegrationTest {
     @Test
     void 平均值按原始精度判定每日周期和一次性目标() {
         jdbc.update("""
-                INSERT INTO expense(id,user_id,expense_type_id,pay_type_id,expense_time,bookkeeping_amount) VALUES
+                INSERT INTO expense(id,user_id,expense_type_id,pay_type_id,expense_date,bookkeeping_amount) VALUES
                 (87650601,87650601,1,1,'2026-06-01',9.99),(87650602,87650601,1,1,'2026-06-01',10),
                 (87650603,87650601,1,1,'2026-06-02',10),
                 (87650604,87650601,1,1,'2026-06-03',10.02),(87650605,87650601,1,1,'2026-06-03',10),

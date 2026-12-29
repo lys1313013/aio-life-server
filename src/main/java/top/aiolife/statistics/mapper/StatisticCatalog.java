@@ -150,7 +150,7 @@ public final class StatisticCatalog {
             .number("net", "税后金额", "元", "(r.gross_amount - COALESCE(r.tax_amount, 0))")
             .dictionary("incomeType", "收入类型", "income_type", "income_type_id"),
         new Source("expense", "支出", "/finance/expense")
-            .date("expenseTime", "支出日期", "r.expense_time")
+            .date("expenseDate", "支出日期", "r.expense_date")
             .number("amount", "记账金额", "元", "r.bookkeeping_amount")
             .number("refund", "退款金额", "元", "r.refund_amount")
             .dictionary("expenseType", "支出类型", "exp_type", "expense_type_id")
