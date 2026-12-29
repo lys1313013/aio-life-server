@@ -11,7 +11,6 @@ import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.pojo.entity.BaseEntity;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.RandomUtil;
-import cn.hutool.core.util.ReUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HttpRequest;
 import cn.hutool.http.HttpResponse;
@@ -245,7 +244,7 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
             throw new IllegalArgumentException("该地址不是豆瓣电影条目地址");
         }
         var work = works.resolve(subject, DoubanSubjectUrl.MediaType.MOVIE, StpUtil.getLoginIdAsLong(),
-                () -> fetchDetails(subject.canonicalUrl()), (target, details) -> {
+                () -> fetchDetails(subject), (target, details) -> {
                     target.setTitle(details.getTitle().strip());
                     target.setDirector(details.getDirector());
                     target.setCastNames(details.getCastNamesJson());
@@ -274,32 +273,31 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
     @Override
     public void ensureDoubanCover(String url, long owner) {
         var subject = DoubanSubjectUrl.parse(url);
-        var work = works.movieCoverSource(subject, () -> fetchDetails(subject.canonicalUrl()).getCoverImgUrl());
+        var work = works.movieCoverSource(subject, () -> fetchDetails(subject).getCoverImgUrl());
         if (works.cachedCoverPath(work) == null) works.retryCover(work.getId(), owner);
     }
 
-    private MovieReq fetchDetails(String url) {
+    private enum RexxarResult { SUCCESS, PERMISSION_REQUIRED, UNAVAILABLE }
+
+    MovieReq fetchDetails(DoubanSubjectUrl.Subject subject) {
+        String url = subject.canonicalUrl();
+        boolean permissionRequired = false;
+        for (String type : List.of("movie", "tv")) {
+            MovieReq details = new MovieReq();
+            details.setUrl(url);
+            details.setType("tv".equals(type) ? 2 : 1);
+            RexxarResult result = parseFromRexxarApi(subject.subjectId(), type, details);
+            if (result == RexxarResult.SUCCESS) {
+                log.info("Douban Rexxar API parse success: {}", details.getTitle());
+                return details;
+            }
+            if (result == RexxarResult.PERMISSION_REQUIRED) permissionRequired = true;
+        }
+
         MovieReq res = new MovieReq();
         res.setUrl(url);
-        res.setType(1); // 默认为电影
-
+        res.setType(1);
         try {
-            // 提取豆瓣 ID
-            String doubanId = ReUtil.get("subject/(\\d+)", url, 1);
-            if (StrUtil.isNotBlank(doubanId)) {
-                // 优先尝试使用豆瓣 Rexxar API 获取结构化数据 (先当成电影请求)
-                boolean apiSuccess = parseFromRexxarApi(doubanId, "movie", res);
-                if (!apiSuccess) {
-                    // 如果 404，说明可能是电视剧，尝试 tv 接口
-                    apiSuccess = parseFromRexxarApi(doubanId, "tv", res);
-                }
-                if (apiSuccess && StrUtil.isNotBlank(res.getTitle())) {
-                    log.info("Douban Rexxar API parse success: {}", res.getTitle());
-                    return res;
-                }
-            }
-
-            // API 失败则降级使用移动端 HTML 解析
             String bid = RandomUtil.randomString(11);
             String mobileUrl = url.replace("movie.douban.com", "m.douban.com/movie");
 
@@ -316,26 +314,20 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
             if (doc.selectFirst("#info, .sub-meta, meta[property=og:type], script[type=application/ld+json]") == null) {
                 throw new IllegalArgumentException("未取得豆瓣影视详情页");
             }
-            
-            // 1. 尝试从 JSON-LD 提取信息
+
             parseFromJsonLd(doc, res);
-
-            // 2. 如果 JSON-LD 未获取到关键信息，尝试从 HTML 元素获取
             parseFromHtml(doc, res);
-
-            // 3. 校验解析结果，为空则提示异常
             if (StrUtil.isBlank(res.getTitle())) {
-                 throw new IllegalArgumentException("豆瓣反爬限制或页面结构改变，解析失败，请手动填写");
+                throw new IllegalArgumentException("未取得豆瓣影视标题");
             }
-
-            // 4. 下载封面图并上传到 MinIO，解决豆瓣 CDN 防盗链问题
-
+            return res;
         } catch (Exception e) {
-            log.error("解析豆瓣链接失败: {}", url, e);
-            throw new IllegalArgumentException("解析豆瓣链接失败，可能触发反爬限制，请稍后再试或手动填写");
+            log.warn("解析豆瓣影视详情页失败: {}", url, e);
+            String message = permissionRequired
+                    ? "豆瓣限制了该条目的访问权限，可能需要登录后查看。请仅保存链接或手动填写信息。"
+                    : "解析豆瓣链接失败，请稍后再试或手动填写信息。";
+            throw new IllegalArgumentException(message, e);
         }
-        
-        return res;
     }
 
     @Override
@@ -372,7 +364,7 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
     /**
      * 尝试从豆瓣 Rexxar API 获取结构化数据
      */
-    private boolean parseFromRexxarApi(String id, String type, MovieReq res) {
+    private RexxarResult parseFromRexxarApi(String id, String type, MovieReq res) {
         try {
             String apiUrl = "https://m.douban.com/rexxar/api/v2/" + type + "/" + id;
             String jsonStr = Jsoup.connect(apiUrl)
@@ -385,17 +377,18 @@ public class MovieServiceImpl extends ServiceImpl<IMovieMapper, MovieEntity> imp
                     .body();
 
             JsonNode root = MOVIE_JSON.readTree(jsonStr);
-            if (root.has("code") && root.get("code").asInt(0) == 404) {
-                return false;
+            if ("need_permission".equals(root.path("msg").asString(""))) {
+                return RexxarResult.PERMISSION_REQUIRED;
             }
-
-            if (!root.hasNonNull("title") || root.path("title").asString("").isBlank()) return false;
-            if ("tv".equals(type)) res.setType(2);
+            if (root.path("code").asInt(0) == 404 || !root.hasNonNull("title")
+                    || root.path("title").asString("").isBlank()) {
+                return RexxarResult.UNAVAILABLE;
+            }
             applyRexxarData(root, res);
-            return true;
+            return RexxarResult.SUCCESS;
         } catch (Exception e) {
             log.warn("Douban Rexxar API parse failed for {}/{}: {}", type, id, e.getMessage());
-            return false;
+            return RexxarResult.UNAVAILABLE;
         }
     }
 

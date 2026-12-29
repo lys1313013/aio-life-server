@@ -1,6 +1,10 @@
 package top.aiolife.record.service.impl;
 
+import org.jsoup.Connection;
+import org.jsoup.HttpStatusException;
+import org.jsoup.Jsoup;
 import tools.jackson.databind.json.JsonMapper;
+import top.aiolife.record.util.DoubanSubjectUrl;
 import org.springframework.transaction.support.TransactionOperations;
 import top.aiolife.record.service.RecordImageService;
 
@@ -14,7 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +29,45 @@ class MovieServiceImplRexxarTest {
     private final IAttachmentService fileService = mock(IAttachmentService.class);
     private final MovieServiceImpl movieService = new MovieServiceImpl(fileService, mock(RecordImageService.class), TransactionOperations.withoutTransaction());
     private final JsonMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
+
+    private static final DoubanSubjectUrl.Subject SUBJECT = DoubanSubjectUrl.parse("https://movie.douban.com/subject/1300200/");
+    private static final String MOBILE = "https://m.douban.com/movie/subject/1300200/";
+    private static final String RESTRICTED = "{\"msg\":\"need_permission\",\"code\":1000}";
+    private static final String MISSING = "{\"msg\":\"traversal_error\",\"code\":404}";
+
+    @Test
+    void fetchDetails_接口权限不足且后续返回404时保留权限提示() {
+        var error = assertThrows(IllegalArgumentException.class, () -> fetchWithResponses(RESTRICTED, MISSING));
+        assertEquals("豆瓣限制了该条目的访问权限，可能需要登录后查看。请仅保存链接或手动填写信息。", error.getMessage());
+    }
+
+    @Test
+    void fetchDetails_普通404不推断反爬或权限不足() {
+        var error = assertThrows(IllegalArgumentException.class, () -> fetchWithResponses(MISSING, MISSING));
+        assertEquals("解析豆瓣链接失败，请稍后再试或手动填写信息。", error.getMessage());
+    }
+
+    @Test
+    void fetchDetails_电影接口受限但剧集可用时正常导入() throws Exception {
+        var result = fetchWithResponses(RESTRICTED, "{\"title\":\"测试剧集\"}");
+        assertEquals("测试剧集", result.getTitle());
+        assertEquals(2, result.getType());
+    }
+
+    private MovieReq fetchWithResponses(String movie, String tv) throws Exception {
+        var api = mock(Connection.class, RETURNS_SELF);
+        var response = mock(Connection.Response.class);
+        when(api.execute()).thenReturn(response);
+        when(response.body()).thenReturn(movie, tv);
+        var mobile = mock(Connection.class, RETURNS_SELF);
+        when(mobile.get()).thenThrow(new HttpStatusException("Not Found", 404, MOBILE));
+        try (var network = mockStatic(Jsoup.class)) {
+            network.when(() -> Jsoup.connect("https://m.douban.com/rexxar/api/v2/movie/1300200")).thenReturn(api);
+            network.when(() -> Jsoup.connect("https://m.douban.com/rexxar/api/v2/tv/1300200")).thenReturn(api);
+            network.when(() -> Jsoup.connect(MOBILE)).thenReturn(mobile);
+            return movieService.fetchDetails(SUBJECT);
+        }
+    }
 
     @Test
     void applyRexxarData_解析当前CoverImage结构() throws Exception {
