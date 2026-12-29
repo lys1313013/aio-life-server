@@ -22,6 +22,9 @@ public class MenuAdminVO {
 
     private String path;
 
+    /** 功能搜索关键词，空数组表示未配置别名。 */
+    private List<String> searchKeywords;
+
     /** 图标颜色，六位十六进制；为空时使用默认颜色。 */
     private String iconColor;
 

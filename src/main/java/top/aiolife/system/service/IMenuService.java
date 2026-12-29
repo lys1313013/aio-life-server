@@ -3,6 +3,7 @@ package top.aiolife.system.service;
 import top.aiolife.system.pojo.req.MenuSaveReq;
 import top.aiolife.system.pojo.vo.MenuAdminVO;
 import top.aiolife.system.pojo.vo.MenuRouteVO;
+import top.aiolife.system.pojo.vo.MenuSearchKeywordsVO;
 
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,8 @@ public interface IMenuService {
     MenuVisualNavigation getMenuVisualNavigation(long userId, List<String> roles, MenuClient client);
 
     List<MenuRouteVO> getAccessibleMenuTree(long userId, List<String> roles, MenuClient client);
+
+    MenuSearchKeywordsVO searchKeywords(long userId, List<String> roles, MenuClient client, String version);
 
     Set<Long> getAccessibleMenuIds(long userId, List<String> roles, MenuClient client);
 

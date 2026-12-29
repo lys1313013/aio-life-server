@@ -43,7 +43,7 @@ class MenuClientStatusTest {
         jdbc.execute("""
                 CREATE TABLE sys_menu (
                     id BIGINT PRIMARY KEY, parent_id BIGINT, name VARCHAR(64), path VARCHAR(255),
-                    component VARCHAR(255), redirect VARCHAR(255), icon_color VARCHAR(7), meta VARCHAR(2000),
+                    component VARCHAR(255), redirect VARCHAR(255), search_keywords VARCHAR(4000) DEFAULT '[]', icon_color VARCHAR(7), meta VARCHAR(2000),
                     roles VARCHAR(255), sort_order INT, visible_clients INT NOT NULL DEFAULT 3, is_deleted INT,
                     create_user BIGINT, update_user BIGINT, create_time TIMESTAMP, update_time TIMESTAMP)
                 """);
@@ -71,6 +71,35 @@ class MenuClientStatusTest {
     }
 
     @AfterEach void close() { session.close(); jdbc.execute("DROP ALL OBJECTS"); }
+
+    @Test void 搜索词按授权下发且支持去重省略清空和版本校验() throws Exception {
+        var json = JsonConfig.apiMapper();
+        var request = json.readValue("""
+                {"searchKeywords":["  记账 ","记账","ＶＩＰ","vip"]}
+                """, MenuSaveReq.class);
+        var expected = List.of("记账", "VIP");
+        assertEquals(expected, service.update(2L, request, 7L).getSearchKeywords());
+        assertEquals(expected, service.update(2L, new MenuSaveReq(), 7L).getSearchKeywords());
+        var roles = List.of("user");
+        assertEquals(expected, service.getAccessibleMenuTree(7L, roles, MenuClient.MOBILE)
+                .getFirst().getChildren().getFirst().getSearchKeywords());
+        var first = service.searchKeywords(7L, roles, MenuClient.MOBILE, null);
+        assertEquals(expected, first.items().getLast().searchKeywords());
+        assertNull(service.searchKeywords(7L, roles, MenuClient.MOBILE, first.version()).items());
+        assertEquals("3", service.searchKeywords(7L, roles, MenuClient.WEB, first.version())
+                .items().getFirst().menuId());
+        request.setSearchKeywords(List.of());
+        assertEquals(List.of(), service.update(2L, request, 7L).getSearchKeywords());
+        var cleared = service.searchKeywords(7L, roles, MenuClient.MOBILE, first.version());
+        assertEquals(List.of(), cleared.items().getLast().searchKeywords());
+        jdbc.update("UPDATE sys_menu SET roles='admin' WHERE id=1");
+        assertTrue(service.searchKeywords(7L, roles, MenuClient.MOBILE, cleared.version()).items().isEmpty());
+        request.setSearchKeywords(List.of(" "));
+        assertThrows(IllegalArgumentException.class, () -> service.update(2L, request, 7L));
+        for (String value : List.of("null", "[null]")) {
+            assertThrows(DatabindException.class, () -> json.readValue("{\"searchKeywords\":" + value + "}", MenuSaveReq.class));
+        }
+    }
 
     @Test void 局部更新保留父级角色和排序且显式清空可空字段() throws Exception {
         jdbc.update("UPDATE sys_menu SET roles='admin', sort_order=9, icon_color='#427bea', redirect='/old', meta=? WHERE id=2",

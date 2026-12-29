@@ -14,6 +14,7 @@ import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.sso.service.IUserService;
 import top.aiolife.system.pojo.vo.MenuRouteVO;
+import top.aiolife.system.pojo.vo.MenuSearchKeywordsVO;
 import top.aiolife.system.service.IMenuService;
 import top.aiolife.system.service.MenuClient;
 import top.aiolife.system.service.MenuVisualService;
@@ -48,6 +49,17 @@ public class MenuController {
         long currentUser = IdCodec.decode(userId);
         List<String> roles = userService.listRoles(currentUser);
         return ApiResponse.success(menuService.getAccessibleMenuTree(currentUser, roles, MenuClient.parse(client)));
+    }
+
+    @Operation(summary = "校验菜单搜索词版本并返回变更后的配置")
+    @GetMapping("/search-keywords")
+    public ApiResponse<MenuSearchKeywordsVO> searchKeywords(
+            @CurrentUserId String userId,
+            @RequestParam(defaultValue = "web") String client,
+            @RequestParam(required = false) String version) {
+        long currentUser = IdCodec.decode(userId);
+        return ApiResponse.success(menuService.searchKeywords(
+                currentUser, userService.listRoles(currentUser), MenuClient.parse(client), version));
     }
 
     @Operation(summary = "查询菜单名称、图标和颜色")

@@ -30,7 +30,7 @@ class MenuIconColorTest {
         jdbc.execute("""
                 CREATE TABLE sys_menu (
                     id BIGINT PRIMARY KEY, parent_id BIGINT, name VARCHAR(64), path VARCHAR(255),
-                    component VARCHAR(255), redirect VARCHAR(255), icon_color VARCHAR(7), meta VARCHAR(2000),
+                    component VARCHAR(255), redirect VARCHAR(255), search_keywords VARCHAR(4000) DEFAULT '[]', icon_color VARCHAR(7), meta VARCHAR(2000),
                     roles VARCHAR(255), sort_order INT, visible_clients INT NOT NULL DEFAULT 3, is_deleted INT,
                     create_user BIGINT, update_user BIGINT, create_time TIMESTAMP, update_time TIMESTAMP
                 )
@@ -50,7 +50,9 @@ class MenuIconColorTest {
             req.setName("Sample"); req.setPath("/sample"); req.setComponent("sample/index");
             req.setMeta(Map.of("title", "示例", "icon", "lucide:book", "keepAlive", true));
             req.setIconColor(" #427bea ");
+            req.setSearchKeywords(List.of("消费"));
             var created = menus.create(req, 1L);
+            assertEquals(List.of("消费"), menus.getAdminMenuTree().getFirst().getSearchKeywords());
             long id = created.getId();
             assertEquals("#427bea", mapper.selectById(id).getIconColor());
             assertEquals("#427bea", menus.getAdminMenuTree().getFirst().getIconColor());
@@ -63,6 +65,7 @@ class MenuIconColorTest {
             var item = new UserQuickNavEntity(); item.setMenuId(id); item.setIsEnabled(1); item.setSortOrder(0);
             when(quickMapper.selectList(any())).thenReturn(List.of(item));
             var quick = new QuickNavServiceImpl(quickMapper, mapper, menus, objectMapper);
+            assertEquals(List.of("消费"), quick.listCandidates(7L, List.of(), MenuClient.WEB).getFirst().getSearchKeywords());
             assertEquals("#427bea", quick.listCandidates(7L, List.of(), MenuClient.WEB).getFirst().getColor());
             assertEquals("#427bea", quick.listMy(1L, List.of(), MenuClient.WEB).getFirst().getColor());
 

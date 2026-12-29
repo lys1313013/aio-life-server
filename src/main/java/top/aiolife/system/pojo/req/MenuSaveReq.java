@@ -2,11 +2,13 @@ package top.aiolife.system.pojo.req;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
-import top.aiolife.core.web.UpdateFields;
-import java.util.Map;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
+import top.aiolife.core.web.UpdateFields;
+
+import java.util.List;
+import java.util.Map;
 
 /**
  * 系统菜单保存请求体
@@ -26,6 +28,10 @@ public class MenuSaveReq extends UpdateFields {
 
     @JsonSetter(nulls = Nulls.FAIL)
     private String path;
+
+    /** 功能搜索关键词，空数组表示未配置别名。 */
+    @JsonSetter(nulls = Nulls.FAIL, contentNulls = Nulls.FAIL)
+    private List<String> searchKeywords;
 
     /** 图标颜色，六位十六进制；为空时使用默认颜色。 */
     private String iconColor;

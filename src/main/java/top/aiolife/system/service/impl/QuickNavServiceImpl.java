@@ -77,6 +77,9 @@ public class QuickNavServiceImpl implements IQuickNavService {
             vo.setIcon((String) leaf.get("icon"));
             vo.setColor((String) leaf.get("color"));
             vo.setPath((String) leaf.get("path"));
+            if (leaf.get("searchKeywords") instanceof List<?> keywords) {
+                vo.setSearchKeywords(keywords.stream().map(String.class::cast).toList());
+            }
             vo.setTarget((String) leaf.get("target"));
             vo.setParentTitle((String) leaf.get("parentTitle"));
             leaves.add(vo);

@@ -18,7 +18,7 @@ class MenuAuthorityPersistenceTest {
         var jdbc = new JdbcTemplate(ds);
         String audit = ", create_user BIGINT, update_user BIGINT, create_time TIMESTAMP, update_time TIMESTAMP, is_deleted INT DEFAULT 0";
         jdbc.execute("CREATE TABLE user_secondary_lock_menu(id BIGINT PRIMARY KEY, user_id BIGINT, menu_id BIGINT" + audit + ")");
-        jdbc.execute("CREATE TABLE sys_menu(id BIGINT PRIMARY KEY, parent_id BIGINT, name VARCHAR(30), path VARCHAR(100), icon_color VARCHAR(20), component VARCHAR(100), redirect VARCHAR(100), meta VARCHAR(100), roles VARCHAR(30), sort_order INT, visible_clients INT NOT NULL DEFAULT 3" + audit + ")");
+        jdbc.execute("CREATE TABLE sys_menu(id BIGINT PRIMARY KEY, parent_id BIGINT, name VARCHAR(30), path VARCHAR(100), search_keywords VARCHAR(4000) DEFAULT '[]', icon_color VARCHAR(20), component VARCHAR(100), redirect VARCHAR(100), meta VARCHAR(100), roles VARCHAR(30), sort_order INT, visible_clients INT NOT NULL DEFAULT 3" + audit + ")");
         var config = new MybatisConfiguration(); config.setMapUnderscoreToCamelCase(true);
         config.addMapper(UserSecondaryLockMenuMapper.class); config.addMapper(ISysMenuMapper.class);
         var factory = new MybatisSqlSessionFactoryBean(); factory.setDataSource(ds); factory.setConfiguration(config);

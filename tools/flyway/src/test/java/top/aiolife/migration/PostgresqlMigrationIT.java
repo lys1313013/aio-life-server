@@ -127,7 +127,7 @@ class PostgresqlMigrationIT {
                         SELECT path, meta - 'icon', visible_clients, roles FROM sys_menu
                         WHERE path LIKE '/finance/%' ORDER BY path
                         """;
-                String bankCard = "SELECT * FROM sys_menu WHERE path='/finance/bank-cards'";
+                String bankCard = "SELECT to_jsonb(m) - 'search_keywords' FROM sys_menu m WHERE path='/finance/bank-cards'";
                 var originalFinance = SchemaSnapshot.rows(connection, financeAttributes);
                 var originalBankCard = SchemaSnapshot.rows(connection, bankCard);
                 int beforeAchievements = Flyway.configure().configuration(configuration).target("20261220.01").load()
@@ -282,6 +282,9 @@ class PostgresqlMigrationIT {
                 statement.execute("DELETE FROM achievement_day WHERE id IN (1,2)");
                 assertEquals(originalFinance, SchemaSnapshot.rows(connection, financeAttributes));
                 assertEquals(originalBankCard, SchemaSnapshot.rows(connection, bankCard));
+                assertEquals("true", SchemaSnapshot.rows(connection,
+                        "SELECT (search_keywords ? '信用卡')::text FROM sys_menu WHERE path='/finance/bank-cards'")
+                        .getFirst().getFirst());
                 assertEquals(List.of(
                         List.of("/finance/dashboard", "tabler:chart-donut-filled", "#7961D6"),
                         List.of("/finance/expense", "svg:finance-sack-minus", "#E07148"),

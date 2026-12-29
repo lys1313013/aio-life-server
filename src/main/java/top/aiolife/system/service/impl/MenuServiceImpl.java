@@ -1,29 +1,35 @@
 package top.aiolife.system.service.impl;
 
+import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import top.aiolife.core.mybatis.StringListJsonTypeHandler;
 import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
-import top.aiolife.system.service.MenuAccessReader;
 import top.aiolife.system.mapper.ISysMenuMapper;
 import top.aiolife.system.pojo.entity.SysMenuEntity;
 import top.aiolife.system.pojo.req.MenuSaveReq;
 import top.aiolife.system.pojo.vo.MenuAdminVO;
 import top.aiolife.system.pojo.vo.MenuRouteVO;
+import top.aiolife.system.pojo.vo.MenuSearchKeywordsVO;
 import top.aiolife.system.service.IMenuService;
+import top.aiolife.system.service.MenuAccessReader;
 import top.aiolife.system.service.MenuClient;
 import top.aiolife.system.service.MenuVisualService;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -84,6 +90,16 @@ public class MenuServiceImpl implements IMenuService {
     @Override
     public List<MenuRouteVO> getAccessibleMenuTree(long userId, List<String> roles, MenuClient client) {
         return buildTree(availability(userId, roles, client).menus());
+    }
+
+    @Override
+    public MenuSearchKeywordsVO searchKeywords(long userId, List<String> roles, MenuClient client, String version) {
+        // 按当前授权集合与实际内容生成版本，避免同一秒内多次编辑、删除或清空漏刷。
+        var items = availability(userId, roles, client).menus().stream()
+                .map(menu -> new MenuSearchKeywordsVO.Item(menu.getId().toString(), menu.getSearchKeywords()))
+                .toList();
+        String current = DigestUtil.sha256Hex(objectMapper.writeValueAsBytes(items));
+        return new MenuSearchKeywordsVO(current, current.equals(version) ? null : items);
     }
 
     @Override
@@ -195,6 +211,7 @@ public class MenuServiceImpl implements IMenuService {
         row.put("icon", MenuVisualService.normalizeIcon(meta.get("icon")));
         row.put("color", MenuVisualService.normalizeColor(m.getIconColor()));
         row.put("path", m.getPath());
+        row.put("searchKeywords", m.getSearchKeywords());
         row.put("target", meta.get("link") == null ? "self" : "blank");
         row.put("parentId", m.getParentId());
         SysMenuEntity parent = m.getParentId() == null ? null : byId.get(m.getParentId());
@@ -250,6 +267,8 @@ public class MenuServiceImpl implements IMenuService {
                 .set(req.hasField("parentId"), SysMenuEntity::getParentId, patch.getParentId())
                 .set(req.getName() != null, SysMenuEntity::getName, patch.getName())
                 .set(req.getPath() != null, SysMenuEntity::getPath, patch.getPath())
+                .set(req.getSearchKeywords() != null, SysMenuEntity::getSearchKeywords, patch.getSearchKeywords(),
+                        "typeHandler=" + StringListJsonTypeHandler.class.getName())
                 .set(req.hasField("iconColor"), SysMenuEntity::getIconColor, patch.getIconColor())
                 .set(req.hasField("component"), SysMenuEntity::getComponent, patch.getComponent())
                 .set(req.hasField("redirect"), SysMenuEntity::getRedirect, patch.getRedirect())
@@ -393,9 +412,24 @@ public class MenuServiceImpl implements IMenuService {
         }
     }
 
+    private List<String> normalizeKeywords(List<String> words) {
+        if (words.size() > 50) throw new IllegalArgumentException("搜索关键词最多 50 个");
+        Map<String, String> unique = new LinkedHashMap<>();
+        for (String word : words) {
+            String text = Normalizer.normalize(word, Normalizer.Form.NFKC).strip();
+            if (text.isBlank() || text.length() > 64) {
+                throw new IllegalArgumentException("单个搜索关键词长度应为 1 至 64 个字符");
+            }
+            unique.putIfAbsent(text.toLowerCase(Locale.ROOT), text);
+        }
+        return List.copyOf(unique.values());
+    }
+
     private void fillEntity(SysMenuEntity entity, MenuSaveReq req) throws Exception {
         entity.setParentId(req.getParentId());
         entity.setName(req.getName());
+        if (req.getSearchKeywords() != null) entity.setSearchKeywords(normalizeKeywords(req.getSearchKeywords()));
+        else entity.setSearchKeywords(List.of());
         entity.setIconColor(StringUtils.hasText(req.getIconColor()) ? req.getIconColor().trim() : null);
         if (StringUtils.hasText(req.getPath())) {
             entity.setPath(req.getPath());
@@ -466,6 +500,7 @@ public class MenuServiceImpl implements IMenuService {
         MenuRouteVO vo = new MenuRouteVO();
         vo.setId(entity.getId());
         vo.setPath(entity.getPath());
+        vo.setSearchKeywords(entity.getSearchKeywords());
         vo.setName(entity.getName());
         vo.setComponent(entity.getComponent());
         vo.setIconColor(MenuVisualService.normalizeColor(entity.getIconColor()));
@@ -485,6 +520,7 @@ public class MenuServiceImpl implements IMenuService {
         vo.setId(entity.getId());
         vo.setParentId(entity.getParentId());
         vo.setPath(entity.getPath());
+        vo.setSearchKeywords(entity.getSearchKeywords());
         vo.setName(entity.getName());
         vo.setComponent(entity.getComponent());
         vo.setIconColor(entity.getIconColor());
