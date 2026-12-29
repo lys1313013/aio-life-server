@@ -25,3 +25,5 @@ Eight additional lifestyle platforms were added on 2026-10-19: McDonald’s Chin
 WeRead (微信读书, App Store ID `952059546`, bundle ID `com.tencent.weread`) and Taobao (Google Play package `com.taobao.taobao`) use the official 128px PNGs retrieved on 2026-12-15. The Taobao icon uses the standard orange tile without seasonal promotion text. Both files are preserved byte-for-byte and used in both themes. Publisher metadata and the source PNGs are retained in `sources/`.
 
 Duolingo (多邻国, App Store ID `570060128`, bundle ID `com.duolingo.DuolingoMobile`) and Shanbay Words (扇贝单词英语版, App Store ID `698013609`, bundle ID `com.beeblio.sentence`) use the official Apple CDN 128px PNGs retrieved on 2026-12-15. Both themes use the original files. Publisher metadata and source PNGs are retained in `sources/`.
+
+Tool platforms use the official Typora 128px favicon, Obsidian 180px and Notion 512px apple-touch icons, and the 128px Apple CDN icon for 滴答清单 (Appest Limited, App Store ID `626144601`, bundle ID `com.TickTick.task`). Both themes use the original PNGs. See the catalog for URLs and hashes and `sources/` for the originals and App Store metadata.

@@ -433,6 +433,13 @@ class PostgresqlMigrationIT {
                         FROM sys_menu WHERE path = '/record/exercise' AND is_deleted = 0
                         """));
                 assertEquals("31", SchemaSnapshot.rows(connection, "SELECT count(*) FROM sys_region WHERE parent_code IS NULL").getFirst().getFirst());
+                assertEquals(List.of(List.of("Typora", "typora"), List.of("滴答清单", "dida365"),
+                        List.of("Obsidian", "obsidian"), List.of("Notion", "notion")), SchemaSnapshot.rows(connection, """
+                        SELECT name, code FROM membership_provider
+                        WHERE category='tool' AND icon_key=code AND is_enabled=1 AND is_deleted=0
+                          AND code IN ('typora','dida365','obsidian','notion')
+                        ORDER BY sort_order, id
+                        """));
                 assertEquals("3196", SchemaSnapshot.rows(connection, "SELECT count(*) FROM university").getFirst().getFirst());
                 assertEquals("500", SchemaSnapshot.rows(connection, "SELECT count(*) FROM ranking_list_item WHERE is_deleted=0").getFirst().getFirst());
                 assertEquals("109", SchemaSnapshot.rows(connection, "SELECT count(*) FROM query_schema_relation WHERE is_deleted=0").getFirst().getFirst());

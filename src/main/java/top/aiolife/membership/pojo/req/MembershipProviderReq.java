@@ -13,7 +13,7 @@ import lombok.Data;
 public class MembershipProviderReq {
     @NotBlank @Size(max = 100)
     private String name;
-    @NotBlank @Pattern(regexp = "video|music|shopping|lifestyle|cloud|reading|study|game|AI|other")
+    @NotBlank @Pattern(regexp = "video|music|shopping|lifestyle|cloud|reading|study|tool|game|AI|other")
     private String category;
     @Size(max = 64)
     private String iconKey;

@@ -132,6 +132,21 @@ class MembershipProviderHttpTest {
         verify(service).list(false);
     }
 
+    @Test void 管理员可保存工具平台且四个图标均已注册() throws Exception {
+        String admin = StpUtil.getStpLogic().createLoginSession(1L);
+        for (String key : List.of("typora", "dida365", "obsidian", "notion")) {
+            var icon = icons.require(key);
+            mvc.perform(post("/system/membership-providers").header("Authorization", "Bearer " + admin)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"name":"%s","category":"tool","iconKey":"%s"}
+                                    """.formatted(icon.name(), key)))
+                    .andExpect(jsonPath("$.code").value(0));
+            verify(service).save(eq(1L), isNull(), argThat(req ->
+                    "tool".equals(req.getCategory()) && key.equals(req.getIconKey())));
+        }
+    }
+
     @Test void 管理员保存执行字段校验且无上传入口() throws Exception {
         String admin = StpUtil.getStpLogic().createLoginSession(1L);
         mvc.perform(post("/system/membership-providers").header("Authorization", "Bearer " + admin)

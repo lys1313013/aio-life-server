@@ -32,7 +32,7 @@ public class MembershipRecordEntity extends BaseEntity {
     private String name;
 
     /**
-     * video/music/shopping/lifestyle/cloud/reading/study/game/AI/other
+     * video/music/shopping/lifestyle/cloud/reading/study/tool/game/AI/other
      */
     private String category;
 

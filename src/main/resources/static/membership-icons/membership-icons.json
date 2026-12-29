@@ -885,5 +885,74 @@
       128,
       128
     ]
+  },
+  {
+    "key": "typora",
+    "name": "Typora",
+    "file": "typora.png",
+    "source": "https://typora.io/img/favicon-128.png",
+    "sourcePage": "https://typora.io/",
+    "license": "Official brand asset; no open redistribution license found; trademark and copyright belong to respective owner",
+    "sourceFile": "sources/typora.png",
+    "dimensions": [
+      128,
+      128
+    ],
+    "conversion": "Official PNG preserved byte-for-byte",
+    "sha256": "cc0917ac1c4e8bef1d0da4ed32ecd6d60bed04c40bde56fd47489436e464e7c2",
+    "bytes": 4153,
+    "color": "#000000"
+  },
+  {
+    "key": "dida365",
+    "name": "滴答清单",
+    "file": "dida365.png",
+    "source": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1b/13/32/1b13327d-ef98-4ec3-d844-01a14ed75409/AppIcon-0-0-1x_U007epad-0-0-0-1-0-0-85-220.png/128x128bb.png",
+    "license": "Official application icon; third-party trademarks and artwork remain owned by their respective owners",
+    "sourceFile": "sources/dida365.png",
+    "upstreamBrandSource": "https://apps.apple.com/cn/app/%E6%BB%B4%E7%AD%94%E6%B8%85%E5%8D%95-%E4%BB%BB%E5%8A%A1%E6%89%93%E5%8D%A1%E6%97%A5%E5%8E%86%E7%95%AA%E8%8C%84%E9%92%9F%E5%92%8C%E6%97%B6%E9%97%B4%E7%AE%A1%E7%90%86%E6%8F%90%E9%86%92%E4%BA%8B%E9%A1%B9/id626144601?uo=4",
+    "publisherMetadata": "sources/dida365-app-store.json",
+    "dimensions": [
+      128,
+      128
+    ],
+    "conversion": "Official PNG preserved byte-for-byte",
+    "sha256": "c8fcafc53ac4e7926ae19c12c294fa430f991b1ecd8620ed401308cf316479f2",
+    "bytes": 15492,
+    "color": "#5D84FE"
+  },
+  {
+    "key": "obsidian",
+    "name": "Obsidian",
+    "file": "obsidian.png",
+    "source": "https://obsidian.md/apple-touch-icon.png",
+    "sourcePage": "https://obsidian.md/",
+    "license": "Official brand asset; no open redistribution license found; trademark and copyright belong to respective owner",
+    "sourceFile": "sources/obsidian.png",
+    "dimensions": [
+      180,
+      180
+    ],
+    "conversion": "Official PNG preserved byte-for-byte",
+    "sha256": "7dc5a6a3e4b7cb11dd27e41982c359c31a317203e8a892060b9bc0777fd1a4cd",
+    "bytes": 5856,
+    "color": "#875FD7"
+  },
+  {
+    "key": "notion",
+    "name": "Notion",
+    "file": "notion.png",
+    "source": "https://www.notion.com/front-static/logo-ios-v2.png",
+    "sourcePage": "https://www.notion.com/",
+    "license": "Official brand asset; no open redistribution license found; trademark and copyright belong to respective owner",
+    "sourceFile": "sources/notion.png",
+    "dimensions": [
+      512,
+      512
+    ],
+    "conversion": "Official PNG preserved byte-for-byte",
+    "sha256": "c5f36638af616579948b2255d14762cbf5d529f160db0710a791943da09d65a6",
+    "bytes": 12842,
+    "color": "#000000"
   }
 ]
