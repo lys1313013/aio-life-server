@@ -25,6 +25,7 @@ import org.mockito.ArgumentCaptor;
 import top.aiolife.record.mcp.DashboardMcpTools;
 import top.aiolife.record.mcp.vo.DashboardCardMcpVO;
 import top.aiolife.record.pojo.vo.DashboardCardVO;
+import top.aiolife.record.provider.CardUnavailableException;
 import top.aiolife.record.provider.DashboardCardProvider;
 import top.aiolife.record.service.DashboardService;
 import top.aiolife.record.service.HomeSectionAccessGuard;
@@ -77,6 +78,20 @@ class HomeCardReminderTest {
         when(email.getChannel()).thenReturn("EMAIL");
         when(station.getChannel()).thenReturn("STATION");
         when(notificationPreferences.isChannelEnabled(7L, "HOME_CARD_REMINDER", "STATION")).thenReturn(true);
+    }
+
+    @Test
+    void MCP单张概览请求失败时仍返回其他卡片() {
+        var exercise = provider("EXERCISE");
+        var duolingo = provider("DUOLINGO");
+        when(exercise.getCard(7L)).thenThrow(new CardUnavailableException());
+        var detail = new DashboardCardVO();
+        detail.setValue("已打卡");
+        when(duolingo.getCard(7L)).thenReturn(detail);
+
+        var cards = service.visibleCards(7L);
+        assertEquals("网络异常，请重试", cards.getFirst().card().getValue());
+        assertEquals("已打卡", cards.get(1).card().getValue());
     }
 
     @Test

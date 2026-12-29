@@ -12,6 +12,7 @@ import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import top.aiolife.core.redis.RedisUtil;
+import top.aiolife.record.provider.CardUnavailableException;
 import top.aiolife.record.provider.impl.GithubCardProvider;
 import top.aiolife.scheduling.service.ScheduledJobRules;
 import top.aiolife.sso.service.SecondaryLockPolicy;
@@ -116,7 +117,9 @@ class CodingPlatformServiceTest {
         server.expect(requestTo("https://api.github.com/graphql")).andRespond(withServerError());
         server.expect(requestTo("https://api.github.com/graphql"))
                 .andRespond(withSuccess("{\"errors\":[{}],\"data\":null}", MediaType.APPLICATION_JSON));
-        assertEquals("获取失败", provider.getCard(11L).getValue());
+        var error = assertThrows(CardUnavailableException.class, () -> provider.getCard(11L));
+        assertEquals("网络异常，请重试", error.getMessage());
+        assertNotEquals(0, error.getCode());
         assertFalse(provider.isPendingToday(11L));
         server.verify();
     }

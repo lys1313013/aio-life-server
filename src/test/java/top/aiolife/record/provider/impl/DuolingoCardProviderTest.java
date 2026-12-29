@@ -1,9 +1,11 @@
 package top.aiolife.record.provider.impl;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.web.client.ResourceAccessException;
 import top.aiolife.record.client.DuolingoClient;
 import top.aiolife.record.client.DuolingoClient.Streak;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
+import top.aiolife.record.provider.CardUnavailableException;
 import top.aiolife.record.provider.impl.DuolingoCardProvider.CheckInStatus;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
 
@@ -11,10 +13,30 @@ import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class DuolingoCardProviderTest {
+    @Test
+    void getCard_请求失败不透传异常且重试能区分未找到账号() {
+        var accounts = mock(IUserThirdPartyAccountService.class);
+        var client = mock(DuolingoClient.class);
+        var provider = new DuolingoCardProvider(accounts, client);
+        when(accounts.getBindByUserIdAndPlatform(1L, "duolingo"))
+                .thenReturn(UserThirdPartyAccountEntity.builder().platformUsername("example").build());
+        when(client.getStreak("example"))
+                .thenThrow(new ResourceAccessException("I/O error on GET request"))
+                .thenThrow(new IllegalStateException("多邻国账号数据异常"))
+                .thenReturn(Optional.empty());
+
+        for (int i = 0; i < 2; i++) {
+            var error = assertThrows(CardUnavailableException.class, () -> provider.getCard(1L));
+            assertEquals("网络异常，请重试", error.getMessage());
+        }
+        assertEquals("未找到公开账号", provider.getCard(1L).getTotalValue());
+    }
+
     @Test
     void checkInStatus_区分今日打卡未打卡及未知() {
         var today = LocalDate.of(2026, 11, 25);

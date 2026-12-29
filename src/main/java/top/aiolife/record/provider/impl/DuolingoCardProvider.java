@@ -3,9 +3,11 @@ package top.aiolife.record.provider.impl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriComponentsBuilder;
 import top.aiolife.record.client.DuolingoClient;
 import top.aiolife.record.pojo.vo.DashboardCardVO;
+import top.aiolife.record.provider.CardUnavailableException;
 import top.aiolife.record.provider.DashboardCardProvider;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
 
@@ -65,7 +67,12 @@ public class DuolingoCardProvider implements DashboardCardProvider {
         if (!StringUtils.hasText(username)) {
             return null;
         }
-        var streak = client.getStreak(username).orElse(null);
+        DuolingoClient.Streak streak;
+        try {
+            streak = client.getStreak(username).orElse(null);
+        } catch (RestClientException | IllegalStateException ex) {
+            throw new CardUnavailableException();
+        }
         var status = streak == null ? CheckInStatus.UNKNOWN : checkInStatus(streak, LocalDate.now(CHECK_IN_ZONE));
         var profile = UriComponentsBuilder.fromUriString("https://www.duolingo.com/profile")
                 .pathSegment("{username}").encode().buildAndExpand(username).toUriString();

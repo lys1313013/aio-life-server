@@ -12,6 +12,7 @@ import tools.jackson.databind.JsonNode;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.vo.DashboardCardVO;
+import top.aiolife.record.provider.CardUnavailableException;
 import top.aiolife.record.provider.DashboardCardProvider;
 import top.aiolife.record.service.CodingPlatformService;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
@@ -112,10 +113,7 @@ public class GithubCardProvider implements DashboardCardProvider {
         card.setTotalTitle(getTotalTitle());
 
         var status = contributions(bind);
-        if (status == null) {
-            card.setValue("获取失败");
-            return card;
-        }
+        if (status == null) throw new CardUnavailableException();
         card.setTitleClickUrl(card.getIconClickUrl());
         card.setTotalValue(status.streak() + " 天");
         if (status.todayCount() == null) {

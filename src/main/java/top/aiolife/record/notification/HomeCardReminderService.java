@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import top.aiolife.record.pojo.vo.DashboardCardVO;
 import top.aiolife.record.pojo.vo.HomeCardReminderVO;
+import top.aiolife.record.provider.CardUnavailableException;
 import top.aiolife.record.provider.DashboardCardProvider;
 import top.aiolife.record.service.DashboardService;
 import top.aiolife.record.service.HomeSectionAccessGuard;
@@ -45,7 +46,17 @@ public class HomeCardReminderService {
     public List<VisibleCard> visibleCards(long userId) {
         var cards = new ArrayList<VisibleCard>();
         for (var item : eligible(userId, false)) {
-            var card = item.provider().getCard(userId);
+            DashboardCardVO card;
+            try {
+                card = item.provider().getCard(userId);
+            } catch (CardUnavailableException ex) {
+                // MCP 聚合查询中保留失败卡片，不中断其余概览。
+                card = new DashboardCardVO();
+                card.setType(item.provider().getType());
+                card.setTitle(item.card().title());
+                card.setTotalTitle(item.provider().getTotalTitle());
+                card.setValue(ex.getMessage());
+            }
             if (card != null) cards.add(new VisibleCard(card, item.card().selected()));
         }
         return cards;
