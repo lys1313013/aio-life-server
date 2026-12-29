@@ -113,6 +113,60 @@ class MembershipProviderServiceTest {
         assertEquals(sameDay.getExpiryDate(), tx.execute(status -> records.createVO(1, sameDay)).getExpiryDate());
     }
 
+    @Test void 终生订阅保留买断价格且不计入月均和到期统计() {
+        var create = new MembershipCreateReq();
+        create.setName("买断");
+        create.setBillingCycle("lifetime");
+        create.setPrice(new BigDecimal("120.00"));
+        var controller = new MembershipController(records);
+        var saved = tx.execute(status -> controller.create("1", create).getData());
+        assertNull(saved.getExpiryDate());
+        assertNull(saved.getRemainingDays());
+        assertEquals("active", saved.getStatus());
+        assertEquals(0, saved.getAutoRenew());
+        assertEquals(new BigDecimal("0.00"), saved.getMonthlyAmount());
+        var patch = new MembershipReq();
+        patch.setId(saved.getId());
+        patch.setRemark("仅改备注");
+        var updated = tx.execute(status -> records.updateVO(1, patch));
+        assertEquals(create.getPrice(), updated.getPrice());
+        assertNull(updated.getExpiryDate());
+        var stats = records.stats(1);
+        assertEquals(1, stats.getActiveCount());
+        assertEquals(0, stats.getExpiringCount());
+        assertEquals(0, stats.getExpiredCount());
+        assertEquals(0, stats.getExpiringThisMonthCount());
+        assertEquals(0, stats.getMonthlyAmount().signum());
+        tx.execute(status -> records.createVO(1, req(null)));
+        assertEquals(saved.getId(), records.listVOs(1).getLast().getId());
+    }
+
+    @Test void 周期转终生清空到期日和续费且转回时必须提供有效日期() throws Exception {
+        var create = req(null);
+        create.setPrice(new BigDecimal("120.00"));
+        create.setAutoRenew(1);
+        var id = tx.execute(status -> records.createVO(1, create)).getId();
+        var clear = json.readValue("{\"expiryDate\":null}", MembershipReq.class);
+        clear.setId(id);
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(status -> records.updateVO(1, clear)));
+        var patch = new MembershipReq();
+        patch.setId(id);
+        patch.setBillingCycle("lifetime");
+        var saved = tx.execute(status -> records.updateVO(1, patch));
+        assertNull(saved.getExpiryDate());
+        assertNull(saved.getRemainingDays());
+        assertEquals(0, saved.getAutoRenew());
+        assertEquals(0, saved.getMonthlyAmount().signum());
+        var annual = new MembershipReq();
+        annual.setId(id);
+        annual.setBillingCycle("year");
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(status -> records.updateVO(1, annual)));
+        annual.setExpiryDate(LocalDate.now().plusYears(1));
+        var restored = tx.execute(status -> records.updateVO(1, annual));
+        assertEquals(annual.getExpiryDate(), restored.getExpiryDate());
+        assertEquals(new BigDecimal("10.00"), restored.getMonthlyAmount());
+    }
+
     @ParameterizedTest
     @CsvSource({
             "week, 428.57", "two_weeks, 214.29", "month, 100.00", "two_months, 50.00",
@@ -205,7 +259,7 @@ class MembershipProviderServiceTest {
         assertNull(saved.getColor());
         assertNull(saved.getRemark());
         assertEquals(0, saved.getMonthlyAmount().signum());
-        for (String field : List.of("name", "expiryDate", "category", "monthlyAmount", "autoRenew", "isPinned", "billingCycle")) {
+        for (String field : List.of("name", "category", "monthlyAmount", "autoRenew", "isPinned", "billingCycle")) {
             assertThrows(DatabindException.class,
                     () -> json.readValue("{\"" + field + "\":null}", MembershipReq.class));
         }

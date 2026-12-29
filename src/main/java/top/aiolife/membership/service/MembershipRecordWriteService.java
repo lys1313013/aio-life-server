@@ -14,6 +14,7 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import top.aiolife.core.query.QueryOrder;
 import top.aiolife.membership.mapper.IMembershipMapper;
 import top.aiolife.membership.pojo.entity.MembershipProviderEntity;
 import top.aiolife.membership.pojo.entity.MembershipRecordEntity;
@@ -29,6 +30,7 @@ public class MembershipRecordWriteService {
     private static final String STATUS_EXPIRING = "expiring";
     private static final String STATUS_EXPIRED = "expired";
     private static final long DEFAULT_REMIND_DAYS = 7;
+    private static final String LIFETIME = "lifetime";
     private static final String DEFAULT_BILLING_CYCLE = "month";
     private static final BigDecimal DAYS_PER_MONTH = BigDecimal.valueOf(30);
     private static final Map<String, Period> BILLING_CYCLES = Map.of(
@@ -48,9 +50,9 @@ public class MembershipRecordWriteService {
     private final MembershipProviderService providers;
 
     public List<MembershipRecordEntity> list(long userId) {
-        return mapper.selectList(new LambdaQueryWrapper<MembershipRecordEntity>()
-                .eq(MembershipRecordEntity::getUserId, userId)
-                .orderByAsc(MembershipRecordEntity::getExpiryDate));
+        var query = new LambdaQueryWrapper<MembershipRecordEntity>().eq(MembershipRecordEntity::getUserId, userId);
+        return mapper.selectList(QueryOrder.ascNullsLast(query, MembershipRecordEntity::getExpiryDate)
+                .orderByDesc(MembershipRecordEntity::getId));
     }
 
     /** 当前用户订阅列表，附带平台信息、状态和剩余天数。 */
@@ -79,8 +81,6 @@ public class MembershipRecordWriteService {
     /** 新增订阅并返回完整视图。 */
     @Transactional
     public MembershipVO createVO(long userId, MembershipReq req) {
-        validatePeriod(req.getStartDate(), req.getExpiryDate());
-        normalizeCost(req);
         return toVO(create(userId, req), LocalDate.now());
     }
 
@@ -119,7 +119,16 @@ public class MembershipRecordWriteService {
                 .set(MembershipRecordEntity::getUpdateTime, LocalDateTime.now()));
     }
 
-    private void validatePeriod(LocalDate startDate, LocalDate expiryDate) {
+    private void normalizePeriod(MembershipReq req, MembershipRecordEntity previous) {
+        String cycle = previous == null || req.getBillingCycle() != null ? req.getBillingCycle() : previous.getBillingCycle();
+        if (LIFETIME.equals(cycle)) {
+            boolean switching = previous == null || !LIFETIME.equals(previous.getBillingCycle());
+            if (switching || req.hasField("expiryDate")) req.setExpiryDate(null);
+            if (switching || req.getAutoRenew() != null) req.setAutoRenew(0);
+            return;
+        }
+        LocalDate startDate = previous == null || req.hasField("startDate") ? req.getStartDate() : previous.getStartDate();
+        LocalDate expiryDate = previous == null || req.hasField("expiryDate") ? req.getExpiryDate() : previous.getExpiryDate();
         if (expiryDate == null) throw new IllegalArgumentException("到期日期不能为空");
         if (startDate != null && expiryDate.isBefore(startDate)) {
             throw new IllegalArgumentException("到期日期不能早于开通日期");
@@ -132,15 +141,20 @@ public class MembershipRecordWriteService {
             billingCycle = DEFAULT_BILLING_CYCLE;
             req.setBillingCycle(billingCycle);
         }
-        Period period = BILLING_CYCLES.get(billingCycle);
-        if (period == null) throw new IllegalArgumentException("不支持的计费周期");
         if (req.getPrice() != null && req.getPrice().signum() < 0) throw new IllegalArgumentException("支付金额不能小于0");
         if (req.getMonthlyAmount() != null && req.getMonthlyAmount().signum() < 0) throw new IllegalArgumentException("月均金额不能小于0");
+        if (LIFETIME.equals(billingCycle)) {
+            req.setMonthlyAmount(BigDecimal.ZERO.setScale(2));
+            return;
+        }
+        Period period = BILLING_CYCLES.get(billingCycle);
+        if (period == null) throw new IllegalArgumentException("不支持的计费周期");
         if (req.getMonthlyAmount() == null) req.setMonthlyAmount(calculateMonthlyAmount(req.getPrice(), period));
         else req.setMonthlyAmount(req.getMonthlyAmount().setScale(2, RoundingMode.HALF_UP));
     }
 
     private String calcStatus(MembershipRecordEntity entity, LocalDate today) {
+        if (entity.getExpiryDate() == null) return STATUS_ACTIVE;
         if (entity.getExpiryDate().isBefore(today)) return STATUS_EXPIRED;
         if (!entity.getExpiryDate().isAfter(today.plusDays(DEFAULT_REMIND_DAYS))) return STATUS_EXPIRING;
         return STATUS_ACTIVE;
@@ -157,6 +171,8 @@ public class MembershipRecordWriteService {
 
     @Transactional
     public MembershipRecordEntity create(long userId, MembershipReq req) {
+        normalizePeriod(req, null);
+        normalizeCost(req);
         MembershipProviderEntity provider = providers.lockForRecord(req.getProviderId(), null);
         MembershipRecordEntity entity = BeanUtil.copyProperties(req, MembershipRecordEntity.class);
         applyPlatform(entity, provider);
@@ -172,8 +188,7 @@ public class MembershipRecordWriteService {
     public MembershipRecordEntity update(long userId, MembershipReq req) {
         MembershipRecordEntity previous = mapper.lockOwned(req.getId(), userId);
         if (previous == null) throw new IllegalArgumentException("会员记录不存在");
-        validatePeriod(req.hasField("startDate") ? req.getStartDate() : previous.getStartDate(),
-                req.getExpiryDate() == null ? previous.getExpiryDate() : req.getExpiryDate());
+        normalizePeriod(req, previous);
         if (req.hasField("price") || req.getBillingCycle() != null || req.getMonthlyAmount() != null) {
             boolean priceChanged = req.hasField("price") && (req.getPrice() == null
                     ? previous.getPrice() != null
@@ -200,6 +215,7 @@ public class MembershipRecordWriteService {
                 .set(req.hasField("icon") && req.getIcon() == null, MembershipRecordEntity::getIcon, null)
                 .set(req.hasField("color") && req.getColor() == null, MembershipRecordEntity::getColor, null)
                 .set(req.hasField("startDate") && req.getStartDate() == null, MembershipRecordEntity::getStartDate, null)
+                .set(req.hasField("expiryDate") && req.getExpiryDate() == null, MembershipRecordEntity::getExpiryDate, null)
                 .set(req.hasField("price") && req.getPrice() == null, MembershipRecordEntity::getPrice, null)
                 .set(req.hasField("remark") && req.getRemark() == null, MembershipRecordEntity::getRemark, null));
         return mapper.selectById(previous.getId());
@@ -228,7 +244,7 @@ public class MembershipRecordWriteService {
             vo.setProviderIconKey(provider.getIconKey());
         }
         vo.setStatus(status(entity, today));
-        vo.setRemainingDays(ChronoUnit.DAYS.between(today, entity.getExpiryDate()));
+        if (entity.getExpiryDate() != null) vo.setRemainingDays(ChronoUnit.DAYS.between(today, entity.getExpiryDate()));
         return vo;
     }
 }

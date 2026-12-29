@@ -34,6 +34,7 @@ public class MembershipVO {
 
     private LocalDate startDate;
 
+    /** 终生订阅无到期日。 */
     private LocalDate expiryDate;
 
     private BigDecimal price;
@@ -55,7 +56,7 @@ public class MembershipVO {
     private String status;
 
     /**
-     * 剩余天数，已过期为负数
+     * 剩余天数，已过期为负数，终生订阅为空
      */
     private Long remainingDays;
 }

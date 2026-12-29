@@ -19,7 +19,7 @@ import top.aiolife.membership.pojo.dto.MembershipStatsAggregate;
 public interface IMembershipMapper extends BaseMapper<MembershipRecordEntity> {
     /** 到期状态包含尚未开始的记录；月均成本仅合计已经开始且未过期的记录。 */
     @Select("""
-            SELECT COUNT(CASE WHEN expiry_date > #{remindDate} THEN 1 END) AS activeCount,
+            SELECT COUNT(CASE WHEN expiry_date IS NULL OR expiry_date > #{remindDate} THEN 1 END) AS activeCount,
                    COUNT(CASE WHEN expiry_date BETWEEN #{today} AND #{remindDate} THEN 1 END) AS expiringCount,
                    COUNT(CASE WHEN expiry_date < #{today} THEN 1 END) AS expiredCount,
                    COUNT(CASE WHEN expiry_date BETWEEN #{today} AND #{monthEnd} THEN 1 END) AS expiringThisMonthCount,

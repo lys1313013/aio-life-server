@@ -32,7 +32,7 @@ public class MembershipReq extends UpdateFields {
     private String icon;
     private String color;
     private LocalDate startDate;
-    @JsonSetter(nulls = Nulls.FAIL)
+    /** 切换为终生时清空，切回普通周期时必填。 */
     private LocalDate expiryDate;
     private BigDecimal price;
     @JsonSetter(nulls = Nulls.FAIL)
@@ -54,6 +54,7 @@ public class MembershipReq extends UpdateFields {
     public void setIcon(String value) { icon = provided("icon", value); }
     public void setColor(String value) { color = provided("color", value); }
     public void setStartDate(LocalDate value) { startDate = provided("startDate", value); }
+    public void setExpiryDate(LocalDate value) { expiryDate = provided("expiryDate", value); }
     public void setPrice(BigDecimal value) { price = provided("price", value); }
     public void setRemark(String value) { remark = provided("remark", value); }
 }

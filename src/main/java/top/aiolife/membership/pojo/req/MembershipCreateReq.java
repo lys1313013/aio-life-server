@@ -3,7 +3,6 @@ package top.aiolife.membership.pojo.req;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import lombok.Data;
@@ -33,7 +32,7 @@ public class MembershipCreateReq {
 
     private LocalDate startDate;
 
-    @NotNull
+    /** 终生订阅留空，其他周期必填。 */
     private LocalDate expiryDate;
 
     private BigDecimal price;

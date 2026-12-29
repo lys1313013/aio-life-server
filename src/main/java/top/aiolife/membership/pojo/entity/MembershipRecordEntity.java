@@ -47,7 +47,7 @@ public class MembershipRecordEntity extends BaseEntity {
     private BigDecimal price;
 
     /**
-     * 计费周期，取值与 MembershipRecordWriteService 中的 BILLING_CYCLES 一致
+     * 计费周期，lifetime 表示终生，此时到期日为空、月均和自动续费均为零。
      */
     private String billingCycle;
 
