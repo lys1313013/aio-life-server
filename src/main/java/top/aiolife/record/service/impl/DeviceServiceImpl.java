@@ -14,6 +14,8 @@ import top.aiolife.core.constant.ItemRating;
 import top.aiolife.core.constant.ResponseCodeConst;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
+import top.aiolife.core.order.ItemOrder;
+import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.service.RecordImageService;
@@ -62,7 +64,11 @@ public class DeviceServiceImpl extends ServiceImpl<IDeviceMapper, DeviceEntity> 
                 }
             }
         }
-        QueryOrder.descNullsLast(wrapper, DeviceEntity::getPurchaseDate).orderByDesc(DeviceEntity::getId);
+        if ((condition == null || condition.getSort() == null) && baseMapper.hasCustomOrder(userId)) {
+            wrapper.orderByAsc(DeviceEntity::getSortOrder).orderByDesc(DeviceEntity::getId);
+        } else {
+            QueryOrder.descNullsLast(wrapper, DeviceEntity::getPurchaseDate).orderByDesc(DeviceEntity::getId);
+        }
         Page<DeviceEntity> result = baseMapper.selectPage(new Page<>(page, pageSize), wrapper);
         images.fill(userId, AttachmentBizType.DEVICE, result.getRecords(), DeviceEntity::getId, DeviceEntity::setFileId);
         return PageResp.of(result.getRecords(), result.getTotal());
@@ -162,5 +168,12 @@ public class DeviceServiceImpl extends ServiceImpl<IDeviceMapper, DeviceEntity> 
                 .eq(DeviceEntity::getUserId, userId));
         if (entity != null) entity.setFileId(images.find(userId, AttachmentBizType.DEVICE, id));
         return entity;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public List<String> move(long userId, ItemMoveReq request) {
+        return ItemOrder.move(baseMapper.lockOrder(userId), request,
+                changes -> baseMapper.updateOrder(userId, changes));
     }
 }

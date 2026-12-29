@@ -1,5 +1,7 @@
 package top.aiolife.membership.pojo.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import java.math.BigDecimal;
@@ -22,6 +24,10 @@ import top.aiolife.core.pojo.entity.BaseEntity;
 public class MembershipRecordEntity extends BaseEntity {
 
     private Long userId;
+
+    /** 0 表示未编号。仅排序动作写入，普通编辑不能改变顺序。 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Integer sortOrder;
 
     private String name;
 

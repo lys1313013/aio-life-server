@@ -2,6 +2,7 @@ package top.aiolife.record.pojo.entity;
 
 import top.aiolife.core.pojo.entity.BaseEntity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -26,6 +27,10 @@ public class DeviceEntity extends BaseEntity {
      * 用户ID
      */
     private Long userId;
+
+    /** 0 表示未编号。仅排序动作写入，普通编辑不能改变顺序。 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Integer sortOrder;
 
     /**
      * 设备的名称

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
+import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.web.CurrentUserId;
@@ -130,5 +131,11 @@ public class WardrobeController {
     public ApiResponse<Void> deleteCategory(@CurrentUserId String userId, @PathVariable String id) {
         wardrobeCategoryService.removeCategory(IdCodec.decode(id), IdCodec.decode(userId));
         return ApiResponse.success();
+    }
+
+    @Operation(summary = "调整衣物顺序", description = "在同一固定状态内相对目标移动，返回本人全部有效记录的有序 ID。")
+    @PutMapping("/items/order")
+    public ApiResponse<List<String>> move(@CurrentUserId String userId, @Valid @RequestBody ItemMoveReq request) {
+        return ApiResponse.success(wardrobeItemService.move(IdCodec.decode(userId), request));
     }
 }

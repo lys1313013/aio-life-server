@@ -1,6 +1,8 @@
 package top.aiolife.household.service;
 
 import lombok.RequiredArgsConstructor;
+import top.aiolife.core.order.ItemOrder;
+import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.household.pojo.query.HouseholdQuery;
@@ -68,7 +70,7 @@ public class HouseholdService {
     public PageResp<HouseholdItemVO> page(long user, CommonQuery<HouseholdQuery> request) {
         var types = labels(user);
         var query = new LambdaQueryWrapper<HouseholdItemEntity>().eq(HouseholdItemEntity::getUserId, user)
-                .orderByDesc(HouseholdItemEntity::getId);
+                .orderByAsc(HouseholdItemEntity::getSortOrder).orderByDesc(HouseholdItemEntity::getId);
         var filter = request.getCondition();
         if (filter != null) {
             query.eq(filter.getStatus() != null, HouseholdItemEntity::getStatus, filter.getStatus());
@@ -180,5 +182,11 @@ public class HouseholdService {
         images.delete(user, COVER, id);
         row.fillUpdateCommonField(user);
         items.deleteById(row);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public List<String> move(long userId, ItemMoveReq request) {
+        return ItemOrder.move(items.lockOrder(userId), request,
+                changes -> items.updateOrder(userId, changes));
     }
 }

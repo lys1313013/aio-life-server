@@ -15,6 +15,10 @@ import top.aiolife.core.pojo.entity.BaseEntity;
 @TableName("household_item")
 public class HouseholdItemEntity extends BaseEntity {
     private Long userId;
+
+    /** 0 表示未编号。仅排序动作写入，普通编辑不能改变顺序。 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Integer sortOrder;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long typeId;
     private String name;

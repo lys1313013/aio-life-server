@@ -3,6 +3,7 @@ package top.aiolife.wardrobe.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import java.util.List;
 import java.util.Map;
+import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.wardrobe.pojo.entity.WardrobeItemEntity;
 import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 import top.aiolife.wardrobe.pojo.req.WardrobeItemReq;
@@ -50,4 +51,7 @@ public interface IWardrobeItemService extends IService<WardrobeItemEntity> {
      * 获取统计数据
      */
     WardrobeStatsVO getStats(Long userId);
+
+    /** 在用户的衣物列表内移动单条记录。 */
+    List<String> move(long userId, ItemMoveReq request);
 }

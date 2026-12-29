@@ -17,6 +17,7 @@ public interface HouseholdConvertor {
     /** 主键、归属、订单来源、删除状态和审计字段由服务层与持久化层维护。 */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "userId", ignore = true)
+    @Mapping(target = "sortOrder", ignore = true)
     @Mapping(target = "sourcePlatform", ignore = true)
     @Mapping(target = "sourceOrderId", ignore = true)
     @Mapping(target = "sourceProductId", ignore = true)

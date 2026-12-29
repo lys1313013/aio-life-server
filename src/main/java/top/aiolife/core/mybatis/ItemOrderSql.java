@@ -1,0 +1,22 @@
+package top.aiolife.core.mybatis;
+
+/** 由各 Mapper 指定固定表名。按 ID 顺序加锁后再按展示顺序读取，避免并发拖动使用旧顺序。 */
+public final class ItemOrderSql {
+    private ItemOrderSql() {}
+
+    public static final String LOCK = """
+             WHERE user_id = #{userId} AND is_deleted = 0 ORDER BY id FOR UPDATE
+            ) locked
+            """;
+
+    public static final String UPDATE = """
+             AS item SET sort_order = changed.rank, update_user = #{userId}, update_time = CURRENT_TIMESTAMP
+            FROM (VALUES
+              <foreach collection="changes" item="change" separator=",">
+                (#{change.id}, #{change.sortOrder})
+              </foreach>
+            ) AS changed(id, rank)
+            WHERE item.user_id = #{userId} AND item.is_deleted = 0 AND item.id = changed.id
+            </script>
+            """;
+}

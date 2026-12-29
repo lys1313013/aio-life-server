@@ -5,10 +5,18 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.id.IdCodec;
+import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.resq.ApiResponse;
@@ -87,5 +95,11 @@ public class DeviceController {
     public ApiResponse<DeviceVO> getDevice(@CurrentUserId String userId, @PathVariable String id) {
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toDeviceVO(
                 deviceService.getOwnedOrNull(IdCodec.decode(userId), IdCodec.decode(id))));
+    }
+
+    @Operation(summary = "调整设备顺序", description = "在同一固定状态内相对目标移动，返回本人全部有效记录的有序 ID。")
+    @PutMapping("/order")
+    public ApiResponse<List<String>> move(@CurrentUserId String userId, @Valid @RequestBody ItemMoveReq request) {
+        return ApiResponse.success(deviceService.move(IdCodec.decode(userId), request));
     }
 }

@@ -14,7 +14,8 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import top.aiolife.core.query.QueryOrder;
+import top.aiolife.core.order.ItemOrder;
+import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.membership.mapper.IMembershipMapper;
 import top.aiolife.membership.pojo.entity.MembershipProviderEntity;
 import top.aiolife.membership.pojo.entity.MembershipRecordEntity;
@@ -51,15 +52,13 @@ public class MembershipRecordWriteService {
     private final MembershipProviderService providers;
 
     public List<MembershipRecordEntity> list(long userId) {
-        var query = new LambdaQueryWrapper<MembershipRecordEntity>().eq(MembershipRecordEntity::getUserId, userId);
-        return mapper.selectList(QueryOrder.ascNullsLast(query, MembershipRecordEntity::getExpiryDate)
-                .orderByDesc(MembershipRecordEntity::getId));
+        return mapper.listOrdered(userId, LocalDate.now());
     }
 
     /** 当前用户订阅列表，附带平台信息、状态和剩余天数。 */
     public List<MembershipVO> listVOs(long userId) {
         LocalDate today = LocalDate.now();
-        var entities = list(userId);
+        var entities = mapper.listOrdered(userId, today);
         Map<Long, MembershipProviderVO> platformMap = providers.findAll(
                 entities.stream().map(MembershipRecordEntity::getProviderId).toList());
         return entities.stream()
@@ -248,5 +247,11 @@ public class MembershipRecordWriteService {
         vo.setStatus(status(entity, today));
         if (entity.getExpiryDate() != null) vo.setRemainingDays(ChronoUnit.DAYS.between(today, entity.getExpiryDate()));
         return vo;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public List<String> move(long userId, ItemMoveReq request) {
+        return ItemOrder.move(mapper.lockOrder(userId, LocalDate.now()), request,
+                changes -> mapper.updateOrder(userId, changes));
     }
 }

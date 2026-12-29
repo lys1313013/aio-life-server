@@ -1,6 +1,7 @@
 package top.aiolife.household.api;
 
 import lombok.RequiredArgsConstructor;
+import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.household.pojo.query.HouseholdQuery;
@@ -62,5 +63,11 @@ public class HouseholdController {
     public ApiResponse<Boolean> remove(@CurrentUserId String user, @PathVariable("id") String id) {
         service.remove(IdCodec.decode(user), IdCodec.decode(id));
         return ApiResponse.success(true);
+    }
+
+    @Operation(summary = "调整生活用品顺序", description = "相对目标移动一件用品，返回本人全部有效记录的有序 ID。")
+    @PutMapping("/order")
+    public ApiResponse<List<String>> move(@CurrentUserId String userId, @Valid @RequestBody ItemMoveReq request) {
+        return ApiResponse.success(service.move(IdCodec.decode(userId), request));
     }
 }

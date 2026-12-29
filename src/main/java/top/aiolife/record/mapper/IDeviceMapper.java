@@ -6,6 +6,9 @@ import com.baomidou.mybatisplus.core.toolkit.Constants;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+import top.aiolife.core.mybatis.ItemOrderSql;
+import top.aiolife.core.order.ItemOrder;
 import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.vo.DeviceStatisticsVO;
 
@@ -18,6 +21,27 @@ import java.util.List;
  * @date 2025/04/04 19:21
  */
 public interface IDeviceMapper extends BaseMapper<DeviceEntity> {
+
+    /** 在用户全量范围判断，筛选结果可能只有新加入的未编号设备。 */
+    @Select("""
+            SELECT CASE WHEN EXISTS (
+                SELECT 1 FROM device WHERE user_id = #{userId} AND is_deleted = 0 AND sort_order > 0
+            ) THEN 1 ELSE 0 END
+            """)
+    boolean hasCustomOrder(@Param("userId") long userId);
+
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("""
+            SELECT id, is_pinned, sort_order FROM (
+              SELECT id, is_pinned, sort_order, purchase_date FROM device
+            """ + ItemOrderSql.LOCK + """
+            ORDER BY is_pinned DESC, sort_order, CASE WHEN MAX(sort_order) OVER () > 0 THEN id END DESC NULLS LAST,
+                     purchase_date DESC NULLS LAST, id DESC
+            """)
+    List<ItemOrder.Row> lockOrder(@Param("userId") long userId);
+
+    @Update("<script>UPDATE device" + ItemOrderSql.UPDATE)
+    int updateOrder(@Param("userId") long userId, @Param("changes") List<ItemOrder.Change> changes);
 
     @Select("""
             WITH owned AS (

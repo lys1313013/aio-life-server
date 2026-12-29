@@ -11,7 +11,9 @@ import org.apache.ibatis.annotations.Results;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 import top.aiolife.core.constant.ItemRating;
+import top.aiolife.core.mybatis.ItemOrderSql;
 import top.aiolife.core.mybatis.StringListJsonTypeHandler;
+import top.aiolife.core.order.ItemOrder;
 import top.aiolife.wardrobe.pojo.dto.WardrobeCategoryCount;
 import top.aiolife.wardrobe.pojo.dto.WardrobeStatsAggregate;
 import top.aiolife.wardrobe.pojo.entity.WardrobeItemEntity;
@@ -22,6 +24,19 @@ import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
  */
 @Mapper
 public interface WardrobeItemMapper extends BaseMapper<WardrobeItemEntity> {
+
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("""
+            SELECT id, is_pinned, sort_order FROM (
+              SELECT id, is_pinned, sort_order, create_time FROM wardrobe_item
+            """ + ItemOrderSql.LOCK + """
+            ORDER BY is_pinned DESC, sort_order, create_time DESC NULLS LAST, id DESC
+            """)
+    List<ItemOrder.Row> lockOrder(@Param("userId") long userId);
+
+    @Update("<script>UPDATE wardrobe_item" + ItemOrderSql.UPDATE)
+    int updateOrder(@Param("userId") long userId, @Param("changes") List<ItemOrder.Change> changes);
+
 
     /** 关联写入和衣物删除均先按 ID 升序锁衣物，再修改搭配。 */
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
@@ -103,6 +118,7 @@ public interface WardrobeItemMapper extends BaseMapper<WardrobeItemEntity> {
             """ + RATING_SORT_VALUE + " ASC NULLS LAST, </when>" + """
                 <when test="query.sort != null and query.sort.name() == 'PRICE_DESC'">purchase_price DESC NULLS LAST,</when>
                 <when test="query.sort != null and query.sort.name() == 'PRICE_ASC'">purchase_price ASC NULLS LAST,</when>
+                <otherwise>sort_order ASC,</otherwise>
             </choose>
             create_time DESC NULLS LAST, id DESC
             LIMIT #{query.pageSize} OFFSET #{offset}

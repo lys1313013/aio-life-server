@@ -15,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import top.aiolife.core.order.ItemOrder;
+import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.service.RecordImageService;
 import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
@@ -238,4 +240,10 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
         return season.stream().distinct().toList();
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public List<String> move(long userId, ItemMoveReq request) {
+        return ItemOrder.move(baseMapper.lockOrder(userId), request,
+                changes -> baseMapper.updateOrder(userId, changes));
+    }
 }
