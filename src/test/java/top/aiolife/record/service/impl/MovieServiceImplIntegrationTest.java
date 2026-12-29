@@ -1,6 +1,10 @@
 package top.aiolife.record.service.impl;
 
 import java.time.LocalDate;
+import java.util.List;
+import org.springframework.jdbc.core.JdbcTemplate;
+import top.aiolife.record.pojo.query.MovieQuery;
+import top.aiolife.record.pojo.vo.MovieVO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import top.aiolife.record.api.BaseIntegrationTest;
@@ -21,6 +25,48 @@ class MovieServiceImplIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IMovieService movieService;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void 首页观影按观看时迹添加时间和看完日期跨页排序() {
+        jdbc.update("""
+                INSERT INTO movie (id, user_id, title, type, status, create_time, start_date, finish_date)
+                VALUES
+                (801, 1, '模拟片单甲', 1, 'in_progress', '2026-01-05', '2026-01-05', NULL),
+                (802, 1, '模拟片单乙', 1, 'in_progress', '2026-01-01', '2026-01-01', NULL),
+                (803, 1, '模拟片单丙', 1, 'in_progress', '2026-01-02', '2026-01-15', NULL),
+                (804, 1, '模拟片单丁', 1, 'not_started', '2026-01-04', NULL, NULL),
+                (805, 1, '模拟片单戊', 1, 'not_started', '2026-01-03', NULL, '2026-02-01'),
+                (806, 1, '模拟片单己', 1, 'completed', '2026-01-01', NULL, '2026-03-05'),
+                (807, 1, '模拟片单庚', 1, 'completed', '2026-01-02', NULL, '2026-03-04'),
+                (808, 1, '模拟片单辛', 1, 'on_hold', '2026-01-01', NULL, NULL)
+                """);
+        jdbc.update("""
+                INSERT INTO time_record (id, user_id, relate_type, relate_id, date, start_minute, end_minute, duration_minutes, is_deleted)
+                VALUES
+                (901, 1, 2, 801, '2026-01-18', 10, 19, 10, 0),
+                (902, 1, 2, 802, '2026-01-18', 20, 29, 10, 0),
+                (903, 1, 2, 802, '2026-01-02', 50, 59, 10, 0),
+                (904, 2, 2, 801, '2026-01-19', 10, 19, 10, 0),
+                (905, 1, 1, 801, '2026-01-19', 20, 29, 10, 0),
+                (906, 1, 2, 801, '2026-01-19', 30, 39, 10, 1)
+                """);
+        var query = new MovieQuery();
+        query.setTitle("模拟片单");
+        query.setInProgressFirst(true);
+        query.setStatuses(List.of(ProgressStatusEnum.IN_PROGRESS, ProgressStatusEnum.NOT_STARTED, ProgressStatusEnum.COMPLETED));
+        query.setPageSize(4);
+        var first = movieService.pageList(query);
+        assertEquals(7, first.getTotal());
+        assertEquals(List.of("802", "801", "803", "804"), first.getRecords().stream().map(MovieVO::getId).toList());
+        query.setPage(2);
+        assertEquals(List.of("805", "806", "807"), movieService.pageList(query).getRecords().stream().map(MovieVO::getId).toList());
+        query.setPage(1);
+        query.setInProgressFirst(false);
+        assertEquals("805", movieService.pageList(query).getRecords().getFirst().getId());
+    }
 
     @Test
     void testSaveRecord_审计字段自动填充() {

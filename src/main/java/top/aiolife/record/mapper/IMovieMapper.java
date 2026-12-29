@@ -24,12 +24,27 @@ public interface IMovieMapper extends BaseMapper<MovieEntity> {
     /** 固定排序表达式只在 Mapper 中维护；ID 兜底保证跨页顺序稳定。 */
     static void applyPageOrder(LambdaQueryWrapper<MovieEntity> wrapper,
                                boolean inProgressFirst) {
-        String statusOrder = inProgressFirst
-                ? "WHEN 'in_progress' THEN 1 WHEN 'not_started' THEN 2"
-                : "WHEN 'not_started' THEN 1 WHEN 'in_progress' THEN 2";
-        wrapper.last("ORDER BY CASE status " + statusOrder
-                + " WHEN 'completed' THEN 3 WHEN 'on_hold' THEN 4 ELSE 0 END,"
-                + " finish_date DESC NULLS LAST, create_time DESC NULLS LAST, id DESC");
+        if (inProgressFirst) {
+            // 只在排序在看作品时读取同一账号的观影时迹。改片名、封面等不会改变观看时间。
+            wrapper.last("""
+                    ORDER BY CASE status WHEN 'in_progress' THEN 1 WHEN 'not_started' THEN 2
+                                         WHEN 'completed' THEN 3 ELSE 4 END,
+                             CASE WHEN status = 'in_progress' THEN COALESCE(
+                                 (SELECT MAX(t.date + t.end_minute * INTERVAL '1 minute')
+                                    FROM time_record t
+                                   WHERE t.user_id = movie.user_id AND t.is_deleted = 0
+                                     AND t.relate_type = 2 AND t.relate_id = movie.id),
+                                 start_date, create_time)
+                                  WHEN status = 'completed' THEN finish_date END DESC NULLS LAST,
+                             create_time DESC NULLS LAST, id DESC
+                    """);
+            return;
+        }
+        wrapper.last("""
+                ORDER BY CASE status WHEN 'not_started' THEN 1 WHEN 'in_progress' THEN 2
+                                     WHEN 'completed' THEN 3 WHEN 'on_hold' THEN 4 ELSE 0 END,
+                         finish_date DESC NULLS LAST, create_time DESC NULLS LAST, id DESC
+                """);
     }
     @Select("SELECT * FROM movie WHERE user_id=#{userId} AND id=#{id} AND is_deleted=0 FOR UPDATE")
     @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
