@@ -3,6 +3,7 @@ package top.aiolife.config;
 import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.interceptor.SaInterceptor;
 import top.aiolife.docs.service.ApiSkill;
+import top.aiolife.record.api.HomeSceneController;
 import top.aiolife.record.api.PublicImageController;
 import top.aiolife.sso.api.QrLoginController;
 import top.aiolife.sso.query.QueryAccessController;
@@ -60,7 +61,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
         registry.addInterceptor(apiKeyInterceptor)
                 .addPathPatterns("/**")
                 .excludePathPatterns(PUBLIC_OPENAPI_PATHS)
-                .excludePathPatterns(PublicImageController.PATH)
+                .excludePathPatterns(PublicImageController.PATH, HomeSceneController.PATH)
                 .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH, BADGE_IMAGE)
                 .excludePathPatterns(WechatAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QrLoginController.PUBLIC_PATHS)
@@ -86,7 +87,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
             accountStatusGuard.requireActive(RequestLoginContext.requireUserId());
         })).addPathPatterns("/**")
                 .excludePathPatterns(PUBLIC_OPENAPI_PATHS)
-                .excludePathPatterns(PublicImageController.PATH)
+                .excludePathPatterns(PublicImageController.PATH, HomeSceneController.PATH)
                 .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH, BADGE_IMAGE)
                 .excludePathPatterns(WechatAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QrLoginController.PUBLIC_PATHS)
@@ -109,7 +110,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
         registry.addInterceptor(userLastActiveInterceptor)
                 .addPathPatterns("/**")
                 .excludePathPatterns(PUBLIC_OPENAPI_PATHS)
-                .excludePathPatterns(PublicImageController.PATH)
+                .excludePathPatterns(PublicImageController.PATH, HomeSceneController.PATH)
                 .excludePathPatterns(PUBLIC_MEMBERSHIP_ICON_PATH, BADGE_IMAGE)
                 .excludePathPatterns(WechatAuthController.PUBLIC_PATHS)
                 .excludePathPatterns(QrLoginController.PUBLIC_PATHS)

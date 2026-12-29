@@ -209,6 +209,7 @@ public class OpenApiConfig {
                         + path.replaceAll("[^a-zA-Z0-9]+", "_").replaceAll("_$", ""));
                 if (PUBLIC_AUTH_PATHS.contains(path)
                         || path.startsWith("/f/") || path.startsWith("/membership/provider-icons/")
+                        || path.equals("/assets/home-scenes/{version}/{theme}/{period}.webp")
                         || Arrays.asList(WechatAuthController.PUBLIC_PATHS).contains(path)
                         || Arrays.asList(top.aiolife.sso.api.QrLoginController.PUBLIC_PATHS).contains(path)
                         || path.equals("/auth/qr-login/{id}/status")

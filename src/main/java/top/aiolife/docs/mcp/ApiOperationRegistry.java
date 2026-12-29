@@ -84,6 +84,7 @@ public final class ApiOperationRegistry {
     private static final Set<String> CREDENTIAL_ACTIONS = Set.of("/bank-cards/{id}/number",
             "/user-center", "/weread/connection");
     private static final Set<String> DOWNLOADS = Set.of("/file/preview/{id}", "/file/download/{id}",
+            "/assets/home-scenes/{version}/{theme}/{period}.webp",
             "/membership/provider-icons/{key}", "/f/{id}.{extension}", "/creative-works/{id}/cover",
             "/creative-works/{id}/ranking-cover", "/system/logs/{type}/export");
 

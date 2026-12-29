@@ -508,7 +508,7 @@ class OpenApiIntegrationTest {
     void 匿名图片及协议文档不要求凭据而相邻业务仍需鉴权() throws Exception {
         JsonNode api = document("/v3/api-docs");
         for (String path : List.of("/auth/legal", "/f/{id}.{extension}",
-                "/membership/provider-icons/{key}")) {
+                "/membership/provider-icons/{key}", "/assets/home-scenes/{version}/{theme}/{period}.webp")) {
             JsonNode security = api.path("paths").path(path).path("get").path("security");
             assertTrue(security.isArray() && security.isEmpty(), path);
         }

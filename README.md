@@ -234,6 +234,12 @@ Compose 示例中的默认账号和密码仅供本地使用。镜像发布流程
 - 注册、找回登录密码和找回二级密码共享邮箱冷却及每日发送配额，配置在 `aio.life.server.auth.code`。日界线默认按 `Asia/Shanghai`，可用 `AIO_LIFE_AUTH_CODE_ZONE` 覆盖。额度按获准发送的请求计入，邮件服务器异常后仍需等冷却。到达限额返回 `429`，`Retry-After` 单位为秒。
 - 升级时将所有认证流量切换到新版本实例。升级前发出的验证码需要重新获取。
 
+### 首页插画
+
+[HomeSceneController](src/main/java/top/aiolife/record/api/HomeSceneController.java) 按 `GET /api/assets/home-scenes/{version}/{theme}/{period}.webp` 匿名读取 [JAR 内置的 WebP](src/main/resources/home-scenes/)。首版包含四季和 20 个节日各 8 个时段，共 192 张。无需数据库、MinIO 或 Redis。仅允许匹配路径的插画，账号、昵称和日期不进入 URL 或图片。
+
+外部统一用 `/assets/home-scenes/`，由网关补上 Java 的 `/api` 前缀。成功响应可公开缓存一年，支持 HEAD 和 If-None-Match。资源不存在时返回 404 和 `no-store`。同一个版本的图片不可覆盖，更新时发布新目录并保留旧目录。部署与验证见[主仓说明](../README.md#首页插画与-esa-缓存)。
+
 ### 文件、头像与对象存储
 
 - 附件内部主键与导入结果引用保持 bigint。业务接口中的附件标识（含上传 [`AttachmentVO.id`](src/main/java/top/aiolife/record/pojo/vo/AttachmentVO.java)、`avatarFileId`、`fileId`、`coverFileId`、`fileIds`）统一使用 `attachment.file_key` 的 UUIDv4，由应用以 Java `UUID.randomUUID()` 生成。新库在当前建表脚本中直接创建该列，旧库按其历史迁移回填。[附件升级说明](docs/数据库初始化与验证.md#附件四表升级)
