@@ -62,6 +62,22 @@ class HomeCardPreferenceServiceTest {
         assertEquals(HomeCardCatalog.ALL.size(), cards.stream().filter(card -> card.isEnabled() == 1).count());
         verify(mapper, never()).insert(any(HomeCardPreferenceEntity.class));
     }
+    @Test void sectionOrder_阅读观影默认相邻且允许用户将运动移到中间() {
+        var defaults = service.get(7).stream().filter(card -> card.group().equals("section"))
+            .map(card -> card.cardKey()).toList();
+        int reading = defaults.indexOf("section.reading");
+        assertTrue(reading >= 0);
+        assertEquals(List.of("section.reading", "section.movie", "section.exercise", "section.membership"),
+            defaults.subList(reading, reading + 4));
+
+        var custom = new ArrayList<>(defaults);
+        Collections.swap(custom, reading + 1, reading + 2);
+        service.reorder(7, "section", custom);
+        assertEquals(custom, service.get(7).stream().filter(card -> card.group().equals("section"))
+            .map(card -> card.cardKey()).toList());
+        assertEquals(defaults, service.reset(7).stream().filter(card -> card.group().equals("section"))
+            .map(card -> card.cardKey()).toList());
+    }
     @Test void toggle_用户隔离且不会连带隐藏同业务详情卡() {
         service.toggle(7, "overview.github", 0);
         assertFalse(service.get(7).stream().filter(card -> card.cardKey().equals("overview.github")).findFirst().orElseThrow().isEnabled() == 1);
