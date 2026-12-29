@@ -9,14 +9,17 @@ public final class ItemOrderSql {
             ) locked
             """;
 
-    public static final String UPDATE = """
-             AS item SET sort_order = changed.rank, update_user = #{userId}, update_time = CURRENT_TIMESTAMP
+    private static final String ORDER_FIELDS = """
+             sort_order = changed.rank, update_user = #{userId}, update_time = CURRENT_TIMESTAMP
             FROM (VALUES
               <foreach collection="changes" item="change" separator=",">
-                (#{change.id}, #{change.sortOrder})
+                (#{change.id}, #{change.sortOrder}, #{change.isPinned})
               </foreach>
-            ) AS changed(id, rank)
+            ) AS changed(id, rank, pinned)
             WHERE item.user_id = #{userId} AND item.is_deleted = 0 AND item.id = changed.id
             </script>
             """;
+
+    public static final String UPDATE = " AS item SET " + ORDER_FIELDS;
+    public static final String UPDATE_WITH_PIN = " AS item SET is_pinned = changed.pinned, " + ORDER_FIELDS;
 }

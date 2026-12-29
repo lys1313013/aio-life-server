@@ -40,7 +40,7 @@ public interface IDeviceMapper extends BaseMapper<DeviceEntity> {
             """)
     List<ItemOrder.Row> lockOrder(@Param("userId") long userId);
 
-    @Update("<script>UPDATE device" + ItemOrderSql.UPDATE)
+    @Update("<script>UPDATE device" + ItemOrderSql.UPDATE_WITH_PIN)
     int updateOrder(@Param("userId") long userId, @Param("changes") List<ItemOrder.Change> changes);
 
     @Select("""

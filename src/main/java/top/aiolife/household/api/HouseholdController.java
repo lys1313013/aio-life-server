@@ -65,7 +65,7 @@ public class HouseholdController {
         return ApiResponse.success(true);
     }
 
-    @Operation(summary = "调整生活用品顺序", description = "相对目标移动一件用品，返回本人全部有效记录的有序 ID。")
+    @Operation(summary = "调整生活用品顺序", description = "须指定 targetId，不传 isPinned。返回本人全部有效记录的有序 ID。")
     @PutMapping("/order")
     public ApiResponse<List<String>> move(@CurrentUserId String userId, @Valid @RequestBody ItemMoveReq request) {
         return ApiResponse.success(service.move(IdCodec.decode(userId), request));

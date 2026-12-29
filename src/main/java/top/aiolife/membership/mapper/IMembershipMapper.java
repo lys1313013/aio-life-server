@@ -38,7 +38,7 @@ public interface IMembershipMapper extends BaseMapper<MembershipRecordEntity> {
             """ + ItemOrderSql.LOCK + LIST_ORDER)
     List<ItemOrder.Row> lockOrder(@Param("userId") long userId, @Param("today") LocalDate today);
 
-    @Update("<script>UPDATE membership_record" + ItemOrderSql.UPDATE)
+    @Update("<script>UPDATE membership_record" + ItemOrderSql.UPDATE_WITH_PIN)
     int updateOrder(@Param("userId") long userId, @Param("changes") List<ItemOrder.Change> changes);
 
     /** 到期状态包含尚未开始的记录；月均成本仅合计已经开始且未过期的记录。 */

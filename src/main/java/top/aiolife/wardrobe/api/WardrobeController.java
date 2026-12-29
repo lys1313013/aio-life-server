@@ -133,7 +133,7 @@ public class WardrobeController {
         return ApiResponse.success();
     }
 
-    @Operation(summary = "调整衣物顺序", description = "在同一固定状态内相对目标移动，返回本人全部有效记录的有序 ID。")
+    @Operation(summary = "调整衣物顺序", description = "跨组移动时同步固定到首页或取消固定。无目标记录时按 isPinned 指定组，after 为 true 放组尾，否则放组首。返回本人全部有效记录的有序 ID。")
     @PutMapping("/items/order")
     public ApiResponse<List<String>> move(@CurrentUserId String userId, @Valid @RequestBody ItemMoveReq request) {
         return ApiResponse.success(wardrobeItemService.move(IdCodec.decode(userId), request));

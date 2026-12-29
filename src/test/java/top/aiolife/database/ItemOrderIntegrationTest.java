@@ -85,7 +85,12 @@ class ItemOrderIntegrationTest {
         jdbc.execute("INSERT INTO device(id,user_id,name,purchase_date) VALUES (5,8,'新增1','2026-01-01'),(6,8,'新增2',NULL)");
         assertEquals(List.of(1L, 6L, 5L, 9007199254740993L, 2L, 3L),
                 devices.pageForUser(8, null, 1, 20).getItems().stream().map(DeviceEntity::getId).toList());
-        assertThrows(IllegalArgumentException.class, () -> devices.move(8, new ItemMoveReq(2L, 1L, true)));
+        assertEquals(List.of("1", "2", "6", "5", "9007199254740993", "3"),
+                devices.move(8, new ItemMoveReq(2L, 1L, true, 1)));
+        assertEquals(1, devices.getOwnedOrNull(8, 2).getIsPinned());
+        devices.move(8, new ItemMoveReq(2L, 6L, false, 0));
+        assertEquals(0, devices.getOwnedOrNull(8, 2).getIsPinned());
+        assertEquals(1, devices.getOwnedOrNull(8, 1).getIsPinned());
     }
 
     @Test void 衣物按创建时间初始化且临时排序不改保存顺序() {
@@ -96,15 +101,18 @@ class ItemOrderIntegrationTest {
                 """);
         var query = new WardrobeItemQuery();
         assertEquals(List.of(2L, 1L, 3L, 4L), wardrobe.listItems(8L, query).getItems().stream().map(WardrobeItemVO::getId).toList());
-        assertEquals(List.of("1", "2", "3", "4"), wardrobe.move(8, new ItemMoveReq(2L, 1L, true)));
-        wardrobe.move(8, new ItemMoveReq(3L, 4L, true));
+        assertEquals(List.of("1", "2", "3", "4"), wardrobe.move(8, new ItemMoveReq(2L, 1L, true, null)));
+        wardrobe.move(8, new ItemMoveReq(3L, 4L, true, null));
         query.setSort(WardrobeSort.RATING_DESC);
         assertEquals(List.of(1L, 2L, 3L, 4L), wardrobe.listItems(8L, query).getItems().stream().map(WardrobeItemVO::getId).toList());
         query.setSort(null);
         query.setPage(2);
         query.setPageSize(2);
         assertEquals(List.of(4L, 3L), wardrobe.listItems(8L, query).getItems().stream().map(WardrobeItemVO::getId).toList());
-        assertThrows(IllegalArgumentException.class, () -> wardrobe.move(8, new ItemMoveReq(1L, 3L, false)));
+        assertEquals(List.of("2", "4", "1", "3"), wardrobe.move(8, new ItemMoveReq(1L, 3L, false, 0)));
+        assertEquals(0, wardrobe.getItem(1L, 8L).getIsPinned());
+        assertEquals(List.of("1", "2", "4", "3"), wardrobe.move(8, new ItemMoveReq(1L, 2L, false, 1)));
+        assertEquals(1, wardrobe.getItem(1L, 8L).getIsPinned());
     }
 
     @Test void 订阅默认分组区分终生和过期且拖动后日期不再改变位置() {
@@ -115,11 +123,39 @@ class ItemOrderIntegrationTest {
                   (5,8,'即将到期','month',CURRENT_DATE,0)
                 """);
         assertEquals(List.of(4L, 5L, 3L, 2L, 1L), members.listVOs(8).stream().map(MembershipVO::getId).toList());
-        assertEquals(List.of("4", "1", "5", "3", "2"), members.move(8, new ItemMoveReq(1L, 5L, false)));
+        assertEquals(List.of("4", "1", "5", "3", "2"), members.move(8, new ItemMoveReq(1L, 5L, false, null)));
         jdbc.execute("UPDATE membership_record SET expiry_date = CURRENT_DATE+60 WHERE id = 5");
         jdbc.execute("INSERT INTO membership_record(id,user_id,name,expiry_date) VALUES (6,8,'新增',CURRENT_DATE+90)");
         assertEquals(List.of(4L, 6L, 1L, 5L, 3L, 2L), members.listVOs(8).stream().map(MembershipVO::getId).toList());
-        assertThrows(IllegalArgumentException.class, () -> members.move(8, new ItemMoveReq(4L, 2L, false)));
+        assertEquals(List.of("6", "1", "5", "3", "4", "2"), members.move(8, new ItemMoveReq(4L, 2L, false, 0)));
+        assertEquals(0, members.getOwned(8, 4L).getIsPinned());
+    }
+
+    @Test void 订阅固定组内互换与边界跨组移动不丢失状态() {
+        jdbc.execute("""
+                INSERT INTO membership_record(id,user_id,name,expiry_date,is_pinned) VALUES
+                (1,8,'甲',CURRENT_DATE+1,1),(2,8,'乙',CURRENT_DATE+2,1),(3,8,'丙',CURRENT_DATE+3,1),
+                (4,8,'丁',CURRENT_DATE+4,0),(5,9,'他人',CURRENT_DATE,1)
+                """);
+        var ids = List.of("3", "1", "2", "4");
+        assertEquals(ids, members.move(8, new ItemMoveReq(3L, 1L, false, 1)));
+        assertEquals(ids, members.move(8, new ItemMoveReq(4L, 2L, true, 1)));
+        assertEquals(1, members.getOwned(8, 4L).getIsPinned());
+        assertEquals(ids, members.move(8, new ItemMoveReq(4L, null, false, 0)));
+        assertEquals(0, members.getOwned(8, 4L).getIsPinned());
+        assertEquals(ids, members.move(8, new ItemMoveReq(2L, 4L, false, 0)));
+        assertEquals(List.of(1, 1, 0, 0), members.listVOs(8).stream().map(MembershipVO::getIsPinned).toList());
+        assertThrows(IllegalArgumentException.class, () -> members.move(8, new ItemMoveReq(2L, 4L, true, 1)));
+        assertThrows(IllegalArgumentException.class, () -> members.move(8, new ItemMoveReq(2L, 5L, false, 1)));
+        assertThrows(IllegalArgumentException.class, () -> members.move(8, new ItemMoveReq(2L, null, true, null)));
+    }
+
+    @Test void 空的固定分组可以拖入唯一订阅也可以再拖出() {
+        jdbc.execute("INSERT INTO membership_record(id,user_id,name,expiry_date) VALUES(1,8,'单条',CURRENT_DATE)");
+        assertEquals(List.of("1"), members.move(8, new ItemMoveReq(1L, null, true, 1)));
+        assertEquals(1, members.getOwned(8, 1L).getIsPinned());
+        assertEquals(List.of("1"), members.move(8, new ItemMoveReq(1L, null, false, 0)));
+        assertEquals(0, members.getOwned(8, 1L).getIsPinned());
     }
 
     @Test
@@ -133,11 +169,11 @@ class ItemOrderIntegrationTest {
         try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(() -> {
                 start.await(5, TimeUnit.SECONDS);
-                return household.move(93, new ItemMoveReq(1501L, 1500L, true));
+                return household.move(93, new ItemMoveReq(1501L, 1500L, true, null));
             });
             var last = pool.submit(() -> {
                 start.await(5, TimeUnit.SECONDS);
-                return household.move(93, new ItemMoveReq(1001L, 1002L, false));
+                return household.move(93, new ItemMoveReq(1001L, 1002L, false, null));
             });
             assertEquals(501, first.get(10, TimeUnit.SECONDS).size());
             assertEquals(501, last.get(10, TimeUnit.SECONDS).size());
@@ -155,10 +191,12 @@ class ItemOrderIntegrationTest {
                 INSERT INTO household_item(id,user_id,name,status,is_deleted) VALUES
                   (1,8,'牙膏',0,0),(2,8,'纸巾',1,0),(3,8,'抽纸',1,0),(4,8,'已删',1,1),(5,9,'他人',1,0)
                 """);
-        assertThrows(IllegalArgumentException.class, () -> household.move(8, new ItemMoveReq(4L, 2L, false)));
-        assertThrows(IllegalArgumentException.class, () -> household.move(8, new ItemMoveReq(2L, 5L, false)));
-        assertThrows(IllegalArgumentException.class, () -> household.move(8, new ItemMoveReq(2L, 2L, true)));
-        assertEquals(List.of("1", "3", "2"), household.move(8, new ItemMoveReq(1L, 3L, false)));
+        assertThrows(IllegalArgumentException.class, () -> household.move(8, new ItemMoveReq(4L, 2L, false, null)));
+        assertThrows(IllegalArgumentException.class, () -> household.move(8, new ItemMoveReq(2L, 5L, false, null)));
+        assertThrows(IllegalArgumentException.class, () -> household.move(8, new ItemMoveReq(2L, 2L, true, null)));
+        assertThrows(IllegalArgumentException.class, () -> household.move(8, new ItemMoveReq(1L, 2L, false, 1)));
+        assertThrows(IllegalArgumentException.class, () -> household.move(8, new ItemMoveReq(1L, null, false, 0)));
+        assertEquals(List.of("1", "3", "2"), household.move(8, new ItemMoveReq(1L, 3L, false, null)));
         var query = new CommonQuery<HouseholdQuery>();
         assertEquals(List.of(1L, 3L, 2L), household.page(8, query).getItems().stream().map(HouseholdItemVO::getId).toList());
         assertEquals(0, jdbc.queryForObject("SELECT SUM(sort_order) FROM household_item WHERE id IN (4,5)", Integer.class));

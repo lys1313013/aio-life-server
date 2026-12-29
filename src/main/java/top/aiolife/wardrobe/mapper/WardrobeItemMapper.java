@@ -34,7 +34,7 @@ public interface WardrobeItemMapper extends BaseMapper<WardrobeItemEntity> {
             """)
     List<ItemOrder.Row> lockOrder(@Param("userId") long userId);
 
-    @Update("<script>UPDATE wardrobe_item" + ItemOrderSql.UPDATE)
+    @Update("<script>UPDATE wardrobe_item" + ItemOrderSql.UPDATE_WITH_PIN)
     int updateOrder(@Param("userId") long userId, @Param("changes") List<ItemOrder.Change> changes);
 
 

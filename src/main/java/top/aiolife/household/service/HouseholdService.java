@@ -186,6 +186,9 @@ public class HouseholdService {
 
     @Transactional(rollbackFor = Exception.class)
     public List<String> move(long userId, ItemMoveReq request) {
+        if (request.targetId() == null || request.isPinned() != null) {
+            throw new IllegalArgumentException("生活用品须指定目标记录，不支持固定分组");
+        }
         return ItemOrder.move(items.lockOrder(userId), request,
                 changes -> items.updateOrder(userId, changes));
     }
