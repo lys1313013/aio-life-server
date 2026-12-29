@@ -41,7 +41,7 @@ public class RelationshipServiceImpl implements IRelationshipService {
             );
 
             if (!sourceCheck.hasNext() || !targetCheck.hasNext()) {
-                throw new RuntimeException("Source or target person not found");
+                throw new IllegalArgumentException("关联的人物不存在或无权操作");
             }
 
             // 创建关系
