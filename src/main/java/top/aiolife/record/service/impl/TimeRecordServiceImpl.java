@@ -371,7 +371,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         entity.setUpdateTime(LocalDateTime.now());
         entity.setIsDeleted(0);
 
-        calculateDuration(entity);
+        TimeRecordIntervals.calculateDuration(entity);
 
         if (!this.save(entity)) {
             throw new IllegalStateException("保存时间记录失败");
@@ -453,7 +453,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         if (entity.getEndMinute() == null) {
             entity.setEndMinute(existing.getEndMinute());
         }
-        calculateDuration(entity);
+        TimeRecordIntervals.calculateDuration(entity);
 
         var wrapper = new LambdaUpdateWrapper<TimeRecordEntity>()
                 .eq(TimeRecordEntity::getId, existing.getId())
@@ -533,22 +533,6 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         if (!exists) {
             throw new IllegalArgumentException("关联记录不存在或无权限");
         }
-    }
-
-    /** 分钟采用闭区间；时长只由有效起止时间计算，不能由请求独立写入。 */
-    private void calculateDuration(TimeRecordEntity entity) {
-        Integer start = entity.getStartMinute();
-        Integer end = entity.getEndMinute();
-        if (start == null || end == null) {
-            throw new IllegalArgumentException("开始时间和结束时间不能为空");
-        }
-        if (start < 0 || start > 1439 || end < 0 || end > 1439) {
-            throw new IllegalArgumentException("开始时间和结束时间必须在 0 到 1439 之间");
-        }
-        if (end < start) {
-            throw new IllegalArgumentException("结束时间不能早于开始时间");
-        }
-        entity.setDurationMinutes(end - start + 1);
     }
 
     /** 全量替换时跳过无效项会误删对应旧明细，必须在写入前拒绝整次请求。 */
@@ -827,52 +811,6 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
      * @return 推荐时间块；当天没有剩余分钟时返回 null
      */
     public TimeRecordEntity calculateRecommendNext(List<TimeRecordEntity> records, LocalDate targetDate) {
-        records.sort(Comparator.comparingInt(TimeRecordEntity::getStartMinute));
-
-        boolean isToday = LocalDate.now().equals(targetDate);
-        int lastEndTime = -1;
-        int startTime = 0;
-        int endTime = 0;
-        boolean foundGap = false;
-
-        for (TimeRecordEntity record : records) {
-            if (record.getStartMinute() > lastEndTime + 1) {
-                startTime = lastEndTime + 1;
-                endTime = record.getStartMinute() - 1;
-                foundGap = true;
-                break;
-            }
-            lastEndTime = Math.max(lastEndTime, record.getEndMinute());
-        }
-
-        if (!foundGap) {
-            startTime = lastEndTime + 1;
-            if (startTime > 1439) {
-                return null;
-            }
-            if (isToday) {
-                LocalDateTime now = LocalDateTime.now();
-                endTime = now.getHour() * 60 + now.getMinute();
-            } else {
-                endTime = startTime + 29;
-            }
-        }
-
-        if (endTime < startTime) {
-            endTime = startTime;
-        }
-
-        // 限制最大值为 1439 (23:59)
-        if (endTime > 1439) {
-            endTime = 1439;
-        }
-
-        TimeRecordEntity result = new TimeRecordEntity();
-        result.setStartMinute(startTime);
-        result.setEndMinute(endTime);
-        result.setDate(targetDate);
-        result.setDurationMinutes(endTime - startTime + 1);
-
-        return result;
+        return TimeRecordIntervals.recommend(records, targetDate, LocalDateTime.now());
     }
 }
