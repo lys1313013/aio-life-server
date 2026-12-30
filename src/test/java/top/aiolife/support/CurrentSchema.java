@@ -42,7 +42,21 @@ public final class CurrentSchema {
                 String version = filename.substring(1, filename.indexOf("__"));
                 if (version.compareTo(CONSOLIDATED_THROUGH) > 0) {
                     String migration = Files.readString(path);
-                    transaction.executeWithoutResult(status -> jdbc.execute(migration));
+                    transaction.executeWithoutResult(status -> {
+                        // 测试基线只含 DDL，补齐菜单移除脚本校验的两条种子，迁移后恢复空目录。
+                        boolean removeMenu = version.equals("20261230_02");
+                        if (removeMenu) {
+                            jdbc.execute("""
+                                    INSERT INTO sys_menu(id, parent_id, name, path, component, roles) VALUES
+                                      (1900, NULL, 'System', '/system', 'BasicLayout', 'admin'),
+                                      (1903, 1900, 'UserDictAdmin', '/system/user-dict', 'system/user-dict/index', 'admin')
+                                    """);
+                        }
+                        jdbc.execute(migration);
+                        if (removeMenu) {
+                            jdbc.update("DELETE FROM sys_menu WHERE id = 1900");
+                        }
+                    });
                 }
             }
         }
