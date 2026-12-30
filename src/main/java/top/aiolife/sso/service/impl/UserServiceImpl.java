@@ -295,7 +295,7 @@ public class UserServiceImpl implements IUserService {
             wrapper.and(where -> IlikeQuery.anyOf(
                     where, keyword.trim(), UserEntity::getUsername, UserEntity::getNickname, UserEntity::getEmail));
         }
-        wrapper.orderByDesc(UserEntity::getCreateTime);
+        wrapper.orderByDesc(UserEntity::getCreateTime, UserEntity::getId);
         userMapper.selectPage(page, wrapper);
 
         Map<Long, LocalDateTime> redisLastActiveMap = buildRedisLastActiveMap(page.getRecords());

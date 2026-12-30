@@ -108,6 +108,17 @@ class UserAvatarPersistenceTest {
     }
 
     @Test
+    void 同一时间创建的用户按主键倒序显示() {
+        jdbc.update("INSERT INTO sys_user(id,nickname) VALUES(43,'other')");
+        jdbc.update("UPDATE sys_user SET create_time='2026-01-01 00:00:00'");
+        try (var ignored = mockStatic(StpUtil.class)) {
+            var rows = users.getUserList(new CommonQuery<>()).getItems();
+            assertEquals(43L, rows.getFirst().getId());
+            assertEquals(42L, rows.getLast().getId());
+        }
+    }
+
+    @Test
     void 仅更新头像也能保存且两个查询接口返回ID与URL() {
         tx.executeWithoutResult(s -> users.updateUser(update(), avatar(ID)));
         assertEquals(ID, saved());

@@ -29,6 +29,24 @@ import static top.aiolife.support.MockMatchers.anyWrapper;
 class MessagePaginationTest {
 
     @Test
+    void 管理员消息按时间及唯一主键降序分页() {
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), "admin-message-pagination"),
+                MessageEntity.class);
+        MessageMapper mapper = mock(MessageMapper.class);
+        var service = new MessageServiceImpl(mock(MinioUtil.class));
+        ReflectionTestUtils.setField(service, "baseMapper", mapper);
+        when(mapper.selectPage(anyPage(), anyWrapper())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.adminPage(1, 20, 123L);
+
+        ArgumentCaptor<Wrapper<MessageEntity>> query = ArgumentCaptor.captor();
+        verify(mapper).selectPage(anyPage(), query.capture());
+        String sql = query.getValue().getSqlSegment().replace(" ", "");
+        assertTrue(sql.endsWith("ORDERBYcreate_timeDESCNULLSLAST,idDESCNULLSLAST"), sql);
+    }
+
+    @Test
     void 未读分页只查询当前用户接收的未读消息() {
         TableInfoHelper.initTableInfo(
                 new MapperBuilderAssistant(new MybatisConfiguration(), "message-pagination"), MessageEntity.class);

@@ -120,7 +120,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, MessageEntity
         // 未读通知仅统计本人收到的消息，其他筛选同时保留本人发出的消息。
         var wrapper = Boolean.FALSE.equals(isRead) ? receivedMessages(userId) : visibleMessages(userId);
         wrapper.eq(isRead != null, MessageEntity::getIsRead, isRead);
-        return QueryOrder.descNullsLast(wrapper, MessageEntity::getCreateTime).orderByDesc(MessageEntity::getId);
+        return QueryOrder.descNullsLast(wrapper, MessageEntity::getCreateTime, MessageEntity::getId);
     }
 
     @Override
@@ -168,13 +168,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, MessageEntity
 
     @Override
     public IPage<MessageEntity> adminList(Long current, Long size, Long userId) {
-        Page<MessageEntity> page = new Page<>(current, size);
-        LambdaQueryWrapper<MessageEntity> wrapper = new LambdaQueryWrapper<>();
-        if (userId != null) {
-            // 管理员查询时，查询该用户参与的所有消息（发送或接收）
-            wrapper.and(w -> w.eq(MessageEntity::getReceiverId, userId).or().eq(MessageEntity::getSenderId, userId));
-        }
-        return this.page(page, QueryOrder.descNullsLast(wrapper, MessageEntity::getCreateTime));
+        return this.page(new Page<>(current, size), adminQuery(userId));
     }
 
     @Override
@@ -196,7 +190,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, MessageEntity
         if (userId != null) {
             wrapper.and(w -> w.eq(MessageEntity::getReceiverId, userId).or().eq(MessageEntity::getSenderId, userId));
         }
-        return QueryOrder.descNullsLast(wrapper, MessageEntity::getCreateTime);
+        return QueryOrder.descNullsLast(wrapper, MessageEntity::getCreateTime, MessageEntity::getId);
     }
 
     @Override
