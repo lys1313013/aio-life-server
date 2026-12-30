@@ -2,7 +2,6 @@ package top.aiolife.record.service.impl;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
@@ -27,8 +26,8 @@ final class TimeRecordIntervals {
         entity.setDurationMinutes(end - start + 1);
     }
 
-    static TimeRecordEntity recommend(List<TimeRecordEntity> input, LocalDate targetDate, LocalDateTime now) {
-        var records = new ArrayList<>(input);
+    /** 原地排序响应中的占用时段，调用方传入独立于日列表缓存的可变列表。 */
+    static TimeRecordEntity recommend(List<TimeRecordEntity> records, LocalDate targetDate, LocalDateTime now) {
         records.sort(Comparator.comparingInt(TimeRecordEntity::getStartMinute));
 
         boolean isToday = now.toLocalDate().equals(targetDate);
