@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static top.aiolife.support.AttachmentTestFixtures.key;
 
 /** 在独立 H2 中执行真实 Mapper SQL 和事务，不连接用户数据库或 MinIO。 */
 class HonorAttachmentPersistenceTest {
@@ -97,9 +98,12 @@ class HonorAttachmentPersistenceTest {
     @Test
     void update_部分删除后重新查询只返回保留附件() {
         save(List.of("second"));
-        assertEquals(List.of("second"), attachmentIds());
+        assertEquals(List.of(key("second")), attachmentIds());
         assertNull(bizId("first"));
-        assertEquals(0, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE id = 'first'", Integer.class));
+        assertEquals(
+                0,
+                jdbc.queryForObject(
+                        "SELECT is_deleted FROM attachment WHERE file_key = ?", Integer.class, key("first")));
     }
 
     @Test
@@ -114,14 +118,14 @@ class HonorAttachmentPersistenceTest {
     @Test
     void update_未传附件字段保留原有关联() {
         save(null);
-        assertEquals(List.of("first", "second"), attachmentIds());
+        assertEquals(expectedKeys("first", "second"), attachmentIds());
     }
 
     @Test
     void update_替换时解绑旧附件并绑定新上传附件() {
         addFile("new", 1L, "honor_record", null);
         save(List.of("second", "new"));
-        assertEquals(List.of("new", "second"), attachmentIds());
+        assertEquals(expectedKeys("new", "second"), attachmentIds());
         assertNull(bizId("first"));
         assertEquals(100L, bizId("new"));
     }
@@ -132,7 +136,7 @@ class HonorAttachmentPersistenceTest {
         addFile("other-user", 2L, "honor_record", 100L);
         addFile("other-type", 1L, "device", 100L);
         addFile("deleted", 1L, "honor_record", 100L);
-        jdbc.update("UPDATE attachment SET is_deleted = 1 WHERE id = 'deleted'");
+        jdbc.update("UPDATE attachment SET is_deleted = 1 WHERE file_key = ?", key("deleted"));
         save(List.of());
         assertNull(bizId("first"));
         assertEquals(101L, bizId("other-honor"));
@@ -153,7 +157,7 @@ class HonorAttachmentPersistenceTest {
     void update_绑定失败时回滚荣誉修改和附件解绑() {
         addFile("bank-cover", 1L, "bank_card_face", null);
         assertThrows(IllegalArgumentException.class, () -> save(List.of("bank-cover")));
-        assertEquals(List.of("first", "second"), attachmentIds());
+        assertEquals(expectedKeys("first", "second"), attachmentIds());
         assertEquals("原始荣誉", jdbc.queryForObject("SELECT title FROM honor_record WHERE id = 100", String.class));
     }
 
@@ -168,7 +172,7 @@ class HonorAttachmentPersistenceTest {
         assertNull(result.getCategoryId());
         assertEquals(0, result.getIsPublic());
         assertEquals("原始荣誉", result.getTitle());
-        assertEquals(List.of("first", "second"), attachmentIds());
+        assertEquals(expectedKeys("first", "second"), attachmentIds());
     }
 
     private void save(List<String> fileIds) {
@@ -188,23 +192,25 @@ class HonorAttachmentPersistenceTest {
                         .getCode());
     }
 
+    private List<String> expectedKeys(String first, String second) {
+        return List.of(key(first), key(second)).stream().sorted().toList();
+    }
+
     private List<String> attachmentIds() {
         return controller.getHonorRecord("1", "100").getData().getFiles().stream()
-                .map(file ->
-                        jdbc.queryForObject("SELECT id FROM attachment WHERE file_key=?", String.class, file.getId()))
+                .map(file -> file.getId())
                 .sorted()
                 .toList();
     }
 
     private Long bizId(String fileId) {
-        return jdbc.queryForObject("SELECT biz_id FROM attachment WHERE id = ?", Long.class, fileId);
+        return jdbc.queryForObject("SELECT biz_id FROM attachment WHERE file_key = ?", Long.class, key(fileId));
     }
 
     private void addFile(String id, Long userId, String bizType, Long bizId) {
         jdbc.update(
-                "INSERT INTO attachment (id, file_key, create_user, user_id, biz_type, biz_id) VALUES (?, ?, ?, ?, ?, ?)",
-                id,
-                top.aiolife.support.AttachmentTestFixtures.key(id),
+                "INSERT INTO attachment (file_key, create_user, user_id, biz_type, biz_id) VALUES (?, ?, ?, ?, ?)",
+                key(id),
                 userId,
                 userId,
                 bizType,

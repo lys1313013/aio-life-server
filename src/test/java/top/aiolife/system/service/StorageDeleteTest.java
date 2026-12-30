@@ -63,7 +63,7 @@ class StorageDeleteTest {
         jdbc.update("UPDATE storage_object SET object_key=? WHERE id=11", name);
         jdbc.update(
                 "INSERT INTO attachment(id,file_key,file_name,user_id,biz_type,biz_id,is_deleted) VALUES(?,?,?,?,?,?,?)",
-                "file-reference",
+                987654321012345678L,
                 "11111111-1111-4111-8111-111111111111",
                 name,
                 owner,
@@ -78,7 +78,7 @@ class StorageDeleteTest {
         var error = assertThrows(ResponseStatusException.class, () -> service.delete("7/honor/a.jpg"));
         assertEquals(409, error.getStatusCode().value());
         assertTrue(error.getReason().contains("11111111-1111-4111-8111-111111111111"));
-        assertFalse(error.getReason().contains("file-reference"));
+        assertFalse(error.getReason().contains("987654321012345678"));
         verifyNoInteractions(minio);
     }
 

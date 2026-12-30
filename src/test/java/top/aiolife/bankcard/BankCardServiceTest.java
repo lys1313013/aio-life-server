@@ -151,8 +151,7 @@ class BankCardServiceTest {
 
     void file(String id, long userId) {
         jdbc.update(
-                "INSERT INTO attachment(id,file_key,biz_type,user_id,create_user) VALUES(?,?,?,?,?)",
-                "internal-" + id.hashCode(),
+                "INSERT INTO attachment(file_key,biz_type,user_id,create_user) VALUES(?,?,?,?)",
                 id,
                 "bank_card_face",
                 userId,
@@ -518,8 +517,7 @@ class BankCardServiceTest {
 
     void templateFile(String id, long userId) {
         jdbc.update(
-                "INSERT INTO attachment(id,file_key,biz_type,user_id,create_user) VALUES(?,?,?,?,?)",
-                "internal-" + id.hashCode(),
+                "INSERT INTO attachment(file_key,biz_type,user_id,create_user) VALUES(?,?,?,?)",
                 id,
                 BankCardCoverTemplateService.FILE_TYPE,
                 null,
