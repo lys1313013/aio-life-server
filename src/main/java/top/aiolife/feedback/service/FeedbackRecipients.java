@@ -31,8 +31,11 @@ public class FeedbackRecipients {
 
     /** 过滤已失效的选项，避免客户端保存时再次提交已无法选择的账号。 */
     public String visibleValue(String value) {
-        if (value == null) return null;
-        return json.writeValueAsString(eligible(value).stream().map(user -> user.getId().toString()).toList());
+        if (value == null) {
+            return null;
+        }
+        return json.writeValueAsString(
+                eligible(value).stream().map(user -> user.getId().toString()).toList());
     }
 
     public List<UserEntity> current() {
@@ -53,10 +56,14 @@ public class FeedbackRecipients {
     }
 
     private List<Long> parse(String value) {
-        if (value == null) return List.of();
+        if (value == null) {
+            return List.of();
+        }
         try {
             var array = json.readTree(value);
-            if (array == null || !array.isArray()) throw new IllegalArgumentException("接收人必须为数组");
+            if (array == null || !array.isArray()) {
+                throw new IllegalArgumentException("接收人必须为数组");
+            }
             var ids = new LinkedHashSet<Long>();
             for (var item : array) {
                 if (!item.isString() || !item.asString().matches("[1-9][0-9]{0,18}")) {

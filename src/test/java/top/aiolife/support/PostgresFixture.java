@@ -50,8 +50,8 @@ public final class PostgresFixture {
     }
 
     private static DriverManagerDataSource source(String database) {
-        String url = "jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432)
-                + "/" + database + "?stringtype=unspecified";
+        String url = "jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432) + "/" + database
+                + "?stringtype=unspecified";
         return new DriverManagerDataSource(url, USER, PASSWORD);
     }
 }

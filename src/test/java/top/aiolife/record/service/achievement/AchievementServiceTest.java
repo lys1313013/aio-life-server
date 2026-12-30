@@ -69,7 +69,8 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
     @BeforeEach
     void prepare() throws Exception {
         jdbc.execute("TRUNCATE user_achievement");
-        jdbc.update("INSERT INTO sys_user(id,username,nickname,is_deleted) VALUES (51,'user51','甲',0),(52,'user52','乙',0)");
+        jdbc.update(
+                "INSERT INTO sys_user(id,username,nickname,is_deleted) VALUES (51,'user51','甲',0),(52,'user52','乙',0)");
         var config = new MybatisConfiguration();
         config.setMapUnderscoreToCamelCase(true);
         config.addMapper(UserAchievementMapper.class);
@@ -81,18 +82,24 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
         AchievementCatalog.all().forEach(badge -> visible.addAll(badge.menuPaths()));
         when(menus.accessibleMenus(anyLong())).thenReturn(visible);
         when(github.platform()).thenReturn("github");
-        when(local.evaluate(eq(51L), any())).thenReturn(Map.of(
-                "01", new AchievementProgress(3, past),
-                "02", new AchievementProgress(3, null),
-                "63", new AchievementProgress(1, past)));
-        refresh = new AchievementRefresh(List.of(local, new WardrobeAchievementSource(wardrobe),
-                        new DeviceAchievementSource(devices), github),
-                accounts, awards, redis());
+        when(local.evaluate(eq(51L), any()))
+                .thenReturn(Map.of(
+                        "01", new AchievementProgress(3, past),
+                        "02", new AchievementProgress(3, null),
+                        "63", new AchievementProgress(1, past)));
+        refresh = new AchievementRefresh(
+                List.of(local, new WardrobeAchievementSource(wardrobe), new DeviceAchievementSource(devices), github),
+                accounts,
+                awards,
+                redis());
         controller = new AchievementController(new AchievementService(access, refresh, awards));
     }
 
-    @AfterEach void stopWorkers() {
-        if (refresh != null) refresh.close();
+    @AfterEach
+    void stopWorkers() {
+        if (refresh != null) {
+            refresh.close();
+        }
     }
 
     private RedisUtil redis() {
@@ -100,7 +107,8 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
         Map<String, String> keys = new ConcurrentHashMap<>();
         when(redis.setIfAbsent(anyString(), anyString(), anyLong(), any()))
                 .thenAnswer(c -> keys.putIfAbsent(c.getArgument(0), c.getArgument(1)) == null);
-        doAnswer(c -> keys.put(c.getArgument(0), c.getArgument(1))).when(redis)
+        doAnswer(c -> keys.put(c.getArgument(0), c.getArgument(1)))
+                .when(redis)
                 .set(anyString(), anyString(), anyLong(), any());
         when(redis.unlock(anyString(), anyString())).thenAnswer(c -> keys.remove(c.getArgument(0), c.getArgument(1)));
         doAnswer(c -> keys.remove(c.getArgument(0))).when(redis).delete(anyString());
@@ -113,10 +121,14 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
     }
 
     private static AchievementItemVO item(AchievementOverviewVO view, String code) {
-        return view.items().stream().filter(it -> code.equals(it.code())).findFirst().orElseThrow();
+        return view.items().stream()
+                .filter(it -> code.equals(it.code()))
+                .findFirst()
+                .orElseThrow();
     }
 
-    @Test void wear_拒绝未获得与不可见徽章且不向其他账号或锁定来源回显() {
+    @Test
+    void wear_拒绝未获得与不可见徽章且不向其他账号或锁定来源回显() {
         var request = new AchievementWearReq();
         request.setWorn(true);
         controller.refresh("51");
@@ -136,7 +148,8 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
         assertThrows(IllegalArgumentException.class, () -> controller.wear("51", "01", request));
     }
 
-    @Test void refresh_首次授予过滤隐藏条件并维持已读和账号隔离() {
+    @Test
+    void refresh_首次授予过滤隐藏条件并维持已读和账号隔离() {
         var before = controller.overview("51").getData();
         assertEquals(168, before.items().size());
         assertEquals("", item(before, "63").condition());
@@ -166,9 +179,9 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
         assertThrows(IllegalArgumentException.class, () -> controller.seen("51", mark));
     }
 
-    @Test void refresh_衣橱锁定或无菜单权限不查询衣物且解锁后可整批已读() {
-        when(locks.blockedMenus(eq(51L), anySet(), anyBoolean()))
-                .thenReturn(Map.of("/wardrobe", "/wardrobe"));
+    @Test
+    void refresh_衣橱锁定或无菜单权限不查询衣物且解锁后可整批已读() {
+        when(locks.blockedMenus(eq(51L), anySet(), anyBoolean())).thenReturn(Map.of("/wardrobe", "/wardrobe"));
         var locked = controller.refresh("51").getData();
         assertEquals("/wardrobe", item(locked, "151").lockedMenuPath());
         assertNull(item(locked, "159").current());
@@ -188,7 +201,8 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
         assertFalse(item(controller.overview("51").getData(), "01").unread());
     }
 
-    @Test void refresh_设备锁定或无权限不读取设备且不影响衣橱() {
+    @Test
+    void refresh_设备锁定或无权限不读取设备且不影响衣橱() {
         when(locks.blockedMenus(eq(51L), anySet(), anyBoolean()))
                 .thenReturn(Map.of("/my-hub/device", "/my-hub/device"));
         var locked = controller.refresh("51").getData();
@@ -201,16 +215,16 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
         verify(devices, never()).devices(anyLong(), any());
     }
 
-    @Test void overview_授权变化后跨模块和已获快照同样脱敏() {
+    @Test
+    void overview_授权变化后跨模块和已获快照同样脱敏() {
         controller.refresh("51");
         when(locks.blockedMenus(eq(51L), anySet(), anyBoolean()))
                 .thenReturn(Map.of("/time/dashboard", "/time/dashboard"));
         var cross = item(controller.overview("51").getData(), "58");
         assertEquals("/time/dashboard", cross.lockedMenuPath());
-        assertTrue(cross.menuPaths().containsAll(List.of("/time/dashboard", "/time/my-categories",
-                "/my-hub/exercise/category-config")));
-        when(locks.blockedMenus(eq(51L), anySet(), anyBoolean()))
-                .thenReturn(Map.of("/record/read", "/record/read"));
+        assertTrue(cross.menuPaths()
+                .containsAll(List.of("/time/dashboard", "/time/my-categories", "/my-hub/exercise/category-config")));
+        when(locks.blockedMenus(eq(51L), anySet(), anyBoolean())).thenReturn(Map.of("/record/read", "/record/read"));
         var view = controller.overview("51").getData();
         assertFalse(item(view, "01").unlocked());
         assertNull(item(view, "01").unlockedOn());
@@ -229,41 +243,48 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
         assertThrows(ResponseStatusException.class, () -> controller.overview("51"));
     }
 
-    @Test void start_重复触发去重并丢弃途中换绑的响应() throws Exception {
-        when(accounts.keys(51)).thenReturn(Map.of("github","old"));
+    @Test
+    void start_重复触发去重并丢弃途中换绑的响应() throws Exception {
+        when(accounts.keys(51)).thenReturn(Map.of("github", "old"));
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         when(github.evaluate(eq(51L), any())).thenAnswer(c -> {
             started.countDown();
             assertTrue(release.await(5, TimeUnit.SECONDS));
-            return Map.of("75",new AchievementProgress(1, past));
+            return Map.of("75", new AchievementProgress(1, past));
         });
         var scope = access.resolve(51, true);
         var work = refresh.start(scope);
         assertTrue(started.await(5, TimeUnit.SECONDS));
         assertTrue(controller.refresh("51").getData().refreshing());
-        when(accounts.keys(51)).thenReturn(Map.of("github","new"));
+        when(accounts.keys(51)).thenReturn(Map.of("github", "new"));
         release.countDown();
         assertTrue(work.get(5, TimeUnit.SECONDS));
-        assertFalse(item(controller.overview("51").getData(),"75").unlocked());
+        assertFalse(item(controller.overview("51").getData(), "75").unlocked());
         assertTrue(awards.findByUser(51).stream().noneMatch(a -> "75".equals(a.getBadgeCode())));
         verify(github, times(1)).evaluate(eq(51L), any());
     }
 
-    @Test void start_账号切换隔离未获进度且旧徽章永久保留() {
-        when(accounts.keys(51)).thenReturn(Map.of("github","old"));
-        when(github.evaluate(eq(51L), any())).thenReturn(Map.of(
-                "75", new AchievementProgress(2, null, past),
-                "76", new AchievementProgress(2, null, past)));
+    @Test
+    void start_账号切换隔离未获进度且旧徽章永久保留() {
+        when(accounts.keys(51)).thenReturn(Map.of("github", "old"));
+        when(github.evaluate(eq(51L), any()))
+                .thenReturn(Map.of(
+                        "75", new AchievementProgress(2, null, past),
+                        "76", new AchievementProgress(2, null, past)));
         assertTrue(refresh.start(access.resolve(51, true)).join());
         var view = controller.overview("51").getData();
         assertEquals(2, item(view, "76").current());
         assertEquals(past, item(view, "76").trackingSince());
         assertTrue(item(view, "75").unlocked());
-        var awardedOn = awards.findByUser(51).stream().filter(row -> "75".equals(row.getBadgeCode()))
-                .findFirst().orElseThrow().getUnlockedAt().toLocalDate();
+        var awardedOn = awards.findByUser(51).stream()
+                .filter(row -> "75".equals(row.getBadgeCode()))
+                .findFirst()
+                .orElseThrow()
+                .getUnlockedAt()
+                .toLocalDate();
         assertEquals(awardedOn, item(view, "75").unlockedOn());
-        when(accounts.keys(51)).thenReturn(Map.of("github","new"));
+        when(accounts.keys(51)).thenReturn(Map.of("github", "new"));
         view = controller.overview("51").getData();
         assertTrue(item(view, "75").unlocked());
         assertEquals(awardedOn, item(view, "75").unlockedOn());
@@ -271,8 +292,9 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
         assertNull(item(view, "76").trackingSince());
     }
 
-    @Test void refreshAll_异常不影响其他用户和来源且不会向前端返回外部错误详情() {
-        when(accounts.keys(51)).thenReturn(Map.of("github","old"));
+    @Test
+    void refreshAll_异常不影响其他用户和来源且不会向前端返回外部错误详情() {
+        when(accounts.keys(51)).thenReturn(Map.of("github", "old"));
         when(github.evaluate(eq(51L), any())).thenThrow(new IllegalStateException("sensitive"));
         when(local.evaluate(eq(52L), any())).thenReturn(Map.of("01", new AchievementProgress(1, past)));
         var job = new AchievementJob(awards, access, refresh);
@@ -281,11 +303,13 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
         assertEquals(List.of("github"), view.failedSources());
         assertTrue(item(view, "01").unlocked());
         assertTrue(item(controller.overview("52").getData(), "01").unlocked());
-        when(locks.blockedMenus(eq(51L), anySet(), eq(false))).thenReturn(Map.of("/profile/achievement", "/profile/achievement"));
+        when(locks.blockedMenus(eq(51L), anySet(), eq(false)))
+                .thenReturn(Map.of("/profile/achievement", "/profile/achievement"));
         assertNull(access.resolve(51, false));
     }
 
-    @Test void key_微信读书按连接版本隔离而同步时间不影响识别() {
+    @Test
+    void key_微信读书按连接版本隔离而同步时间不影响识别() {
         var account = new UserThirdPartyAccountEntity();
         account.setPlatform("weread");
         account.setMetaFields("{\"connectionVersion\":\"a\"}");
@@ -295,10 +319,13 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
         account.setMetaFields("{\"connectionVersion\":\"b\"}");
         assertFalse(key.equals(AchievementAccount.key(account)));
         var githubAccount = UserThirdPartyAccountEntity.builder()
-                .platform("github").platformUsername("sample").build();
+                .platform("github")
+                .platformUsername("sample")
+                .build();
         account.setMetaFields("{broken");
         var bindings = mock(IUserThirdPartyAccountService.class);
         when(bindings.listForUser(51)).thenReturn(List.of(account, githubAccount));
-        assertEquals(Map.of("github", AchievementAccount.key(githubAccount)), new AchievementAccount(bindings).keys(51));
+        assertEquals(
+                Map.of("github", AchievementAccount.key(githubAccount)), new AchievementAccount(bindings).keys(51));
     }
 }

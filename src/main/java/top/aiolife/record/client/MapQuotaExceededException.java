@@ -4,12 +4,16 @@ package top.aiolife.record.client;
 public final class MapQuotaExceededException extends MapFallbackException {
     private final int upstreamStatus;
 
-    public MapQuotaExceededException() { this(302); }
+    public MapQuotaExceededException() {
+        this(302);
+    }
 
     public MapQuotaExceededException(int upstreamStatus) {
         super("地图查询额度已用完，请稍后重试或手工选点");
         this.upstreamStatus = upstreamStatus;
     }
 
-    public int upstreamStatus() { return upstreamStatus; }
+    public int upstreamStatus() {
+        return upstreamStatus;
+    }
 }

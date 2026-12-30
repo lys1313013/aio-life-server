@@ -18,16 +18,20 @@ class ExerciseTypeMigrationIT {
     void 既有运动按原ID归组且保留个人覆盖和时迹引用_冲突回滚后重试() throws Exception {
         String password = UUID.randomUUID().toString();
         try (var db = new GenericContainer<>("postgres:18-alpine")
-                .withEnv("POSTGRES_PASSWORD", password).withExposedPorts(5432)
+                .withEnv("POSTGRES_PASSWORD", password)
+                .withExposedPorts(5432)
                 .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\n", 2))) {
             db.start();
             String url = "jdbc:postgresql://" + db.getHost() + ":" + db.getMappedPort(5432) + "/postgres";
-            var config = Flyway.configure().locations("filesystem:" + MigrationProject.root().resolve("sql/migrations"))
-                    .validateMigrationNaming(true).placeholderReplacement(false).callbacks(new MigrationGuard())
+            var config = Flyway.configure()
+                    .locations("filesystem:" + MigrationProject.root().resolve("sql/migrations"))
+                    .validateMigrationNaming(true)
+                    .placeholderReplacement(false)
+                    .callbacks(new MigrationGuard())
                     .dataSource(url, "postgres", password);
             config.target("20261225.03").load().migrate();
             try (var connection = DriverManager.getConnection(url, "postgres", password);
-                 var sql = connection.createStatement()) {
+                    var sql = connection.createStatement()) {
                 sql.execute("""
                         INSERT INTO user_dict_data (id, dict_type, dict_label, dict_value, icon, sort_order, is_enabled, extra_data)
                         SELECT 9007199254741000 + n, 'exercise_type', label, 'old', 'mdi:star', 79, 0,
@@ -46,7 +50,11 @@ class ExerciseTypeMigrationIT {
                         """);
                 var upgrade = config.target("20261226.01").load();
                 assertThrows(FlywayException.class, upgrade::migrate);
-                assertEquals(List.of(), rows(connection, "SELECT id FROM user_dict_data WHERE parent_id IS NOT NULL AND dict_type='exercise_type'"));
+                assertEquals(
+                        List.of(),
+                        rows(
+                                connection,
+                                "SELECT id FROM user_dict_data WHERE parent_id IS NOT NULL AND dict_type='exercise_type'"));
                 sql.execute("DELETE FROM user_dict_data WHERE id = 261226010000000100");
                 assertEquals(1, upgrade.migrate().migrationsExecuted);
                 assertEquals(0, upgrade.migrate().migrationsExecuted);
@@ -70,7 +78,7 @@ class ExerciseTypeMigrationIT {
                         SELECT id FROM user_dict_data WHERE id BETWEEN 9007199254741001 AND 9007199254741042
                         AND parent_id IS NOT NULL AND is_enabled=0 AND icon='mdi:star' AND sort_order=79
                         AND dict_value='old' AND extra_data @> '{"measureInMinutes":false,"custom":7}'::jsonb""").size());
-                assertEquals(List.of(List.of("晨跑","跑步","走跑与户外")), rows(connection, """
+                assertEquals(List.of(List.of("晨跑", "跑步", "走跑与户外")), rows(connection, """
                         SELECT o.dict_label, t.dict_label, p.dict_label FROM exercise_record e
                         JOIN user_dict_data t ON t.id=e.exercise_type_id JOIN user_dict_data p ON p.id=t.parent_id
                         JOIN user_dict_data o ON o.template_id=t.id AND o.parent_id IS NULL
@@ -78,7 +86,10 @@ class ExerciseTypeMigrationIT {
                 assertEquals(List.of(List.of("其他运动"), List.of("走跑与户外")), rows(connection, """
                         SELECT p.dict_label FROM user_dict_data t JOIN user_dict_data p ON t.parent_id=p.id
                         WHERE t.id IN (52,53) ORDER BY t.id"""));
-                assertEquals(1, rows(connection, "SELECT id FROM user_dict_data WHERE id=54 AND parent_id IS NULL").size());
+                assertEquals(
+                        1,
+                        rows(connection, "SELECT id FROM user_dict_data WHERE id=54 AND parent_id IS NULL")
+                                .size());
             }
         }
     }

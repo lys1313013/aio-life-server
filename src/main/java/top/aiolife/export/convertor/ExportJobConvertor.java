@@ -4,7 +4,6 @@ import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.factory.Mappers;
-
 import top.aiolife.export.api.ExportAuditController.AuditView;
 import top.aiolife.export.pojo.entity.ExportAuditEntity;
 import top.aiolife.export.pojo.entity.ExportJobEntity;

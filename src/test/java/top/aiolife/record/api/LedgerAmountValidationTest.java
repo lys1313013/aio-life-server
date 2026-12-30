@@ -21,9 +21,12 @@ class LedgerAmountValidationTest {
             Validator validator = factory.getValidator();
             for (var type : List.of(ExpenseCreateReq.class, ExpenseUpdateReq.class)) {
                 checkPrecision(validator, type, "transactionAmount", "bookkeepingAmount", "refundAmount");
-                assertTrue(validator.validateValue(type, "transactionAmount", null).isEmpty());
+                assertTrue(
+                        validator.validateValue(type, "transactionAmount", null).isEmpty());
                 assertTrue(validator.validateValue(type, "refundAmount", null).isEmpty());
-                assertTrue(validator.validateValue(type, "bookkeepingAmount", new BigDecimal("-0.01")).isEmpty());
+                assertTrue(validator
+                        .validateValue(type, "bookkeepingAmount", new BigDecimal("-0.01"))
+                        .isEmpty());
             }
             for (var type : List.of(IncomeCreateReq.class, IncomeUpdateReq.class)) {
                 checkPrecision(validator, type, "grossAmount", "taxAmount");
@@ -35,10 +38,18 @@ class LedgerAmountValidationTest {
     private void checkPrecision(Validator validator, Class<?> type, String... fields) {
         for (String field : fields) {
             for (String value : List.of("0", "0.1", "0.01", "99999999.99")) {
-                assertTrue(validator.validateValue(type, field, new BigDecimal(value)).isEmpty(), field + "=" + value);
+                assertTrue(
+                        validator
+                                .validateValue(type, field, new BigDecimal(value))
+                                .isEmpty(),
+                        field + "=" + value);
             }
             for (String value : List.of("1.005", "1.230", "100000000")) {
-                assertFalse(validator.validateValue(type, field, new BigDecimal(value)).isEmpty(), field + "=" + value);
+                assertFalse(
+                        validator
+                                .validateValue(type, field, new BigDecimal(value))
+                                .isEmpty(),
+                        field + "=" + value);
             }
         }
     }

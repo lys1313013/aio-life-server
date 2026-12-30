@@ -7,11 +7,10 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 import top.aiolife.core.pojo.entity.AuditEntity;
-
-import java.time.LocalDateTime;
 
 /**
  * 类功能描述
@@ -27,10 +26,13 @@ public class UserEntity extends AuditEntity {
     /** 最近一次注册协议同意版本和时间，不向普通用户资料接口暴露。 */
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String policyVersion;
+
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private LocalDateTime policyAcceptedAt;
+
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private LocalDateTime erasureRequestedAt;
+
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private LocalDateTime erasureRetryAt;
 

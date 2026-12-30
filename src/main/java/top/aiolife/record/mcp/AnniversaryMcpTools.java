@@ -1,21 +1,20 @@
 package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.stp.StpUtil;
-import top.aiolife.mcp.annotation.McpTool;
-import lombok.RequiredArgsConstructor;
-import org.springframework.util.StringUtils;
-import top.aiolife.mcp.annotation.McpToolProvider;
-import top.aiolife.record.mcp.req.AnniversaryQueryMcpReq;
-import top.aiolife.record.mcp.vo.AnniversaryMcpVO;
-import top.aiolife.record.pojo.entity.AnniversaryRecordEntity;
-import top.aiolife.record.service.IAnniversaryRecordService;
-
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.util.StringUtils;
+import top.aiolife.mcp.annotation.McpTool;
+import top.aiolife.mcp.annotation.McpToolProvider;
+import top.aiolife.record.mcp.req.AnniversaryQueryMcpReq;
+import top.aiolife.record.mcp.vo.AnniversaryMcpVO;
+import top.aiolife.record.pojo.entity.AnniversaryRecordEntity;
+import top.aiolife.record.service.IAnniversaryRecordService;
 
 /**
  * 纪念日 MCP 工具
@@ -49,8 +48,7 @@ public class AnniversaryMcpTools {
             };
         }
 
-        var queryWrapper = anniversaryRecordService.lambdaQuery()
-                .eq(AnniversaryRecordEntity::getUserId, userId);
+        var queryWrapper = anniversaryRecordService.lambdaQuery().eq(AnniversaryRecordEntity::getUserId, userId);
         if (typeFilter != null) {
             queryWrapper.eq(AnniversaryRecordEntity::getType, typeFilter);
         }

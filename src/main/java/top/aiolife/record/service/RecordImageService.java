@@ -11,11 +11,11 @@ import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 import org.springframework.beans.BeanUtils;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.core.id.AttachmentKey;
+import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.record.mapper.RecordImageMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
@@ -40,8 +40,7 @@ public class RecordImageService {
         if (selected != null) {
             AttachmentKey.require(selected);
             AttachmentEntity file = files.selectForBindingByKey(selected);
-            if (file == null || !Objects.equals(file.getUserId(), userId)
-                    || !bizType.equals(file.getBizType())) {
+            if (file == null || !Objects.equals(file.getUserId(), userId) || !bizType.equals(file.getBizType())) {
                 throw new IllegalArgumentException("图片不存在、类型不匹配或无权限");
             }
             storage.hold(file.getStorageObjectId());
@@ -58,17 +57,23 @@ public class RecordImageService {
             }
         }
         var detach = new LambdaUpdateWrapper<AttachmentEntity>()
-                .eq(AttachmentEntity::getBizType, bizType).eq(AttachmentEntity::getBizId, bizId)
+                .eq(AttachmentEntity::getBizType, bizType)
+                .eq(AttachmentEntity::getBizId, bizId)
                 .eq(AttachmentEntity::getUserId, userId)
                 .ne(selected != null, AttachmentEntity::getFileKey, selected)
                 .set(AttachmentEntity::getBizId, null)
-                .set(AttachmentEntity::getUpdateUser, userId).set(AttachmentEntity::getUpdateTime, LocalDateTime.now());
+                .set(AttachmentEntity::getUpdateUser, userId)
+                .set(AttachmentEntity::getUpdateTime, LocalDateTime.now());
         files.update(null, detach);
         if (selected != null) {
-            files.update(null, new LambdaUpdateWrapper<AttachmentEntity>()
-                    .eq(AttachmentEntity::getFileKey, selected).eq(AttachmentEntity::getUserId, userId)
-                    .set(AttachmentEntity::getBizId, bizId)
-                    .set(AttachmentEntity::getUpdateUser, userId).set(AttachmentEntity::getUpdateTime, LocalDateTime.now()));
+            files.update(
+                    null,
+                    new LambdaUpdateWrapper<AttachmentEntity>()
+                            .eq(AttachmentEntity::getFileKey, selected)
+                            .eq(AttachmentEntity::getUserId, userId)
+                            .set(AttachmentEntity::getBizId, bizId)
+                            .set(AttachmentEntity::getUpdateUser, userId)
+                            .set(AttachmentEntity::getUpdateTime, LocalDateTime.now()));
         }
         return selected;
     }
@@ -77,24 +82,36 @@ public class RecordImageService {
     public void discardUnbound(long userId, AttachmentBizType type, String fileId) {
         requireSupported(type);
         AttachmentKey.require(fileId);
-        files.update(null, new LambdaUpdateWrapper<AttachmentEntity>()
-                .eq(AttachmentEntity::getFileKey, fileId)
-                .eq(AttachmentEntity::getUserId, userId)
-                .eq(AttachmentEntity::getBizType, type.getBizType())
-                .isNull(AttachmentEntity::getBizId)
-                .set(AttachmentEntity::getIsDeleted, 1).set(AttachmentEntity::getIsPublic, 0)
-                .set(AttachmentEntity::getUpdateUser, userId).set(AttachmentEntity::getUpdateTime, LocalDateTime.now()));
+        files.update(
+                null,
+                new LambdaUpdateWrapper<AttachmentEntity>()
+                        .eq(AttachmentEntity::getFileKey, fileId)
+                        .eq(AttachmentEntity::getUserId, userId)
+                        .eq(AttachmentEntity::getBizType, type.getBizType())
+                        .isNull(AttachmentEntity::getBizId)
+                        .set(AttachmentEntity::getIsDeleted, 1)
+                        .set(AttachmentEntity::getIsPublic, 0)
+                        .set(AttachmentEntity::getUpdateUser, userId)
+                        .set(AttachmentEntity::getUpdateTime, LocalDateTime.now()));
     }
 
     /** 删除业务时在同一个业务记录行锁下软删附件，字节与成功来源继续保留。 */
-    @Transactional(rollbackFor=Exception.class)
-    public void delete(long userId,AttachmentBizType type,long bizId) {
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(long userId, AttachmentBizType type, long bizId) {
         requireSupported(type);
-        if(records.lockOwned(userId,type.getBizType(),bizId)==null) return;
-        files.update(null,new LambdaUpdateWrapper<AttachmentEntity>().eq(AttachmentEntity::getUserId,userId)
-            .eq(AttachmentEntity::getBizType,type.getBizType()).eq(AttachmentEntity::getBizId,bizId)
-            .set(AttachmentEntity::getIsDeleted,1).set(AttachmentEntity::getIsPublic,0)
-            .set(AttachmentEntity::getUpdateUser,userId).set(AttachmentEntity::getUpdateTime,LocalDateTime.now()));
+        if (records.lockOwned(userId, type.getBizType(), bizId) == null) {
+            return;
+        }
+        files.update(
+                null,
+                new LambdaUpdateWrapper<AttachmentEntity>()
+                        .eq(AttachmentEntity::getUserId, userId)
+                        .eq(AttachmentEntity::getBizType, type.getBizType())
+                        .eq(AttachmentEntity::getBizId, bizId)
+                        .set(AttachmentEntity::getIsDeleted, 1)
+                        .set(AttachmentEntity::getIsPublic, 0)
+                        .set(AttachmentEntity::getUpdateUser, userId)
+                        .set(AttachmentEntity::getUpdateTime, LocalDateTime.now()));
     }
 
     public String find(long userId, AttachmentBizType type, long bizId) {
@@ -104,25 +121,30 @@ public class RecordImageService {
     /** 每批只查一次图片，避免列表逐条查询。 */
     public Map<Long, String> findAll(long userId, AttachmentBizType type, Collection<Long> bizIds) {
         requireSupported(type);
-        if (bizIds.isEmpty()) return Map.of();
+        if (bizIds.isEmpty()) {
+            return Map.of();
+        }
         var result = new HashMap<Long, String>();
         files.selectList(new LambdaQueryWrapper<AttachmentEntity>()
-                .select(AttachmentEntity::getFileKey, AttachmentEntity::getBizId)
-                .eq(AttachmentEntity::getUserId, userId).eq(AttachmentEntity::getBizType, type.getBizType())
-                .in(AttachmentEntity::getBizId, bizIds))
+                        .select(AttachmentEntity::getFileKey, AttachmentEntity::getBizId)
+                        .eq(AttachmentEntity::getUserId, userId)
+                        .eq(AttachmentEntity::getBizType, type.getBizType())
+                        .in(AttachmentEntity::getBizId, bizIds))
                 .forEach(file -> result.put(file.getBizId(), file.getFileKey()));
         return result;
     }
 
-    public <T> void fill(long userId, AttachmentBizType type, List<T> rows,
-                         Function<T, Long> id, BiConsumer<T, String> setFileId) {
+    public <T> void fill(
+            long userId, AttachmentBizType type, List<T> rows, Function<T, Long> id, BiConsumer<T, String> setFileId) {
         var images = findAll(userId, type, rows.stream().map(id).toList());
         rows.forEach(row -> setFileId.accept(row, images.get(id.apply(row))));
     }
 
     private static void requireSupported(AttachmentBizType type) {
-        if (type != AttachmentBizType.DEVICE && type != AttachmentBizType.MOVIE
-                && type != AttachmentBizType.READ_RECORD && type != AttachmentBizType.WARDROBE_ITEM
+        if (type != AttachmentBizType.DEVICE
+                && type != AttachmentBizType.MOVIE
+                && type != AttachmentBizType.READ_RECORD
+                && type != AttachmentBizType.WARDROBE_ITEM
                 && type != AttachmentBizType.HOUSEHOLD_ITEM) {
             throw new IllegalArgumentException("不支持的单图业务类型");
         }

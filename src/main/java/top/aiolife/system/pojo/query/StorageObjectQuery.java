@@ -10,8 +10,10 @@ import lombok.Data;
 public class StorageObjectQuery {
     @Size(max = 1024)
     private String prefix = "";
+
     @Size(max = 4096)
     private String cursor;
+
     @Min(1)
     @Max(100)
     private int pageSize = 24;

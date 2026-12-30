@@ -13,7 +13,15 @@ import top.aiolife.core.id.AttachmentKey;
 @Getter
 @Setter
 public class BankCardReq extends BankCardFields {
-    @NotNull @Min(0) private Integer sortOrder = 0;
-    @NotNull @Size(max = 20) private List<@NotNull Long> tagIds = List.of();
-    @NotNull @Size(max = 1) private List<@NotNull @Pattern(regexp = AttachmentKey.PATTERN) String> coverFileIds = List.of();
+    @NotNull
+    @Min(0)
+    private Integer sortOrder = 0;
+
+    @NotNull
+    @Size(max = 20)
+    private List<@NotNull Long> tagIds = List.of();
+
+    @NotNull
+    @Size(max = 1)
+    private List<@NotNull @Pattern(regexp = AttachmentKey.PATTERN) String> coverFileIds = List.of();
 }

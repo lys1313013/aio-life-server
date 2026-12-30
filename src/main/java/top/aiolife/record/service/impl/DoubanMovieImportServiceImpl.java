@@ -1,25 +1,8 @@
 package top.aiolife.record.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
-import top.aiolife.record.service.MovieCoverBackfillService;
-import top.aiolife.capture.service.DoubanSourceGuard;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import top.aiolife.record.mapper.IMovieMapper;
-import top.aiolife.record.pojo.entity.MovieEntity;
-import top.aiolife.record.service.DoubanImportValidation;
-import top.aiolife.record.pojo.req.DoubanMovieImportItemReq;
-import top.aiolife.record.pojo.req.DoubanMovieImportReq;
-import top.aiolife.record.pojo.vo.DoubanImportPreviewVO;
-import top.aiolife.record.pojo.vo.DoubanImportResultVO;
-import top.aiolife.record.service.IDoubanMovieImportService;
-import top.aiolife.record.service.IUserThirdPartyAccountService;
-import top.aiolife.record.util.DoubanSubjectUrl;
-import top.aiolife.record.util.DoubanSubjectUrl.MediaType;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -28,6 +11,22 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import top.aiolife.capture.service.DoubanSourceGuard;
+import top.aiolife.record.mapper.IMovieMapper;
+import top.aiolife.record.pojo.entity.MovieEntity;
+import top.aiolife.record.pojo.req.DoubanMovieImportItemReq;
+import top.aiolife.record.pojo.req.DoubanMovieImportReq;
+import top.aiolife.record.pojo.vo.DoubanImportPreviewVO;
+import top.aiolife.record.pojo.vo.DoubanImportResultVO;
+import top.aiolife.record.service.DoubanImportValidation;
+import top.aiolife.record.service.IDoubanMovieImportService;
+import top.aiolife.record.service.IUserThirdPartyAccountService;
+import top.aiolife.record.service.MovieCoverBackfillService;
+import top.aiolife.record.util.DoubanSubjectUrl;
+import top.aiolife.record.util.DoubanSubjectUrl.MediaType;
 
 @Service
 @RequiredArgsConstructor
@@ -58,12 +57,14 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
         Long userId = StpUtil.getLoginIdAsLong();
         Inspection inspection = inspect(request, userId);
         if (!inspection.preview().getErrors().isEmpty()) {
-            DoubanImportPreviewVO.ErrorItem first = inspection.preview().getErrors().get(0);
+            DoubanImportPreviewVO.ErrorItem first =
+                    inspection.preview().getErrors().get(0);
             throw new IllegalArgumentException("第 " + first.getRowNumber() + " 行：" + first.getMessage());
         }
 
         String policy = StrUtil.blankToDefault(request.getDuplicatePolicy(), "skip")
-                .trim().toLowerCase(Locale.ROOT);
+                .trim()
+                .toLowerCase(Locale.ROOT);
         if (!Set.of("skip", "overwrite").contains(policy)) {
             throw new IllegalArgumentException("重复记录处理方式仅支持 skip 或 overwrite");
         }
@@ -71,18 +72,23 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
         int created = 0;
         int updated = 0;
         int skipped = 0;
-        var subjectIds = inspection.items().stream().map(NormalizedItem::subjectId).toList();
+        var subjectIds =
+                inspection.items().stream().map(NormalizedItem::subjectId).toList();
         // 正式写入前的 inspect 是第二次判重，不能复用前端预览结果。
-        for (NormalizedItem item : inspection.items().stream().sorted(Comparator.comparing(NormalizedItem::subjectId)).toList()) {
-            MovieEntity existing = (MovieEntity) doubanSources.lockExisting(userId,
-                    DoubanSubjectUrl.fromId(MediaType.MOVIE, item.subjectId()));
+        for (NormalizedItem item : inspection.items().stream()
+                .sorted(Comparator.comparing(NormalizedItem::subjectId))
+                .toList()) {
+            MovieEntity existing = (MovieEntity)
+                    doubanSources.lockExisting(userId, DoubanSubjectUrl.fromId(MediaType.MOVIE, item.subjectId()));
             if (existing != null && "skip".equals(policy)) {
                 skipped++;
                 continue;
             }
 
             MovieEntity entity = existing == null ? new MovieEntity() : existing;
-            if (existing == null) entity.setUserId(userId);
+            if (existing == null) {
+                entity.setUserId(userId);
+            }
             applyImportedFields(entity, item, userId, existing == null);
             if (existing == null) {
                 movieMapper.insert(entity);
@@ -103,8 +109,7 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
             return new Inspection(preview, List.of());
         }
 
-        List<DoubanMovieImportItemReq> records = request.getRecords() == null
-                ? List.of() : request.getRecords();
+        List<DoubanMovieImportItemReq> records = request.getRecords() == null ? List.of() : request.getRecords();
         preview.setTotal(records.size());
         DoubanImportValidation.validateMetadata(request, FORMAT, userId, userThirdPartyAccountService, preview);
         if (records.isEmpty()) {
@@ -131,9 +136,13 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
                     preview.setNewCount(preview.getNewCount() + 1);
                 } else {
                     preview.setDuplicateCount(preview.getDuplicateCount() + 1);
-                    preview.getDuplicates().add(new DoubanImportPreviewVO.DuplicateItem(
-                            rowNumber, item.subjectId(), item.row().getTitle(),
-                            String.valueOf(existing.getId()), existing.getTitle()));
+                    preview.getDuplicates()
+                            .add(new DoubanImportPreviewVO.DuplicateItem(
+                                    rowNumber,
+                                    item.subjectId(),
+                                    item.row().getTitle(),
+                                    String.valueOf(existing.getId()),
+                                    existing.getTitle()));
                 }
             } catch (IllegalArgumentException exception) {
                 preview.addError(rowNumber, exception.getMessage());
@@ -197,8 +206,7 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
         return new NormalizedItem(rowNumber, subjectId, subject.canonicalUrl(), type, row);
     }
 
-    private void applyImportedFields(MovieEntity entity, NormalizedItem item,
-                                     Long userId, boolean creating) {
+    private void applyImportedFields(MovieEntity entity, NormalizedItem item, Long userId, boolean creating) {
         DoubanMovieImportItemReq row = item.row();
         entity.setTitle(row.getTitle());
         entity.setType(item.type());
@@ -230,10 +238,8 @@ public class DoubanMovieImportServiceImpl implements IDoubanMovieImportService {
         return value.trim();
     }
 
-    private record NormalizedItem(int rowNumber, String subjectId, String canonicalUrl,
-                                  Integer type, DoubanMovieImportItemReq row) {
-    }
+    private record NormalizedItem(
+            int rowNumber, String subjectId, String canonicalUrl, Integer type, DoubanMovieImportItemReq row) {}
 
-    private record Inspection(DoubanImportPreviewVO preview, List<NormalizedItem> items) {
-    }
+    private record Inspection(DoubanImportPreviewVO preview, List<NormalizedItem> items) {}
 }

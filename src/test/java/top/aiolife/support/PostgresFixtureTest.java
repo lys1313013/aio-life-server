@@ -17,9 +17,11 @@ class PostgresFixtureTest {
         first.update("INSERT INTO fixture_marker VALUES (1)");
         var second = new JdbcTemplate(PostgresFixture.create());
 
-        assertEquals(first.queryForObject("SELECT system_identifier FROM pg_control_system()", String.class),
+        assertEquals(
+                first.queryForObject("SELECT system_identifier FROM pg_control_system()", String.class),
                 second.queryForObject("SELECT system_identifier FROM pg_control_system()", String.class));
-        assertNotEquals(first.queryForObject("SELECT current_database()", String.class),
+        assertNotEquals(
+                first.queryForObject("SELECT current_database()", String.class),
                 second.queryForObject("SELECT current_database()", String.class));
         assertNull(second.queryForObject("SELECT to_regclass('public.fixture_marker')::text", String.class));
         assertEquals(1, first.queryForObject("SELECT count(*) FROM fixture_marker", Integer.class));

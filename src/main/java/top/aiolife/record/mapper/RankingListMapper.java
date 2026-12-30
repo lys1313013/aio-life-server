@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
-import top.aiolife.record.pojo.vo.RankingOptionVO;
 import top.aiolife.record.pojo.entity.RankingListEntity;
+import top.aiolife.record.pojo.vo.RankingOptionVO;
 
 @Mapper
 public interface RankingListMapper extends BaseMapper<RankingListEntity> {

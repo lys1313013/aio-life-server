@@ -22,7 +22,9 @@ public class SystemRegionService {
     /** 每次只取一个父级的子项；不向客户端发送整个乡镇库。 */
     public List<SystemRegionVO> children(String parentCode) {
         String parent = parentCode == null || parentCode.isBlank() ? null : parentCode;
-        if (parent != null) checkCode(parent);
+        if (parent != null) {
+            checkCode(parent);
+        }
         var wrapper = new LambdaQueryWrapper<SystemRegionEntity>();
         if (parent == null) {
             wrapper.isNull(SystemRegionEntity::getParentCode);
@@ -31,12 +33,21 @@ public class SystemRegionService {
         }
         wrapper.orderByAsc(SystemRegionEntity::getCode);
         var rows = mapper.selectList(wrapper);
-        if (rows.isEmpty()) return List.of();
-        Set<String> parents = mapper.selectList(new LambdaQueryWrapper<SystemRegionEntity>()
-                .select(SystemRegionEntity::getParentCode)
-                .in(SystemRegionEntity::getParentCode, rows.stream().map(SystemRegionEntity::getCode).toList()))
-                .stream().map(SystemRegionEntity::getParentCode).collect(Collectors.toSet());
-        return rows.stream().map(row -> vo(row, parents.contains(row.getCode()))).toList();
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Set<String> parents = mapper
+                .selectList(new LambdaQueryWrapper<SystemRegionEntity>()
+                        .select(SystemRegionEntity::getParentCode)
+                        .in(
+                                SystemRegionEntity::getParentCode,
+                                rows.stream().map(SystemRegionEntity::getCode).toList()))
+                .stream()
+                .map(SystemRegionEntity::getParentCode)
+                .collect(Collectors.toSet());
+        return rows.stream()
+                .map(row -> vo(row, parents.contains(row.getCode())))
+                .toList();
     }
 
     /** 从已选编码恢复完整路径，不依赖编码长度推断直辖市等层级。 */
@@ -46,10 +57,12 @@ public class SystemRegionService {
         String current = code;
         while (current != null) {
             var row = require(current);
-            if (result.size() == 4 || result.stream().anyMatch(item -> item.code().equals(row.getCode())))
+            if (result.size() == 4
+                    || result.stream().anyMatch(item -> item.code().equals(row.getCode()))) {
                 throw new IllegalStateException("地区目录层级异常");
-            boolean hasChildren = mapper.exists(new LambdaQueryWrapper<SystemRegionEntity>()
-                    .eq(SystemRegionEntity::getParentCode, current));
+            }
+            boolean hasChildren = mapper.exists(
+                    new LambdaQueryWrapper<SystemRegionEntity>().eq(SystemRegionEntity::getParentCode, current));
             result.add(vo(row, hasChildren));
             current = row.getParentCode();
         }
@@ -58,16 +71,26 @@ public class SystemRegionService {
     }
 
     public void validateSelection(String code) {
-        if (code != null) { checkCode(code); require(code); }
+        if (code != null) {
+            checkCode(code);
+            require(code);
+        }
     }
+
     private SystemRegionEntity require(String code) {
         var row = mapper.selectOne(new LambdaQueryWrapper<SystemRegionEntity>().eq(SystemRegionEntity::getCode, code));
-        if (row == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "地区已停用或不存在，请重新选择");
+        if (row == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "地区已停用或不存在，请重新选择");
+        }
         return row;
     }
+
     private void checkCode(String code) {
-        if (code == null || !code.matches("[0-9]{1,12}")) throw new IllegalArgumentException("地区编码无效");
+        if (code == null || !code.matches("[0-9]{1,12}")) {
+            throw new IllegalArgumentException("地区编码无效");
+        }
     }
+
     private SystemRegionVO vo(SystemRegionEntity row, boolean children) {
         return new SystemRegionVO(row.getCode(), row.getName(), row.getLevel(), children);
     }

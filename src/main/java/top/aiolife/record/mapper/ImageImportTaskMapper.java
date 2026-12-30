@@ -2,7 +2,11 @@ package top.aiolife.record.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.util.List;
-import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 import top.aiolife.record.pojo.entity.ImageImportTaskEntity;
 
 @Mapper
@@ -16,7 +20,7 @@ public interface ImageImportTaskMapper extends BaseMapper<ImageImportTaskEntity>
     List<ImageImportTaskEntity> due();
 
     @Select("SELECT * FROM import_job WHERE id=#{id} AND state IN ('PENDING','RUNNING') AND is_deleted=0 FOR UPDATE")
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     ImageImportTaskEntity lockActive(long id);
 
     @Update("""
@@ -25,8 +29,10 @@ public interface ImageImportTaskMapper extends BaseMapper<ImageImportTaskEntity>
         """)
     int cancel(String type, long id, long owner);
 
-    @Select("SELECT * FROM import_job WHERE biz_type=#{type} AND biz_id=#{id} AND is_deleted=0 ORDER BY create_time DESC,id DESC LIMIT 1")
+    @Select(
+            "SELECT * FROM import_job WHERE biz_type=#{type} AND biz_id=#{id} AND is_deleted=0 ORDER BY create_time DESC,id DESC LIMIT 1")
     ImageImportTaskEntity latest(String type, long id);
+
     @Select("""
         <script>SELECT DISTINCT ON (biz_id) * FROM import_job
         WHERE biz_type='b_video_cover' AND is_deleted=0 AND biz_id IN

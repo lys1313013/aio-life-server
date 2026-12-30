@@ -93,7 +93,8 @@ public class RedisUtil {
      * 仅在 key 不存在时写入。
      */
     public boolean setIfAbsent(String key, String value, long timeout, TimeUnit unit) {
-        return Boolean.TRUE.equals(stringRedisTemplate.opsForValue().setIfAbsent(key, value, Expiration.from(timeout, unit)));
+        return Boolean.TRUE.equals(
+                stringRedisTemplate.opsForValue().setIfAbsent(key, value, Expiration.from(timeout, unit)));
     }
 
     /**
@@ -169,7 +170,9 @@ public class RedisUtil {
 
     /** 按输入顺序批量读取毫秒级剩余时间，只读且不续期。 */
     public List<Long> remainingMillis(List<String> keys) {
-        if (keys.isEmpty()) return List.of();
+        if (keys.isEmpty()) {
+            return List.of();
+        }
         var serializer = stringRedisTemplate.getStringSerializer();
         var results = stringRedisTemplate.executePipelined((RedisCallback<Object>) connection -> {
             for (String key : keys) {
@@ -177,7 +180,9 @@ public class RedisUtil {
             }
             return null;
         });
-        return results.stream().map(value -> value instanceof Long millis ? millis : 0L).toList();
+        return results.stream()
+                .map(value -> value instanceof Long millis ? millis : 0L)
+                .toList();
     }
 
     /**

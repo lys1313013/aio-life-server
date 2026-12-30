@@ -1,8 +1,8 @@
 package top.aiolife.record.api;
 
+import cn.dev33.satoken.annotation.SaCheckRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import cn.dev33.satoken.annotation.SaCheckRole;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
@@ -49,17 +49,16 @@ public class CbtiAdminController {
 
     @Operation(summary = "管理员新增 CBTI 人格类型", description = "新增时必须填写人格代码 code")
     @PostMapping("/personalities")
-    public ApiResponse<CbtiPersonalityAdminVO> create(@CurrentUserId String userId,
-                                                      @Valid @RequestBody CbtiPersonalitySaveReq req) {
+    public ApiResponse<CbtiPersonalityAdminVO> create(
+            @CurrentUserId String userId, @Valid @RequestBody CbtiPersonalitySaveReq req) {
         return ApiResponse.success(cbtiService.createPersonality(IdCodec.decode(userId), req));
     }
 
     @Operation(summary = "管理员更新 CBTI 人格类型")
     @PutMapping("/personalities/{id}")
-    public ApiResponse<CbtiPersonalityAdminVO> update(@CurrentUserId String userId, @PathVariable String id,
-                                                      @Valid @RequestBody CbtiPersonalitySaveReq req) {
-        return ApiResponse.success(cbtiService.updatePersonality(
-                IdCodec.decode(userId), IdCodec.decode(id), req));
+    public ApiResponse<CbtiPersonalityAdminVO> update(
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody CbtiPersonalitySaveReq req) {
+        return ApiResponse.success(cbtiService.updatePersonality(IdCodec.decode(userId), IdCodec.decode(id), req));
     }
 
     @Operation(summary = "管理员删除 CBTI 人格类型")
@@ -71,8 +70,8 @@ public class CbtiAdminController {
 
     @Operation(summary = "管理员上传 CBTI 人格图片")
     @PostMapping("/personalities/{code}/image")
-    public ApiResponse<Map<String, Object>> uploadImage(@CurrentUserId String userId, @PathVariable String code,
-                                                        @RequestParam("file") MultipartFile file) {
+    public ApiResponse<Map<String, Object>> uploadImage(
+            @CurrentUserId String userId, @PathVariable String code, @RequestParam("file") MultipartFile file) {
         return ApiResponse.success(cbtiService.uploadPersonalityImage(IdCodec.decode(userId), code, file));
     }
 

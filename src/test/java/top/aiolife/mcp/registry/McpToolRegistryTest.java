@@ -21,7 +21,8 @@ class McpToolRegistryTest {
     @Test
     void 工具目录保留零参数和单对象定义且HTTP与SDK使用相同说明和约束() {
         try (var context = new GenericApplicationContext()) {
-            context.registerBean(DashboardMcpTools.class, () -> new DashboardMcpTools(mock(HomeCardReminderService.class)));
+            context.registerBean(
+                    DashboardMcpTools.class, () -> new DashboardMcpTools(mock(HomeCardReminderService.class)));
             context.registerBean(TaskMcpTools.class, () -> new TaskMcpTools(mock(ITaskService.class)));
             context.refresh();
             var registry = new McpToolRegistry(context, new McpToolSchemaAdapter());
@@ -51,8 +52,15 @@ class McpToolRegistryTest {
             assertEquals(registry.getAllTools().size(), response.getData().size());
             for (var item : response.getData()) {
                 var tool = registry.getTool((String) item.get("name")).mcpTool();
-                assertEquals(Map.of("name", tool.name(), "description", tool.description(),
-                        "inputSchema", tool.inputSchema()), item);
+                assertEquals(
+                        Map.of(
+                                "name",
+                                tool.name(),
+                                "description",
+                                tool.description(),
+                                "inputSchema",
+                                tool.inputSchema()),
+                        item);
             }
         }
     }

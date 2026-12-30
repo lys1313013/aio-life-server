@@ -27,6 +27,9 @@ public class SystemNotificationSender extends AbstractNotificationSender {
 
     @Override
     public boolean send(UserEntity user, String title, String htmlContent, String textContent) {
+        if (user == null || user.getId() == null) {
+            return false;
+        }
         try {
             MessageEntity message = new MessageEntity();
             message.setReceiverId(user.getId());

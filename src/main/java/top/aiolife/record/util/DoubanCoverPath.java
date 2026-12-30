@@ -12,7 +12,9 @@ public record DoubanCoverPath(String variant, String externalKey) {
     public static DoubanCoverPath parse(String path, boolean book) {
         var pattern = book && path.startsWith("/view/subject/") ? BOOK_PATTERN : PHOTO_PATTERN;
         var match = pattern.matcher(path);
-        if (!match.matches()) throw new IllegalArgumentException("不支持的豆瓣封面路径");
+        if (!match.matches()) {
+            throw new IllegalArgumentException("不支持的豆瓣封面路径");
+        }
         return new DoubanCoverPath(match.group(1), match.group(2));
     }
 }

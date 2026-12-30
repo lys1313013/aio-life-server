@@ -70,8 +70,8 @@ public class TimeTrackerCategoryController {
      */
     @Operation(summary = "新增时迹分类")
     @PostMapping
-    public ApiResponse<Boolean> save(@CurrentUserId String userId,
-                                     @Valid @RequestBody TimeTrackerCategoryCreateReq entityReq) {
+    public ApiResponse<Boolean> save(
+            @CurrentUserId String userId, @Valid @RequestBody TimeTrackerCategoryCreateReq entityReq) {
         TimeTrackerCategoryEntity entity = RecordApiConvertor.INSTANCE.fromTimeTrackerCategoryCreateReq(entityReq);
         categoryService.createCategory(entity, IdCodec.decode(userId));
         return ApiResponse.success(true);
@@ -82,8 +82,8 @@ public class TimeTrackerCategoryController {
      */
     @Operation(summary = "更新时迹分类")
     @PutMapping
-    public ApiResponse<Boolean> update(@CurrentUserId String userId,
-                                       @Valid @RequestBody TimeTrackerCategoryUpdateReq entityReq) {
+    public ApiResponse<Boolean> update(
+            @CurrentUserId String userId, @Valid @RequestBody TimeTrackerCategoryUpdateReq entityReq) {
         TimeTrackerCategoryEntity entity = RecordApiConvertor.INSTANCE.fromTimeTrackerCategoryUpdateReq(entityReq);
         categoryService.updateCategory(entity.getId(), entity, IdCodec.decode(userId), entityReq);
         return ApiResponse.success(true);
@@ -106,10 +106,11 @@ public class TimeTrackerCategoryController {
      */
     @Operation(summary = "调整时迹分类排序")
     @PostMapping("/reSort")
-    public ApiResponse<Void> reSort(@CurrentUserId String userId,
-                                    @Valid @RequestBody List<TimeTrackerCategorySortReq> requests) {
+    public ApiResponse<Void> reSort(
+            @CurrentUserId String userId, @Valid @RequestBody List<TimeTrackerCategorySortReq> requests) {
         List<TimeTrackerCategoryEntity> list = requests.stream()
-                .map(RecordApiConvertor.INSTANCE::fromTimeTrackerCategorySortReq).toList();
+                .map(RecordApiConvertor.INSTANCE::fromTimeTrackerCategorySortReq)
+                .toList();
         categoryService.reSortCategories(list, IdCodec.decode(userId));
         return ApiResponse.success();
     }

@@ -10,13 +10,18 @@ public class MessageConversationVO {
     private String userId;
     private String username;
     private String avatarUrl;
+
     @JsonIgnore
     private String avatarHash;
+
     @JsonIgnore
     private String avatarContentType;
+
     private Long lastMessageId;
     private String lastMessage;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime time;
+
     private int unreadCount;
 }

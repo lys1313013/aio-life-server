@@ -34,7 +34,8 @@ class BVideoLookupTest {
     void setUp() throws Exception {
         database = new HomeDetailTestSupport();
         var videoService = new top.aiolife.record.service.impl.BVideoServiceImpl(mock(VideoCoverService.class));
-        org.springframework.test.util.ReflectionTestUtils.setField(videoService, "baseMapper", database.session.getMapper(IBVideoMapper.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                videoService, "baseMapper", database.session.getMapper(IBVideoMapper.class));
         mvc = database.mvc(new BVideoController(videoService));
     }
 
@@ -93,8 +94,7 @@ class BVideoLookupTest {
         try (var identity = mockStatic(StpUtil.class)) {
             identity.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             identity.when(StpUtil::getLoginIdAsString).thenReturn("7");
-            mvc.perform(get("/b-video/by-bvid"))
-                    .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
+            mvc.perform(get("/b-video/by-bvid")).andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
             for (String bvid : List.of("", "BVtarget", "bv1AbCdEfGh2", BVID + "1", BVID + "' OR 1=1")) {
                 mvc.perform(get("/b-video/by-bvid").param("bvid", bvid))
                         .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
@@ -114,27 +114,33 @@ class BVideoLookupTest {
         try (var identity = mockStatic(StpUtil.class)) {
             identity.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             identity.when(StpUtil::getLoginIdAsString).thenReturn("7");
-            mvc.perform(put("/b-video/{id}", OWN_ID).contentType(MediaType.APPLICATION_JSON)
-                    .content("""
+            mvc.perform(put("/b-video/{id}", OWN_ID)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
                             {"notes":null,"status":"completed"}
-                            """)).andExpect(jsonPath("$.code").value(0));
+                            """))
+                    .andExpect(jsonPath("$.code").value(0));
             var mapper = database.session.getMapper(IBVideoMapper.class);
             var completed = mapper.selectById(OWN_ID);
             assertEquals(600, completed.getWatchedDurationSeconds());
             assertEquals(5, completed.getEpisodes());
             assertEquals(2, completed.getCurrentEpisode());
             assertNull(completed.getNotes());
-            mvc.perform(post("/b-video/syncProgress").contentType(MediaType.APPLICATION_JSON)
-                    .content("""
+            mvc.perform(post("/b-video/syncProgress")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
                             {"bvid":"%s","watchedDurationSeconds":0}
-                            """.formatted(BVID))).andExpect(jsonPath("$.code").value(0));
+                            """.formatted(BVID)))
+                    .andExpect(jsonPath("$.code").value(0));
             var reset = mapper.selectById(OWN_ID);
             assertEquals(0, reset.getWatchedDurationSeconds());
             assertEquals(2, reset.getCurrentEpisode());
-            mvc.perform(put("/b-video/{id}", OWN_ID).contentType(MediaType.APPLICATION_JSON)
-                    .content("""
+            mvc.perform(put("/b-video/{id}", OWN_ID)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
                             {"status":"completed"}
-                            """)).andExpect(jsonPath("$.code").value(0));
+                            """))
+                    .andExpect(jsonPath("$.code").value(0));
             assertEquals(0, mapper.selectById(OWN_ID).getWatchedDurationSeconds());
         }
     }

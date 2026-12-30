@@ -9,8 +9,7 @@ import top.aiolife.core.exception.ApiException;
  */
 public final class IdCodec {
 
-    private IdCodec() {
-    }
+    private IdCodec() {}
 
     public static long decode(String id) {
         if (id == null || id.isBlank()) {

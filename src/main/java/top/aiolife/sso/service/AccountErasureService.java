@@ -6,14 +6,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.config.MinioConfig;
 import top.aiolife.core.lock.StorageObjectLock;
 import top.aiolife.core.util.MinioUtil;
 import top.aiolife.export.storage.ExportArtifactStore;
-import top.aiolife.relationship.repository.PersonRepository;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
+import top.aiolife.relationship.repository.PersonRepository;
 import top.aiolife.sso.mapper.AccountErasureMapper;
 import top.aiolife.wardrobe.service.WardrobeCategoryCache;
 
@@ -34,18 +34,27 @@ public class AccountErasureService {
     @CacheEvict(value = UserProfileCache.CACHE_NAME, key = "#userId")
     public void erase(long userId) throws Exception {
         var user = mapper.lockPending(userId);
-        if (user == null) return;
-        if (mapper.runningExports(userId, LocalDateTime.now(ZoneId.of("Asia/Shanghai"))) > 0)
+        if (user == null) {
+            return;
+        }
+        if (mapper.runningExports(userId, LocalDateTime.now(ZoneId.of("Asia/Shanghai"))) > 0) {
             throw new IllegalStateException("等待导出任务停止");
-        for (String object : mapper.exportObjects(userId)) exports.delete(object);
+        }
+        for (String object : mapper.exportObjects(userId)) {
+            exports.delete(object);
+        }
         // 注销时删除用户的附件记录，保留可能共享的存储对象和文件。
         var repository = people.getIfAvailable();
-        if (repository != null) repository.eraseByUserId(userId);
+        if (repository != null) {
+            repository.eraseByUserId(userId);
+        }
         mapper.purgePersonalRecords(userId, user.getEmail());
         mapper.scrubObjectAudit(userId);
         mapper.scrubSourceAudit(userId);
         mapper.scrubAttachmentAudit(userId);
-        if (mapper.finish(userId) != 1) throw new IllegalStateException("注销清理状态已变化");
+        if (mapper.finish(userId) != 1) {
+            throw new IllegalStateException("注销清理状态已变化");
+        }
         categoryCache.evictAfterCommit(userId);
         wardrobeCategoryCache.evictUserAfterCommit(userId);
     }

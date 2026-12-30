@@ -51,10 +51,9 @@ public class TimeRecordController {
     /** 查询当前用户指定日期的全部记录，不分页。 */
     @Operation(summary = "查询指定日期的时迹")
     @GetMapping("/query")
-    public ApiResponse<List<TimeRecordListVO>> query(@CurrentUserId String userId,
-                                                     @Valid @QueryParams TimeRecordQuery requestQuery) {
-        return ApiResponse.success(timeRecordService.queryDay(
-                IdCodec.decode(userId), requestQuery.getDate()));
+    public ApiResponse<List<TimeRecordListVO>> query(
+            @CurrentUserId String userId, @Valid @QueryParams TimeRecordQuery requestQuery) {
+        return ApiResponse.success(timeRecordService.queryDay(IdCodec.decode(userId), requestQuery.getDate()));
     }
 
     /**
@@ -64,8 +63,7 @@ public class TimeRecordController {
     @Operation(summary = "查询日期范围内的时迹")
     @GetMapping("/queryByDateRange")
     public ApiResponse<List<TimeRecordListVO>> queryByDateRange(
-            @CurrentUserId String userId,
-            @QueryParams CommonQuery<TimeWeekQuery> query) {
+            @CurrentUserId String userId, @QueryParams CommonQuery<TimeWeekQuery> query) {
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toTimeRecordListVOList(
                 timeRecordService.listByDateRange(IdCodec.decode(userId), query.getCondition())));
     }
@@ -77,10 +75,9 @@ public class TimeRecordController {
     @Operation(summary = "查询时迹及格式化时间")
     @GetMapping("/queryByDateRangeForAI")
     public ApiResponse<List<TimeRecordDateRangeVO>> queryByDateRangeForAI(
-            @CurrentUserId String userId,
-            @QueryParams TimeRecordDateRangeMcpReq req) {
-        return ApiResponse.success(timeRecordService.queryByDateRangeForAI(
-                IdCodec.decode(userId), req.getStartDate(), req.getEndDate()));
+            @CurrentUserId String userId, @QueryParams TimeRecordDateRangeMcpReq req) {
+        return ApiResponse.success(
+                timeRecordService.queryByDateRangeForAI(IdCodec.decode(userId), req.getStartDate(), req.getEndDate()));
     }
 
     /**
@@ -95,17 +92,17 @@ public class TimeRecordController {
 
     @PostMapping
     @Operation(summary = "新增时迹")
-    public ApiResponse<String> save(@CurrentUserId String userId,
-                                    @Valid @RequestBody TimeRecordSaveReq request) {
+    public ApiResponse<String> save(@CurrentUserId String userId, @Valid @RequestBody TimeRecordSaveReq request) {
         TimeRecordReq timeRecordReq = RecordApiConvertor.INSTANCE.fromTimeRecordSaveReq(request);
-        return ApiResponse.success(
-                timeRecordService.saveTimeRecord(IdCodec.decode(userId), timeRecordReq));
+        return ApiResponse.success(timeRecordService.saveTimeRecord(IdCodec.decode(userId), timeRecordReq));
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "更新时迹")
-    public ApiResponse<Boolean> update(@CurrentUserId String userId, @PathVariable("id") String id,
-                                       @Valid @RequestBody TimeRecordUpdateReq request) {
+    public ApiResponse<Boolean> update(
+            @CurrentUserId String userId,
+            @PathVariable("id") String id,
+            @Valid @RequestBody TimeRecordUpdateReq request) {
         TimeRecordReq timeRecordReq = RecordApiConvertor.INSTANCE.fromTimeRecordUpdateReq(request);
         timeRecordReq.copyProvidedFieldsFrom(request);
         timeRecordReq.setId(id);
@@ -130,8 +127,8 @@ public class TimeRecordController {
      */
     @Operation(summary = "删除指定日期的时迹")
     @PostMapping("/deleteByDate")
-    public ApiResponse<Void> deleteByDay(@CurrentUserId String userId,
-                                         @Valid @RequestBody TimeRecordDeleteByDateReq entityReq) {
+    public ApiResponse<Void> deleteByDay(
+            @CurrentUserId String userId, @Valid @RequestBody TimeRecordDeleteByDateReq entityReq) {
         TimeRecordEntity entity = RecordApiConvertor.INSTANCE.fromTimeRecordDeleteByDateReq(entityReq);
         timeRecordService.removeByDate(entity.getDate(), IdCodec.decode(userId));
         return ApiResponse.success();

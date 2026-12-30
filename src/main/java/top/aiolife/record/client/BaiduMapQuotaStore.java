@@ -38,12 +38,19 @@ public class BaiduMapQuotaStore {
         var now = clock.instant();
         var day = now.atZone(QUOTA_ZONE).toLocalDate();
         String base = PREFIX + fingerprint(serviceKey) + ":" + path;
-        var ticket = new Ticket(base + ":day:" + day, base + ":permanent",
-                day.plusDays(1).atStartOfDay(QUOTA_ZONE).toInstant(), now);
+        var ticket = new Ticket(
+                base + ":day:" + day,
+                base + ":permanent",
+                day.plusDays(1).atStartOfDay(QUOTA_ZONE).toInstant(),
+                now);
         try {
             var states = redis.opsForValue().multiGet(List.of(ticket.dailyKey(), ticket.permanentKey()));
-            if (states == null) throw stateUnavailable();
-            if (states.stream().anyMatch(value -> value != null)) throw new MapQuotaExceededException();
+            if (states == null) {
+                throw stateUnavailable();
+            }
+            if (states.stream().anyMatch(value -> value != null)) {
+                throw new MapQuotaExceededException();
+            }
             return ticket;
         } catch (DataAccessException exception) {
             // 状态未知时转腾讯，避免 Redis 故障期间不断请求已耗尽的百度；不泄露连接信息。
@@ -56,10 +63,12 @@ public class BaiduMapQuotaStore {
         var end = permanent ? ticket.startedAt().plus(Duration.ofHours(24)) : ticket.dayEnd();
         var ttl = Duration.between(clock.instant(), end);
         // 跨日迟到响应不能把昨天的日配额错误写到今天。
-        if (ttl.isNegative() || ttl.isZero()) return;
+        if (ttl.isNegative() || ttl.isZero()) {
+            return;
+        }
         try {
-            redis.opsForValue().setIfAbsent(permanent ? ticket.permanentKey() : ticket.dailyKey(),
-                    Integer.toString(status), ttl);
+            redis.opsForValue()
+                    .setIfAbsent(permanent ? ticket.permanentKey() : ticket.dailyKey(), Integer.toString(status), ttl);
         } catch (DataAccessException exception) {
             // 写入失败也允许本次转腾讯；后续读取失败同样直接转腾讯。
             throw stateUnavailable();
@@ -72,8 +81,9 @@ public class BaiduMapQuotaStore {
 
     private String fingerprint(String serviceKey) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(serviceKey.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of()
+                    .formatHex(
+                            MessageDigest.getInstance("SHA-256").digest(serviceKey.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 unavailable");
         }

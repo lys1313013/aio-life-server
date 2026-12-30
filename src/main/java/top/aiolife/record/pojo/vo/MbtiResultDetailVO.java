@@ -12,8 +12,10 @@ public class MbtiResultDetailVO {
     private String testId;
     private String mbtiType;
     private String resultsPage;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
+
     private JsonNode predictions;
     private JsonNode traitOrderConscious;
     private JsonNode traitOrderShadow;

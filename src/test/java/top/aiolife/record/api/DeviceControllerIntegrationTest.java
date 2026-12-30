@@ -10,7 +10,8 @@ import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.query.DeviceQuery;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * DeviceController 集成测试
@@ -37,7 +38,8 @@ class DeviceControllerIntegrationTest extends BaseIntegrationTest {
         query.setPageSize(10);
         query.setCondition(new DeviceEntity());
 
-        var response = deviceController.query(String.valueOf(TEST_USER_ID), ApiRequestFixtures.query(query, DeviceQuery.class));
+        var response = deviceController.query(
+                String.valueOf(TEST_USER_ID), ApiRequestFixtures.query(query, DeviceQuery.class));
         assertSuccess(response);
         assertNotNull(response.getData());
         assertTrue(response.getData().getTotal() >= 1);

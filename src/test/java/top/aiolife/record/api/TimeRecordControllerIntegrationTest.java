@@ -1,7 +1,6 @@
 package top.aiolife.record.api;
 
 import java.time.LocalDate;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import top.aiolife.core.ApiRequestFixtures;
@@ -19,7 +18,11 @@ import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.IReadRecordService;
 import top.aiolife.record.service.ITimeRecordService;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * TimeRecordController 集成测试
@@ -71,13 +74,17 @@ class TimeRecordControllerIntegrationTest extends BaseIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> timeRecordService.saveTimeRecord(TEST_USER_ID, foreignReq));
         foreignReq.setRelateType(7);
         assertThrows(IllegalArgumentException.class, () -> timeRecordService.saveTimeRecord(TEST_USER_ID, foreignReq));
-        assertEquals(ProgressStatusEnum.NOT_STARTED, readRecordService.getById(other.getId()).getStatus());
+        assertEquals(
+                ProgressStatusEnum.NOT_STARTED,
+                readRecordService.getById(other.getId()).getStatus());
 
         TimeRecordReq ownReq = timeRecordReq();
         ownReq.setRelateType(RelateTypeEnum.READ.getValue());
         ownReq.setRelateId(own.getId());
-        timeRecordService.saveTimeRecord(TEST_USER_ID,ownReq);
-        assertEquals(ProgressStatusEnum.IN_PROGRESS, readRecordService.getById(own.getId()).getStatus());
+        timeRecordService.saveTimeRecord(TEST_USER_ID, ownReq);
+        assertEquals(
+                ProgressStatusEnum.IN_PROGRESS,
+                readRecordService.getById(own.getId()).getStatus());
     }
 
     @Test
@@ -99,18 +106,24 @@ class TimeRecordControllerIntegrationTest extends BaseIntegrationTest {
         movieService.save(own);
 
         TimeRecordReq req = timeRecordReq();
-        req.setId(timeRecordService.saveTimeRecord(TEST_USER_ID,req));
+        req.setId(timeRecordService.saveTimeRecord(TEST_USER_ID, req));
         req.setRelateType(RelateTypeEnum.MOVIE.getValue());
         req.setRelateId(other.getId());
         assertThrows(IllegalArgumentException.class, () -> timeRecordService.updateTimeRecord(TEST_USER_ID, req));
         assertNull(timeRecordMapper.selectById(Long.valueOf(req.getId())).getRelateId());
-        assertEquals(ProgressStatusEnum.NOT_STARTED, movieService.getById(other.getId()).getStatus());
+        assertEquals(
+                ProgressStatusEnum.NOT_STARTED,
+                movieService.getById(other.getId()).getStatus());
 
         req.setRelateId(own.getId());
-        timeRecordService.updateTimeRecord(TEST_USER_ID,req);
-        assertEquals(ProgressStatusEnum.IN_PROGRESS, movieService.getById(own.getId()).getStatus());
         timeRecordService.updateTimeRecord(TEST_USER_ID, req);
-        assertEquals(own.getId(), timeRecordMapper.selectById(Long.valueOf(req.getId())).getRelateId());
+        assertEquals(
+                ProgressStatusEnum.IN_PROGRESS,
+                movieService.getById(own.getId()).getStatus());
+        timeRecordService.updateTimeRecord(TEST_USER_ID, req);
+        assertEquals(
+                own.getId(),
+                timeRecordMapper.selectById(Long.valueOf(req.getId())).getRelateId());
         movieService.removeById(own.getId());
         assertThrows(IllegalArgumentException.class, () -> timeRecordService.updateTimeRecord(TEST_USER_ID, req));
         req.setRelateId(null);
@@ -156,7 +169,8 @@ class TimeRecordControllerIntegrationTest extends BaseIntegrationTest {
         condition.setEndDate(LocalDate.now().plusDays(1));
         query.setCondition(condition);
 
-        var response = timeRecordController.queryByDateRange(String.valueOf(TEST_USER_ID), ApiRequestFixtures.query(query, TimeWeekQuery.class));
+        var response = timeRecordController.queryByDateRange(
+                String.valueOf(TEST_USER_ID), ApiRequestFixtures.query(query, TimeWeekQuery.class));
         assertSuccess(response);
         var list = response.getData();
         assertNotNull(list);

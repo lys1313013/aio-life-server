@@ -2,6 +2,11 @@ package top.aiolife.sso.extension;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.crypto.digest.DigestUtil;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -11,12 +16,6 @@ import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.pojo.vo.BrowserExtensionSessionVO;
-
-import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
-import java.time.Duration;
-import java.util.Base64;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -70,7 +69,9 @@ public class BrowserExtensionSessionService {
         }
         var user = currentUser(userId);
         // 读完密码版本后再次核对网页会话，避免找回密码期间签发新版本的授权码。
-        if (StpUtil.getLoginIdAsLong() != userId) throw expired();
+        if (StpUtil.getLoginIdAsLong() != userId) {
+            throw expired();
+        }
         String code = secret();
         redis.opsForValue().set(codeKey(code, challenge), userId + ":" + passwordVersion(user), CODE_TTL);
         return code;
@@ -86,50 +87,73 @@ public class BrowserExtensionSessionService {
         String key = sessionKey(refreshToken, REFRESH_PREFIX);
         String digest = DigestUtil.sha256Hex(refreshToken);
         List<Object> session = redis.opsForHash().multiGet(key, List.of("user", "refresh", "passwordVersion"));
-        if (!digest.equals(session.get(1))) throw expired();
-        var user = requirePasswordVersion(currentUser(Long.parseLong((String) session.getFirst())),
-                (String) session.get(2));
+        if (!digest.equals(session.get(1))) {
+            throw expired();
+        }
+        var user = requirePasswordVersion(
+                currentUser(Long.parseLong((String) session.getFirst())), (String) session.get(2));
         return issue(key.substring(KEYS.length()), user, digest);
     }
 
     public void revoke(String refreshToken) {
-        redis.execute(REVOKE, List.of(sessionKey(refreshToken, REFRESH_PREFIX)),
-                DigestUtil.sha256Hex(refreshToken));
+        redis.execute(REVOKE, List.of(sessionKey(refreshToken, REFRESH_PREFIX)), DigestUtil.sha256Hex(refreshToken));
     }
 
     public long authenticate(String accessToken) {
-        String authorization = redis.execute(AUTHENTICATE, List.of(sessionKey(accessToken, ACCESS_PREFIX)),
-                DigestUtil.sha256Hex(accessToken));
+        String authorization = redis.execute(
+                AUTHENTICATE, List.of(sessionKey(accessToken, ACCESS_PREFIX)), DigestUtil.sha256Hex(accessToken));
         return authorizedUser(authorization).getId();
     }
 
     private BrowserExtensionSessionVO issue(String id, UserEntity user, String previousRefreshDigest) {
         String access = ACCESS_PREFIX + id + "." + secret();
         String refresh = REFRESH_PREFIX + id + "." + secret();
-        Long issued = redis.execute(ISSUE, List.of(KEYS + id), previousRefreshDigest, user.getId().toString(),
-                DigestUtil.sha256Hex(refresh), DigestUtil.sha256Hex(access), Integer.toString(ACCESS_SECONDS),
-                Long.toString(SESSION_TTL.toSeconds()), passwordVersion(user));
-        if (!Long.valueOf(1).equals(issued)) throw expired();
-        return new BrowserExtensionSessionVO(user.getId(),
-                user.getNickname() == null ? user.getUsername() : user.getNickname(), access, refresh, ACCESS_SECONDS);
+        Long issued = redis.execute(
+                ISSUE,
+                List.of(KEYS + id),
+                previousRefreshDigest,
+                user.getId().toString(),
+                DigestUtil.sha256Hex(refresh),
+                DigestUtil.sha256Hex(access),
+                Integer.toString(ACCESS_SECONDS),
+                Long.toString(SESSION_TTL.toSeconds()),
+                passwordVersion(user));
+        if (!Long.valueOf(1).equals(issued)) {
+            throw expired();
+        }
+        return new BrowserExtensionSessionVO(
+                user.getId(),
+                user.getNickname() == null ? user.getUsername() : user.getNickname(),
+                access,
+                refresh,
+                ACCESS_SECONDS);
     }
 
     private UserEntity currentUser(long userId) {
         UserEntity user = userMapper.selectById(userId);
-        if (user == null) throw expired();
+        if (user == null) {
+            throw expired();
+        }
         return user;
     }
 
     private UserEntity authorizedUser(String authorization) {
-        if (authorization == null) throw expired();
+        if (authorization == null) {
+            throw expired();
+        }
         int separator = authorization.indexOf(':');
-        if (separator < 0) throw expired();
-        return requirePasswordVersion(currentUser(Long.parseLong(authorization.substring(0, separator))),
+        if (separator < 0) {
+            throw expired();
+        }
+        return requirePasswordVersion(
+                currentUser(Long.parseLong(authorization.substring(0, separator))),
                 authorization.substring(separator + 1));
     }
 
     private UserEntity requirePasswordVersion(UserEntity user, String expected) {
-        if (!passwordVersion(user).equals(expected)) throw expired();
+        if (!passwordVersion(user).equals(expected)) {
+            throw expired();
+        }
         return user;
     }
 
@@ -144,7 +168,8 @@ public class BrowserExtensionSessionService {
     }
 
     private static String sessionKey(String token, String prefix) {
-        if (!token.startsWith(prefix) || !token.substring(prefix.length()).matches("[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{43}")) {
+        if (!token.startsWith(prefix)
+                || !token.substring(prefix.length()).matches("[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{43}")) {
             throw expired();
         }
         return KEYS + token.substring(prefix.length(), prefix.length() + 43);

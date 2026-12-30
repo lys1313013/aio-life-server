@@ -3,12 +3,11 @@ package top.aiolife.system.pojo.entity;
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import top.aiolife.core.mybatis.StringListJsonTypeHandler;
 import top.aiolife.core.pojo.entity.BaseEntity;
-
-import java.util.List;
 
 /**
  * 系统菜单实体
@@ -48,4 +47,3 @@ public class SysMenuEntity extends BaseEntity {
     /** 菜单展示端位掩码：1=Web，2=移动端，3=两端，0=均不展示；不改变访问权限。 */
     private Integer visibleClients;
 }
-

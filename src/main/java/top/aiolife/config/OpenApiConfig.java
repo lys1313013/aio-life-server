@@ -16,15 +16,23 @@ import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springdoc.core.customizers.GlobalOpenApiCustomizer;
 import org.springdoc.core.customizers.GlobalOperationCustomizer;
 import org.springdoc.core.customizers.PropertyCustomizer;
 import org.springdoc.core.utils.SpringDocUtils;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ResolvableType;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -40,17 +48,9 @@ import top.aiolife.core.web.CurrentToken;
 import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.core.web.UpdateFields;
 import top.aiolife.record.pojo.enums.GoalTypeEnum;
+import top.aiolife.sso.api.QrLoginController;
 import top.aiolife.sso.api.WechatAuthController;
 import top.aiolife.sso.api.WechatWebLoginController;
-
-import java.time.LocalDateTime;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /** OpenAPI 描述与实际 Jackson、查询参数及认证契约保持一致。 */
 @Configuration(proxyBeanMethods = false)
@@ -60,18 +60,27 @@ public class OpenApiConfig {
     private static final String BEARER_AUTH = "bearerAuth";
     // 对应 SaTokenConfig 的匿名入口；文件接口另有对象级访问控制。
     private static final Set<String> PUBLIC_AUTH_PATHS = Set.of(
-            "/auth/legal", "/auth/login", "/auth/register", "/auth/sendEmailCode",
-            "/auth/sendResetPasswordCode", "/auth/resetPassword");
+            "/auth/legal",
+            "/auth/login",
+            "/auth/register",
+            "/auth/sendEmailCode",
+            "/auth/sendResetPasswordCode",
+            "/auth/resetPassword");
 
     static {
         // 认证上下文由服务端注入，不生成调用方参数。
         SpringDocUtils.getConfig().addAnnotationsToIgnore(CurrentUserId.class, CurrentToken.class);
         // Long/long 默认输出字符串；CountSerializer 标注的计数字段在属性定制器中覆盖。
         SpringDocUtils.getConfig()
-                .replaceWithSchema(GoalTypeEnum.class, new IntegerSchema()
-                        ._enum(Arrays.stream(GoalTypeEnum.values()).<Number>map(GoalTypeEnum::getCode).toList())
-                        .description(Arrays.stream(GoalTypeEnum.values())
-                                .map(value -> value.getCode() + "=" + value.getDesc()).collect(Collectors.joining("，"))))
+                .replaceWithSchema(
+                        GoalTypeEnum.class,
+                        new IntegerSchema()
+                                ._enum(Arrays.stream(GoalTypeEnum.values())
+                                        .<Number>map(GoalTypeEnum::getCode)
+                                        .toList())
+                                .description(Arrays.stream(GoalTypeEnum.values())
+                                        .map(value -> value.getCode() + "=" + value.getDesc())
+                                        .collect(Collectors.joining("，"))))
                 .replaceWithSchema(Long.class, new StringSchema().pattern("^-?[0-9]+$"))
                 .replaceWithSchema(long.class, new StringSchema().pattern("^-?[0-9]+$"));
     }
@@ -95,9 +104,13 @@ public class OpenApiConfig {
                         局部更新省略字段保留原值，只有 nullable 为 true 时才可传 null。完整替换和状态操作遵循各自说明。
                         文档只包含当前应用已启用的 Controller；泛型 Map/Object 的业务字段仍需参考接口说明。
                         """))
-                .components(new Components().addSecuritySchemes(BEARER_AUTH,
-                        new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer")
-                                .description("登录 Token 或 ak- 开头的 API Key；二者选一，均放在 Authorization: Bearer 后")))
+                .components(new Components()
+                        .addSecuritySchemes(
+                                BEARER_AUTH,
+                                new SecurityScheme()
+                                        .type(SecurityScheme.Type.HTTP)
+                                        .scheme("bearer")
+                                        .description("登录 Token 或 ak- 开头的 API Key；二者选一，均放在 Authorization: Bearer 后")))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH));
     }
 
@@ -108,30 +121,43 @@ public class OpenApiConfig {
             JsonMapper mapper) {
         return openApi -> {
             var components = openApi.getComponents();
-            if (openApi.getPaths() == null || components == null || components.getSchemas() == null) return;
+            if (openApi.getPaths() == null || components == null || components.getSchemas() == null) {
+                return;
+            }
             Set<String> visited = new HashSet<>();
             var introspector = mapper.deserializationConfig().classIntrospectorInstance();
             mappings.getObject().getHandlerMethods().forEach((mapping, handler) -> {
                 var methods = mapping.getMethodsCondition().getMethods();
                 for (var parameter : handler.getMethodParameters()) {
-                    if (!parameter.hasParameterAnnotation(RequestBody.class)) continue;
+                    if (!parameter.hasParameterAnnotation(RequestBody.class)) {
+                        continue;
+                    }
                     if (!methods.contains(RequestMethod.PUT)
-                            && !UpdateFields.class.isAssignableFrom(parameter.getParameterType())) continue;
+                            && !UpdateFields.class.isAssignableFrom(parameter.getParameterType())) {
+                        continue;
+                    }
                     JavaType type = mapper.constructType(parameter.getGenericParameterType());
                     for (String path : mapping.getPatternValues()) {
                         var item = openApi.getPaths().get(PathUtils.parsePath(path, new LinkedHashMap<>()));
-                        if (item == null) continue;
+                        if (item == null) {
+                            continue;
+                        }
                         for (var method : methods) {
                             var operation = switch (method) {
                                 case PUT -> item.getPut();
                                 case POST -> item.getPost();
                                 default -> null;
                             };
-                            if (operation == null || operation.getRequestBody() == null) continue;
+                            if (operation == null || operation.getRequestBody() == null) {
+                                continue;
+                            }
                             var content = operation.getRequestBody().getContent();
-                            if (content == null) continue;
-                            content.values().forEach(media ->
-                                    updateNullable(components, media.getSchema(), introspector, type, visited));
+                            if (content == null) {
+                                continue;
+                            }
+                            content.values()
+                                    .forEach(media ->
+                                            updateNullable(components, media.getSchema(), introspector, type, visited));
                         }
                     }
                 }
@@ -140,26 +166,44 @@ public class OpenApiConfig {
     }
 
     /** 沿真实引用处理嵌套 DTO，避免按 Java 简单类名猜测 Schema。Jackson 已合并父类和 setter 注解。 */
-    private static void updateNullable(Components components, Schema<?> reference, ClassIntrospector introspector,
-                                       JavaType type, Set<String> visited) {
-        if (reference == null) return;
+    private static void updateNullable(
+            Components components,
+            Schema<?> reference,
+            ClassIntrospector introspector,
+            JavaType type,
+            Set<String> visited) {
+        if (reference == null) {
+            return;
+        }
         if (type.isCollectionLikeType()) {
             updateNullable(components, reference.getItems(), introspector, type.getContentType(), visited);
             return;
         }
         String ref = reference.get$ref();
         String prefix = "#/components/schemas/";
-        if (ref == null || !ref.startsWith(prefix) || !visited.add(ref)) return;
+        if (ref == null || !ref.startsWith(prefix) || !visited.add(ref)) {
+            return;
+        }
         Schema<?> schema = components.getSchemas().get(ref.substring(prefix.length()));
-        if (schema == null || schema.getProperties() == null) return;
-        var description = introspector.introspectForDeserialization(type, introspector.introspectClassAnnotations(type));
+        if (schema == null || schema.getProperties() == null) {
+            return;
+        }
+        var description =
+                introspector.introspectForDeserialization(type, introspector.introspectClassAnnotations(type));
         for (var property : description.findProperties()) {
-            if (!property.couldDeserialize()) continue;
+            if (!property.couldDeserialize()) {
+                continue;
+            }
             Schema<?> field = schema.getProperties().get(property.getName());
-            if (field == null) continue;
+            if (field == null) {
+                continue;
+            }
             JavaType fieldType = property.getPrimaryType();
-            boolean required = schema.getRequired() != null && schema.getRequired().contains(property.getName());
-            if (!required && field.getType() != null && !fieldType.isPrimitive()
+            boolean required =
+                    schema.getRequired() != null && schema.getRequired().contains(property.getName());
+            if (!required
+                    && field.getType() != null
+                    && !fieldType.isPrimitive()
                     && property.getMetadata().getValueNulls() != Nulls.FAIL) {
                 field.setNullable(true);
             }
@@ -177,14 +221,19 @@ public class OpenApiConfig {
                             && CommonQuery.class.isAssignableFrom(parameter.getParameterType()));
             if (operation.getParameters() != null) {
                 for (Parameter parameter : operation.getParameters()) {
-                    if (!"query".equals(parameter.getIn())) continue;
-                    if (queryParams && parameter.getSchema() != null && parameter.getSchema().getDefault() != null) {
+                    if (!"query".equals(parameter.getIn())) {
+                        continue;
+                    }
+                    if (queryParams
+                            && parameter.getSchema() != null
+                            && parameter.getSchema().getDefault() != null) {
                         parameter.setRequired(false);
                     }
                     if (commonQuery && parameter.getName().startsWith("condition.")) {
                         parameter.setName(parameter.getName().substring("condition.".length()));
                     }
-                    if (parameter.getSchema() != null && "array".equals(parameter.getSchema().getType())) {
+                    if (parameter.getSchema() != null
+                            && "array".equals(parameter.getSchema().getType())) {
                         parameter.style(Parameter.StyleEnum.FORM).explode(true);
                     }
                 }
@@ -200,27 +249,35 @@ public class OpenApiConfig {
             var components = openApi.getComponents();
             if (components != null && components.getSchemas() != null) {
                 Schema<?> jsonNode = components.getSchemas().get("JsonNode");
-                if (jsonNode != null) jsonNode.setProperties(null);
-            }
-            if (openApi.getPaths() == null) return;
-            openApi.getPaths().forEach((path, item) -> item.readOperationsMap().forEach((method, operation) -> {
-                // 根据 HTTP 方法和路径生成，避免多个 Controller 的 query/save 方法相互冲突。
-                operation.setOperationId(method.name().toLowerCase(Locale.ROOT)
-                        + path.replaceAll("[^a-zA-Z0-9]+", "_").replaceAll("_$", ""));
-                if (PUBLIC_AUTH_PATHS.contains(path)
-                        || path.startsWith("/f/") || path.startsWith("/membership/provider-icons/")
-                        || path.equals("/assets/home-scenes/{version}/{theme}/{period}.webp")
-                        || Arrays.asList(WechatAuthController.PUBLIC_PATHS).contains(path)
-                        || Arrays.asList(top.aiolife.sso.api.QrLoginController.PUBLIC_PATHS).contains(path)
-                        || path.equals("/auth/qr-login/{id}/status")
-                        || Arrays.asList(WechatWebLoginController.PUBLIC_PATHS).contains(path)) {
-                    operation.setSecurity(List.of());
-                } else if (path.startsWith("/file/preview/") || path.startsWith("/file/download/")) {
-                    operation.setSecurity(List.of(new SecurityRequirement(), new SecurityRequirement().addList(BEARER_AUTH)));
-                    String description = operation.getDescription() == null ? "" : operation.getDescription() + "\n";
-                    operation.setDescription(description + "仅公开资源可匿名访问；私有文件仍需认证并通过属主/管理员校验。");
+                if (jsonNode != null) {
+                    jsonNode.setProperties(null);
                 }
-            }));
+            }
+            if (openApi.getPaths() == null) {
+                return;
+            }
+            openApi.getPaths()
+                    .forEach((path, item) -> item.readOperationsMap().forEach((method, operation) -> {
+                        // 根据 HTTP 方法和路径生成，避免多个 Controller 的 query/save 方法相互冲突。
+                        operation.setOperationId(method.name().toLowerCase(Locale.ROOT)
+                                + path.replaceAll("[^a-zA-Z0-9]+", "_").replaceAll("_$", ""));
+                        if (PUBLIC_AUTH_PATHS.contains(path)
+                                || path.startsWith("/f/")
+                                || path.startsWith("/membership/provider-icons/")
+                                || path.equals("/assets/home-scenes/{version}/{theme}/{period}.webp")
+                                || WechatAuthController.PUBLIC_PATHS.contains(path)
+                                || QrLoginController.PUBLIC_PATHS.contains(path)
+                                || path.equals("/auth/qr-login/{id}/status")
+                                || WechatWebLoginController.PUBLIC_PATHS.contains(path)) {
+                            operation.setSecurity(List.of());
+                        } else if (path.startsWith("/file/preview/") || path.startsWith("/file/download/")) {
+                            operation.setSecurity(
+                                    List.of(new SecurityRequirement(), new SecurityRequirement().addList(BEARER_AUTH)));
+                            String description =
+                                    operation.getDescription() == null ? "" : operation.getDescription() + "\n";
+                            operation.setDescription(description + "仅公开资源可匿名访问；私有文件仍需认证并通过属主/管理员校验。");
+                        }
+                    }));
         };
     }
 
@@ -228,30 +285,56 @@ public class OpenApiConfig {
     public GlobalOpenApiCustomizer commonQueryOpenApiCustomizer(
             @Qualifier("requestMappingHandlerMapping") ObjectProvider<RequestMappingHandlerMapping> mappings) {
         return openApi -> {
-            if (openApi.getPaths() == null) return;
+            if (openApi.getPaths() == null) {
+                return;
+            }
             mappings.getObject().getHandlerMethods().forEach((mapping, handler) -> {
                 for (var parameter : handler.getMethodParameters()) {
                     if (!parameter.hasParameterAnnotation(QueryParams.class)
-                            || !CommonQuery.class.isAssignableFrom(parameter.getParameterType())) continue;
-                    var conditionType = ResolvableType.forMethodParameter(parameter).getGeneric(0).resolve();
-                    if (conditionType == null || conditionType == Object.class) continue;
+                            || !CommonQuery.class.isAssignableFrom(parameter.getParameterType())) {
+                        continue;
+                    }
+                    var conditionType = ResolvableType.forMethodParameter(parameter)
+                            .getGeneric(0)
+                            .resolve();
+                    if (conditionType == null || conditionType == Object.class) {
+                        continue;
+                    }
                     for (String path : mapping.getPatternValues()) {
                         var item = openApi.getPaths().get(PathUtils.parsePath(path, new LinkedHashMap<>()));
-                        if (item == null) continue;
-                        var resolved = ModelConverters.getInstance().resolveAsResolvedSchema(new AnnotatedType(conditionType));
+                        if (item == null) {
+                            continue;
+                        }
+                        var resolved =
+                                ModelConverters.getInstance().resolveAsResolvedSchema(new AnnotatedType(conditionType));
                         Schema<?> conditionSchema = resolved.schema;
-                        if (conditionSchema == null || conditionSchema.getProperties() == null) continue;
+                        if (conditionSchema == null || conditionSchema.getProperties() == null) {
+                            continue;
+                        }
                         resolved.referencedSchemas.forEach(openApi.getComponents()::addSchemas);
                         item.readOperationsMap().forEach((method, operation) -> {
                             if (!mapping.getMethodsCondition().getMethods().isEmpty()
-                                    && mapping.getMethodsCondition().getMethods().stream().noneMatch(value -> value.name().equals(method.name()))) return;
+                                    && mapping.getMethodsCondition().getMethods().stream()
+                                            .noneMatch(value -> value.name().equals(method.name()))) {
+                                return;
+                            }
                             conditionSchema.getProperties().forEach((name, schema) -> {
                                 // CommonQuery 的泛型 condition 不会被 springdoc 的普通 POJO 展开器解析。
-                                if (operation.getParameters() != null && operation.getParameters().stream()
-                                        .anyMatch(existing -> existing.getName().equals(name))) return;
-                                Parameter query = new Parameter().in("query").name(name).schema(schema)
-                                        .description(schema.getDescription()).required(false);
-                                if ("array".equals(schema.getType())) query.style(Parameter.StyleEnum.FORM).explode(true);
+                                if (operation.getParameters() != null
+                                        && operation.getParameters().stream()
+                                                .anyMatch(existing ->
+                                                        existing.getName().equals(name))) {
+                                    return;
+                                }
+                                Parameter query = new Parameter()
+                                        .in("query")
+                                        .name(name)
+                                        .schema(schema)
+                                        .description(schema.getDescription())
+                                        .required(false);
+                                if ("array".equals(schema.getType())) {
+                                    query.style(Parameter.StyleEnum.FORM).explode(true);
+                                }
                                 operation.addParametersItem(query);
                             });
                         });
@@ -265,16 +348,22 @@ public class OpenApiConfig {
     @Bean
     public PropertyCustomizer countOpenApiPropertyCustomizer() {
         return (schema, type) -> {
-            if (schema == null || type.getCtxAnnotations() == null) return schema;
+            if (schema == null || type.getCtxAnnotations() == null) {
+                return schema;
+            }
             // Global type replacements must not discard field-level business descriptions.
             for (var annotation : type.getCtxAnnotations()) {
                 if (annotation instanceof io.swagger.v3.oas.annotations.media.Schema declared
-                        && !declared.description().isBlank()) schema.setDescription(declared.description());
+                        && !declared.description().isBlank()) {
+                    schema.setDescription(declared.description());
+                }
             }
             for (var annotation : type.getCtxAnnotations()) {
                 if (annotation instanceof JsonSerialize serializer && serializer.using() == CountSerializer.class) {
-                    return new IntegerSchema().format("int64")
-                            .nullable(!Json.mapper().constructType(type.getType()).isPrimitive())
+                    return new IntegerSchema()
+                            .format("int64")
+                            .nullable(
+                                    !Json.mapper().constructType(type.getType()).isPrimitive())
                             .description(schema.getDescription());
                 }
             }
@@ -286,27 +375,41 @@ public class OpenApiConfig {
     public ModelConverter jsonFormatOpenApiConverter() {
         return (type, context, chain) -> {
             var schema = chain.hasNext() ? chain.next().resolve(type, context, chain) : null;
-            if (schema == null) return null;
-            if (type.getType() != null && "string".equals(schema.getType())
+            if (schema == null) {
+                return null;
+            }
+            if (type.getType() != null
+                    && "string".equals(schema.getType())
                     && Json.mapper().constructType(type.getType()).hasRawClass(LocalDateTime.class)) {
                 schema = Json.mapper().convertValue(schema, StringSchema.class);
                 schema.setFormat(null);
                 schema.addExtension("x-date-format", "ISO_LOCAL_DATE_TIME");
                 schema.setExample("2026-09-29T10:30:00");
             }
-            if (type.getCtxAnnotations() == null) return schema;
+            if (type.getCtxAnnotations() == null) {
+                return schema;
+            }
             for (var annotation : type.getCtxAnnotations()) {
-                if (annotation instanceof JsonFormat format && !format.pattern().isBlank()
+                if (annotation instanceof JsonFormat format
+                        && !format.pattern().isBlank()
                         && "string".equals(schema.getType())) {
                     // 非 RFC3339 的本地时间不能误标为 format: date-time。
                     // DateTimeSchema 会把非 RFC3339 示例转为 null，因此转换为普通字符串 Schema。
                     schema = Json.mapper().convertValue(schema, StringSchema.class);
                     schema.setFormat(null);
                     schema.addExtension("x-date-format", format.pattern());
-                    if ("yyyy-MM-dd HH:mm:ss".equals(format.pattern())) schema.setExample("2026-09-29 10:30:00");
-                    if ("yyyy-MM-dd".equals(format.pattern())) schema.setExample("2026-09-29");
-                    if ("HH:mm:ss".equals(format.pattern())) schema.setExample("10:30:00");
-                    if ("HH:mm".equals(format.pattern())) schema.setExample("10:30");
+                    if ("yyyy-MM-dd HH:mm:ss".equals(format.pattern())) {
+                        schema.setExample("2026-09-29 10:30:00");
+                    }
+                    if ("yyyy-MM-dd".equals(format.pattern())) {
+                        schema.setExample("2026-09-29");
+                    }
+                    if ("HH:mm:ss".equals(format.pattern())) {
+                        schema.setExample("10:30:00");
+                    }
+                    if ("HH:mm".equals(format.pattern())) {
+                        schema.setExample("10:30");
+                    }
                 }
             }
             return schema;

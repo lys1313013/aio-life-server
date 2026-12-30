@@ -1,16 +1,19 @@
 package top.aiolife.feedback.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import top.aiolife.core.mybatis.IlikeQuery;
-import top.aiolife.core.query.QueryOrder;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.query.CommonQuery;
+import top.aiolife.core.query.QueryOrder;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.feedback.mapper.FeedbackCommentMapper;
 import top.aiolife.feedback.mapper.FeedbackMapper;
@@ -30,14 +33,9 @@ import top.aiolife.feedback.pojo.vo.FeedbackVO;
 import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.feedback.service.IFeedbackService;
 import top.aiolife.record.notification.SystemNotificationSender;
-import top.aiolife.record.pojo.vo.AttachmentVO;
 import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
-
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.List;
 
 /**
  * 反馈服务实现
@@ -103,9 +101,8 @@ public class FeedbackServiceImpl implements IFeedbackService {
         Page<FeedbackEntity> pageObj = new Page<>(page, size);
         var iPage = feedbackMapper.selectPage(pageObj, wrapper);
 
-        List<FeedbackVO> voList = iPage.getRecords().stream()
-                .map(e -> toVO(e, userId))
-                .toList();
+        List<FeedbackVO> voList =
+                iPage.getRecords().stream().map(e -> toVO(e, userId)).toList();
         return PageResp.of(voList, (int) iPage.getTotal());
     }
 
@@ -172,9 +169,8 @@ public class FeedbackServiceImpl implements IFeedbackService {
         Page<FeedbackEntity> pageObj = new Page<>(page, size);
         var iPage = feedbackMapper.selectPage(pageObj, wrapper);
 
-        List<FeedbackVO> voList = iPage.getRecords().stream()
-                .map(e -> toVO(e, e.getUserId()))
-                .toList();
+        List<FeedbackVO> voList =
+                iPage.getRecords().stream().map(e -> toVO(e, e.getUserId())).toList();
         return PageResp.of(voList, (int) iPage.getTotal());
     }
 
@@ -234,7 +230,9 @@ public class FeedbackServiceImpl implements IFeedbackService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void adminBatch(long adminId, FeedbackBatchReq req) {
-        if (req.getIdList() == null || req.getIdList().isEmpty() || req.getIdList().stream().anyMatch(id -> id == null)) {
+        if (req.getIdList() == null
+                || req.getIdList().isEmpty()
+                || req.getIdList().stream().anyMatch(id -> id == null)) {
             throw new IllegalArgumentException("请选择反馈");
         }
         String newStatus = "CLOSE".equals(req.getAction()) ? FeedbackStatus.CLOSED.name() : req.getAction();
@@ -251,32 +249,40 @@ public class FeedbackServiceImpl implements IFeedbackService {
 
     private void requireStatus(String status) {
         for (FeedbackStatus value : FeedbackStatus.values()) {
-            if (value.name().equals(status)) return;
+            if (value.name().equals(status)) {
+                return;
+            }
         }
         throw new IllegalArgumentException("反馈状态无效");
     }
 
     @Override
     public List<AdminUserVO> listAdminUsers() {
-        return recipients.candidates().stream().map(user -> {
-            AdminUserVO vo = new AdminUserVO();
-            vo.setId(String.valueOf(user.getId()));
-            vo.setUsername(user.getUsername());
-            vo.setNickname(user.getNickname());
-            return vo;
-        }).toList();
+        return recipients.candidates().stream()
+                .map(user -> {
+                    AdminUserVO vo = new AdminUserVO();
+                    vo.setId(String.valueOf(user.getId()));
+                    vo.setUsername(user.getUsername());
+                    vo.setNickname(user.getNickname());
+                    return vo;
+                })
+                .toList();
     }
 
     /** 新反馈和追加评论只发送给名单中的现任管理员，跳过提交人。 */
     private void notifyAdmins(long fromUserId, String feedbackTitle) {
         try {
             List<UserEntity> admins = recipients.current();
-            if (admins.isEmpty()) return;
+            if (admins.isEmpty()) {
+                return;
+            }
             String title = "新反馈通知：" + feedbackTitle;
             String content = getUserName(fromUserId) + " 提交了新的反馈，请及时查看。";
             for (UserEntity admin : admins) {
                 long adminId = admin.getId();
-                if (adminId == fromUserId) continue;
+                if (adminId == fromUserId) {
+                    continue;
+                }
                 try {
                     notificationSender.send(admin, title, content, content);
                 } catch (Exception e) {
@@ -337,8 +343,8 @@ public class FeedbackServiceImpl implements IFeedbackService {
             wrapper.eq(FeedbackEntity::getUserId, condition.getUserId());
         }
         if (StringUtils.hasText(condition.getKeyword())) {
-            wrapper.and(w -> IlikeQuery.anyOf(w, condition.getKeyword(),
-                    FeedbackEntity::getTitle, FeedbackEntity::getContent));
+            wrapper.and(w ->
+                    IlikeQuery.anyOf(w, condition.getKeyword(), FeedbackEntity::getTitle, FeedbackEntity::getContent));
         }
         if (StringUtils.hasText(condition.getStartTime())) {
             wrapper.ge(FeedbackEntity::getCreateTime, condition.getStartTime());
@@ -360,8 +366,10 @@ public class FeedbackServiceImpl implements IFeedbackService {
         vo.setPriority(entity.getPriority());
         vo.setFiles(fileService.getByBiz(BIZ_TYPE_FEEDBACK, entity.getId()));
         vo.setCommentCount(countComments(entity.getId()));
-        vo.setCreateTime(entity.getCreateTime() == null ? null : entity.getCreateTime().format(FORMATTER));
-        vo.setUpdateTime(entity.getUpdateTime() == null ? null : entity.getUpdateTime().format(FORMATTER));
+        vo.setCreateTime(
+                entity.getCreateTime() == null ? null : entity.getCreateTime().format(FORMATTER));
+        vo.setUpdateTime(
+                entity.getUpdateTime() == null ? null : entity.getUpdateTime().format(FORMATTER));
         return vo;
     }
 
@@ -378,8 +386,10 @@ public class FeedbackServiceImpl implements IFeedbackService {
         vo.setPriority(entity.getPriority());
         vo.setFiles(fileService.getByBiz(BIZ_TYPE_FEEDBACK, entity.getId()));
         vo.setCommentCount(countComments(entity.getId()));
-        vo.setCreateTime(entity.getCreateTime() == null ? null : entity.getCreateTime().format(FORMATTER));
-        vo.setUpdateTime(entity.getUpdateTime() == null ? null : entity.getUpdateTime().format(FORMATTER));
+        vo.setCreateTime(
+                entity.getCreateTime() == null ? null : entity.getCreateTime().format(FORMATTER));
+        vo.setUpdateTime(
+                entity.getUpdateTime() == null ? null : entity.getUpdateTime().format(FORMATTER));
 
         // 加载评论
         LambdaQueryWrapper<FeedbackCommentEntity> cw = new LambdaQueryWrapper<>();
@@ -387,9 +397,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
         cw.eq(FeedbackCommentEntity::getIsDeleted, 0);
         QueryOrder.ascNullsFirst(cw, FeedbackCommentEntity::getCreateTime);
         List<FeedbackCommentEntity> comments = commentMapper.selectList(cw);
-        vo.setComments(comments.stream()
-                .map(c -> toCommentVO(c, c.getUserId()))
-                .toList());
+        vo.setComments(comments.stream().map(c -> toCommentVO(c, c.getUserId())).toList());
 
         return vo;
     }
@@ -402,7 +410,8 @@ public class FeedbackServiceImpl implements IFeedbackService {
         vo.setRoleType(comment.getRoleType());
         vo.setContent(comment.getContent());
         vo.setFiles(fileService.getByBiz(BIZ_TYPE_COMMENT, comment.getId()));
-        vo.setCreateTime(comment.getCreateTime() == null ? null : comment.getCreateTime().format(FORMATTER));
+        vo.setCreateTime(
+                comment.getCreateTime() == null ? null : comment.getCreateTime().format(FORMATTER));
         return vo;
     }
 
@@ -426,7 +435,8 @@ public class FeedbackServiceImpl implements IFeedbackService {
             return "";
         }
         // 去除 Markdown 标记和换行
-        String clean = text.replaceAll("[#*`>\\-\\n\\r]", " ").replaceAll("\\s+", " ").trim();
+        String clean =
+                text.replaceAll("[#*`>\\-\\n\\r]", " ").replaceAll("\\s+", " ").trim();
         if (clean.length() <= maxLen) {
             return clean;
         }

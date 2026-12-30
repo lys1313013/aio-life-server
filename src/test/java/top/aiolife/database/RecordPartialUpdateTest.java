@@ -1,8 +1,6 @@
 package top.aiolife.database;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -12,6 +10,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.record.mapper.IAnniversaryRecordMapper;
 import top.aiolife.record.mapper.IGoalMapper;
@@ -36,15 +36,26 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @ActiveProfiles("test")
-@SpringBootTest(classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
+@SpringBootTest(
+        classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Transactional
 class RecordPartialUpdateTest {
-    @Autowired JdbcTemplate db;
-    @Autowired IGoalMapper goals;
-    @Autowired IMilestoneMapper milestones;
-    @Autowired IAnniversaryRecordMapper anniversaries;
-    @Autowired IMemoMapper memos;
+    @Autowired
+    JdbcTemplate db;
+
+    @Autowired
+    IGoalMapper goals;
+
+    @Autowired
+    IMilestoneMapper milestones;
+
+    @Autowired
+    IAnniversaryRecordMapper anniversaries;
+
+    @Autowired
+    IMemoMapper memos;
+
     private final ObjectMapper json = JsonConfig.apiMapper();
 
     private long createUser() {
@@ -53,7 +64,8 @@ class RecordPartialUpdateTest {
         return id;
     }
 
-    @Test void 手动目标区分省略清空零值与空标签() throws Exception {
+    @Test
+    void 手动目标区分省略清空零值与空标签() throws Exception {
         long user = createUser(), id = IdWorker.getId();
         db.update("""
                 INSERT INTO goal(id,user_id,title,current_value,target_value,start_date,end_date,tags,is_pinned)
@@ -80,7 +92,8 @@ class RecordPartialUpdateTest {
         assertNull(cleared.getTags());
     }
 
-    @Test void 自动目标按合并后的配置校验并在切回手动时清空查询() throws Exception {
+    @Test
+    void 自动目标按合并后的配置校验并在切回手动时清空查询() throws Exception {
         long user = createUser(), id = IdWorker.getId();
         db.update("""
                 INSERT INTO goal(id,user_id,title,progress_mode,progress_query,progress_value_path,
@@ -110,7 +123,8 @@ class RecordPartialUpdateTest {
         assertEquals(0, manual.getCurrentValue().compareTo(BigDecimal.ZERO));
     }
 
-    @Test void 纪念日和里程碑保留未提交内容并返回更新后的记录() throws Exception {
+    @Test
+    void 纪念日和里程碑保留未提交内容并返回更新后的记录() throws Exception {
         long user = createUser(), id = IdWorker.getId();
         db.update("""
                 INSERT INTO anniversary_record(id,user_id,title,target_date,type,icon,remark)
@@ -141,7 +155,8 @@ class RecordPartialUpdateTest {
         assertEquals(List.of(), result.getTags());
     }
 
-    @Test void 取消收藏不改变内容时间且显式清空笔记标题保留正文() throws Exception {
+    @Test
+    void 取消收藏不改变内容时间且显式清空笔记标题保留正文() throws Exception {
         long user = createUser(), id = IdWorker.getId();
         db.update("""
                 INSERT INTO memo(id,user_id,title,content,favorite,update_time)
@@ -160,14 +175,16 @@ class RecordPartialUpdateTest {
         assertEquals("正文", row.getContent());
     }
 
-    @Test void 可省略的状态拒绝显式空值且闪念备注允许清空() throws Exception {
+    @Test
+    void 可省略的状态拒绝显式空值且闪念备注允许清空() throws Exception {
         assertThrows(JacksonException.class, () -> json.readValue("{\"status\":null}", GoalUpdateReq.class));
         assertThrows(JacksonException.class, () -> json.readValue("{\"favorite\":null}", MemoUpdateReq.class));
         assertThrows(JacksonException.class, () -> json.readValue("{\"date\":null}", MilestoneUpdateReq.class));
         assertThrows(JacksonException.class, () -> json.readValue("{\"type\":null}", AnniversaryRecordUpdateReq.class));
         assertThrows(JacksonException.class, () -> json.readValue("{\"content\":null}", ThoughtUpdateReq.class));
         assertThrows(JacksonException.class, () -> json.readValue("{\"isStarred\":null}", TaskStateReq.class));
-        var thought = json.readValue("{\"remark\":null,\"hiddenContent\":false,\"isPinned\":0}", ThoughtUpdateReq.class);
+        var thought =
+                json.readValue("{\"remark\":null,\"hiddenContent\":false,\"isPinned\":0}", ThoughtUpdateReq.class);
         assertEquals("", thought.getRemark());
         assertFalse(thought.getHiddenContent());
         assertEquals(0, thought.getIsPinned());

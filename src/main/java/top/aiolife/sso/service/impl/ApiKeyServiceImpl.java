@@ -4,20 +4,19 @@ import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-import top.aiolife.sso.mapper.ApiKeyMapper;
-import top.aiolife.sso.pojo.entity.ApiKeyEntity;
-import top.aiolife.sso.service.IApiKeyService;
-
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import top.aiolife.sso.mapper.ApiKeyMapper;
+import top.aiolife.sso.pojo.entity.ApiKeyEntity;
+import top.aiolife.sso.service.IApiKeyService;
 
 /**
  * API Key Service 实现类
@@ -96,8 +95,7 @@ public class ApiKeyServiceImpl extends ServiceImpl<ApiKeyMapper, ApiKeyEntity> i
         if (apiKey == null || apiKey.isBlank()) {
             return null;
         }
-        return this.getOne(new LambdaQueryWrapper<ApiKeyEntity>()
-                .eq(ApiKeyEntity::getApiKeyHash, hash(apiKey)));
+        return this.getOne(new LambdaQueryWrapper<ApiKeyEntity>().eq(ApiKeyEntity::getApiKeyHash, hash(apiKey)));
     }
 
     private static String hash(String apiKey) {

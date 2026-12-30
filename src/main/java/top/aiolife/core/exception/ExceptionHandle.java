@@ -1,26 +1,26 @@
 package top.aiolife.core.exception;
 
-import tools.jackson.databind.exc.InvalidNullException;
-import java.util.Map;
-import jakarta.validation.ConstraintViolationException;
 import cn.dev33.satoken.exception.NotLoginException;
-import top.aiolife.core.constant.ResponseCodeConst;
-import top.aiolife.core.resq.ApiResponse;
-import top.aiolife.core.util.LogSafeException;
+import jakarta.validation.ConstraintViolationException;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.MissingServletRequestParameterException;
-import org.springframework.web.method.annotation.HandlerMethodValidationException;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.HttpRequestMethodNotSupportedException;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import tools.jackson.databind.exc.InvalidNullException;
+import top.aiolife.core.constant.ResponseCodeConst;
+import top.aiolife.core.resq.ApiResponse;
+import top.aiolife.core.util.LogSafeException;
 
 /**
  * 全局异常处理
@@ -34,20 +34,24 @@ public class ExceptionHandle {
 
     /** 保留含产品名、字段名的中文提示，避免直接展示框架的默认英文错误。 */
     private static String displayMessage(String message, String fallback) {
-        return message != null && message.codePoints().anyMatch(
-                point -> Character.UnicodeScript.of(point) == Character.UnicodeScript.HAN)
-                ? message : fallback;
+        return message != null
+                        && message.codePoints()
+                                .anyMatch(point -> Character.UnicodeScript.of(point) == Character.UnicodeScript.HAN)
+                ? message
+                : fallback;
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ApiResponse<Object>> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
-        return ResponseEntity.status(e.getStatusCode()).headers(e.getHeaders())
+        return ResponseEntity.status(e.getStatusCode())
+                .headers(e.getHeaders())
                 .body(ApiResponse.error(ResponseCodeConst.COMMON_FAIL, "请求方法不支持"));
     }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ApiResponse<Object>> handleResponseStatus(ResponseStatusException e) {
-        return ResponseEntity.status(e.getStatusCode()).headers(e.getHeaders())
+        return ResponseEntity.status(e.getStatusCode())
+                .headers(e.getHeaders())
                 .body(ApiResponse.error(ResponseCodeConst.PARAM_FAIL, displayMessage(e.getReason(), "请求未完成，请检查后重试")));
     }
 
@@ -57,16 +61,16 @@ public class ExceptionHandle {
         log.warn("访问不存在的接口");
         // getResourcePath() 返回不带前导斜杠的路径，如 relationships/graph
         if (path != null && path.replaceFirst("^/", "").startsWith("relationships")) {
-            return ApiResponse.error(ResponseCodeConst.COMMON_FAIL,
-                    "关系图谱功能未启用，请确认后端已开启 Neo4j 配置（AIO_LIFE_NEO4J_ENABLED=true）后重试");
+            return ApiResponse.error(
+                    ResponseCodeConst.COMMON_FAIL, "关系图谱功能未启用，请确认后端已开启 Neo4j 配置（AIO_LIFE_NEO4J_ENABLED=true）后重试");
         }
         return ApiResponse.error(ResponseCodeConst.COMMON_FAIL, "请求的接口不存在：" + path);
     }
 
     @ExceptionHandler(SecondaryLockRequiredException.class)
     public ApiResponse<Object> handleSecondaryLock(SecondaryLockRequiredException e) {
-        return ApiResponse.error(ResponseCodeConst.SECONDARY_LOCK_REQUIRED, e.getMessage(),
-                Map.of("menuPath", e.getMenuPath()));
+        return ApiResponse.error(
+                ResponseCodeConst.SECONDARY_LOCK_REQUIRED, e.getMessage(), Map.of("menuPath", e.getMenuPath()));
     }
 
     @ExceptionHandler(ApiException.class)
@@ -122,7 +126,6 @@ public class ExceptionHandle {
     public ApiResponse<Object> handleConstraintViolation(Exception e) {
         return ApiResponse.error(ResponseCodeConst.PARAM_FAIL, "请求参数不符合约束");
     }
-
 
     /**
      * 配合前端实现token失效时弹回登录页

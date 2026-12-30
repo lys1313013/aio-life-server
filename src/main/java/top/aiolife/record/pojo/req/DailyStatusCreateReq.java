@@ -12,8 +12,11 @@ import lombok.Setter;
 public class DailyStatusCreateReq {
     @NotNull
     private LocalDate statusDate;
-    @NotBlank @Size(max = 100)
+
+    @NotBlank
+    @Size(max = 100)
     private String statusText;
+
     @Size(max = 64)
     private String stickerKey;
 }

@@ -2,7 +2,6 @@ package top.aiolife.record.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -72,8 +71,7 @@ public class PasswordVaultController {
      */
     @Operation(summary = "查询密码库记录详情")
     @GetMapping("/{id}")
-    public ApiResponse<PasswordVaultVO> getById(@CurrentUserId String userId,
-                                                @PathVariable String id) {
+    public ApiResponse<PasswordVaultVO> getById(@CurrentUserId String userId, @PathVariable String id) {
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toPasswordVaultVO(
                 passwordVaultService.getOwned(IdCodec.decode(userId), IdCodec.decode(id))));
     }
@@ -83,8 +81,8 @@ public class PasswordVaultController {
      */
     @Operation(summary = "新增密码库记录")
     @PostMapping
-    public ApiResponse<Boolean> save(@CurrentUserId String userId,
-                                     @Valid @RequestBody PasswordVaultCreateReq entityReq) {
+    public ApiResponse<Boolean> save(
+            @CurrentUserId String userId, @Valid @RequestBody PasswordVaultCreateReq entityReq) {
         PasswordVaultEntity entity = RecordApiConvertor.INSTANCE.fromPasswordVaultCreateReq(entityReq);
         passwordVaultService.createForUser(IdCodec.decode(userId), entity);
         return ApiResponse.success(true);
@@ -93,13 +91,15 @@ public class PasswordVaultController {
     /**
      * 编辑密码
      */
-    @Operation(summary = "更新密码库记录",
+    @Operation(
+            summary = "更新密码库记录",
             description = "仅提交变更字段。修改密码或备注时携带原 salt 及对应的 previousPassword 或 previousRemark 原密文。"
                     + "原无备注时 previousRemark 显式传 null，remark 传 null 清空备注。冲突时需重新打开记录核对。")
     @PutMapping("/{id}")
-    public ApiResponse<Boolean> update(@CurrentUserId String userId,
-                                       @PathVariable String id,
-                                       @Valid @RequestBody PasswordVaultUpdateReq entityReq) {
+    public ApiResponse<Boolean> update(
+            @CurrentUserId String userId,
+            @PathVariable String id,
+            @Valid @RequestBody PasswordVaultUpdateReq entityReq) {
         passwordVaultService.updateForUser(IdCodec.decode(userId), IdCodec.decode(id), entityReq);
         return ApiResponse.success(true);
     }
@@ -109,8 +109,7 @@ public class PasswordVaultController {
      */
     @Operation(summary = "删除密码库记录")
     @DeleteMapping("/{id}")
-    public ApiResponse<Boolean> delete(@CurrentUserId String userId,
-                                       @PathVariable String id) {
+    public ApiResponse<Boolean> delete(@CurrentUserId String userId, @PathVariable String id) {
         passwordVaultService.deleteForUser(IdCodec.decode(userId), IdCodec.decode(id));
         return ApiResponse.success(true);
     }

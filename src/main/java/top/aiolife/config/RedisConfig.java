@@ -62,32 +62,44 @@ public class RedisConfig implements CachingConfigurer {
                 .computePrefixWith(name -> name + ":") // 替换默认的 "::" 分隔符为 ":"
                 .entryTtl(Duration.ofHours(1)) // 默认缓存1小时
                 .disableCachingNullValues()
-                .serializeKeysWith(RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
+                .serializeKeysWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(defaultSerializer));
 
-        var profileConfiguration = cacheConfiguration.serializeValuesWith(
-                RedisSerializationContext.SerializationPair.fromSerializer(
+        var profileConfiguration =
+                cacheConfiguration.serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
                         new JacksonJsonRedisSerializer<>(objectMapper, UserProfileCache.Profile.class)));
-        var daySerializer = new JacksonJsonRedisSerializer<List<TimeRecordListVO>>(objectMapper,
+        var daySerializer = new JacksonJsonRedisSerializer<List<TimeRecordListVO>>(
+                objectMapper,
                 objectMapper.getTypeFactory().constructCollectionType(List.class, TimeRecordListVO.class));
-        var dayConfiguration = cacheConfiguration.entryTtl(Duration.ofHours(1))
+        var dayConfiguration = cacheConfiguration
+                .entryTtl(Duration.ofHours(1))
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(daySerializer));
-        var dictSerializer = new JacksonJsonRedisSerializer<List<UserDictDataEntity>>(objectMapper,
+        var dictSerializer = new JacksonJsonRedisSerializer<List<UserDictDataEntity>>(
+                objectMapper,
                 objectMapper.getTypeFactory().constructCollectionType(List.class, UserDictDataEntity.class));
-        var dictConfiguration = cacheConfiguration.entryTtl(Duration.ofMinutes(60))
+        var dictConfiguration = cacheConfiguration
+                .entryTtl(Duration.ofMinutes(60))
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(dictSerializer));
-        var categorySerializer = new JacksonJsonRedisSerializer<List<TimeTrackerCategoryEntity>>(objectMapper,
+        var categorySerializer = new JacksonJsonRedisSerializer<List<TimeTrackerCategoryEntity>>(
+                objectMapper,
                 objectMapper.getTypeFactory().constructCollectionType(List.class, TimeTrackerCategoryEntity.class));
-        var categoryConfiguration = cacheConfiguration.entryTtl(Duration.ofMinutes(5))
+        var categoryConfiguration = cacheConfiguration
+                .entryTtl(Duration.ofMinutes(5))
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(categorySerializer));
         // 保证提交后失效与回源重建在返回前可见，写入故障交由 CacheErrorHandler 处理。
         var writer = RedisCacheWriter.create(factory, RedisCacheWriter.RedisCacheWriterConfigurer::immediateWrites);
         return RedisCacheManager.builder(writer)
                 .cacheDefaults(cacheConfiguration)
-                .withInitialCacheConfigurations(Map.of(UserProfileCache.CACHE_NAME, profileConfiguration,
-                        TimeRecordDayCache.CACHE_NAME, dayConfiguration,
-                        UserDictDataCache.CACHE_NAME, dictConfiguration,
-                        TimeTrackerCategoryCache.CACHE_NAME, categoryConfiguration))
+                .withInitialCacheConfigurations(Map.of(
+                        UserProfileCache.CACHE_NAME,
+                        profileConfiguration,
+                        TimeRecordDayCache.CACHE_NAME,
+                        dayConfiguration,
+                        UserDictDataCache.CACHE_NAME,
+                        dictConfiguration,
+                        TimeTrackerCategoryCache.CACHE_NAME,
+                        categoryConfiguration))
                 .build();
     }
 
@@ -100,17 +112,31 @@ public class RedisConfig implements CachingConfigurer {
                 if (!UserProfileCache.CACHE_NAME.equals(cache.getName())
                         && !TimeRecordDayCache.CACHE_NAME.equals(cache.getName())
                         && !UserDictDataCache.CACHE_NAME.equals(cache.getName())
-                        && !TimeTrackerCategoryCache.CACHE_NAME.equals(cache.getName())) throw exception;
+                        && !TimeTrackerCategoryCache.CACHE_NAME.equals(cache.getName())) {
+                    throw exception;
+                }
                 log.warn("Cache operation failed: cache={}", cache.getName(), exception);
             }
+
             @Override
-            public void handleCacheGetError(RuntimeException e, Cache cache, Object key) { handle(e, cache); }
+            public void handleCacheGetError(RuntimeException e, Cache cache, Object key) {
+                handle(e, cache);
+            }
+
             @Override
-            public void handleCachePutError(RuntimeException e, Cache cache, Object key, Object value) { handle(e, cache); }
+            public void handleCachePutError(RuntimeException e, Cache cache, Object key, Object value) {
+                handle(e, cache);
+            }
+
             @Override
-            public void handleCacheEvictError(RuntimeException e, Cache cache, Object key) { handle(e, cache); }
+            public void handleCacheEvictError(RuntimeException e, Cache cache, Object key) {
+                handle(e, cache);
+            }
+
             @Override
-            public void handleCacheClearError(RuntimeException e, Cache cache) { handle(e, cache); }
+            public void handleCacheClearError(RuntimeException e, Cache cache) {
+                handle(e, cache);
+            }
         };
     }
 }

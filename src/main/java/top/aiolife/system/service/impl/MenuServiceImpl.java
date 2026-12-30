@@ -3,6 +3,18 @@ package top.aiolife.system.service.impl;
 import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,19 +34,6 @@ import top.aiolife.system.service.MenuAccessReader;
 import top.aiolife.system.service.MenuClient;
 import top.aiolife.system.service.MenuVisualService;
 
-import java.text.Normalizer;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
-
 /**
  * 菜单服务实现类
  *
@@ -48,8 +47,8 @@ public class MenuServiceImpl implements IMenuService {
     private static final Set<String> ALLOWED_LAYOUT_COMPONENTS = Set.of("BasicLayout", "IFrameView");
 
     private static final String REQUIRED_BINDING = "requiredBindingPlatform";
-    private static final Set<String> BINDING_PLATFORMS = Set.of(
-            "github", "leetcode", "csdn", "shanbay", "duolingo", "douban", "weread");
+    private static final Set<String> BINDING_PLATFORMS =
+            Set.of("github", "leetcode", "csdn", "shanbay", "duolingo", "douban", "weread");
     private static final Set<String> RECOVERY_MENU_PATHS = Set.of("/profile", "/system", "/system/menu");
 
     private final ISysMenuMapper sysMenuMapper;
@@ -79,9 +78,12 @@ public class MenuServiceImpl implements IMenuService {
         var availability = availability(userId, roleMenus);
         // 时迹由移动端底栏进入。仅借用同一份菜单数据中当前角色可见的 Web 图标和颜色。
         List<MenuRouteVO> cardOnlyRoutes = List.of();
-        if (client == MenuClient.MOBILE && roleMenus.stream().noneMatch(m -> MenuVisualService.isTimeMenu(m.getPath()))) {
+        if (client == MenuClient.MOBILE
+                && roleMenus.stream().noneMatch(m -> MenuVisualService.isTimeMenu(m.getPath()))) {
             cardOnlyRoutes = roleMenus(MenuAccessReader.visibleMenus(all, MenuClient.WEB), roles).stream()
-                    .filter(m -> MenuVisualService.isTimeMenu(m.getPath())).map(this::toRoute).toList();
+                    .filter(m -> MenuVisualService.isTimeMenu(m.getPath()))
+                    .map(this::toRoute)
+                    .toList();
         }
         // 首页卡片权限仍按角色和展示端判断，未绑定时沿用业务空态。
         return new MenuVisualNavigation(buildTree(roleMenus), availability.bindingRequiredPaths(), cardOnlyRoutes);
@@ -105,14 +107,18 @@ public class MenuServiceImpl implements IMenuService {
     @Override
     public Set<Long> getAccessibleMenuIds(long userId, List<String> roles, MenuClient client) {
         return availability(userId, roles, client).menus().stream()
-                .map(SysMenuEntity::getId).collect(Collectors.toSet());
+                .map(SysMenuEntity::getId)
+                .collect(Collectors.toSet());
     }
 
     @Override
     public List<Map<String, Object>> listAccessibleLeaves(long userId, List<String> roles, MenuClient client) {
         List<SysMenuEntity> accessible = availability(userId, roles, client).menus();
         Map<Long, SysMenuEntity> byId = byId(accessible);
-        return accessible.stream().filter(this::isLeaf).map(m -> toLeafMap(m, byId)).toList();
+        return accessible.stream()
+                .filter(this::isLeaf)
+                .map(m -> toLeafMap(m, byId))
+                .toList();
     }
 
     private Availability availability(long userId, List<String> roles, MenuClient client) {
@@ -120,10 +126,13 @@ public class MenuServiceImpl implements IMenuService {
     }
 
     private List<SysMenuEntity> roleMenus(List<SysMenuEntity> visible, List<String> roles) {
-        var enabled = visible.stream().filter(m -> isRoleAllowed(m.getRoles(), roles)).toList();
+        var enabled =
+                visible.stream().filter(m -> isRoleAllowed(m.getRoles(), roles)).toList();
         var enabledById = byId(enabled);
         // 父级停用或无角色权限时，不能暴露后代或提示用户绑定。孤立节点和循环也不暴露。
-        return enabled.stream().filter(menu -> connectedToRoot(menu, enabledById)).toList();
+        return enabled.stream()
+                .filter(menu -> connectedToRoot(menu, enabledById))
+                .toList();
     }
 
     private Availability availability(long userId, List<SysMenuEntity> roleMenus) {
@@ -134,15 +143,22 @@ public class MenuServiceImpl implements IMenuService {
                 requirements.put(menu.getId(), meta.get(REQUIRED_BINDING));
             }
         }
-        if (requirements.isEmpty()) return new Availability(roleMenus, List.of());
+        if (requirements.isEmpty()) {
+            return new Availability(roleMenus, List.of());
+        }
 
         var enabledById = byId(roleMenus);
         var bound = Set.copyOf(accountMapper.selectBoundPlatformsForNavigation(userId));
-        var allowedByBinding = byId(roleMenus.stream().filter(menu -> {
-            if (!requirements.containsKey(menu.getId())) return true;
-            return requirements.get(menu.getId()) instanceof String platform
-                    && BINDING_PLATFORMS.contains(platform) && bound.contains(platform);
-        }).toList());
+        var allowedByBinding = byId(roleMenus.stream()
+                .filter(menu -> {
+                    if (!requirements.containsKey(menu.getId())) {
+                        return true;
+                    }
+                    return requirements.get(menu.getId()) instanceof String platform
+                            && BINDING_PLATFORMS.contains(platform)
+                            && bound.contains(platform);
+                })
+                .toList());
         List<SysMenuEntity> available = new ArrayList<>();
         List<String> bindingRequiredPaths = new ArrayList<>();
         Set<Long> affectedParents = new HashSet<>();
@@ -161,10 +177,12 @@ public class MenuServiceImpl implements IMenuService {
         // 绑定条件过滤后，上级纯目录只在还有可访问子项时出现。
         boolean removed;
         do {
-            Set<Long> parents = available.stream().map(SysMenuEntity::getParentId)
-                    .filter(Objects::nonNull).collect(Collectors.toSet());
-            removed = available.removeIf(menu -> affectedParents.contains(menu.getId())
-                    && !parents.contains(menu.getId()) && isDirectory(menu));
+            Set<Long> parents = available.stream()
+                    .map(SysMenuEntity::getParentId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            removed = available.removeIf(menu ->
+                    affectedParents.contains(menu.getId()) && !parents.contains(menu.getId()) && isDirectory(menu));
         } while (removed);
         return new Availability(available, bindingRequiredPaths);
     }
@@ -178,14 +196,17 @@ public class MenuServiceImpl implements IMenuService {
         SysMenuEntity cursor = menu;
         while (cursor != null && visited.add(cursor.getId())) {
             Long parent = cursor.getParentId();
-            if (parent == null) return true;
+            if (parent == null) {
+                return true;
+            }
             cursor = byId.get(parent);
         }
         return false;
     }
 
     private boolean isDirectory(SysMenuEntity menu) {
-        return !StringUtils.hasText(menu.getComponent()) || "BasicLayout".equals(menu.getComponent().trim());
+        return !StringUtils.hasText(menu.getComponent())
+                || "BasicLayout".equals(menu.getComponent().trim());
     }
 
     private boolean isLeaf(SysMenuEntity m) {
@@ -257,7 +278,8 @@ public class MenuServiceImpl implements IMenuService {
             }
         }
 
-        validateBinding(req.hasField("meta") ? req.getMeta() : readMeta(exist.getMeta()),
+        validateBinding(
+                req.hasField("meta") ? req.getMeta() : readMeta(exist.getMeta()),
                 req.getPath() != null ? req.getPath() : exist.getPath());
         var patch = new SysMenuEntity();
         fillEntity(patch, req);
@@ -267,7 +289,10 @@ public class MenuServiceImpl implements IMenuService {
                 .set(req.hasField("parentId"), SysMenuEntity::getParentId, patch.getParentId())
                 .set(req.getName() != null, SysMenuEntity::getName, patch.getName())
                 .set(req.getPath() != null, SysMenuEntity::getPath, patch.getPath())
-                .set(req.getSearchKeywords() != null, SysMenuEntity::getSearchKeywords, patch.getSearchKeywords(),
+                .set(
+                        req.getSearchKeywords() != null,
+                        SysMenuEntity::getSearchKeywords,
+                        patch.getSearchKeywords(),
                         "typeHandler=" + StringListJsonTypeHandler.class.getName())
                 .set(req.hasField("iconColor"), SysMenuEntity::getIconColor, patch.getIconColor())
                 .set(req.hasField("component"), SysMenuEntity::getComponent, patch.getComponent())
@@ -278,7 +303,9 @@ public class MenuServiceImpl implements IMenuService {
                 .set(req.getVisibleClients() != null, SysMenuEntity::getVisibleClients, patch.getVisibleClients())
                 .set(SysMenuEntity::getUpdateUser, patch.getUpdateUser())
                 .set(SysMenuEntity::getUpdateTime, patch.getUpdateTime());
-        if (sysMenuMapper.update(null, update) != 1) throw new IllegalArgumentException("菜单不存在");
+        if (sysMenuMapper.update(null, update) != 1) {
+            throw new IllegalArgumentException("菜单不存在");
+        }
         return toAdminVo(sysMenuMapper.selectById(id));
     }
 
@@ -291,10 +318,13 @@ public class MenuServiceImpl implements IMenuService {
         }
         SysMenuEntity patch = new SysMenuEntity();
         patch.fillUpdateCommonField(userId);
-        sysMenuMapper.update(null, new LambdaUpdateWrapper<SysMenuEntity>()
-                .eq(SysMenuEntity::getId, id).set(SysMenuEntity::getVisibleClients, visibleClients)
-                .set(SysMenuEntity::getUpdateUser, patch.getUpdateUser())
-                .set(SysMenuEntity::getUpdateTime, patch.getUpdateTime()));
+        sysMenuMapper.update(
+                null,
+                new LambdaUpdateWrapper<SysMenuEntity>()
+                        .eq(SysMenuEntity::getId, id)
+                        .set(SysMenuEntity::getVisibleClients, visibleClients)
+                        .set(SysMenuEntity::getUpdateUser, patch.getUpdateUser())
+                        .set(SysMenuEntity::getUpdateTime, patch.getUpdateTime()));
         return toAdminVo(sysMenuMapper.selectById(id));
     }
 
@@ -387,7 +417,9 @@ public class MenuServiceImpl implements IMenuService {
     }
 
     private void validateBinding(Map<String, Object> meta, String path) {
-        if (meta == null || !meta.containsKey(REQUIRED_BINDING)) return;
+        if (meta == null || !meta.containsKey(REQUIRED_BINDING)) {
+            return;
+        }
         if (!(meta.get(REQUIRED_BINDING) instanceof String platform) || !BINDING_PLATFORMS.contains(platform)) {
             throw new IllegalArgumentException("菜单显示所需账号的平台无效");
         }
@@ -413,7 +445,9 @@ public class MenuServiceImpl implements IMenuService {
     }
 
     private List<String> normalizeKeywords(List<String> words) {
-        if (words.size() > 50) throw new IllegalArgumentException("搜索关键词最多 50 个");
+        if (words.size() > 50) {
+            throw new IllegalArgumentException("搜索关键词最多 50 个");
+        }
         Map<String, String> unique = new LinkedHashMap<>();
         for (String word : words) {
             String text = Normalizer.normalize(word, Normalizer.Form.NFKC).strip();
@@ -428,14 +462,20 @@ public class MenuServiceImpl implements IMenuService {
     private void fillEntity(SysMenuEntity entity, MenuSaveReq req) throws Exception {
         entity.setParentId(req.getParentId());
         entity.setName(req.getName());
-        if (req.getSearchKeywords() != null) entity.setSearchKeywords(normalizeKeywords(req.getSearchKeywords()));
-        else entity.setSearchKeywords(List.of());
-        entity.setIconColor(StringUtils.hasText(req.getIconColor()) ? req.getIconColor().trim() : null);
+        if (req.getSearchKeywords() != null) {
+            entity.setSearchKeywords(normalizeKeywords(req.getSearchKeywords()));
+        } else {
+            entity.setSearchKeywords(List.of());
+        }
+        entity.setIconColor(
+                StringUtils.hasText(req.getIconColor()) ? req.getIconColor().trim() : null);
         if (StringUtils.hasText(req.getPath())) {
             entity.setPath(req.getPath());
         }
-        entity.setComponent(StringUtils.hasText(req.getComponent()) ? req.getComponent().trim() : null);
-        entity.setRedirect(StringUtils.hasText(req.getRedirect()) ? req.getRedirect().trim() : null);
+        entity.setComponent(
+                StringUtils.hasText(req.getComponent()) ? req.getComponent().trim() : null);
+        entity.setRedirect(
+                StringUtils.hasText(req.getRedirect()) ? req.getRedirect().trim() : null);
         entity.setRoles(StringUtils.hasText(req.getRoles()) ? req.getRoles().trim() : null);
         entity.setSortOrder(req.getSortOrder() == null ? 0 : req.getSortOrder());
         entity.setMeta(req.getMeta() == null ? null : objectMapper.writeValueAsString(req.getMeta()));
@@ -447,7 +487,9 @@ public class MenuServiceImpl implements IMenuService {
     private List<MenuRouteVO> buildTree(List<SysMenuEntity> list) {
         Map<Long, List<SysMenuEntity>> childrenMap = new HashMap<>();
         for (SysMenuEntity entity : list) {
-            childrenMap.computeIfAbsent(entity.getParentId(), k -> new ArrayList<>()).add(entity);
+            childrenMap
+                    .computeIfAbsent(entity.getParentId(), k -> new ArrayList<>())
+                    .add(entity);
         }
         for (List<SysMenuEntity> children : childrenMap.values()) {
             children.sort(Comparator.comparing(SysMenuEntity::getSortOrder).thenComparing(SysMenuEntity::getId));
@@ -473,7 +515,9 @@ public class MenuServiceImpl implements IMenuService {
     private List<MenuAdminVO> buildAdminTree(List<SysMenuEntity> list) {
         Map<Long, List<SysMenuEntity>> childrenMap = new HashMap<>();
         for (SysMenuEntity entity : list) {
-            childrenMap.computeIfAbsent(entity.getParentId(), k -> new ArrayList<>()).add(entity);
+            childrenMap
+                    .computeIfAbsent(entity.getParentId(), k -> new ArrayList<>())
+                    .add(entity);
         }
         for (List<SysMenuEntity> children : childrenMap.values()) {
             children.sort(Comparator.comparing(SysMenuEntity::getSortOrder).thenComparing(SysMenuEntity::getId));
@@ -533,7 +577,9 @@ public class MenuServiceImpl implements IMenuService {
     }
 
     private Map<String, Object> readMeta(String metaJson) {
-        if (!StringUtils.hasText(metaJson)) return new HashMap<>();
+        if (!StringUtils.hasText(metaJson)) {
+            return new HashMap<>();
+        }
         try {
             Map<String, Object> meta = objectMapper.readValue(metaJson, new TypeReference<Map<String, Object>>() {});
             return meta == null ? new HashMap<>() : meta;

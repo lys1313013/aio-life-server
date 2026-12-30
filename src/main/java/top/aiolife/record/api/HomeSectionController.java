@@ -52,9 +52,8 @@ public class HomeSectionController {
 
     @Operation(summary = "查询首页微信读书统计")
     @GetMapping("/weread-stats")
-    public ApiResponse<WereadStatsVO> wereadStats(@CurrentUserId String userId,
-                                                  @Valid @QueryParams WereadStatsQuery query) {
-        return ApiResponse.success(
-                wereadStatsService.stats(IdCodec.decode(userId), query.getGranularity()));
+    public ApiResponse<WereadStatsVO> wereadStats(
+            @CurrentUserId String userId, @Valid @QueryParams WereadStatsQuery query) {
+        return ApiResponse.success(wereadStatsService.stats(IdCodec.decode(userId), query.getGranularity()));
     }
 }

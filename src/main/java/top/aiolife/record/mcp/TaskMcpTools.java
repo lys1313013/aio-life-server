@@ -1,7 +1,6 @@
 package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.stp.StpUtil;
-import top.aiolife.mcp.annotation.McpTool;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import top.aiolife.core.constant.ResponseCodeConst;
@@ -9,6 +8,7 @@ import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.PaginationRequest;
 import top.aiolife.core.resq.PageResp;
+import top.aiolife.mcp.annotation.McpTool;
 import top.aiolife.mcp.annotation.McpToolProvider;
 import top.aiolife.record.mcp.req.TaskListMcpReq;
 import top.aiolife.record.mcp.req.TaskSaveMcpReq;
@@ -62,7 +62,10 @@ public class TaskMcpTools {
 
     @McpTool("更新已有任务并返回最新任务。id、version 必填，title/status/priority/isStarred 至少传一项，省略保留，不接受 null")
     public TaskVO task_update(TaskUpdateMcpReq req) {
-        if (req.getTitle() == null && req.getPriority() == null && req.getStatus() == null && req.getIsStarred() == null) {
+        if (req.getTitle() == null
+                && req.getPriority() == null
+                && req.getStatus() == null
+                && req.getIsStarred() == null) {
             throw new IllegalArgumentException("至少提供一个要修改的任务字段");
         }
         long userId = StpUtil.getLoginIdAsLong();
@@ -93,13 +96,15 @@ public class TaskMcpTools {
         edit.setEndTime(current.getEndTime());
         edit.setDueDate(current.getDueDate());
         edit.setCoverKey(current.getCoverKey());
-        edit.setSteps(current.getSteps().stream().map(step -> {
-            var item = new TaskStepReq();
-            item.setId(step.getId());
-            item.setTitle(step.getTitle());
-            item.setIsCompleted(step.getIsCompleted());
-            return item;
-        }).toList());
+        edit.setSteps(current.getSteps().stream()
+                .map(step -> {
+                    var item = new TaskStepReq();
+                    item.setId(step.getId());
+                    item.setTitle(step.getTitle());
+                    item.setIsCompleted(step.getIsCompleted());
+                    return item;
+                })
+                .toList());
         return tasks.update(userId, id, edit);
     }
 }

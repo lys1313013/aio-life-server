@@ -1,9 +1,9 @@
 package top.aiolife.record.mapper;
 
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import top.aiolife.record.pojo.entity.GoalEntity;
 
 /**

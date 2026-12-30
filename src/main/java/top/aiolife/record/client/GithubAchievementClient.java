@@ -16,8 +16,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import tools.jackson.databind.JsonNode;
+import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 
 /** 只读查询绑定账号的数据。上游失败返回未知，避免把错误正文、账号或令牌写入日志。 */
 @Component
@@ -31,8 +31,8 @@ public class GithubAchievementClient {
     }
 
     private static RestClient.Builder builder() {
-        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(2)).build());
+        var factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
         factory.setReadTimeout(Duration.ofSeconds(5));
         return RestClient.builder().requestFactory(factory);
     }
@@ -48,14 +48,22 @@ public class GithubAchievementClient {
 
     public JsonNode commits(UserThirdPartyAccountEntity binding, LocalDate from, int page) {
         String login = binding.getPlatformUsername().strip();
-        if (!login.matches("[A-Za-z0-9_-]{1,100}") || page < 1 || page > 10) return null;
-        String qualifier = "author:" + login + (from == null ? ""
-                : " committer-date:>=" + from.atStartOfDay(ZONE).toInstant());
+        if (!login.matches("[A-Za-z0-9_-]{1,100}") || page < 1 || page > 10) {
+            return null;
+        }
+        String qualifier = "author:" + login
+                + (from == null
+                        ? ""
+                        : " committer-date:>=" + from.atStartOfDay(ZONE).toInstant());
         return request(() -> client.get()
                 .uri("/search/commits?q={q}&sort=committer-date&order=asc&per_page=100&page={page}", qualifier, page)
                 .headers(h -> {
-                    if (StringUtils.hasText(binding.getAccessToken())) h.setBearerAuth(binding.getAccessToken());
-                }).retrieve().body(JsonNode.class));
+                    if (StringUtils.hasText(binding.getAccessToken())) {
+                        h.setBearerAuth(binding.getAccessToken());
+                    }
+                })
+                .retrieve()
+                .body(JsonNode.class));
     }
 
     public JsonNode profile(UserThirdPartyAccountEntity binding) {
@@ -101,14 +109,18 @@ public class GithubAchievementClient {
     }
 
     private JsonNode query(UserThirdPartyAccountEntity binding, String query, Map<String, Object> variables) {
-        if (!StringUtils.hasText(binding.getAccessToken())) return null;
+        if (!StringUtils.hasText(binding.getAccessToken())) {
+            return null;
+        }
         var params = new HashMap<>(variables);
         params.put("login", binding.getPlatformUsername().strip());
-        JsonNode result = request(() -> client.post().uri("/graphql")
+        JsonNode result = request(() -> client.post()
+                .uri("/graphql")
                 .headers(h -> h.setBearerAuth(binding.getAccessToken()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("query", query, "variables", params))
-                .retrieve().body(JsonNode.class));
+                .retrieve()
+                .body(JsonNode.class));
         return result == null || !result.at("/data/user").isObject() ? null : result.at("/data/user");
     }
 

@@ -5,5 +5,4 @@ import org.apache.ibatis.annotations.Mapper;
 import top.aiolife.wardrobe.pojo.entity.WardrobeOutfitItemEntity;
 
 @Mapper
-public interface WardrobeOutfitItemMapper extends BaseMapper<WardrobeOutfitItemEntity> {
-}
+public interface WardrobeOutfitItemMapper extends BaseMapper<WardrobeOutfitItemEntity> {}

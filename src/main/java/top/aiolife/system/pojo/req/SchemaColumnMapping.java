@@ -5,5 +5,4 @@ import jakarta.validation.constraints.Size;
 
 public record SchemaColumnMapping(
         @NotBlank @Size(max = 63) String sourceColumn,
-        @NotBlank @Size(max = 63) String targetColumn
-) {}
+        @NotBlank @Size(max = 63) String targetColumn) {}

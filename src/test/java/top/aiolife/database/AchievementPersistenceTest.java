@@ -61,7 +61,10 @@ class AchievementPersistenceTest extends AttachmentDatabaseFixture {
         assertEquals(1, awards.upsertBatch(List.of(next)));
         var saved = awards.findByUser(1L);
         assertEquals(2, saved.size());
-        var acquired = saved.stream().filter(a -> "01".equals(a.getBadgeCode())).findFirst().orElseThrow();
+        var acquired = saved.stream()
+                .filter(a -> "01".equals(a.getBadgeCode()))
+                .findFirst()
+                .orElseThrow();
         assertEquals(1, acquired.getProgress());
         assertEquals(now, acquired.getSeenAt());
         assertEquals(now, acquired.getUnlockedAt());
@@ -99,8 +102,11 @@ class AchievementPersistenceTest extends AttachmentDatabaseFixture {
         assertEquals(1, days.recordDays(1, "github_contribution", "a", List.of(today)));
         assertEquals(0, days.recordDays(3, "github_commit", "a", List.of(today)));
         assertEquals(List.of(yesterday, today), days.listDays(1, "github_commit", "a"));
-        assertEquals(List.of(1, 4), days.listCounts(1, "github_commit", "a").stream()
-                .map(AchievementDayEntity::getActivityCount).toList());
+        assertEquals(
+                List.of(1, 4),
+                days.listCounts(1, "github_commit", "a").stream()
+                        .map(AchievementDayEntity::getActivityCount)
+                        .toList());
         assertEquals(List.of(), days.listDays(2, "github_commit", "a"));
     }
 

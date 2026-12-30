@@ -21,22 +21,31 @@ public class BankCardCoverTemplateUpdateReq extends UpdateFields {
     @Size(max = 100)
     @Pattern(regexp = "(?s).*\\S.*", message = "卡面名称不能为空")
     private String name;
+
     @JsonSetter(nulls = Nulls.FAIL)
     private Long bankId;
+
     @JsonSetter(nulls = Nulls.FAIL)
     @Pattern(regexp = "debit|credit")
     private String cardType;
+
     @Size(max = 1000)
     private String sourceUrl;
+
     @JsonSetter(nulls = Nulls.FAIL)
-    @Min(0) @Max(1)
+    @Min(0)
+    @Max(1)
     private Integer isEnabled;
+
     @JsonSetter(nulls = Nulls.FAIL)
     @Min(0)
     private Integer sortOrder;
+
     @JsonSetter(nulls = Nulls.FAIL)
     @Pattern(regexp = AttachmentKey.PATTERN)
     private String fileId;
 
-    public void setSourceUrl(String value) { sourceUrl = provided("sourceUrl", value); }
+    public void setSourceUrl(String value) {
+        sourceUrl = provided("sourceUrl", value);
+    }
 }

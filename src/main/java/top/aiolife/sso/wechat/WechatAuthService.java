@@ -7,8 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.sso.pojo.entity.UserEntity;
-import top.aiolife.sso.service.LoginSessionService;
 import top.aiolife.sso.service.LegalPolicyService;
+import top.aiolife.sso.service.LoginSessionService;
 
 /** 微信身份识别、注册与已有账号绑定，不自动合并账号。 */
 @Service
@@ -24,9 +24,12 @@ public class WechatAuthService {
         tickets.rateLimit("login", ip, 30);
         WechatMiniClient.Identity identity = client.exchangeLogin(code);
         UserEntity user = accounts.findByOpenid(identity.openid());
-        if (user != null) return authenticated(user, false, ip);
-        return WechatLoginVO.pending("REGISTRATION_REQUIRED", tickets.issue(
-                new WechatTicketStore.Ticket(identity.openid(), identity.unionid())));
+        if (user != null) {
+            return authenticated(user, false, ip);
+        }
+        return WechatLoginVO.pending(
+                "REGISTRATION_REQUIRED",
+                tickets.issue(new WechatTicketStore.Ticket(identity.openid(), identity.unionid())));
     }
 
     public WechatLoginVO register(WechatAuthRequests.Register request, String ip) {

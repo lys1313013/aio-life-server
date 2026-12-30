@@ -25,8 +25,7 @@ public class DashboardService {
 
     public DashboardService(List<DashboardCardProvider> providers, MenuVisualService visuals) {
         this.visuals = visuals;
-        this.providerMap = providers.stream()
-                .collect(Collectors.toMap(DashboardCardProvider::getType, p -> p));
+        this.providerMap = providers.stream().collect(Collectors.toMap(DashboardCardProvider::getType, p -> p));
     }
 
     /**
@@ -43,8 +42,7 @@ public class DashboardService {
                     card.setTitle(provider.getTitle());
                     card.setTotalTitle(provider.getTotalTitle());
                     var visual = cardVisuals.getOrDefault(
-                            "overview." + provider.getType().toLowerCase(Locale.ROOT),
-                            MenuVisualService.DEFAULT);
+                            "overview." + provider.getType().toLowerCase(Locale.ROOT), MenuVisualService.DEFAULT);
                     card.setIcon(visual.icon());
                     card.setIconColor(visual.iconColor());
                     return card;
@@ -66,8 +64,9 @@ public class DashboardService {
         }
         DashboardCardVO card = provider.getCard(userId);
         if (card != null) {
-            var visual = visuals.get(userId, MenuClient.WEB).cards().getOrDefault(
-                    "overview." + type.toLowerCase(Locale.ROOT), MenuVisualService.DEFAULT);
+            var visual = visuals.get(userId, MenuClient.WEB)
+                    .cards()
+                    .getOrDefault("overview." + type.toLowerCase(Locale.ROOT), MenuVisualService.DEFAULT);
             card.setIcon(visual.icon());
             card.setIconColor(visual.iconColor());
         }

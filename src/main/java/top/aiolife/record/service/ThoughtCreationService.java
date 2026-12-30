@@ -15,15 +15,21 @@ public class ThoughtCreationService {
     private final Validator validator;
 
     public void create(long userId, ThoughtSaveReq request) {
-        if (request == null) throw new IllegalArgumentException("闪念内容不能为空");
+        if (request == null) {
+            throw new IllegalArgumentException("闪念内容不能为空");
+        }
         var violations = validator.validate(request);
-        if (!violations.isEmpty()) throw new IllegalArgumentException(violations.iterator().next().getMessage());
+        if (!violations.isEmpty()) {
+            throw new IllegalArgumentException(violations.iterator().next().getMessage());
+        }
         var thought = new ThoughtEntity();
         thought.setContent(request.getContent());
         thought.setRemark(request.getRemark());
         thought.setUserId(userId);
         thought.setIsPinned(request.getIsPinned() == null ? 0 : request.getIsPinned());
         thought.fillCreateCommonField(userId);
-        if (thoughts.insert(thought) != 1) throw new IllegalStateException("闪念保存失败");
+        if (thoughts.insert(thought) != 1) {
+            throw new IllegalStateException("闪念保存失败");
+        }
     }
 }

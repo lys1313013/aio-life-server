@@ -26,8 +26,10 @@ public class TimeTrackerCategoryCache {
     }
 
     // 独立 Bean 供业务服务通过代理调用；写事务内查询不读取或发布共享缓存。
-    @Cacheable(key = "T(top.aiolife.record.service.TimeTrackerCategoryCache).key(#ownerId)", condition =
-            "!T(org.springframework.transaction.support.TransactionSynchronizationManager).isActualTransactionActive()")
+    @Cacheable(
+            key = "T(top.aiolife.record.service.TimeTrackerCategoryCache).key(#ownerId)",
+            condition =
+                    "!T(org.springframework.transaction.support.TransactionSynchronizationManager).isActualTransactionActive()")
     public List<TimeTrackerCategoryEntity> list(Long ownerId, Supplier<List<TimeTrackerCategoryEntity>> loader) {
         return loader.get();
     }
@@ -40,7 +42,7 @@ public class TimeTrackerCategoryCache {
     // 事件由 Spring 经代理调用，避免同类自调用绕过 @CacheEvict；无事务时立即失效。
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     @CacheEvict(key = "T(top.aiolife.record.service.TimeTrackerCategoryCache).key(#event.ownerId)")
-    public void onCategoryChanged(CategoryChanged event) { }
+    public void onCategoryChanged(CategoryChanged event) {}
 
-    public record CategoryChanged(Long ownerId) { }
+    public record CategoryChanged(Long ownerId) {}
 }

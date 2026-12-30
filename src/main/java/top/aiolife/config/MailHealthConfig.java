@@ -8,5 +8,4 @@ import org.springframework.context.annotation.PropertySource;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnEnabledHealthIndicator("mail")
 @PropertySource("classpath:mail-health.properties")
-public class MailHealthConfig {
-}
+public class MailHealthConfig {}

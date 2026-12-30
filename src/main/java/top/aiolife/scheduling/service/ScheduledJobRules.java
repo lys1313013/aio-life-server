@@ -11,7 +11,8 @@ import top.aiolife.scheduling.pojo.req.ScheduledJobUpdateReq;
 /** 按北京时间计算日历计划，间隔任务不补跑错过的周期。 */
 public final class ScheduledJobRules {
     public static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
-    private ScheduledJobRules() { }
+
+    private ScheduledJobRules() {}
 
     public static String validate(ScheduledJobUpdateReq req) {
         if ("CRON".equals(req.getScheduleType())) {
@@ -23,8 +24,11 @@ public final class ScheduledJobRules {
         if (!"FIXED_DELAY".equals(req.getScheduleType()) && !"FIXED_RATE".equals(req.getScheduleType())) {
             throw new IllegalArgumentException("调度方式无效");
         }
-        if (req.getCron() != null || req.getIntervalMs() == null || req.getIntervalMs() < 1000
-                || req.getInitialDelayMs() == null || req.getInitialDelayMs() < 0) {
+        if (req.getCron() != null
+                || req.getIntervalMs() == null
+                || req.getIntervalMs() < 1000
+                || req.getInitialDelayMs() == null
+                || req.getInitialDelayMs() < 0) {
             throw new IllegalArgumentException("间隔任务须清空 Cron，间隔至少 1 秒，首次延迟不能为负");
         }
         return null;

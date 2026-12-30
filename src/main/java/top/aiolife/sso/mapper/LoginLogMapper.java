@@ -1,8 +1,8 @@
 package top.aiolife.sso.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import top.aiolife.sso.pojo.entity.LoginLogEntity;
 import org.apache.ibatis.annotations.Mapper;
+import top.aiolife.sso.pojo.entity.LoginLogEntity;
 
 /**
  * 类功能描述
@@ -11,5 +11,4 @@ import org.apache.ibatis.annotations.Mapper;
  * @date 2025/06/22 21:25
  */
 @Mapper
-public interface LoginLogMapper extends BaseMapper<LoginLogEntity> {
-}
+public interface LoginLogMapper extends BaseMapper<LoginLogEntity> {}

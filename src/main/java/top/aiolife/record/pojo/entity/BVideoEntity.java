@@ -19,13 +19,13 @@ import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 @Setter
 @ToString
 @TableName("b_video")
-public class BVideoEntity extends BaseEntity{
+public class BVideoEntity extends BaseEntity {
     /** 从 file 业务关联填充，不映射业务表字段。 */
     @TableField(exist = false)
     private String coverFileId;
+
     @TableField(exist = false)
     private String coverState;
-
 
     /**
      * 视频标题

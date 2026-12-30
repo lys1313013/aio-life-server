@@ -59,5 +59,4 @@ public class TimeTrackerCategoryVO {
      * 是否启用：1-启用，0-禁用
      */
     private Integer isEnabled;
-
 }

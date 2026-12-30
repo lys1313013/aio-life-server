@@ -13,15 +13,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
+import top.aiolife.record.convertor.RecordApiConvertor;
+import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.mapper.DeviceExpenseMapper;
 import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.mapper.IExpenseMapper;
-import top.aiolife.record.pojo.entity.DeviceExpenseEntity;
 import top.aiolife.record.pojo.entity.DeviceEntity;
-import top.aiolife.record.enums.AttachmentBizType;
+import top.aiolife.record.pojo.entity.DeviceExpenseEntity;
 import top.aiolife.record.pojo.entity.ExpenseEntity;
 import top.aiolife.record.pojo.req.DeviceCreateReq;
 import top.aiolife.record.pojo.req.ExpenseCreateReq;
@@ -44,7 +44,9 @@ public class DeviceExpenseService {
     /** 支出、设备和关联统一提交，任一步失败均回滚。 */
     @Transactional(rollbackFor = Exception.class)
     public boolean createExpenses(long userId, List<ExpenseCreateReq> requests) {
-        if (requests.isEmpty()) return true;
+        if (requests.isEmpty()) {
+            return true;
+        }
         for (var request : requests) {
             ExpenseRefund.validate(request.getTransactionAmount(), request.getRefundAmount());
             if (request.getDeviceId() != null && request.getNewDevice() != null) {
@@ -52,26 +54,32 @@ public class DeviceExpenseService {
             }
         }
         ExpenseRefund.checkImport(expenses, userId, requests);
-        dictionaries.requireExpensePayments(userId, requests.stream().map(ExpenseCreateReq::getPayTypeId).toList());
+        dictionaries.requireExpensePayments(
+                userId, requests.stream().map(ExpenseCreateReq::getPayTypeId).toList());
         expenseTags.prepareCreate(userId, requests);
-        var rows = requests.stream().map(request -> {
-            var row = RecordApiConvertor.INSTANCE.fromExpenseCreateReq(request);
-            row.setUserId(userId);
-            row.setIsDeleted(0);
-            row.setCreateUser(userId);
-            row.setUpdateUser(userId);
-            row.setCreateTime(LocalDateTime.now());
-            row.setUpdateTime(row.getCreateTime());
-            return row;
-        }).toList();
+        var rows = requests.stream()
+                .map(request -> {
+                    var row = RecordApiConvertor.INSTANCE.fromExpenseCreateReq(request);
+                    row.setUserId(userId);
+                    row.setIsDeleted(0);
+                    row.setCreateUser(userId);
+                    row.setUpdateUser(userId);
+                    row.setCreateTime(LocalDateTime.now());
+                    row.setUpdateTime(row.getCreateTime());
+                    return row;
+                })
+                .toList();
         if (!expenseService.saveBatch(rows)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "支出未保存，请重试");
         }
         for (int index = 0; index < requests.size(); index++) {
             var request = requests.get(index);
             long expenseId = rows.get(index).getId();
-            if (request.getDeviceId() != null) bind(userId, expenseId, request.getDeviceId());
-            else if (request.getNewDevice() != null) createAndBind(userId, expenseId, request.getNewDevice());
+            if (request.getDeviceId() != null) {
+                bind(userId, expenseId, request.getDeviceId());
+            } else if (request.getNewDevice() != null) {
+                createAndBind(userId, expenseId, request.getNewDevice());
+            }
         }
         return true;
     }
@@ -79,7 +87,9 @@ public class DeviceExpenseService {
     /** 批量新增前按用户校验交易号唯一，再与设备关联统一提交。 */
     @Transactional(rollbackFor = Exception.class)
     public boolean createExpensesWithTransactionCheck(long userId, List<ExpenseCreateReq> requests) {
-        if (requests == null || requests.isEmpty()) return true;
+        if (requests == null || requests.isEmpty()) {
+            return true;
+        }
         List<String> transactionIds = requests.stream()
                 .map(ExpenseCreateReq::getTransactionId)
                 .filter(id -> id != null && !id.trim().isEmpty())
@@ -102,31 +112,45 @@ public class DeviceExpenseService {
 
     public ExpenseDeviceContextVO context(long userId, long expenseId) {
         var expense = expenses.selectOne(new LambdaQueryWrapper<ExpenseEntity>()
-                .eq(ExpenseEntity::getUserId, userId).eq(ExpenseEntity::getId, expenseId));
-        if (expense == null) throw missing("支出");
+                .eq(ExpenseEntity::getUserId, userId)
+                .eq(ExpenseEntity::getId, expenseId));
+        if (expense == null) {
+            throw missing("支出");
+        }
         var defaults = new DeviceCreateReq();
         defaults.setName(shortText(expense.getExpenseDesc()));
-        if (defaults.getName() == null) defaults.setName(Objects.toString(shortText(expense.getRemark()), ""));
+        if (defaults.getName() == null) {
+            defaults.setName(Objects.toString(shortText(expense.getRemark()), ""));
+        }
         defaults.setPurchasePrice(expense.getBookkeepingAmount());
         defaults.setPurchaseDate(expense.getExpenseDate());
         defaults.setPurchasePlace(shortText(expense.getCounterparty()));
         defaults.setRemark(shortText(expense.getRemark()));
         defaults.setStatus("1");
         var found = links.findLinks(userId, List.of(expenseId));
-        DeviceVO device = found.isEmpty() ? null : RecordApiConvertor.INSTANCE.toDeviceVO(
-                devices.selectOne(new LambdaQueryWrapper<DeviceEntity>()
-                        .eq(DeviceEntity::getId, found.getFirst().getDeviceId()).eq(DeviceEntity::getUserId, userId)));
-        if (device != null) device.setFileId(images.find(userId, AttachmentBizType.DEVICE, device.getId()));
+        DeviceVO device = found.isEmpty()
+                ? null
+                : RecordApiConvertor.INSTANCE.toDeviceVO(devices.selectOne(new LambdaQueryWrapper<DeviceEntity>()
+                        .eq(DeviceEntity::getId, found.getFirst().getDeviceId())
+                        .eq(DeviceEntity::getUserId, userId)));
+        if (device != null) {
+            device.setFileId(images.find(userId, AttachmentBizType.DEVICE, device.getId()));
+        }
         return new ExpenseDeviceContextVO(device, defaults);
     }
 
     public void enrich(long userId, List<ExpenseVO> rows) {
-        if (rows == null || rows.isEmpty()) return;
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
         var byId = links.findLinks(userId, rows.stream().map(ExpenseVO::getId).toList()).stream()
                 .collect(Collectors.toMap(ExpenseDeviceVO::getExpenseId, Function.identity()));
         rows.forEach(row -> {
             var link = byId.get(row.getId());
-            if (link != null) { row.setDeviceId(link.getDeviceId()); row.setDeviceName(link.getDeviceName()); }
+            if (link != null) {
+                row.setDeviceId(link.getDeviceId());
+                row.setDeviceName(link.getDeviceName());
+            }
         });
     }
 
@@ -134,7 +158,9 @@ public class DeviceExpenseService {
     public DeviceVO bind(long userId, long expenseId, long deviceId) {
         requireExpenseLock(userId, expenseId);
         var device = devices.lockOwned(userId, deviceId);
-        if (device == null) throw missing("设备");
+        if (device == null) {
+            throw missing("设备");
+        }
         saveLink(userId, expenseId, deviceId);
         device.setFileId(images.find(userId, AttachmentBizType.DEVICE, deviceId));
         return RecordApiConvertor.INSTANCE.toDeviceVO(device);
@@ -150,7 +176,8 @@ public class DeviceExpenseService {
         if (request.getName() == null || request.getName().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写设备名称");
         }
-        if (request.getEndDate() != null && request.getPurchaseDate() != null
+        if (request.getEndDate() != null
+                && request.getPurchaseDate() != null
                 && request.getEndDate().isBefore(request.getPurchaseDate())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "结束日期不能早于购买日期");
         }
@@ -173,25 +200,38 @@ public class DeviceExpenseService {
     @Transactional(rollbackFor = Exception.class)
     public boolean deleteExpenses(long userId, List<Long> ids) {
         // 与绑定统一按支出 -> 设备/关联的顺序加锁；批量按 ID 排序。
-        var owned = ids.stream().distinct().sorted()
-                .filter(id -> expenses.lockOwned(userId, id) != null).toList();
-        if (owned.isEmpty()) return false;
+        var owned = ids.stream()
+                .distinct()
+                .sorted()
+                .filter(id -> expenses.lockOwned(userId, id) != null)
+                .toList();
+        if (owned.isEmpty()) {
+            return false;
+        }
         clearLinks(userId, owned, null);
         return expenses.delete(new LambdaQueryWrapper<ExpenseEntity>()
-                .eq(ExpenseEntity::getUserId, userId).in(ExpenseEntity::getId, owned)) > 0;
+                        .eq(ExpenseEntity::getUserId, userId)
+                        .in(ExpenseEntity::getId, owned))
+                > 0;
     }
 
     @Transactional(rollbackFor = Exception.class)
     public boolean deleteDevice(long userId, long deviceId) {
-        if (devices.lockOwned(userId, deviceId) == null) return false;
+        if (devices.lockOwned(userId, deviceId) == null) {
+            return false;
+        }
         clearLinks(userId, null, deviceId);
-        images.delete(userId,AttachmentBizType.DEVICE,deviceId);
+        images.delete(userId, AttachmentBizType.DEVICE, deviceId);
         return devices.delete(new LambdaQueryWrapper<DeviceEntity>()
-                .eq(DeviceEntity::getUserId, userId).eq(DeviceEntity::getId, deviceId)) > 0;
+                        .eq(DeviceEntity::getUserId, userId)
+                        .eq(DeviceEntity::getId, deviceId))
+                > 0;
     }
 
     private void requireExpenseLock(long userId, long expenseId) {
-        if (expenses.lockOwned(userId, expenseId) == null) throw missing("支出");
+        if (expenses.lockOwned(userId, expenseId) == null) {
+            throw missing("支出");
+        }
     }
 
     private void saveLink(long userId, long expenseId, long deviceId) {
@@ -210,12 +250,16 @@ public class DeviceExpenseService {
                 .set(DeviceExpenseEntity::getIsDeleted, 1)
                 .set(DeviceExpenseEntity::getUpdateUser, userId)
                 .set(DeviceExpenseEntity::getUpdateTime, LocalDateTime.now());
-        if (expenseIds != null) update.in(DeviceExpenseEntity::getExpenseId, expenseIds);
+        if (expenseIds != null) {
+            update.in(DeviceExpenseEntity::getExpenseId, expenseIds);
+        }
         links.update(null, update);
     }
 
     private String shortText(String text) {
-        if (text == null || text.isBlank() || "/".equals(text.trim())) return null;
+        if (text == null || text.isBlank() || "/".equals(text.trim())) {
+            return null;
+        }
         String trimmed = text.trim();
         return trimmed.substring(0, Math.min(trimmed.length(), 255));
     }

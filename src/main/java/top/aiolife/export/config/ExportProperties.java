@@ -1,10 +1,8 @@
 package top.aiolife.export.config;
 
 import jakarta.annotation.PostConstruct;
-
 import lombok.Getter;
 import lombok.Setter;
-
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -50,7 +48,8 @@ public class ExportProperties {
                 || maxDownloads < 1
                 || artifactHours < 1
                 || maxBytes < 1024
-                || maxTemporaryBytes < maxBytes)
+                || maxTemporaryBytes < maxBytes) {
             throw new IllegalArgumentException("Invalid data export limits");
+        }
     }
 }

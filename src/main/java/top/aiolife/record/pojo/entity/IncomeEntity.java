@@ -35,14 +35,19 @@ public class IncomeEntity extends IdentityEntity {
      */
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate incomeDate;
+
     private String remark;
     private Long userId;
     private Long createUser;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
+
     private Long updateUser;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
+
     @TableLogic
     private Integer isDeleted;
     /**

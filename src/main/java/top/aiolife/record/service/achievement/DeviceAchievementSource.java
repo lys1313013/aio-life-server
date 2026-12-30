@@ -32,7 +32,9 @@ public class DeviceAchievementSource implements AchievementSource {
         tally.observe(null, 0, "160", "161", "165", "166", "167", "168");
         for (var device : mapper.devices(userId, today)) {
             tally.observe(device.day(), ++total, "160", "161");
-            if (device.typeId() != null) types.add(device.typeId());
+            if (device.typeId() != null) {
+                types.add(device.typeId());
+            }
             configured += device.configured();
             photos += device.photographed();
             serviceLife(tally, device, today);
@@ -45,20 +47,32 @@ public class DeviceAchievementSource implements AchievementSource {
 
     private static void serviceLife(AchievementTally tally, Device device, LocalDate today) {
         LocalDate start = device.purchaseDate();
-        if (start == null || start.isAfter(today)) return;
+        if (start == null || start.isAfter(today)) {
+            return;
+        }
         boolean retired = device.endDate() != null && !device.endDate().isAfter(today);
-        if (!retired && !"1".equals(device.status())) return;
+        if (!retired && !"1".equals(device.status())) {
+            return;
+        }
         LocalDate end = retired ? device.endDate() : today;
-        if (end.isBefore(start)) return;
+        if (end.isBefore(start)) {
+            return;
+        }
 
         int days = Math.toIntExact(Math.max(1, ChronoUnit.DAYS.between(start, end)));
         tally.observe(start.plusDays(AchievementCatalog.get("165").target()), days, "165");
-        if (days < MIN_SERVICE_DAYS) return;
+        if (days < MIN_SERVICE_DAYS) {
+            return;
+        }
 
         // 日均不超过 1 元的首日取购入价向上取整后的天数，避免把四舍五入后的 1.00 当成达标。
         if (device.price() != null && device.price().signum() > 0) {
-            int requiredDays = Math.max(MIN_SERVICE_DAYS, device.price().setScale(0, RoundingMode.CEILING).intValueExact());
-            if (days >= requiredDays) tally.observe(start.plusDays(requiredDays), 1, "166");
+            int requiredDays = Math.max(
+                    MIN_SERVICE_DAYS,
+                    device.price().setScale(0, RoundingMode.CEILING).intValueExact());
+            if (days >= requiredDays) {
+                tally.observe(start.plusDays(requiredDays), 1, "166");
+            }
         }
         if (retired) {
             tally.observe(end, 1, "167");

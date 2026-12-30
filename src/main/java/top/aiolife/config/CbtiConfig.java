@@ -19,4 +19,3 @@ public class CbtiConfig {
 
     private String charactersDir;
 }
-

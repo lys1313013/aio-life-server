@@ -69,5 +69,7 @@ public class TimeTrackerCategoryCreateReq {
     }
 
     @JsonIgnore
-    public boolean isParentIdSpecified() { return parentIdSpecified; }
+    public boolean isParentIdSpecified() {
+        return parentIdSpecified;
+    }
 }

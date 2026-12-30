@@ -3,8 +3,8 @@ package top.aiolife.record.pojo.req;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -41,6 +41,11 @@ public class SysDictTypeUpdateReq extends UpdateFields {
      */
     private String remark;
 
-    public void setDictName(String dictName) { this.dictName = provided("dictName", dictName); }
-    public void setRemark(String remark) { this.remark = provided("remark", remark); }
+    public void setDictName(String dictName) {
+        this.dictName = provided("dictName", dictName);
+    }
+
+    public void setRemark(String remark) {
+        this.remark = provided("remark", remark);
+    }
 }

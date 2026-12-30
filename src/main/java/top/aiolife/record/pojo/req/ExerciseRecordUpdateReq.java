@@ -1,17 +1,17 @@
 package top.aiolife.record.pojo.req;
 
-import top.aiolife.core.web.UpdateFields;
-import com.fasterxml.jackson.annotation.JsonSetter;
-import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.time.LocalDate;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import java.time.LocalDate;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
+import top.aiolife.core.web.UpdateFields;
 
 /** ExerciseRecordUpdateReq：仅包含接口允许写入的字段。 */
 @Getter
@@ -47,5 +47,7 @@ public class ExerciseRecordUpdateReq extends UpdateFields {
      */
     private String description;
 
-    public void setDescription(String value) { this.description = provided("description", value); }
+    public void setDescription(String value) {
+        this.description = provided("description", value);
+    }
 }

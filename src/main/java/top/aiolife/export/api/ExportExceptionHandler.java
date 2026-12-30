@@ -2,12 +2,10 @@ package top.aiolife.export.api;
 
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.exception.NotRoleException;
-
 import jakarta.servlet.http.HttpServletResponse;
-
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -17,13 +15,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.export.service.ExportAuditRecorder;
 import top.aiolife.export.service.ExportException;
 import top.aiolife.sso.util.RequestLoginContext;
-
-import java.util.Map;
 
 /** 捕获包含拦截器在内的拒绝；只保存安全错误码，永不记录异常原文。 */
 @RestControllerAdvice(assignableTypes = {ExportController.class, ExportAuditController.class})
@@ -34,8 +29,7 @@ public class ExportExceptionHandler {
     private final ExportAuditRecorder audit;
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Object>> handle(
-            Exception error, HttpServletResponse response) {
+    public ResponseEntity<ApiResponse<Object>> handle(Exception error, HttpServletResponse response) {
         String code = "EXPORT_UNAVAILABLE", message = "数据导出暂不可用，请稍后重试";
         HttpStatus status = HttpStatus.SERVICE_UNAVAILABLE;
         if (error instanceof ExportException export) {
@@ -59,16 +53,19 @@ public class ExportExceptionHandler {
             status = HttpStatus.BAD_REQUEST;
         }
         try {
-            audit.independent(
-                    RequestLoginContext.userIdOrNull(), null, "REQUEST_DENIED", code, null);
+            audit.independent(RequestLoginContext.userIdOrNull(), null, "REQUEST_DENIED", code, null);
         } catch (RuntimeException unavailable) {
             log.error("导出拒绝事件未落库，code={}", code);
         }
-        if (response.isCommitted()) return null;
+        if (response.isCommitted()) {
+            return null;
+        }
         // 文件流尚未写出时清除下载响应头，避免错误 JSON 被当作附件或沿用文件长度。
         response.reset();
         var builder = ResponseEntity.status(status);
-        if (status == HttpStatus.TOO_MANY_REQUESTS) builder.header("Retry-After", "60");
+        if (status == HttpStatus.TOO_MANY_REQUESTS) {
+            builder.header("Retry-After", "60");
+        }
         return builder.body(ApiResponse.error(4001, message, Map.of("errorCode", code)));
     }
 }

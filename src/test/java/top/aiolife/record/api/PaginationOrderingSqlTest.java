@@ -1,11 +1,9 @@
 package top.aiolife.record.api;
 
-import tools.jackson.databind.json.JsonMapper;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.baomidou.mybatisplus.core.MybatisXMLMapperBuilder;
-import tools.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,6 +24,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.util.LinkedMultiValueMap;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.bankcard.service.BankCardDictionaryGuard;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.config.MybatisPlusConfig;
@@ -37,27 +37,28 @@ import top.aiolife.record.mapper.IDeviceMapper;
 import top.aiolife.record.mapper.IMemoMapper;
 import top.aiolife.record.mapper.ISysDictDataMapper;
 import top.aiolife.record.mapper.ISysDictTypeMapper;
+import top.aiolife.record.mapper.ITaskMapper;
 import top.aiolife.record.mapper.ITaskProjectMapper;
 import top.aiolife.record.mapper.ITaskStepMapper;
-import top.aiolife.record.mapper.ITaskMapper;
-import top.aiolife.record.mapper.UserDictDataMapper;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.service.DeviceExpenseService;
-import top.aiolife.record.service.IMemoService;
-import top.aiolife.record.service.impl.TaskServiceImpl;
 import top.aiolife.record.service.RecordImageService;
-import top.aiolife.record.service.UserDictDataService;
 import top.aiolife.record.service.UserDictDataCache;
 import top.aiolife.record.service.VideoCoverService;
 import top.aiolife.record.service.impl.BVideoServiceImpl;
 import top.aiolife.record.service.impl.DeviceServiceImpl;
+import top.aiolife.record.service.impl.TaskServiceImpl;
 import top.aiolife.record.service.impl.UserDictDataServiceImpl;
 import top.aiolife.support.PostgresFixture;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 自建 PostgreSQL 18、生产表结构及分页插件：同排序值跨页不能遗漏/重复记录。 */
 @Tag("integration")
@@ -74,12 +75,21 @@ class PaginationOrderingSqlTest {
         configuration.setEnvironment(new Environment("test", new JdbcTransactionFactory(), source));
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.addInterceptor(new MybatisPlusConfig().mybatisPlusInterceptor());
-        for (Class<?> mapper : List.of(ITaskMapper.class, ITaskProjectMapper.class, ITaskStepMapper.class, IMemoMapper.class,
-                IDeviceMapper.class, IBVideoMapper.class,
-                ISysDictDataMapper.class, ISysDictTypeMapper.class)) configuration.addMapper(mapper);
+        for (Class<?> mapper : List.of(
+                ITaskMapper.class,
+                ITaskProjectMapper.class,
+                ITaskStepMapper.class,
+                IMemoMapper.class,
+                IDeviceMapper.class,
+                IBVideoMapper.class,
+                ISysDictDataMapper.class,
+                ISysDictTypeMapper.class)) {
+            configuration.addMapper(mapper);
+        }
         String videoMapperPath = "mapper/IBVideoMapper.xml";
         try (var mapperFile = Resources.getResourceAsStream(videoMapperPath)) {
-            new MybatisXMLMapperBuilder(mapperFile, configuration, videoMapperPath, configuration.getSqlFragments()).parse();
+            new MybatisXMLMapperBuilder(mapperFile, configuration, videoMapperPath, configuration.getSqlFragments())
+                    .parse();
         }
         // 自动提交，避免查询事务的共享锁阻塞清空夹具的 TRUNCATE。
         session = new MybatisSqlSessionFactoryBuilder().build(configuration).openSession(true);
@@ -87,17 +97,27 @@ class PaginationOrderingSqlTest {
 
     @AfterAll
     static void 关闭会话() {
-        if (session != null) session.close();
+        if (session != null) {
+            session.close();
+        }
     }
 
     @BeforeEach
     void 插入夹具() {
         for (int id : List.of(5, 3, 1, 4, 2)) {
-            jdbc.update("INSERT INTO task_project(id,user_id,name,icon,color,create_time) VALUES (?,7,'项目','book-open','#336699','2026-10-22 10:00:00')", id);
-            jdbc.update("INSERT INTO task(id,user_id,title,project_id,create_time) VALUES (?,7,'任务',?,'2026-10-22 10:00:00')", id, id % 2 == 0 ? null : id);
+            jdbc.update(
+                    "INSERT INTO task_project(id,user_id,name,icon,color,create_time) VALUES (?,7,'项目','book-open','#336699','2026-10-22 10:00:00')",
+                    id);
+            jdbc.update(
+                    "INSERT INTO task(id,user_id,title,project_id,create_time) VALUES (?,7,'任务',?,'2026-10-22 10:00:00')",
+                    id,
+                    id % 2 == 0 ? null : id);
             jdbc.update("INSERT INTO memo(id,user_id,title,update_time) VALUES (?,7,'笔记','2026-10-22 10:00:00')", id);
             jdbc.update("INSERT INTO sys_dict_type(id,dict_name,dict_type) VALUES (?,'分类',?)", id, "type-" + id);
-            jdbc.update("INSERT INTO sys_dict_data(id,dict_type_id,sort_order,dict_label,dict_value) VALUES (?,1,0,'字典',?)", id, "value-" + id);
+            jdbc.update(
+                    "INSERT INTO sys_dict_data(id,dict_type_id,sort_order,dict_label,dict_value) VALUES (?,1,0,'字典',?)",
+                    id,
+                    "value-" + id);
         }
     }
 
@@ -108,11 +128,13 @@ class PaginationOrderingSqlTest {
 
     private MockMvc mvc(Object controller) {
         return MockMvcBuilders.standaloneSetup(controller)
-                .setCustomArgumentResolvers(new QueryParamsArgumentResolver(json),
+                .setCustomArgumentResolvers(
+                        new QueryParamsArgumentResolver(json),
                         new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
                         new top.aiolife.core.web.CurrentTokenArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
-                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json))
+                .build();
     }
 
     private void assertPages(Object controller, String path, String idField, List<String> expected) throws Exception {
@@ -122,13 +144,19 @@ class PaginationOrderingSqlTest {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");
             for (int page = 1; page <= 4; page++) {
-                JsonNode response = json.readTree(mvc.perform(get(path).param("page", Integer.toString(page))
-                                .param("pageSize", "2")).andExpect(status().isOk())
+                JsonNode response = json.readTree(mvc.perform(
+                                get(path).param("page", Integer.toString(page)).param("pageSize", "2"))
+                        .andExpect(status().isOk())
                         .andExpect(jsonPath("$.code").value(0))
-                        .andExpect(jsonPath("$.data.total").value(5)).andReturn().getResponse().getContentAsByteArray());
+                        .andExpect(jsonPath("$.data.total").value(5))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsByteArray());
                 JsonNode items = response.path("data").path("items");
                 assertEquals(page <= 2 ? 2 : page == 3 ? 1 : 0, items.size());
-                for (JsonNode item : items) ids.add(item.path(idField).asString());
+                for (JsonNode item : items) {
+                    ids.add(item.path(idField).asString());
+                }
             }
         }
         assertEquals(expected, ids);
@@ -136,8 +164,10 @@ class PaginationOrderingSqlTest {
 
     @Test
     void testTaskAndProject_同一创建时间的独立任务和项目任务按ID稳定跨页() throws Exception {
-        var service = new TaskServiceImpl(session.getMapper(ITaskMapper.class),
-                session.getMapper(ITaskProjectMapper.class), session.getMapper(ITaskStepMapper.class));
+        var service = new TaskServiceImpl(
+                session.getMapper(ITaskMapper.class),
+                session.getMapper(ITaskProjectMapper.class),
+                session.getMapper(ITaskStepMapper.class));
         var controller = new TaskController(service);
         assertPages(controller, "/tasks", "id", List.of("5", "4", "3", "2", "1"));
         assertPages(controller, "/tasks/projects", "id", List.of("5", "4", "3", "2", "1"));
@@ -146,9 +176,9 @@ class PaginationOrderingSqlTest {
     @Test
     void testMemo_同更新时间按ID倒序跨页() throws Exception {
         var memoService = new top.aiolife.record.service.impl.MemoServiceImpl();
-        org.springframework.test.util.ReflectionTestUtils.setField(memoService, "baseMapper", session.getMapper(IMemoMapper.class));
-        assertPages(new MemoController(memoService),
-                "/memo/query", "id", List.of("5", "4", "3", "2", "1"));
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                memoService, "baseMapper", session.getMapper(IMemoMapper.class));
+        assertPages(new MemoController(memoService), "/memo/query", "id", List.of("5", "4", "3", "2", "1"));
     }
 
     @Test
@@ -163,42 +193,71 @@ class PaginationOrderingSqlTest {
                        (25,8,'其他用户','10%','81','1',NULL,NULL,NULL,99,0)
                 """);
         var service = new DeviceServiceImpl(mock(RecordImageService.class));
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "baseMapper", session.getMapper(IDeviceMapper.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "baseMapper", session.getMapper(IDeviceMapper.class));
         var devices = mvc(new DeviceController(service, mock(DeviceExpenseService.class)));
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");
             devices.perform(get("/device/query").param("keyword", "%").param("pageSize", "1"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(0))
                     .andExpect(jsonPath("$.data.total").value(1))
                     .andExpect(jsonPath("$.data.items[0].id").value("21"));
             devices.perform(get("/device/query").param("keyword", "备机").param("type", "82"))
                     .andExpect(jsonPath("$.data.items[0].id").value("22"));
-            JsonNode result = json.readTree(devices.perform(get("/device/statistics").param("keyword", "%"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
-                    .andReturn().getResponse().getContentAsByteArray()).path("data");
+            JsonNode result = json.readTree(
+                            devices.perform(get("/device/statistics").param("keyword", "%"))
+                                    .andExpect(status().isOk())
+                                    .andExpect(jsonPath("$.code").value(0))
+                                    .andReturn()
+                                    .getResponse()
+                                    .getContentAsByteArray())
+                    .path("data");
             var byType = new HashMap<String, JsonNode>();
-            for (JsonNode row : result) byType.put(row.path("type").asString(), row);
+            for (JsonNode row : result) {
+                byType.put(row.path("type").asString(), row);
+            }
             assertEquals(Set.of("", "81", "82"), byType.keySet());
             assertTrue(byType.get("").path("count").isIntegralNumber());
             assertEquals(1, byType.get("").path("count").asInt());
             assertEquals(0, byType.get("82").path("count").asInt());
             assertEquals(1, byType.get("81").path("usingCount").asInt());
-            assertEquals(0, new BigDecimal("12.30").compareTo(new BigDecimal(byType.get("").path("amount").asString())));
-            assertEquals(0, new BigDecimal("6.15").compareTo(new BigDecimal(byType.get("").path("dailyCost").asString())));
+            assertEquals(
+                    0,
+                    new BigDecimal("12.30")
+                            .compareTo(
+                                    new BigDecimal(byType.get("").path("amount").asString())));
+            assertEquals(
+                    0,
+                    new BigDecimal("6.15")
+                            .compareTo(new BigDecimal(
+                                    byType.get("").path("dailyCost").asString())));
 
-            JsonNode allResult = json.readTree(devices.perform(get("/device/statistics")).andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsByteArray()).path("data");
+            JsonNode allResult = json.readTree(devices.perform(get("/device/statistics"))
+                            .andExpect(status().isOk())
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsByteArray())
+                    .path("data");
             byType.clear();
             for (JsonNode row : allResult) {
                 byType.put(row.path("type").asString(), row);
             }
             assertEquals(3, byType.get("").path("count").asInt());
-            assertEquals(0, new BigDecimal("37.30").compareTo(new BigDecimal(byType.get("").path("amount").asString())));
-            assertEquals(0, new BigDecimal("6.15").compareTo(byType.get("").path("dailyCost").decimalValue()));
+            assertEquals(
+                    0,
+                    new BigDecimal("37.30")
+                            .compareTo(
+                                    new BigDecimal(byType.get("").path("amount").asString())));
+            assertEquals(
+                    0,
+                    new BigDecimal("6.15")
+                            .compareTo(byType.get("").path("dailyCost").decimalValue()));
             assertTrue(byType.get("82").path("dailyCost").isNull());
 
             login.when(StpUtil::getLoginIdAsString).thenReturn("99");
-            devices.perform(get("/device/statistics")).andExpect(status().isOk())
+            devices.perform(get("/device/statistics"))
+                    .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1))
                     .andExpect(jsonPath("$.data[0].type").value(""))
                     .andExpect(jsonPath("$.data[0].count").value(0));
@@ -218,7 +277,8 @@ class PaginationOrderingSqlTest {
                        (37,7,'其他','82','2026-10-20',8)
                 """);
         var service = new DeviceServiceImpl(mock(RecordImageService.class));
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "baseMapper", session.getMapper(IDeviceMapper.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "baseMapper", session.getMapper(IDeviceMapper.class));
         var devices = mvc(new DeviceController(service, mock(DeviceExpenseService.class)));
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");
@@ -228,18 +288,31 @@ class PaginationOrderingSqlTest {
             filters.add("endDate", "2026-10-31");
             filters.add("minPrice", "0");
             filters.add("maxPrice", "12.30");
-            devices.perform(get("/device/query").params(filters).param("pageSize", "1").param("page", "2"))
+            devices.perform(get("/device/query")
+                            .params(filters)
+                            .param("pageSize", "1")
+                            .param("page", "2"))
                     .andExpect(jsonPath("$.data.total").value(2))
                     .andExpect(jsonPath("$.data.items[0].id").value("31"));
-            JsonNode stats = json.readTree(devices.perform(get("/device/statistics").params(filters))
-                    .andExpect(jsonPath("$.code").value(0))
-                    .andReturn().getResponse().getContentAsByteArray()).path("data");
+            JsonNode stats = json.readTree(
+                            devices.perform(get("/device/statistics").params(filters))
+                                    .andExpect(jsonPath("$.code").value(0))
+                                    .andReturn()
+                                    .getResponse()
+                                    .getContentAsByteArray())
+                    .path("data");
             var byType = new HashMap<String, JsonNode>();
-            for (JsonNode row : stats) byType.put(row.path("type").asString(), row);
+            for (JsonNode row : stats) {
+                byType.put(row.path("type").asString(), row);
+            }
             assertEquals(2, byType.get("").get("count").asInt());
             assertEquals(2, byType.get("81").get("count").asInt());
             assertEquals(0, byType.get("82").get("count").asInt());
-            assertEquals(0, new BigDecimal("12.30").compareTo(new BigDecimal(byType.get("").get("amount").asString())));
+            assertEquals(
+                    0,
+                    new BigDecimal("12.30")
+                            .compareTo(
+                                    new BigDecimal(byType.get("").get("amount").asString())));
             devices.perform(get("/device/query").param("type", "82").param("minPrice", "10"))
                     .andExpect(jsonPath("$.data.total").value(3));
             devices.perform(get("/device/query").param("startDate", "2026-10-31"))
@@ -271,15 +344,22 @@ class PaginationOrderingSqlTest {
                        (36,8,'_其他账号','https://example.com/36',30,'in_progress',NULL,NULL,0)
                 """);
         var service = new BVideoServiceImpl(mock(VideoCoverService.class));
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "baseMapper", session.getMapper(IBVideoMapper.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "baseMapper", session.getMapper(IBVideoMapper.class));
         var videos = mvc(new BVideoController(service));
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");
-            videos.perform(get("/b-video/query").param("keyword", "_").param("status", "in_progress").param("pageSize", "1"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
-                    .andExpect(jsonPath("$.data.total").value(2)).andExpect(jsonPath("$.data.items.length()").value(1));
+            videos.perform(get("/b-video/query")
+                            .param("keyword", "_")
+                            .param("status", "in_progress")
+                            .param("pageSize", "1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data.total").value(2))
+                    .andExpect(jsonPath("$.data.items.length()").value(1));
             videos.perform(get("/b-video/query").param("keyword", "_").param("status", "completed"))
-                    .andExpect(jsonPath("$.data.total").value(1)).andExpect(jsonPath("$.data.items[0].id").value("33"));
+                    .andExpect(jsonPath("$.data.total").value(1))
+                    .andExpect(jsonPath("$.data.items[0].id").value("33"));
         }
     }
 
@@ -289,8 +369,16 @@ class PaginationOrderingSqlTest {
         var data = session.getMapper(ISysDictDataMapper.class);
         var types = session.getMapper(ISysDictTypeMapper.class);
         var dictService = new top.aiolife.record.service.impl.SysDictServiceImpl(data, types, guard);
-        assertPages(new SysDictDataAdminController(dictService), "/sysDictData/query", "id", List.of("1", "2", "3", "4", "5"));
-        assertPages(new SysDictTypeAdminController(dictService), "/sysDictType/query", "id", List.of("1", "2", "3", "4", "5"));
+        assertPages(
+                new SysDictDataAdminController(dictService),
+                "/sysDictData/query",
+                "id",
+                List.of("1", "2", "3", "4", "5"));
+        assertPages(
+                new SysDictTypeAdminController(dictService),
+                "/sysDictType/query",
+                "id",
+                List.of("1", "2", "3", "4", "5"));
     }
 
     @Test
@@ -306,7 +394,8 @@ class PaginationOrderingSqlTest {
         }
         when(cache.list(null, null)).thenReturn(entries.subList(0, 3));
         when(cache.list(7L, null)).thenReturn(entries.subList(3, 5));
-        var controller = new UserDictDataController(new UserDictDataServiceImpl(cache, mock(DistributedLockExecutor.class)));
+        var controller =
+                new UserDictDataController(new UserDictDataServiceImpl(cache, mock(DistributedLockExecutor.class)));
         assertPages(controller, "/userDictData/query", "id", List.of("1", "2", "3", "4", "5"));
     }
 
@@ -317,13 +406,19 @@ class PaginationOrderingSqlTest {
         item.setId(1L);
         when(cache.list(null, null)).thenReturn(List.of());
         when(cache.list(7L, null)).thenReturn(List.of(item));
-        var controller = new UserDictDataController(new UserDictDataServiceImpl(cache, mock(DistributedLockExecutor.class)));
+        var controller =
+                new UserDictDataController(new UserDictDataServiceImpl(cache, mock(DistributedLockExecutor.class)));
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");
-            mvc(controller).perform(get("/userDictData/query").param("page", "2147483647").param("pageSize", "200"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
-                    .andExpect(jsonPath("$.data.total").value(1)).andExpect(jsonPath("$.data.items").isEmpty());
+            mvc(controller)
+                    .perform(get("/userDictData/query")
+                            .param("page", "2147483647")
+                            .param("pageSize", "200"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data.total").value(1))
+                    .andExpect(jsonPath("$.data.items").isEmpty());
         }
     }
 }

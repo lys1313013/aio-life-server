@@ -1,8 +1,8 @@
 package top.aiolife.system.api;
 
 import cn.dev33.satoken.exception.NotRoleException;
-import io.minio.errors.MinioException;
 import io.minio.errors.ErrorResponseException;
+import io.minio.errors.MinioException;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import lombok.extern.slf4j.Slf4j;

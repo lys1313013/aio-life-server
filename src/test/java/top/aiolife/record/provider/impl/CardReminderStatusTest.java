@@ -1,10 +1,5 @@
 package top.aiolife.record.provider.impl;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
 import com.alibaba.fastjson2.JSONObject;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -19,6 +14,11 @@ import top.aiolife.record.service.IExerciseRecordService;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
 import top.aiolife.record.service.achievement.ShanbayAchievementSource;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 class CardReminderStatusTest {
     private final IUserThirdPartyAccountService accounts = mock(IUserThirdPartyAccountService.class);
 
@@ -27,7 +27,9 @@ class CardReminderStatusTest {
         var client = mock(WeReadClient.class);
         var provider = new ReadCardProvider(accounts, client, mock(RedisUtil.class));
         when(accounts.getBindByUserIdAndPlatform(7L, "weread"))
-                .thenReturn(UserThirdPartyAccountEntity.builder().accessToken("fixture").build());
+                .thenReturn(UserThirdPartyAccountEntity.builder()
+                        .accessToken("fixture")
+                        .build());
         var data = new JSONObject();
         when(client.getCurrentMonthReadData("fixture")).thenReturn(data);
         assertFalse(provider.isPendingToday(7L));
@@ -46,7 +48,9 @@ class CardReminderStatusTest {
         var client = mock(ShanbayOpenApiClient.class);
         var provider = new ShanbayCardProvider(accounts, client, mock(ShanbayAchievementSource.class));
         when(accounts.getBindByUserIdAndPlatform(7L, "shanbay"))
-                .thenReturn(UserThirdPartyAccountEntity.builder().accessToken("fixture").build());
+                .thenReturn(UserThirdPartyAccountEntity.builder()
+                        .accessToken("fixture")
+                        .build());
         assertFalse(provider.isPendingToday(7L));
         when(client.currentBookId("fixture")).thenReturn(Optional.of("book"));
         assertFalse(provider.isPendingToday(7L));
@@ -62,8 +66,11 @@ class CardReminderStatusTest {
         var client = mock(DuolingoClient.class);
         var provider = new DuolingoCardProvider(accounts, client);
         when(accounts.getBindByUserIdAndPlatform(7L, "duolingo"))
-                .thenReturn(UserThirdPartyAccountEntity.builder().platformUsername("fixture").build());
-        when(client.getStreak("fixture")).thenReturn(Optional.of(new DuolingoClient.Streak(3, null)))
+                .thenReturn(UserThirdPartyAccountEntity.builder()
+                        .platformUsername("fixture")
+                        .build());
+        when(client.getStreak("fixture"))
+                .thenReturn(Optional.of(new DuolingoClient.Streak(3, null)))
                 .thenReturn(Optional.of(new DuolingoClient.Streak(0, null)));
         assertFalse(provider.isPendingToday(7L));
         assertTrue(provider.isPendingToday(7L));

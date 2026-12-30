@@ -1,5 +1,8 @@
 package top.aiolife.record.mcp;
 
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import top.aiolife.record.api.BaseIntegrationTest;
@@ -8,11 +11,10 @@ import top.aiolife.record.mcp.req.AnniversaryQueryMcpReq;
 import top.aiolife.record.mcp.vo.AnniversaryMcpVO;
 import top.aiolife.record.pojo.entity.AnniversaryRecordEntity;
 
-import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * AnniversaryMcpTools 集成测试
@@ -90,8 +92,7 @@ class AnniversaryMcpToolsIntegrationTest extends BaseIntegrationTest {
         assertNotNull(findByTitle(anniversaryMcpTools.anniversary_query(req), "MCP筛选-倒数日"));
 
         req.setType("纪念日");
-        assertThrows(AssertionError.class,
-                () -> findByTitle(anniversaryMcpTools.anniversary_query(req), "MCP筛选-倒数日"));
+        assertThrows(AssertionError.class, () -> findByTitle(anniversaryMcpTools.anniversary_query(req), "MCP筛选-倒数日"));
 
         req.setType("生日");
         assertThrows(IllegalArgumentException.class, () -> anniversaryMcpTools.anniversary_query(req));

@@ -1,18 +1,20 @@
 package top.aiolife.record.notification;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import top.aiolife.record.api.RecordApplicationTest;
 import top.aiolife.sso.pojo.entity.MessageEntity;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.service.IMessageService;
 
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * SystemNotificationSender 集成测试类
@@ -33,8 +35,8 @@ class SystemNotificationSenderTest {
     @BeforeEach
     void setUp() {
         // 清理测试数据
-        messageService.remove(new LambdaQueryWrapper<MessageEntity>()
-                .in(MessageEntity::getReceiverId, 100L, 200L, 300L));
+        messageService.remove(
+                new LambdaQueryWrapper<MessageEntity>().in(MessageEntity::getReceiverId, 100L, 200L, 300L));
     }
 
     @Test
@@ -117,18 +119,7 @@ class SystemNotificationSenderTest {
     }
 
     @Test
-    void send_ExceptionHandling() {
-        // Given - 使用null用户测试异常处理
-        // 注意：这个测试会记录错误日志，但不会抛出异常
-
-        // When & Then - 应该捕获异常，不抛出
-        assertDoesNotThrow(() -> {
-            // 传入null用户会导致NullPointerException，但应该被捕获
-            try {
-                systemNotificationSender.send(null, "标题", "html", "text");
-            } catch (NullPointerException e) {
-                // 预期会捕获异常，测试通过
-            }
-        });
+    void send_空接收人返回失败不抛异常() {
+        assertFalse(systemNotificationSender.send(null, "标题", "html", "text"));
     }
 }

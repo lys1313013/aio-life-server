@@ -1,22 +1,23 @@
 package top.aiolife.config;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import tools.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import top.aiolife.core.constant.ResponseCodeConst;
-import top.aiolife.core.resq.ApiResponse;
-import top.aiolife.sso.pojo.vo.BrowserExtensionSessionVO;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import tools.jackson.databind.ObjectMapper;
+import top.aiolife.core.constant.ResponseCodeConst;
+import top.aiolife.core.resq.ApiResponse;
+import top.aiolife.sso.pojo.vo.BrowserExtensionSessionVO;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JsonConfigTest {
 
@@ -27,9 +28,11 @@ class JsonConfigTest {
                 .withUserConfiguration(JsonConfig.class)
                 .run(context -> {
                     ObjectMapper mapper = context.getBean(ObjectMapper.class);
-                    var success = mapper.readTree(mapper.writeValueAsString(
-                            ApiResponse.success(Map.of("id", 9007199254740993L))));
-                    assertEquals(Set.of("code", "message", "data"), mapper.convertValue(success, Map.class).keySet());
+                    var success = mapper.readTree(
+                            mapper.writeValueAsString(ApiResponse.success(Map.of("id", 9007199254740993L))));
+                    assertEquals(
+                            Set.of("code", "message", "data"),
+                            mapper.convertValue(success, Map.class).keySet());
                     assertTrue(success.path("code").isIntegralNumber());
                     assertEquals(0, success.path("code").intValue());
                     assertTrue(success.path("message").isNull());
@@ -40,7 +43,8 @@ class JsonConfigTest {
 
                     var failure = mapper.readTree(mapper.writeValueAsString(ApiResponse.error("工具不存在")));
                     assertTrue(failure.path("code").isIntegralNumber());
-                    assertEquals(ResponseCodeConst.COMMON_FAIL, failure.path("code").intValue());
+                    assertEquals(
+                            ResponseCodeConst.COMMON_FAIL, failure.path("code").intValue());
                     assertEquals("工具不存在", failure.path("message").stringValue());
                     assertTrue(failure.path("data").isNull());
 
@@ -56,13 +60,15 @@ class JsonConfigTest {
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class))
                 .withUserConfiguration(JsonConfig.class)
-                .withPropertyValues(
-                        "spring.jackson.date-format=yyyy-MM-dd HH:mm:ss")
+                .withPropertyValues("spring.jackson.date-format=yyyy-MM-dd HH:mm:ss")
                 .run(context -> {
                     assertNull(context.getStartupFailure());
                     ObjectMapper mapper = context.getBean(ObjectMapper.class);
-                    var payload = new Payload(9007199254740993L, 9007199254740995L,
-                            LocalDate.of(2026, 9, 22), LocalDateTime.of(2026, 9, 22, 10, 30));
+                    var payload = new Payload(
+                            9007199254740993L,
+                            9007199254740995L,
+                            LocalDate.of(2026, 9, 22),
+                            LocalDateTime.of(2026, 9, 22, 10, 30));
                     var json = mapper.readTree(mapper.writeValueAsString(payload));
 
                     assertTrue(json.get("id").isString());
@@ -78,8 +84,8 @@ class JsonConfigTest {
     @Test
     void 业务枚举使用名称且金额精度和日期格式保持不变() {
         var mapper = JsonConfig.apiMapper();
-        var value = new ContractSample(Status.ACTIVE, new BigDecimal("9007199254740993.200"),
-                LocalDateTime.of(2026, 9, 22, 10, 30));
+        var value = new ContractSample(
+                Status.ACTIVE, new BigDecimal("9007199254740993.200"), LocalDateTime.of(2026, 9, 22, 10, 30));
         var json = """
                 {"status":"ACTIVE","amount":9007199254740993.200,"time":"2026-09-22 10:30:00"}""";
         assertEquals(json, mapper.writeValueAsString(value));
@@ -94,7 +100,8 @@ class JsonConfigTest {
                 """, BrowserExtensionSessionVO.class);
         assertEquals(9007199254740993L, session.getUserId());
         assertEquals(60, session.getExpiresIn());
-        assertEquals("9007199254740993", mapper.valueToTree(session).get("userId").stringValue());
+        assertEquals(
+                "9007199254740993", mapper.valueToTree(session).get("userId").stringValue());
     }
 
     private enum Status {
@@ -106,9 +113,10 @@ class JsonConfigTest {
         }
     }
 
-    private record ContractSample(Status status, BigDecimal amount,
-                                  @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime time) {}
+    private record ContractSample(
+            Status status,
+            BigDecimal amount,
+            @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime time) {}
 
-    private record Payload(Long id, long parentId, LocalDate date, LocalDateTime createTime) {
-    }
+    private record Payload(Long id, long parentId, LocalDate date, LocalDateTime createTime) {}
 }

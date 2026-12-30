@@ -1,16 +1,16 @@
 package top.aiolife.wardrobe;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import tools.jackson.databind.exc.InvalidNullException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.exc.InvalidNullException;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.wardrobe.convertor.WardrobeApiConvertor;
 import top.aiolife.wardrobe.pojo.req.WardrobeCategorySaveReq;
 import top.aiolife.wardrobe.pojo.req.WardrobeItemSaveReq;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WardrobeUpdateFieldsTest {
     @Test
@@ -22,10 +22,12 @@ class WardrobeUpdateFieldsTest {
         assertFalse(item.hasField("season"));
         assertFalse(item.hasField("fileId"));
         for (String field : List.of("name", "isPinned", "rating", "status")) {
-            assertThrows(InvalidNullException.class, () -> json.readValue(
-                    "{\"" + field + "\":null}", WardrobeItemSaveReq.class));
+            assertThrows(
+                    InvalidNullException.class,
+                    () -> json.readValue("{\"" + field + "\":null}", WardrobeItemSaveReq.class));
         }
-        assertThrows(InvalidNullException.class, () -> json.readValue(
-                "{\"name\":\"上衣\",\"sortOrder\":null}", WardrobeCategorySaveReq.class));
+        assertThrows(
+                InvalidNullException.class,
+                () -> json.readValue("{\"name\":\"上衣\",\"sortOrder\":null}", WardrobeCategorySaveReq.class));
     }
 }

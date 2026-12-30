@@ -50,8 +50,7 @@ public class MbtiController {
 
     @Operation(summary = "保存 MBTI 测试结果")
     @PostMapping("/result")
-    public ApiResponse<Void> saveResult(@CurrentUserId String userId,
-                                        @Valid @RequestBody MbtiResultSaveReq body) {
+    public ApiResponse<Void> saveResult(@CurrentUserId String userId, @Valid @RequestBody MbtiResultSaveReq body) {
         mbtiResultService.saveResult(IdCodec.decode(userId), body);
         return ApiResponse.success();
     }
@@ -66,8 +65,7 @@ public class MbtiController {
     @Operation(summary = "查询 MBTI 测试结果详情")
     @GetMapping("/result/{id}")
     public ApiResponse<MbtiResultDetailVO> getById(@CurrentUserId String userId, @PathVariable String id) {
-        return ApiResponse.success(mbtiResultService.getDetailForUser(
-                IdCodec.decode(userId), IdCodec.decode(id)));
+        return ApiResponse.success(mbtiResultService.getDetailForUser(IdCodec.decode(userId), IdCodec.decode(id)));
     }
 
     @Operation(summary = "删除 MBTI 测试结果")

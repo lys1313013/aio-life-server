@@ -13,9 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /** 不使用测试外层事务，确认服务返回后的回滚、提交和缓存可见性。 */
 @RecordApplicationTest
 class ExerciseOrderIntegrationTest {
-    @Autowired JdbcTemplate jdbc;
-    @Autowired UserDictDataService dictionaries;
-    @Autowired UserDictDataCache cache;
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    UserDictDataService dictionaries;
+
+    @Autowired
+    UserDictDataCache cache;
 
     private static final long USER = 98261226001L;
     private static final long GROUP = 9826122600100L;
@@ -23,13 +28,18 @@ class ExerciseOrderIntegrationTest {
 
     private List<Long> children() {
         return dictionaries.listUserVisibleDictData(USER, TYPE, true).stream()
-                .filter(row -> Long.valueOf(GROUP).equals(row.getParentId())).map(row -> row.getId()).toList();
+                .filter(row -> Long.valueOf(GROUP).equals(row.getParentId()))
+                .map(row -> row.getId())
+                .toList();
     }
 
     @Test
     void 跨页排序遇到后续冲突整体回滚_成功提交后刷新缓存() {
-        jdbc.update("INSERT INTO user_dict_data(id,user_id,dict_type,dict_label) VALUES(?,?,?,'排序测试分组')",
-                GROUP, USER, TYPE);
+        jdbc.update(
+                "INSERT INTO user_dict_data(id,user_id,dict_type,dict_label) VALUES(?,?,?,'排序测试分组')",
+                GROUP,
+                USER,
+                TYPE);
         try {
             jdbc.update("""
                     INSERT INTO user_dict_data(id,user_id,parent_id,dict_type,dict_label,sort_order,is_readonly)
@@ -40,8 +50,9 @@ class ExerciseOrderIntegrationTest {
             var original = children();
             assertEquals(202, original.size());
             // 前两百项已参与写入，末尾只读项的重复序号无法调整，必须一起回滚。
-            var error = assertThrows(IllegalArgumentException.class, () ->
-                    dictionaries.reSortForUser(USER, TYPE, GROUP + 201, GROUP + 1, "before"));
+            var error = assertThrows(
+                    IllegalArgumentException.class,
+                    () -> dictionaries.reSortForUser(USER, TYPE, GROUP + 201, GROUP + 1, "before"));
             assertEquals("排序值冲突，请先调整分类序号", error.getMessage());
             assertEquals(original, jdbc.queryForList("""
                     SELECT id FROM user_dict_data WHERE user_id=? AND parent_id=? ORDER BY sort_order,id

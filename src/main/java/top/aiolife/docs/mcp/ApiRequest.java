@@ -28,8 +28,13 @@ final class ApiRequest extends HttpServletRequestWrapper {
     private final String query;
     private final byte[] body;
 
-    ApiRequest(HttpServletRequest source, String method, String path, Map<String, String[]> params, byte[] body,
-               boolean multipart) {
+    ApiRequest(
+            HttpServletRequest source,
+            String method,
+            String path,
+            Map<String, String[]> params,
+            byte[] body,
+            boolean multipart) {
         super(source);
         this.method = method;
         this.path = path;
@@ -38,61 +43,205 @@ final class ApiRequest extends HttpServletRequestWrapper {
         var builder = UriComponentsBuilder.newInstance();
         params.forEach((name, values) -> builder.queryParam(name, (Object[]) values));
         query = builder.build().encode().getQuery();
-        if (multipart) headers.set(HttpHeaders.CONTENT_TYPE, "multipart/form-data");
-        else if (body.length > 0) headers.set(HttpHeaders.CONTENT_TYPE, "application/json");
+        if (multipart) {
+            headers.set(HttpHeaders.CONTENT_TYPE, "multipart/form-data");
+        } else if (body.length > 0) {
+            headers.set(HttpHeaders.CONTENT_TYPE, "application/json");
+        }
         headers.setContentLength(body.length);
     }
 
-    @Override public String getMethod() { return method; }
-    @Override public String getServletPath() { return path; }
-    @Override public String getRequestURI() { return getContextPath() + path; }
-    @Override public StringBuffer getRequestURL() { return new StringBuffer("http://localhost").append(getRequestURI()); }
-    @Override public String getPathInfo() { return null; }
-    @Override public String getQueryString() { return query; }
-    @Override public DispatcherType getDispatcherType() { return DispatcherType.REQUEST; }
-    @Override public boolean isAsyncStarted() { return false; }
-    @Override public boolean isAsyncSupported() { return false; }
-    @Override public Object getAttribute(String name) { return attributes.get(name); }
-    @Override public Enumeration<String> getAttributeNames() { return Collections.enumeration(attributes.keySet()); }
-    @Override public void setAttribute(String name, Object value) {
-        if (value == null) attributes.remove(name);
-        else attributes.put(name, value);
+    @Override
+    public String getMethod() {
+        return method;
     }
-    @Override public void removeAttribute(String name) { attributes.remove(name); }
-    @Override public Cookie[] getCookies() { return null; }
-    @Override public HttpSession getSession(boolean create) {
-        if (create) throw new UnsupportedOperationException("MCP 不创建业务会话");
+
+    @Override
+    public String getServletPath() {
+        return path;
+    }
+
+    @Override
+    public String getRequestURI() {
+        return getContextPath() + path;
+    }
+
+    @Override
+    public StringBuffer getRequestURL() {
+        return new StringBuffer("http://localhost").append(getRequestURI());
+    }
+
+    @Override
+    public String getPathInfo() {
         return null;
     }
-    @Override public HttpSession getSession() { return getSession(true); }
-    @Override public String getHeader(String name) { return headers.getFirst(name); }
-    @Override public Enumeration<String> getHeaderNames() { return Collections.enumeration(headers.headerNames()); }
-    @Override public Enumeration<String> getHeaders(String name) { return Collections.enumeration(headers.getOrEmpty(name)); }
-    @Override public long getDateHeader(String name) { return -1; }
-    @Override public int getIntHeader(String name) { return -1; }
-    @Override public String getParameter(String name) {
+
+    @Override
+    public String getQueryString() {
+        return query;
+    }
+
+    @Override
+    public DispatcherType getDispatcherType() {
+        return DispatcherType.REQUEST;
+    }
+
+    @Override
+    public boolean isAsyncStarted() {
+        return false;
+    }
+
+    @Override
+    public boolean isAsyncSupported() {
+        return false;
+    }
+
+    @Override
+    public Object getAttribute(String name) {
+        return attributes.get(name);
+    }
+
+    @Override
+    public Enumeration<String> getAttributeNames() {
+        return Collections.enumeration(attributes.keySet());
+    }
+
+    @Override
+    public void setAttribute(String name, Object value) {
+        if (value == null) {
+            attributes.remove(name);
+        } else {
+            attributes.put(name, value);
+        }
+    }
+
+    @Override
+    public void removeAttribute(String name) {
+        attributes.remove(name);
+    }
+
+    @Override
+    public Cookie[] getCookies() {
+        return null;
+    }
+
+    @Override
+    public HttpSession getSession(boolean create) {
+        if (create) {
+            throw new UnsupportedOperationException("MCP 不创建业务会话");
+        }
+        return null;
+    }
+
+    @Override
+    public HttpSession getSession() {
+        return getSession(true);
+    }
+
+    @Override
+    public String getHeader(String name) {
+        return headers.getFirst(name);
+    }
+
+    @Override
+    public Enumeration<String> getHeaderNames() {
+        return Collections.enumeration(headers.headerNames());
+    }
+
+    @Override
+    public Enumeration<String> getHeaders(String name) {
+        return Collections.enumeration(headers.getOrEmpty(name));
+    }
+
+    @Override
+    public long getDateHeader(String name) {
+        return -1;
+    }
+
+    @Override
+    public int getIntHeader(String name) {
+        return -1;
+    }
+
+    @Override
+    public String getParameter(String name) {
         var values = parameters.get(name);
         return values == null || values.length == 0 ? null : values[0];
     }
-    @Override public String[] getParameterValues(String name) { return parameters.get(name); }
-    @Override public Enumeration<String> getParameterNames() { return Collections.enumeration(parameters.keySet()); }
-    @Override public Map<String, String[]> getParameterMap() { return parameters; }
-    @Override public String getContentType() { return getHeader(HttpHeaders.CONTENT_TYPE); }
-    @Override public int getContentLength() { return body.length; }
-    @Override public long getContentLengthLong() { return body.length; }
-    @Override public String getCharacterEncoding() { return StandardCharsets.UTF_8.name(); }
-    @Override public void setCharacterEncoding(String encoding) { /* 内部 JSON 统一 UTF-8 */ }
-    @Override public BufferedReader getReader() {
+
+    @Override
+    public String[] getParameterValues(String name) {
+        return parameters.get(name);
+    }
+
+    @Override
+    public Enumeration<String> getParameterNames() {
+        return Collections.enumeration(parameters.keySet());
+    }
+
+    @Override
+    public Map<String, String[]> getParameterMap() {
+        return parameters;
+    }
+
+    @Override
+    public String getContentType() {
+        return getHeader(HttpHeaders.CONTENT_TYPE);
+    }
+
+    @Override
+    public int getContentLength() {
+        return body.length;
+    }
+
+    @Override
+    public long getContentLengthLong() {
+        return body.length;
+    }
+
+    @Override
+    public String getCharacterEncoding() {
+        return StandardCharsets.UTF_8.name();
+    }
+
+    @Override
+    public void setCharacterEncoding(String encoding) {
+        /* 内部 JSON 统一 UTF-8 */
+    }
+
+    @Override
+    public BufferedReader getReader() {
         return new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
     }
-    @Override public ServletInputStream getInputStream() {
+
+    @Override
+    public ServletInputStream getInputStream() {
         var stream = new ByteArrayInputStream(body);
         return new ServletInputStream() {
-            @Override public int read() { return stream.read(); }
-            @Override public int read(byte[] b, int off, int len) { return stream.read(b, off, len); }
-            @Override public boolean isFinished() { return stream.available() == 0; }
-            @Override public boolean isReady() { return true; }
-            @Override public void setReadListener(ReadListener listener) { throw new UnsupportedOperationException(); }
+            @Override
+            public int read() {
+                return stream.read();
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) {
+                return stream.read(b, off, len);
+            }
+
+            @Override
+            public boolean isFinished() {
+                return stream.available() == 0;
+            }
+
+            @Override
+            public boolean isReady() {
+                return true;
+            }
+
+            @Override
+            public void setReadListener(ReadListener listener) {
+                throw new UnsupportedOperationException();
+            }
         };
     }
 }

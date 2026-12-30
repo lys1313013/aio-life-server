@@ -1,5 +1,6 @@
 package top.aiolife.config;
 
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.redisson.api.RedissonClient;
@@ -11,9 +12,16 @@ import org.springframework.boot.data.redis.autoconfigure.DataRedisProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
-import java.time.Duration;
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.matches;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class RedissonConfigTest {
     private final RedissonConfig config = new RedissonConfig();
@@ -63,26 +71,27 @@ class RedissonConfigTest {
         when(details.getCluster()).thenReturn(mock(DataRedisConnectionDetails.Cluster.class));
         assertThrows(IllegalStateException.class, () -> config.createConfig(details, new DataRedisProperties()));
     }
+
     @Test
     @EnabledIfEnvironmentVariable(named = "AIO_LOCK_TEST_REDIS_PORT", matches = ".+")
     void redissonClient_自动配置共存且保留Lettuce连接() {
         new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(
-                        DataRedisAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataRedisAutoConfiguration.class))
                 .withUserConfiguration(RedissonConfig.class)
-                .withPropertyValues("spring.data.redis.host=127.0.0.1",
+                .withPropertyValues(
+                        "spring.data.redis.host=127.0.0.1",
                         "spring.data.redis.port=" + System.getenv("AIO_LOCK_TEST_REDIS_PORT"),
                         "spring.data.redis.database=2")
                 .run(context -> {
                     assertNull(context.getStartupFailure());
-                    assertInstanceOf(LettuceConnectionFactory.class,
-                            context.getBean(RedisConnectionFactory.class));
+                    assertInstanceOf(LettuceConnectionFactory.class, context.getBean(RedisConnectionFactory.class));
                     var client = context.getBean(RedissonClient.class);
                     assertEquals(2, client.getConfig().useSingleServer().getDatabase());
                     assertTrue(client.getLock("test:config").tryLock());
                     client.getLock("test:config").unlock();
                 });
     }
+
     @Test
     void createConfig_rediss连接URL不能降级为明文() {
         var details = mock(DataRedisConnectionDetails.class);
@@ -92,6 +101,8 @@ class RedissonConfigTest {
         when(standalone.getPort()).thenReturn(6380);
         var properties = new DataRedisProperties();
         properties.setUrl("rediss://redis.internal:6380");
-        assertEquals("rediss://redis.internal:6380", config.createConfig(details, properties).useSingleServer().getAddress());
+        assertEquals(
+                "rediss://redis.internal:6380",
+                config.createConfig(details, properties).useSingleServer().getAddress());
     }
 }

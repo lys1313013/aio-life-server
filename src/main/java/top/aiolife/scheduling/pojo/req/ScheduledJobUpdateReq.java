@@ -13,14 +13,19 @@ import lombok.Data;
 public class ScheduledJobUpdateReq {
     @NotBlank
     private String scheduleType;
+
     private Integer intervalMs;
     private Integer initialDelayMs;
+
     @Size(max = 100)
     private String cron;
+
     @NotNull
     @Min(0)
     @Max(1)
     private Integer isEnabled;
-    @NotNull @PositiveOrZero
+
+    @NotNull
+    @PositiveOrZero
     private Integer revision;
 }

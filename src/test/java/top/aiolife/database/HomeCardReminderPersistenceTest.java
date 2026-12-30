@@ -1,10 +1,5 @@
 package top.aiolife.database;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -19,13 +14,22 @@ import top.aiolife.system.service.HomeCardPreferenceService;
 import top.aiolife.system.service.MenuClient;
 import top.aiolife.system.service.MenuVisualService;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 @ActiveProfiles("test")
-@SpringBootTest(classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
+@SpringBootTest(
+        classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Transactional
 class HomeCardReminderPersistenceTest {
-    @Autowired HomeCardPreferenceMapper cards;
-    @Autowired JdbcTemplate db;
+    @Autowired
+    HomeCardPreferenceMapper cards;
+
+    @Autowired
+    JdbcTemplate db;
 
     @Test
     void 只扫描已选可见卡片且同一用户只出现一次() {

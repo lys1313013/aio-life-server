@@ -2,7 +2,10 @@ package top.aiolife.sso.convertor;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import java.util.List;
-import org.mapstruct.*;
+import org.mapstruct.BeanMapping;
+import org.mapstruct.Builder;
+import org.mapstruct.Mapper;
+import org.mapstruct.ReportingPolicy;
 import org.mapstruct.factory.Mappers;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.sso.pojo.entity.ApiKeyEntity;
@@ -20,6 +23,7 @@ public interface SsoApiConvertor {
     SsoApiConvertor INSTANCE = Mappers.getMapper(SsoApiConvertor.class);
 
     MessageVO toMessageVO(MessageEntity entity);
+
     List<MessageVO> toMessageVOList(List<MessageEntity> entities);
 
     default PageResp<MessageVO> toMessageVOPage(PageResp<MessageEntity> page) {
@@ -31,6 +35,7 @@ public interface SsoApiConvertor {
     }
 
     ApiKeyCreatedVO toApiKeyCreatedVO(ApiKeyEntity entity);
+
     List<ApiKeyCreatedVO> toApiKeyCreatedVOList(List<ApiKeyEntity> entities);
 
     default PageResp<ApiKeyCreatedVO> toApiKeyCreatedVOPage(PageResp<ApiKeyEntity> page) {
@@ -45,5 +50,4 @@ public interface SsoApiConvertor {
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     UserEntity fromUserUpdateReq(UserUpdateReq request);
-
 }

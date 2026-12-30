@@ -29,7 +29,8 @@ class HomeSectionAccessGuardTest {
     void testFinance_所有来源业务菜单必须同时可访问() {
         when(visuals.get(7, MenuClient.WEB)).thenReturn(menus("/finance/dashboard", "/finance/income"));
         when(visuals.get(7, MenuClient.MOBILE)).thenReturn(menus());
-        var error = assertThrows(ResponseStatusException.class,
+        var error = assertThrows(
+                ResponseStatusException.class,
                 () -> guard.check(7, "/finance/dashboard", "/finance/income", "/finance/expense"));
         assertEquals(HttpStatus.FORBIDDEN, error.getStatusCode());
         verifyNoInteractions(locks);
@@ -38,7 +39,8 @@ class HomeSectionAccessGuardTest {
     @Test
     void testFinance_跨端路径归一化后检查全部业务锁() {
         when(visuals.get(7, MenuClient.WEB)).thenReturn(menus("/finance/dashboard"));
-        when(visuals.get(7, MenuClient.MOBILE)).thenReturn(menus("/finance-management/income", "/finance-management/expense"));
+        when(visuals.get(7, MenuClient.MOBILE))
+                .thenReturn(menus("/finance-management/income", "/finance-management/expense"));
         guard.check(7, "/finance/dashboard", "/finance/income", "/finance/expense");
         verify(locks).checkMenus(7, "/finance/dashboard", "/finance/income", "/finance/expense");
     }
@@ -69,11 +71,17 @@ class HomeSectionAccessGuardTest {
         when(visuals.get(7, MenuClient.MOBILE)).thenReturn(menus("/finance-management/expense"));
         guard.check(7, "/finance/expense");
         verify(locks).checkMenus(7, "/finance/expense");
-        assertThrows(ResponseStatusException.class,
+        assertThrows(
+                ResponseStatusException.class,
                 () -> guard.check(7, "/finance/dashboard", "/finance/income", "/finance/expense"));
     }
 
     private MenuVisualsVO menus(String... paths) {
-        return new MenuVisualsVO(Arrays.stream(paths).map(path -> new MenuVisualVO(null, path, null, "lucide:file", null)).toList(), Map.of(), null);
+        return new MenuVisualsVO(
+                Arrays.stream(paths)
+                        .map(path -> new MenuVisualVO(null, path, null, "lucide:file", null))
+                        .toList(),
+                Map.of(),
+                null);
     }
 }

@@ -11,5 +11,6 @@ public class ExerciseStatisticsPointVO {
     private LocalDate exerciseDate;
     /** 同一天同类型的运动量之和；使用十进制数避免整数累加溢出。 */
     private BigDecimal exerciseCount;
+
     private Integer recordCount;
 }

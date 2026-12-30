@@ -57,10 +57,14 @@ public class IncomeServiceImpl extends ServiceImpl<IIncomeMapper, IncomeEntity> 
                 LocalDate start = LocalDate.parse(condition.getYear() + "-01-01");
                 wrapper.ge(IncomeEntity::getIncomeDate, start).lt(IncomeEntity::getIncomeDate, start.plusYears(1));
             }
-            wrapper.ge(SysUtil.isNotEmpty(condition.getStartTime()), IncomeEntity::getIncomeDate,
+            wrapper.ge(
+                    SysUtil.isNotEmpty(condition.getStartTime()),
+                    IncomeEntity::getIncomeDate,
                     condition.getStartTime());
             wrapper.le(SysUtil.isNotEmpty(condition.getEndTime()), IncomeEntity::getIncomeDate, condition.getEndTime());
-            wrapper.lt(SysUtil.isNotEmpty(condition.getEndTimeBefore()), IncomeEntity::getIncomeDate,
+            wrapper.lt(
+                    SysUtil.isNotEmpty(condition.getEndTimeBefore()),
+                    IncomeEntity::getIncomeDate,
                     condition.getEndTimeBefore());
         }
         IncomePageVO result = baseMapper.summarize(wrapper);
@@ -104,10 +108,8 @@ public class IncomeServiceImpl extends ServiceImpl<IIncomeMapper, IncomeEntity> 
         entity.setUpdateUser(userId);
         entity.setUpdateTime(LocalDateTime.now());
         LambdaUpdateWrapper<IncomeEntity> wrapper = new LambdaUpdateWrapper<>();
-        wrapper.set(request.hasField("remark") && entity.getRemark() == null,
-                IncomeEntity::getRemark, null);
-        wrapper.set(request.hasField("taxAmount") && entity.getTaxAmount() == null,
-                IncomeEntity::getTaxAmount, null);
+        wrapper.set(request.hasField("remark") && entity.getRemark() == null, IncomeEntity::getRemark, null);
+        wrapper.set(request.hasField("taxAmount") && entity.getTaxAmount() == null, IncomeEntity::getTaxAmount, null);
         wrapper.eq(IncomeEntity::getId, incomeId);
         wrapper.eq(IncomeEntity::getUserId, userId);
         return baseMapper.update(entity, wrapper) > 0;
@@ -125,8 +127,8 @@ public class IncomeServiceImpl extends ServiceImpl<IIncomeMapper, IncomeEntity> 
     public List<IncStaticByYearVO> statisticsByYear(long userId) {
         List<IncStaByYearVO> list = baseMapper.statisticsByYear(userId);
         Map<Long, String> dictMap = incomeTypeNames(userId);
-        Map<Integer, List<IncStaByYearVO>> grouped = list.stream()
-                .collect(Collectors.groupingBy(IncStaByYearVO::getYear));
+        Map<Integer, List<IncStaByYearVO>> grouped =
+                list.stream().collect(Collectors.groupingBy(IncStaByYearVO::getYear));
         List<IncStaticByYearVO> result = new ArrayList<>();
         for (Map.Entry<Integer, List<IncStaByYearVO>> entry : grouped.entrySet()) {
             IncStaticByYearVO year = new IncStaticByYearVO();
@@ -160,8 +162,8 @@ public class IncomeServiceImpl extends ServiceImpl<IIncomeMapper, IncomeEntity> 
     }
 
     private Map<Long, String> incomeTypeNames(long userId) {
-        List<UserDictDataEntity> dictDataList = userDictDataService.listUserVisibleDictData(
-                userId, DictTypeEnum.INCOME_TYPE.getValue());
+        List<UserDictDataEntity> dictDataList =
+                userDictDataService.listUserVisibleDictData(userId, DictTypeEnum.INCOME_TYPE.getValue());
         return dictDataList.stream()
                 .filter(row -> row.getDictLabel() != null && !row.getDictLabel().isBlank())
                 .collect(Collectors.toMap(UserDictDataEntity::getId, UserDictDataEntity::getDictLabel));

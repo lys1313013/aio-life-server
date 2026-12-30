@@ -9,6 +9,4 @@ import top.aiolife.record.pojo.entity.MbtiResultEntity;
  * @author Lys
  * @date 2026-03-23
  */
-public interface IMbtiResultMapper extends BaseMapper<MbtiResultEntity> {
-    
-}
+public interface IMbtiResultMapper extends BaseMapper<MbtiResultEntity> {}

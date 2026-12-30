@@ -85,46 +85,125 @@ import top.aiolife.wardrobe.service.IWardrobeCategoryService;
 import top.aiolife.wardrobe.service.IWardrobeItemService;
 
 import static org.awaitility.Awaitility.await;
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.argThat;
+import static org.mockito.Mockito.description;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /** 使用真实 MCP、springdoc、MVC 和鉴权链，隔离用户、数据库、文件存储和 Redis。 */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = ApiToolsIntegrationTest.App.class,
-        properties = {"server.servlet.context-path=/api", "springdoc.api-docs.enabled=true",
-                "spring.main.allow-bean-definition-overriding=true", "management.endpoint.mcpdrain.access=unrestricted"})
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        classes = ApiToolsIntegrationTest.App.class,
+        properties = {
+            "server.servlet.context-path=/api",
+            "springdoc.api-docs.enabled=true",
+            "spring.main.allow-bean-definition-overriding=true",
+            "management.endpoint.mcpdrain.access=unrestricted"
+        })
 class ApiToolsIntegrationTest {
     @Configuration
-    @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class, DataSourceTransactionManagerAutoConfiguration.class,
-            SaTokenDaoForRedisTemplate.class})
+    @EnableAutoConfiguration(
+            exclude = {
+                DataSourceAutoConfiguration.class,
+                DataSourceTransactionManagerAutoConfiguration.class,
+                SaTokenDaoForRedisTemplate.class
+            })
     @ComponentScan({"top.aiolife.mcp", "top.aiolife.docs.mcp"})
-    @Import({JsonConfig.class, CurrentUserConfig.class, QueryParamsConfig.class, OpenApiConfig.class,
-            DocumentationService.class, ApiSkill.class, SaTokenConfig.class, ApiKeyInterceptor.class,
-            SecondaryLockInterceptor.class, UserLastActiveInterceptor.class, SecondaryLockGuard.class,
-            ExceptionHandle.class, WardrobeController.class, MembershipController.class, CbtiAdminController.class,
-            TimeRecordController.class, SysFileController.class, DashboardController.class, ApiKeyController.class})
+    @Import({
+        JsonConfig.class,
+        CurrentUserConfig.class,
+        QueryParamsConfig.class,
+        OpenApiConfig.class,
+        DocumentationService.class,
+        ApiSkill.class,
+        SaTokenConfig.class,
+        ApiKeyInterceptor.class,
+        SecondaryLockInterceptor.class,
+        UserLastActiveInterceptor.class,
+        SecondaryLockGuard.class,
+        ExceptionHandle.class,
+        WardrobeController.class,
+        MembershipController.class,
+        CbtiAdminController.class,
+        TimeRecordController.class,
+        SysFileController.class,
+        DashboardController.class,
+        ApiKeyController.class
+    })
     static class App {
-        @Bean @Primary SaTokenDao saTokenDao() { return new SaTokenDaoDefaultImpl(); }
+        @Bean
+        @Primary
+        SaTokenDao saTokenDao() {
+            return new SaTokenDaoDefaultImpl();
+        }
     }
 
-    @LocalServerPort int port;
-    @LocalManagementPort int managementPort;
-    @MockitoBean IApiKeyService keys;
-    @MockitoBean StpInterface roles;
-    @MockitoBean IApiKeyLogService logs;
-    @MockitoBean AccountStatusGuard accounts;
-    @MockitoBean SecondaryLockMenuResolver menus;
-    @MockitoBean UserLastActiveStore active;
-    @MockitoBean RedisUtil redis;
-    @MockitoBean IWardrobeItemService items;
-    @MockitoBean IWardrobeCategoryService categories;
-    @MockitoBean FileAccessService files;
-    @MockitoBean IAttachmentService attachments;
-    @MockitoBean FilePreviewGuard fileAccess;
-    @MockitoBean ITimeRecordService timeRecords;
-    @MockitoBean DashboardService dashboard;
-    @MockitoBean HomeCardReminderService homeCards;
-    @MockitoBean ICbtiService cbti;
-    @MockitoBean MembershipRecordWriteService memberships;
+    @LocalServerPort
+    int port;
+
+    @LocalManagementPort
+    int managementPort;
+
+    @MockitoBean
+    IApiKeyService keys;
+
+    @MockitoBean
+    StpInterface roles;
+
+    @MockitoBean
+    IApiKeyLogService logs;
+
+    @MockitoBean
+    AccountStatusGuard accounts;
+
+    @MockitoBean
+    SecondaryLockMenuResolver menus;
+
+    @MockitoBean
+    UserLastActiveStore active;
+
+    @MockitoBean
+    RedisUtil redis;
+
+    @MockitoBean
+    IWardrobeItemService items;
+
+    @MockitoBean
+    IWardrobeCategoryService categories;
+
+    @MockitoBean
+    FileAccessService files;
+
+    @MockitoBean
+    IAttachmentService attachments;
+
+    @MockitoBean
+    FilePreviewGuard fileAccess;
+
+    @MockitoBean
+    ITimeRecordService timeRecords;
+
+    @MockitoBean
+    DashboardService dashboard;
+
+    @MockitoBean
+    HomeCardReminderService homeCards;
+
+    @MockitoBean
+    ICbtiService cbti;
+
+    @MockitoBean
+    MembershipRecordWriteService memberships;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -137,14 +216,27 @@ class ApiToolsIntegrationTest {
     }
 
     private JsonNode call(String name, Map<String, ?> input, boolean error) throws Exception {
-        var params = Map.of("_meta", Map.of("io.modelcontextprotocol/protocolVersion", "2026-07-28",
-                "io.modelcontextprotocol/clientCapabilities", Map.of()), "name", name, "arguments", input);
+        var params = Map.of(
+                "_meta",
+                Map.of(
+                        "io.modelcontextprotocol/protocolVersion",
+                        "2026-07-28",
+                        "io.modelcontextprotocol/clientCapabilities",
+                        Map.of()),
+                "name",
+                name,
+                "arguments",
+                input);
         var body = Map.of("jsonrpc", "2.0", "id", 1, "method", "tools/call", "params", params);
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/mcp"))
-                .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream")
-                .header("MCP-Protocol-Version", "2026-07-28").header("Mcp-Method", "tools/call")
-                .header("Mcp-Name", name).header("Authorization", "Bearer ak-test")
-                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))).build();
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json, text/event-stream")
+                .header("MCP-Protocol-Version", "2026-07-28")
+                .header("Mcp-Method", "tools/call")
+                .header("Mcp-Name", name)
+                .header("Authorization", "Bearer ak-test")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
+                .build();
         try (var client = HttpClient.newHttpClient()) {
             var response = client.send(request, HttpResponse.BodyHandlers.ofString());
             var result = JSON.readTree(response.body()).path("result");
@@ -190,7 +282,8 @@ class ApiToolsIntegrationTest {
         page.setItems(List.of(item));
         page.setTotal(1L);
         when(items.listItems(42L, query)).thenReturn(page);
-        var result = call("api_query", Map.of("operationId", id.get("operationId"), "query", Map.of("keyword", "黑色")), false);
+        var result = call(
+                "api_query", Map.of("operationId", id.get("operationId"), "query", Map.of("keyword", "黑色")), false);
         assertEquals("9007199254740993", result.at("/items/0/id").stringValue());
         verify(items).listItems(42L, query);
     }
@@ -201,12 +294,15 @@ class ApiToolsIntegrationTest {
         var parameters = detail.at("/definition/paths/~1file~1upload/post/parameters");
         var parameter = StreamSupport.stream(parameters.spliterator(), false)
                 .filter(item -> "bizType".equals(item.path("name").asString()))
-                .findFirst().orElseThrow();
+                .findFirst()
+                .orElseThrow();
         var values = StreamSupport.stream(parameter.at("/schema/enum").spliterator(), false)
-                .map(JsonNode::asString).collect(Collectors.toSet());
+                .map(JsonNode::asString)
+                .collect(Collectors.toSet());
         var expected = java.util.Arrays.stream(AttachmentBizType.values())
                 .filter(type -> type != AttachmentBizType.CBTI_PERSONALITY)
-                .map(AttachmentBizType::getBizType).collect(Collectors.toSet());
+                .map(AttachmentBizType::getBizType)
+                .collect(Collectors.toSet());
         assertEquals(expected, values);
         var description = parameter.path("description").asString();
         for (var value : expected) {
@@ -238,12 +334,16 @@ class ApiToolsIntegrationTest {
     @Test
     void 拒绝未知字段非法参数和二级锁() throws Exception {
         for (var body : List.of(Map.of("userId", "1"), Map.of("categoryId", 100), Map.of("isPinned", 5))) {
-            call("api_write", Map.of("operationId", "put_wardrobe_items_id", "path", Map.of("id", "101"), "body", body), true);
+            call(
+                    "api_write",
+                    Map.of("operationId", "put_wardrobe_items_id", "path", Map.of("id", "101"), "body", body),
+                    true);
         }
         call("api_query", Map.of("operationId", "get_wardrobe_items", "headers", Map.of()), true);
         call("api_query", Map.of("operationId", "get_wardrobe_items_id", "path", Map.of("id", 1)), true);
         when(menus.findMatchedPaths(42L, "/wardrobe/items")).thenReturn(Set.of("/wardrobe"));
-        var denial = JSON.readTree(call("api_query", Map.of("operationId", "get_wardrobe_items"), true).asString());
+        var denial = JSON.readTree(call("api_query", Map.of("operationId", "get_wardrobe_items"), true)
+                .asString());
         assertEquals(2001, denial.path("code").asInt());
         assertEquals("/wardrobe", denial.at("/data/menuPath").asString());
         verifyNoInteractions(items);
@@ -252,7 +352,9 @@ class ApiToolsIntegrationTest {
     @Test
     void 非管理员无法发现或调用管理操作且模板不得命中其他方法() throws Exception {
         var admin = Map.of("operationId", "get_cbti_admin_personalities");
-        assertTrue(call("api_search", Map.of("keyword", admin.get("operationId")), false).path("items").isEmpty());
+        assertTrue(call("api_search", Map.of("keyword", admin.get("operationId")), false)
+                .path("items")
+                .isEmpty());
         call("api_describe", admin, true);
         call("api_query", admin, true);
         call("api_query", Map.of("operationId", "get_membership_id", "path", Map.of("id", "stats")), true);
@@ -283,7 +385,10 @@ class ApiToolsIntegrationTest {
                 assertTrue(result.path("items").isEmpty());
                 var input = Map.of("operationId", id);
                 assertEquals("未找到可用的操作", call("api_describe", input, true).asString());
-                assertEquals("未找到可用的操作", call(id.startsWith("get_") ? "api_query" : "api_write", input, true).asString());
+                assertEquals(
+                        "未找到可用的操作",
+                        call(id.startsWith("get_") ? "api_query" : "api_write", input, true)
+                                .asString());
             }
         }
     }
@@ -299,27 +404,36 @@ class ApiToolsIntegrationTest {
             return List.of();
         });
         var mcp = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/mcp"))
-                .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer ak-test")
-                .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream");
+                .timeout(Duration.ofSeconds(15))
+                .header("Authorization", "Bearer ak-test")
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json, text/event-stream");
         var drain = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + managementPort + "/actuator/mcpdrain"))
-                .timeout(Duration.ofSeconds(3)).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+                .timeout(Duration.ofSeconds(3))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                .build();
         var text = HttpResponse.BodyHandlers.ofString();
         try (var client = HttpClient.newHttpClient()) {
-            var init = client.send(mcp.POST(HttpRequest.BodyPublishers.ofString("""
+            var init = client.send(
+                    mcp.POST(HttpRequest.BodyPublishers.ofString("""
                     {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",
                      "capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
                     """)).build(), text);
             assertEquals(200, init.statusCode(), init.body());
-            mcp.header("Mcp-Session-Id", init.headers().firstValue("Mcp-Session-Id").orElseThrow())
+            mcp.header(
+                            "Mcp-Session-Id",
+                            init.headers().firstValue("Mcp-Session-Id").orElseThrow())
                     .header("MCP-Protocol-Version", "2025-06-18");
             var initialized = mcp.POST(HttpRequest.BodyPublishers.ofString("""
                     {"jsonrpc":"2.0","method":"notifications/initialized","params":{}}
                     """)).build();
             assertEquals(202, client.send(initialized, text).statusCode());
-            var listen = mcp.copy().setHeader("Accept", "text/event-stream").GET().build();
+            var listen =
+                    mcp.copy().setHeader("Accept", "text/event-stream").GET().build();
             var stream = client.sendAsync(listen, text);
-            var tool = client.sendAsync(mcp.POST(HttpRequest.BodyPublishers.ofString("""
+            var tool = client.sendAsync(
+                    mcp.POST(HttpRequest.BodyPublishers.ofString("""
                     {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"api_query",
                      "arguments":{"operationId":"get_dashboard_tasks"}}}
                     """)).build(), text);
@@ -332,7 +446,10 @@ class ApiToolsIntegrationTest {
                 });
                 var closed = stream.get(3, TimeUnit.SECONDS);
                 assertEquals(200, closed.statusCode());
-                assertTrue(closed.headers().firstValue("Content-Type").orElseThrow().startsWith("text/event-stream"));
+                assertTrue(closed.headers()
+                        .firstValue("Content-Type")
+                        .orElseThrow()
+                        .startsWith("text/event-stream"));
                 assertEquals("0", client.send(drain, text).body());
                 assertFalse(tool.isDone());
             } finally {
@@ -351,13 +468,17 @@ class ApiToolsIntegrationTest {
         when(menus.findMatchedPaths(42L, "/wardrobe/items")).thenReturn(Set.of("/wardrobe"));
         var key = SecondaryLockSession.unlockKey(42L, SecondaryLockSession.hash(login), "/wardrobe");
         when(redis.hasKey(key)).thenReturn(true);
-        var transport = HttpClientStreamableHttpTransport.builder("http://localhost:" + port).endpoint("/api/mcp")
-                .addHttpRequestCustomizer((builder, method, uri, body, context) ->
-                        builder.header("Authorization", "Bearer " + login)).build();
+        var transport = HttpClientStreamableHttpTransport.builder("http://localhost:" + port)
+                .endpoint("/api/mcp")
+                .addHttpRequestCustomizer(
+                        (builder, method, uri, body, context) -> builder.header("Authorization", "Bearer " + login))
+                .build();
         var client = McpClient.sync(transport).build();
         try {
             client.initialize();
-            var tools = client.listTools().tools().stream().filter(t -> t.name().startsWith("api_")).toList();
+            var tools = client.listTools().tools().stream()
+                    .filter(t -> t.name().startsWith("api_"))
+                    .toList();
             assertEquals(4, tools.size());
             var args = Map.<String, Object>of("operationId", "get_wardrobe_items");
             var request = new McpSchema.CallToolRequest("api_query", args, null);
@@ -381,16 +502,18 @@ class ApiToolsIntegrationTest {
         attachment.setBizType("wardrobe_item_cover");
         when(attachments.getByKey(id)).thenReturn(attachment);
         doAnswer(call -> {
-            var response = call.getArgument(2, jakarta.servlet.http.HttpServletResponse.class);
-            response.setContentType("image/png");
-            response.getOutputStream().write(new byte[]{1, 2});
-            return null;
-        }).when(files).write(eq(id), eq(true), any());
+                    var response = call.getArgument(2, jakarta.servlet.http.HttpServletResponse.class);
+                    response.setContentType("image/png");
+                    response.getOutputStream().write(new byte[] {1, 2});
+                    return null;
+                })
+                .when(files)
+                .write(eq(id), eq(true), any());
         var input = Map.of("operationId", "get_file_download_id", "path", Map.of("id", id));
         var identity = new FilePreviewGuard.Identity(42L);
         when(fileAccess.resolveIdentity()).thenReturn(identity);
-        when(fileAccess.check(attachment, identity)).thenReturn(FilePreviewGuard.AccessDecision.FORBIDDEN,
-                FilePreviewGuard.AccessDecision.ALLOW);
+        when(fileAccess.check(attachment, identity))
+                .thenReturn(FilePreviewGuard.AccessDecision.FORBIDDEN, FilePreviewGuard.AccessDecision.ALLOW);
         assertEquals("文件不可用", call("api_query", input, true).asString());
         assertEquals("AQI=", call("api_query", input, false).path("base64").asString());
         when(menus.findLockedMenus(42L, Set.of("/wardrobe"))).thenReturn(Set.of("/wardrobe"));
@@ -405,14 +528,19 @@ class ApiToolsIntegrationTest {
         call("api_query", input, false);
         when(menus.findLockedMenus(42L, Set.of("/record/exercise"))).thenReturn(Set.of("/record/exercise"));
         var denied = call("api_query", input, true);
-        assertEquals("/record/exercise", JSON.readTree(denied.asString()).at("/data/menuPath").asString());
+        assertEquals(
+                "/record/exercise",
+                JSON.readTree(denied.asString()).at("/data/menuPath").asString());
         verify(timeRecords, times(1)).queryDay(42L, java.time.LocalDate.of(2026, 5, 1));
     }
 
     @Test
     void 调试入口也校验身份和最终业务锁() throws Exception {
-        var body = Map.of("name", "api_write", "arguments", Map.of(
-                "operationId", "delete_wardrobe_items_id", "path", Map.of("id", "9")));
+        var body = Map.of(
+                "name",
+                "api_write",
+                "arguments",
+                Map.of("operationId", "delete_wardrobe_items_id", "path", Map.of("id", "9")));
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/mcp/tools/call"))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
@@ -423,7 +551,11 @@ class ApiToolsIntegrationTest {
             when(menus.findMatchedPaths(42L, "/wardrobe/items/9")).thenReturn(Set.of("/wardrobe"));
             var denied = JSON.readTree(client.send(request.build(), handler).body());
             assertTrue(denied.at("/data/isError").asBoolean(), denied.toString());
-            assertEquals(2001, JSON.readTree(denied.at("/data/content/0/text").asString()).path("code").asInt());
+            assertEquals(
+                    2001,
+                    JSON.readTree(denied.at("/data/content/0/text").asString())
+                            .path("code")
+                            .asInt());
             verifyNoInteractions(items);
             when(menus.findMatchedPaths(42L, "/wardrobe/items/9")).thenReturn(Set.of());
             var allowed = JSON.readTree(client.send(request.build(), handler).body());
@@ -434,8 +566,16 @@ class ApiToolsIntegrationTest {
 
     @Test
     void 上传仍由原文件服务接收() throws Exception {
-        call("api_write", Map.of("operationId", "post_file_upload", "query", Map.of("bizType", "wardrobe_item_cover"),
-                "file", Map.of("name", "test.png", "contentType", "image/png", "base64", "AQI=")), false);
+        call(
+                "api_write",
+                Map.of(
+                        "operationId",
+                        "post_file_upload",
+                        "query",
+                        Map.of("bizType", "wardrobe_item_cover"),
+                        "file",
+                        Map.of("name", "test.png", "contentType", "image/png", "base64", "AQI=")),
+                false);
         verify(files).upload(argThat(file -> file.getSize() == 2), eq("wardrobe_item_cover"));
     }
 }

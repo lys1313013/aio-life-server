@@ -48,6 +48,7 @@ public class ExpenseEntity extends IdentityEntity {
      * 记账金额，计入支出统计；退款或手工调整后可与原始交易金额不同
      */
     private BigDecimal bookkeepingAmount;
+
     private Long expenseTypeId;
 
     @TableField(typeHandler = StringListJsonTypeHandler.class)
@@ -104,11 +105,15 @@ public class ExpenseEntity extends IdentityEntity {
 
     @TableLogic
     private Integer isDeleted;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
+
     private Long createUser;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
+
     private Long updateUser;
 
     @Override

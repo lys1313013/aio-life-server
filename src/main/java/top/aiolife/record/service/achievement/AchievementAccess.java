@@ -38,10 +38,17 @@ public class AchievementAccess {
         return SOURCE_PATHS.get(badge.code());
     }
 
-    record Scope(long userId, List<AchievementDefinition> catalog, Map<String, String> blocked,
-                 Map<String, String> accounts) {
+    record Scope(
+            long userId,
+            List<AchievementDefinition> catalog,
+            Map<String, String> blocked,
+            Map<String, String> accounts) {
         String lock(AchievementDefinition badge) {
-            return menuPaths(badge).stream().map(blocked::get).filter(Objects::nonNull).findFirst().orElse(null);
+            return menuPaths(badge).stream()
+                    .map(blocked::get)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
         }
 
         String account(String platform) {
@@ -52,16 +59,21 @@ public class AchievementAccess {
     Scope resolve(long userId, boolean interactive) {
         Set<String> visible = menus.accessibleMenus(userId);
         if (!visible.contains(MENU)) {
-            if (!interactive) return null;
+            if (!interactive) {
+                return null;
+            }
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权访问成就图鉴");
         }
         var catalog = AchievementCatalog.all().stream()
-                .filter(badge -> visible.containsAll(badge.menuPaths())).toList();
+                .filter(badge -> visible.containsAll(badge.menuPaths()))
+                .toList();
         var paths = new HashSet<>(Set.of(MENU));
         catalog.forEach(badge -> paths.addAll(menuPaths(badge)));
         var blocked = locks.blockedMenus(userId, paths, interactive);
         if (blocked.containsKey(MENU)) {
-            if (!interactive) return null;
+            if (!interactive) {
+                return null;
+            }
             throw new SecondaryLockRequiredException(blocked.get(MENU));
         }
         return new Scope(userId, catalog, blocked, accounts.keys(userId));

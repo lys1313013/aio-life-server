@@ -14,6 +14,8 @@ public class ExerciseDashboardQuery {
     @JsonSetter(nulls = Nulls.FAIL)
     private LocalDate lastDate;
 
-    @NotNull @Min(1) @Max(30)
+    @NotNull
+    @Min(1)
+    @Max(30)
     private Integer pageSize = 7;
 }

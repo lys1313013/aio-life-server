@@ -5,7 +5,14 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.web.CurrentUserId;
@@ -36,8 +43,7 @@ public class AnniversaryRecordController {
     @Operation(summary = "查询纪念日列表")
     @GetMapping
     public ApiResponse<List<AnniversaryRecordVO>> queryAnniversaryRecords(
-            @CurrentUserId String userId,
-            @RequestParam(required = false) Integer isPinned) {
+            @CurrentUserId String userId, @RequestParam(required = false) Integer isPinned) {
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toAnniversaryRecordVOList(
                 anniversaryRecordService.listForUser(IdCodec.decode(userId), isPinned)));
     }
@@ -78,11 +84,9 @@ public class AnniversaryRecordController {
     @Operation(summary = "设置纪念日置顶状态")
     @PutMapping("/{id}/pin")
     public ApiResponse<AnniversaryRecordVO> setPinned(
-            @CurrentUserId String userId, @PathVariable String id,
-            @Valid @RequestBody HomePinReq request) {
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody HomePinReq request) {
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toAnniversaryRecordVO(
-                anniversaryRecordService.setPinned(
-                        IdCodec.decode(userId), IdCodec.decode(id), request.getIsPinned())));
+                anniversaryRecordService.setPinned(IdCodec.decode(userId), IdCodec.decode(id), request.getIsPinned())));
     }
 
     @Operation(summary = "调整置顶纪念日排序")

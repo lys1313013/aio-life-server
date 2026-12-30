@@ -11,8 +11,10 @@ import lombok.Setter;
 public class BodyProfileVO {
     private Long id;
     private Integer version;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
+
     private BigDecimal bmi;
     private BigDecimal heightCm;
     private BigDecimal weightKg;

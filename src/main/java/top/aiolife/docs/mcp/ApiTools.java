@@ -24,34 +24,63 @@ public class ApiTools {
     private final ApiOperationRegistry registry;
     private final ApiDispatcher dispatcher;
 
-    public record Search(@Size(max = 200) @McpDescription("业务关键词、标签或 operationId") String keyword,
-                         @McpDescription("模块 ID，可单独使用") String module,
-                         @Min(1) @McpDescription("页码，默认 1") Integer page,
-                         @Min(1) @Max(100) @McpDescription("每页摘要数，默认 10，最多 100") Integer pageSize) {
+    public record Search(
+            @Size(max = 200) @McpDescription("业务关键词、标签或 operationId")
+            String keyword,
+
+            @McpDescription("模块 ID，可单独使用") String module,
+            @Min(1) @McpDescription("页码，默认 1") Integer page,
+
+            @Min(1) @Max(100) @McpDescription("每页摘要数，默认 10，最多 100")
+            Integer pageSize) {
         public Search {
-            if (keyword == null) keyword = "";
-            if (module == null) module = "";
-            if (page == null) page = 1;
-            if (pageSize == null) pageSize = 10;
+            if (keyword == null) {
+                keyword = "";
+            }
+            if (module == null) {
+                module = "";
+            }
+            if (page == null) {
+                page = 1;
+            }
+            if (pageSize == null) {
+                pageSize = 10;
+            }
         }
     }
 
-    public record Describe(@NotBlank @McpDescription("api_search 返回的 operationId") String operationId) {}
+    public record Describe(
+            @NotBlank @McpDescription("api_search 返回的 operationId")
+            String operationId) {}
 
-    public record Call(@NotBlank @McpDescription("api_search 返回的 operationId") String operationId,
-                       @McpDescription("路径变量对象，ID 用字符串") Map<String, Object> path,
-                       @McpDescription("平铺查询参数，重复键传数组") Map<String, Object> query,
-                       @McpDescription("仅 JSON 请求体，可为对象或数组。省略字段保留，清空按接口约定") Object body,
-                       @Valid @McpDescription("仅 upload=true 时提交，包含 name、contentType、base64") Upload file) {
+    public record Call(
+            @NotBlank @McpDescription("api_search 返回的 operationId")
+            String operationId,
+
+            @McpDescription("路径变量对象，ID 用字符串") Map<String, Object> path,
+            @McpDescription("平铺查询参数，重复键传数组") Map<String, Object> query,
+
+            @McpDescription("仅 JSON 请求体，可为对象或数组。省略字段保留，清空按接口约定")
+            Object body,
+
+            @Valid @McpDescription("仅 upload=true 时提交，包含 name、contentType、base64")
+            Upload file) {
         public Call {
-            if (path == null) path = Map.of();
-            if (query == null) query = Map.of();
+            if (path == null) {
+                path = Map.of();
+            }
+            if (query == null) {
+                query = Map.of();
+            }
         }
     }
 
-    public record Upload(@NotBlank @McpDescription("不含路径的原文件名") String name,
-                         @NotBlank @McpDescription("文件 MIME 类型") String contentType,
-                         @NotBlank @McpDescription("文件内容的标准 Base64 编码，原文件最多 1 MiB") String base64) {}
+    public record Upload(
+            @NotBlank @McpDescription("不含路径的原文件名") String name,
+            @NotBlank @McpDescription("文件 MIME 类型") String contentType,
+
+            @NotBlank @McpDescription("文件内容的标准 Base64 编码，原文件最多 1 MiB")
+            String base64) {}
 
     @McpTool(value = "搜索当前角色可通过 MCP 调用的 AIO Life 业务接口。无关键词和模块时列出模块，按 keyword 或 module 分页返回摘要。", readOnly = true)
     public Object api_search(Search input) {
@@ -65,13 +94,23 @@ public class ApiTools {
         var detail = operation.detail();
         var result = new LinkedHashMap<String, Object>();
         result.put("operationId", detail.operationId());
-        result.put("name", detail.definition().path("paths").path(detail.path())
-                .path(detail.method().toLowerCase(java.util.Locale.ROOT)).path("summary").asString(""));
+        result.put(
+                "name",
+                detail.definition()
+                        .path("paths")
+                        .path(detail.path())
+                        .path(detail.method().toLowerCase(java.util.Locale.ROOT))
+                        .path("summary")
+                        .asString(""));
         result.put("method", detail.method());
         result.put("path", detail.path());
         result.put("tool", route.tool(detail.method()));
-        if (route.upload()) result.put("file", "上传单个文件，传 {name,contentType,base64}，最多 1 MiB");
-        if (route.binary()) result.put("binary", "返回 contentType 和 base64，最多 1 MiB");
+        if (route.upload()) {
+            result.put("file", "上传单个文件，传 {name,contentType,base64}，最多 1 MiB");
+        }
+        if (route.binary()) {
+            result.put("binary", "返回 contentType 和 base64，最多 1 MiB");
+        }
         var definition = detail.definition();
         definition.remove("info");
         definition.remove("servers");

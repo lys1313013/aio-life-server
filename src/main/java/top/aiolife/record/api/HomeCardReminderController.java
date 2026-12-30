@@ -33,8 +33,8 @@ public class HomeCardReminderController {
 
     @Operation(summary = "设置首页概览未完成提醒")
     @PutMapping("/{cardKey}")
-    public ApiResponse<HomeCardReminderVO> toggle(@CurrentUserId String userId, @PathVariable String cardKey,
-                                                  @Valid @RequestBody HomeCardToggleReq request) {
+    public ApiResponse<HomeCardReminderVO> toggle(
+            @CurrentUserId String userId, @PathVariable String cardKey, @Valid @RequestBody HomeCardToggleReq request) {
         return ApiResponse.success(reminders.toggle(IdCodec.decode(userId), cardKey, request.isEnabled()));
     }
 }

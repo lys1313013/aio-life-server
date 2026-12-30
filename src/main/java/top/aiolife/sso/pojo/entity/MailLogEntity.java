@@ -35,7 +35,6 @@ public class MailLogEntity extends IdentityEntity {
      */
     private String subject;
 
-
     /**
      * 业务类型：register-注册, login-登录, reset_pwd-重置密码, system_notice-系统通知等
      */

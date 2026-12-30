@@ -1,8 +1,7 @@
 package top.aiolife.record.pojo.req;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.time.*;
-import java.util.*;
+import java.util.Map;
 import lombok.Data;
 
 /** CbtiTestReq：接口专用字段。 */

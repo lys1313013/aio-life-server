@@ -4,43 +4,63 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import top.aiolife.record.mcp.DoubanWishlistMcpTools;
-import top.aiolife.record.mcp.req.DoubanWishlistAddMcpReq;
-import top.aiolife.record.pojo.req.MovieReq;
 import org.jsoup.Jsoup;
-import top.aiolife.record.util.DoubanSubjectUrl;
-import top.aiolife.record.service.VideoCoverDownloader;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import static org.mockito.Mockito.verifyNoInteractions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import top.aiolife.record.api.BaseIntegrationTest;
 import top.aiolife.record.mapper.CreativeWorkMapper;
 import top.aiolife.record.mapper.IMovieMapper;
+import top.aiolife.record.mcp.DoubanWishlistMcpTools;
+import top.aiolife.record.mcp.req.DoubanWishlistAddMcpReq;
 import top.aiolife.record.pojo.entity.MovieEntity;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.pojo.query.MovieQuery;
 import top.aiolife.record.pojo.query.ReadRecordQuery;
+import top.aiolife.record.pojo.req.MovieReq;
 import top.aiolife.record.service.CreativeWorkService;
 import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.IReadRecordService;
+import top.aiolife.record.service.VideoCoverDownloader;
+import top.aiolife.record.util.DoubanSubjectUrl;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class RankedWorkIntegrationTest extends BaseIntegrationTest {
-    @Autowired IMovieService movies;
-    @Autowired IReadRecordService books;
-    @Autowired CreativeWorkMapper works;
-    @Autowired IMovieMapper movieMapper;
-    @Autowired CreativeWorkService catalog;
-    @Autowired DoubanWishlistMcpTools wishlist;
-    @Autowired JdbcTemplate jdbc;
+    @Autowired
+    IMovieService movies;
 
-    @MockitoBean VideoCoverDownloader downloader;
+    @Autowired
+    IReadRecordService books;
+
+    @Autowired
+    CreativeWorkMapper works;
+
+    @Autowired
+    IMovieMapper movieMapper;
+
+    @Autowired
+    CreativeWorkService catalog;
+
+    @Autowired
+    DoubanWishlistMcpTools wishlist;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @MockitoBean
+    VideoCoverDownloader downloader;
 
     @ParameterizedTest
     @CsvSource({"book,read_record,24002,1007305", "movie,movie,24001,1292052"})
@@ -74,12 +94,14 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({
-            "book,1007305,book_cover,subject,s9900112233,想读",
-            "movie,1292052,movie_poster,photo,p9900112233,想看"
-    })
+    @CsvSource({"book,1007305,book_cover,subject,s9900112233,想读", "movie,1292052,movie_poster,photo,p9900112233,想看"})
     void MCP按图片身份复用就绪的共享封面且重复录入返回原记录(
-            String media, String subjectId, String resourceType, String imagePath, String imageKey, String expectedStatus) {
+            String media,
+            String subjectId,
+            String resourceType,
+            String imagePath,
+            String imageKey,
+            String expectedStatus) {
         var req = new DoubanWishlistAddMcpReq();
         req.setUrl("https://" + media + ".douban.com/subject/" + subjectId + "/");
         var subject = DoubanSubjectUrl.parse(req.getUrl());
@@ -88,8 +110,11 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
         work.setCoverUrl(coverUrl);
         work.setMetadataReadyTime(LocalDateTime.now());
         works.updateById(work);
-        jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING",
-                TEST_USER_ID, "ranking-test-fixture", "榜单测试");
+        jdbc.update(
+                "INSERT INTO sys_user(id,username,nickname) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING",
+                TEST_USER_ID,
+                "ranking-test-fixture",
+                "榜单测试");
 
         assertThrows(IllegalStateException.class, () -> wishlist.douban_wishlist_add(req));
         assertNull(catalog.cachedCoverPath(work));
@@ -127,8 +152,11 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void 直接保存分享链接复用同一条目且更换历史链接会改变榜单() {
-        jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING",
-                TEST_USER_ID, "ranking-test-fixture", "榜单测试");
+        jdbc.update(
+                "INSERT INTO sys_user(id,username,nickname) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING",
+                TEST_USER_ID,
+                "ranking-test-fixture",
+                "榜单测试");
         var req = new MovieReq();
         req.setTitle("个人片名");
         req.setType(1);
@@ -147,18 +175,24 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
         assertNull(works.findSubject("movie_subject", "90000123455"));
         assertTrue(movies.getVOById(id).getRankings().isEmpty());
 
-        movieMapper.update(new LambdaUpdateWrapper<MovieEntity>().eq(MovieEntity::getId, id)
+        movieMapper.update(new LambdaUpdateWrapper<MovieEntity>()
+                .eq(MovieEntity::getId, id)
                 .set(MovieEntity::getUrl, "https://movie.douban.com/subject/1300267?from=archive"));
         assertEquals("1300267", movieMapper.selectById(id).getExternalKey());
         assertEquals(34, movies.getVOById(id).getRankings().getFirst().getRank());
-        assertTrue(movies.pageList(filter).getRecords().stream().anyMatch(r -> r.getId().equals(id.toString())));
+        assertTrue(movies.pageList(filter).getRecords().stream()
+                .anyMatch(r -> r.getId().equals(id.toString())));
 
-        for (String url : List.of("https://book.douban.com/subject/1300267/", "https://example.org/subject/1300267/", "")) {
-            movieMapper.update(new LambdaUpdateWrapper<MovieEntity>().eq(MovieEntity::getId, id).set(MovieEntity::getUrl, url));
+        for (String url :
+                List.of("https://book.douban.com/subject/1300267/", "https://example.org/subject/1300267/", "")) {
+            movieMapper.update(new LambdaUpdateWrapper<MovieEntity>()
+                    .eq(MovieEntity::getId, id)
+                    .set(MovieEntity::getUrl, url));
             assertNull(movieMapper.selectById(id).getPlatform());
             assertNull(movieMapper.selectById(id).getExternalKey());
             assertTrue(movies.getVOById(id).getRankings().isEmpty());
-            assertTrue(movies.pageList(filter).getRecords().stream().noneMatch(r -> r.getId().equals(id.toString())));
+            assertTrue(movies.pageList(filter).getRecords().stream()
+                    .noneMatch(r -> r.getId().equals(id.toString())));
         }
     }
 
@@ -170,8 +204,12 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
             work.setTitle(title);
             work.setEpisodeCount(12);
         });
-        var second = catalog.resolve(subject, subject.mediaType(), TEST_USER_ID + 1,
-                () -> fail("重复解析试图查询外部详情"), (work, details) -> fail("不应改写已有详情"));
+        var second = catalog.resolve(
+                subject,
+                subject.mediaType(),
+                TEST_USER_ID + 1,
+                () -> fail("重复解析试图查询外部详情"),
+                (work, details) -> fail("不应改写已有详情"));
         assertEquals(first.getId(), second.getId());
         assertNotNull(second.getMetadataReadyTime());
         try (var network = mockStatic(Jsoup.class)) {
@@ -216,7 +254,8 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
             assertEquals(movie.getTitle(), movies.parseDouban(film.getUrl()).getTitle());
             var movieQuery = new MovieQuery();
             movieQuery.setRankingListId(record.getRankings().getFirst().getRankingListId());
-            assertTrue(movies.pageList(movieQuery).getRecords().stream().anyMatch(r -> r.getId().equals(id.toString())));
+            assertTrue(movies.pageList(movieQuery).getRecords().stream()
+                    .anyMatch(r -> r.getId().equals(id.toString())));
 
             String bookShareUrl = "https://www.douban.com/doubanapp/dispatch/book/1007305?from=share";
             String bookUrl = "https://book.douban.com/subject/1007305/";
@@ -226,7 +265,8 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
             assertEquals(1600, reading.getTotalProgress());
             assertNull(reading.getCoverImgUrl());
             assertThrows(IllegalArgumentException.class, () -> movies.parseDouban(bookShareUrl));
-            assertThrows(IllegalArgumentException.class,
+            assertThrows(
+                    IllegalArgumentException.class,
                     () -> books.parseDouban("https://www.douban.com/doubanapp/dispatch/movie/1292052"));
             reading.setStatus(ProgressStatusEnum.NOT_STARTED);
             reading.setUrl(bookShareUrl);
@@ -238,7 +278,8 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
             assertEquals(book.getId(), bookRecord.getCreativeWorkId());
             var bookQuery = new ReadRecordQuery();
             bookQuery.setRankingListId(bookRecord.getRankings().getFirst().getRankingListId());
-            assertTrue(books.pageList(bookQuery).getRecords().stream().anyMatch(r -> r.getId().equals(bookId.toString())));
+            assertTrue(books.pageList(bookQuery).getRecords().stream()
+                    .anyMatch(r -> r.getId().equals(bookId.toString())));
             assertFalse(catalog.top250("movie", 24001, TEST_USER_ID).getFirst().isCompleted());
             film.setStatus(ProgressStatusEnum.COMPLETED);
             movies.updateRecord(film);
@@ -250,9 +291,13 @@ class RankedWorkIntegrationTest extends BaseIntegrationTest {
                 var items = catalog.top250(media, listId, TEST_USER_ID);
                 assertEquals(250, items.size());
                 assertEquals(1, items.getFirst().getRank());
-                assertEquals((media.equals("movie") ? movie : book).getId().toString(), items.getFirst().getWorkId());
+                assertEquals(
+                        (media.equals("movie") ? movie : book).getId().toString(),
+                        items.getFirst().getWorkId());
                 assertTrue(items.getFirst().isCompleted());
-                assertFalse(catalog.top250(media, listId, TEST_USER_ID + 1).getFirst().isCompleted());
+                assertFalse(catalog.top250(media, listId, TEST_USER_ID + 1)
+                        .getFirst()
+                        .isCompleted());
             }
             bookQuery.setRankingListId(movieQuery.getRankingListId());
             assertTrue(books.pageList(bookQuery).getRecords().isEmpty());

@@ -9,5 +9,4 @@ import top.aiolife.system.pojo.entity.SystemConfigEntity;
  * @author Ethan
  * @date 2026/07/19
  */
-public interface ISystemConfigMapper extends BaseMapper<SystemConfigEntity> {
-}
+public interface ISystemConfigMapper extends BaseMapper<SystemConfigEntity> {}

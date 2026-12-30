@@ -1,8 +1,7 @@
 package top.aiolife.record.mcp.vo;
 
-import lombok.Data;
-
 import java.util.Map;
+import lombok.Data;
 
 /**
  * MCP B站学习统计视图对象

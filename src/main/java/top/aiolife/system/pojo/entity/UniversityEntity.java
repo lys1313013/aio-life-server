@@ -14,5 +14,6 @@ public class UniversityEntity extends BaseEntity {
 
     /** 所在省级地区编码，与 sys_region.code 对应。 */
     private String provinceCode;
+
     private String remark;
 }

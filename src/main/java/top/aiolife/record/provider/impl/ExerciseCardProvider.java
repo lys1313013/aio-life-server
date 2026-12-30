@@ -1,11 +1,11 @@
 package top.aiolife.record.provider.impl;
 
-import top.aiolife.record.pojo.vo.DashboardCardVO;
-import top.aiolife.record.provider.DashboardCardProvider;
-import top.aiolife.record.service.IExerciseRecordService;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import top.aiolife.record.pojo.vo.DashboardCardVO;
+import top.aiolife.record.provider.DashboardCardProvider;
+import top.aiolife.record.service.IExerciseRecordService;
 
 /**
  * 运动卡片提供者

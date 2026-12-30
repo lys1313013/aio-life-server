@@ -1,6 +1,8 @@
 package top.aiolife.record.mapper;
 
-import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Select;
 
 /** 多态附件引用校验；表名只由固定用途白名单选择，不接收任意表名。 */
 @Mapper
@@ -24,7 +26,8 @@ public interface AttachmentBusinessMapper {
         <if test="type=='avatar'">AND id=#{owner}</if>
         </script>
         """)
-    long countOwned(String type,long id,long owner);
+    long countOwned(String type, long id, long owner);
+
     @Select("""
         SELECT count(*) FROM feedback_comment c JOIN feedback f ON f.id = c.feedback_id
         WHERE c.id = #{commentId} AND c.user_id = #{uploaderId}

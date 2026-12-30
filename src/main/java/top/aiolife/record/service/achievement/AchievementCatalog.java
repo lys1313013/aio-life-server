@@ -13,8 +13,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** 固定图鉴目录。展示顺序由资源定义，历史编号不随系列扩展重新排列。 */
 public final class AchievementCatalog {
     private static final List<AchievementDefinition> ITEMS = load();
-    private static final Map<String, AchievementDefinition> BY_CODE = ITEMS.stream()
-            .collect(Collectors.toUnmodifiableMap(AchievementDefinition::code, Function.identity()));
+    private static final Map<String, AchievementDefinition> BY_CODE =
+            ITEMS.stream().collect(Collectors.toUnmodifiableMap(AchievementDefinition::code, Function.identity()));
 
     private AchievementCatalog() {}
 

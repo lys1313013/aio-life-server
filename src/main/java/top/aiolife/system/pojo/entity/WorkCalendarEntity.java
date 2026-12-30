@@ -18,6 +18,7 @@ import top.aiolife.core.pojo.entity.IdentityEntity;
 public class WorkCalendarEntity extends IdentityEntity {
     @TableId(type = IdType.INPUT)
     private LocalDate calendarDate;
+
     private Integer dayType;
     private String holidayName;
     private String source;

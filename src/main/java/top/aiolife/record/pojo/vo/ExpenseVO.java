@@ -27,7 +27,6 @@ public class ExpenseVO {
     /** 原交易累计退款金额（人民币元），未记录时为空，零表示未退款。 */
     private BigDecimal refundAmount;
 
-
     /**
      * 记账金额
      */

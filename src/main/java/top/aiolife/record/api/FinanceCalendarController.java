@@ -30,10 +30,10 @@ public class FinanceCalendarController {
     @GetMapping("/home/sections/expense/calendar")
     public ApiResponse<FinanceCalendarVO> calendar(
             @CurrentUserId String userId,
-            @Parameter(description = "展示粒度：day、week、month、year")
-            @RequestParam(defaultValue = "day") String granularity,
+            @Parameter(description = "展示粒度：day、week、month、year") @RequestParam(defaultValue = "day") String granularity,
             @Parameter(description = "day/week 用 yyyy-MM，month 用 yyyy，省略取当前；year 不传，查询全部历史。")
-            @RequestParam(required = false) String date) {
+                    @RequestParam(required = false)
+                    String date) {
         return ApiResponse.success(service.calendar(IdCodec.decode(userId), granularity, date));
     }
 
@@ -41,10 +41,10 @@ public class FinanceCalendarController {
     @GetMapping("/home/sections/income/calendar")
     public ApiResponse<FinanceCalendarVO> incomeCalendar(
             @CurrentUserId String userId,
-            @Parameter(description = "展示粒度：week、month、year")
-            @RequestParam(defaultValue = "week") String granularity,
+            @Parameter(description = "展示粒度：week、month、year") @RequestParam(defaultValue = "week") String granularity,
             @Parameter(description = "week 用 yyyy-MM，month 用 yyyy，省略取当前；year 不传，查询全部历史。")
-            @RequestParam(required = false) String date) {
+                    @RequestParam(required = false)
+                    String date) {
         return ApiResponse.success(service.incomeCalendar(IdCodec.decode(userId), granularity, date));
     }
 
@@ -52,10 +52,10 @@ public class FinanceCalendarController {
     @GetMapping("/home/sections/finance/calendar")
     public ApiResponse<FinanceOverviewCalendarVO> overviewCalendar(
             @CurrentUserId String userId,
-            @Parameter(description = "展示粒度：week、month、year")
-            @RequestParam(defaultValue = "week") String granularity,
+            @Parameter(description = "展示粒度：week、month、year") @RequestParam(defaultValue = "week") String granularity,
             @Parameter(description = "week 用 yyyy-MM，month 用 yyyy，省略取当前；year 不传，查询全部历史。")
-            @RequestParam(required = false) String date) {
+                    @RequestParam(required = false)
+                    String date) {
         return ApiResponse.success(service.overviewCalendar(IdCodec.decode(userId), granularity, date));
     }
 }

@@ -9,6 +9,4 @@ import top.aiolife.record.pojo.entity.CbtiResultEntity;
  * @author Ethan
  * @date 2026/04/18
  */
-public interface ICbtiResultMapper extends BaseMapper<CbtiResultEntity> {
-}
-
+public interface ICbtiResultMapper extends BaseMapper<CbtiResultEntity> {}

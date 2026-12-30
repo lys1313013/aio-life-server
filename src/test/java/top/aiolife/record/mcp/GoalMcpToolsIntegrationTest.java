@@ -1,5 +1,6 @@
 package top.aiolife.record.mcp;
 
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import top.aiolife.record.api.BaseIntegrationTest;
@@ -12,9 +13,11 @@ import top.aiolife.record.pojo.entity.GoalEntity;
 import top.aiolife.record.pojo.enums.GoalTypeEnum;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 
-import java.time.LocalDateTime;
-
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * GoalMcpTools 集成测试
@@ -130,8 +133,8 @@ class GoalMcpToolsIntegrationTest extends BaseIntegrationTest {
         req.setGoalId(String.valueOf(goalId));
         req.setStatus("on_hold");
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> goalMcpTools.goal_progress_update(req));
+        IllegalArgumentException ex =
+                assertThrows(IllegalArgumentException.class, () -> goalMcpTools.goal_progress_update(req));
         assertTrue(ex.getMessage().contains("不允许直接变更状态"));
     }
 

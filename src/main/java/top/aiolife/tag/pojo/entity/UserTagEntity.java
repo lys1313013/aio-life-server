@@ -17,8 +17,10 @@ public class UserTagEntity extends BaseEntity {
     private String color;
     private String icon;
     private String scope;
+
     @TableField(typeHandler = StringListJsonTypeHandler.class)
     private List<String> bizTypes;
+
     private Integer sortOrder;
     private Integer isEnabled;
     private String remark;

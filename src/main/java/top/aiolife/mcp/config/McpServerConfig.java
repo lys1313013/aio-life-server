@@ -63,7 +63,8 @@ public class McpServerConfig {
     }
 
     @Bean
-    public WebMvcStreamableServerTransportProvider webMvcStreamableServerTransportProvider(McpJsonMapper mcpJsonMapper) {
+    public WebMvcStreamableServerTransportProvider webMvcStreamableServerTransportProvider(
+            McpJsonMapper mcpJsonMapper) {
         return WebMvcStreamableServerTransportProvider.builder()
                 .mcpEndpoint(ENDPOINT)
                 .jsonMapper(mcpJsonMapper)
@@ -84,13 +85,19 @@ public class McpServerConfig {
     }
 
     @Bean(destroyMethod = "close")
-    public McpSyncServer mcpSyncServer(WebMvcStreamableServerTransportProvider transportProvider,
-                                       McpJsonMapper mcpJsonMapper,
-                                       McpToolHandlers mcpToolHandlers, ApiSkill skill) {
+    public McpSyncServer mcpSyncServer(
+            WebMvcStreamableServerTransportProvider transportProvider,
+            McpJsonMapper mcpJsonMapper,
+            McpToolHandlers mcpToolHandlers,
+            ApiSkill skill) {
         var resource = McpSchema.Resource.builder(ApiSkill.URI, ApiSkill.NAME)
-                .description(skill.description()).mimeType(ApiSkill.MIME_TYPE).size(skill.size()).build();
+                .description(skill.description())
+                .mimeType(ApiSkill.MIME_TYPE)
+                .size(skill.size())
+                .build();
         var contents = McpSchema.TextResourceContents.builder(ApiSkill.URI, skill.text())
-                .mimeType(ApiSkill.MIME_TYPE).build();
+                .mimeType(ApiSkill.MIME_TYPE)
+                .build();
         return McpServer.sync(transportProvider)
                 .jsonMapper(mcpJsonMapper)
                 .serverInfo(SERVER_NAME, SERVER_VERSION)
@@ -99,26 +106,31 @@ public class McpServerConfig {
                         .tools(true)
                         .resources(false, false)
                         .build())
-                .resources(new SyncResourceSpecification(resource, (exchange, request) ->
-                        McpSchema.ReadResourceResult.builder(List.of(contents)).build()))
+                .resources(new SyncResourceSpecification(
+                        resource,
+                        (exchange, request) -> McpSchema.ReadResourceResult.builder(List.of(contents))
+                                .build()))
                 .tools(mcpToolHandlers.getToolSpecifications())
                 .build();
     }
 
     /** 同一端点只选择一次传输层，避免两个路由争用请求体或把新版写入重试到旧会话。 */
     @Bean
-    public RouterFunction<ServerResponse> mcpRouterFunction(WebMvcStreamableServerTransportProvider transportProvider,
-                                                            McpSyncServer mcpSyncServer,
-                                                            WebMvcModernServerTransport modernTransport,
-                                                            McpSseListeners listeners) {
-        RouterFunction<ServerResponse> legacy = transportProvider.getRouterFunction().filter((request, next) -> {
-            // POST 的工具结果也可能经 SSE 返回，只跟踪独立的 GET 监听。
-            if (HttpMethod.GET.equals(request.method())) {
-                WebAsyncUtils.getAsyncManager(request.servletRequest())
-                        .registerDeferredResultInterceptor(listeners, listeners);
-            }
-            return next.handle(request);
-        });
+    public RouterFunction<ServerResponse> mcpRouterFunction(
+            WebMvcStreamableServerTransportProvider transportProvider,
+            McpSyncServer mcpSyncServer,
+            WebMvcModernServerTransport modernTransport,
+            McpSseListeners listeners) {
+        RouterFunction<ServerResponse> legacy = transportProvider
+                .getRouterFunction()
+                .filter((request, next) -> {
+                    // POST 的工具结果也可能经 SSE 返回，只跟踪独立的 GET 监听。
+                    if (HttpMethod.GET.equals(request.method())) {
+                        WebAsyncUtils.getAsyncManager(request.servletRequest())
+                                .registerDeferredResultInterceptor(listeners, listeners);
+                    }
+                    return next.handle(request);
+                });
         var modern = modernTransport.getRouterFunction();
         return request -> {
             String version = request.headers().firstHeader("MCP-Protocol-Version");

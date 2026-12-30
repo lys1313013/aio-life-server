@@ -8,18 +8,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.record.pojo.entity.GoalEntity;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
-import tools.jackson.databind.ObjectMapper;
 
 /** 只保存无法由业务记录重建的输入，按实际日期回放。 */
 record GoalCycleLog(Map<LocalDate, BigDecimal> entries, List<Pause> pauses, List<Revision> revisions) {
     record Pause(LocalDate start, LocalDate resume) {}
-    record Revision(LocalDate until, String rule, String source, BigDecimal target, int type,
-                    LocalDateTime start, LocalDateTime end) {}
+
+    record Revision(
+            LocalDate until,
+            String rule,
+            String source,
+            BigDecimal target,
+            int type,
+            LocalDateTime start,
+            LocalDateTime end) {}
 
     static GoalCycleLog read(ObjectMapper json, GoalEntity goal) {
-        return goal.getCycleLog() == null ? new GoalCycleLog(new TreeMap<>(), new ArrayList<>(), new ArrayList<>())
+        return goal.getCycleLog() == null
+                ? new GoalCycleLog(new TreeMap<>(), new ArrayList<>(), new ArrayList<>())
                 : json.readValue(goal.getCycleLog(), GoalCycleLog.class);
     }
 
@@ -32,14 +40,22 @@ record GoalCycleLog(Map<LocalDate, BigDecimal> entries, List<Pause> pauses, List
         GoalCycleLog log = read(json, old == null ? goal : old);
         if (old != null && old.getCycleRule() != null) {
             GoalCycle previous = GoalCycle.parse(json, old);
-            if (!previous.equals(GoalCycle.parse(json, goal)) || !old.getType().equals(goal.getType())
-                    || !Objects.equals(old.getStartDate(), goal.getStartDate()) || !Objects.equals(old.getEndDate(), goal.getEndDate())
+            if (!previous.equals(GoalCycle.parse(json, goal))
+                    || !old.getType().equals(goal.getType())
+                    || !Objects.equals(old.getStartDate(), goal.getStartDate())
+                    || !Objects.equals(old.getEndDate(), goal.getEndDate())
                     || old.getTargetValue().compareTo(goal.getTargetValue()) != 0) {
                 LocalDate boundary = previous.period(old, today).start();
-                if (boundary.isAfter(old.getStartDate().toLocalDate()) && (log.revisions.isEmpty()
-                        || boundary.isAfter(log.revisions.getLast().until))) {
-                    log.revisions.add(new Revision(boundary, old.getCycleRule(), old.getProgressMode(),
-                            old.getTargetValue(), old.getType(), old.getStartDate(), old.getEndDate()));
+                if (boundary.isAfter(old.getStartDate().toLocalDate())
+                        && (log.revisions.isEmpty() || boundary.isAfter(log.revisions.getLast().until))) {
+                    log.revisions.add(new Revision(
+                            boundary,
+                            old.getCycleRule(),
+                            old.getProgressMode(),
+                            old.getTargetValue(),
+                            old.getType(),
+                            old.getStartDate(),
+                            old.getEndDate()));
                 }
             }
         }
@@ -48,9 +64,13 @@ record GoalCycleLog(Map<LocalDate, BigDecimal> entries, List<Pause> pauses, List
         boolean pause = status == ProgressStatusEnum.ON_HOLD || status == ProgressStatusEnum.COMPLETED;
         if (open && !pause) {
             Pause latest = log.pauses.removeLast();
-            if (latest.start.isBefore(today)) log.pauses.add(new Pause(latest.start, today));
+            if (latest.start.isBefore(today)) {
+                log.pauses.add(new Pause(latest.start, today));
+            }
         }
-        if (!open && pause) log.pauses.add(new Pause(today, null));
+        if (!open && pause) {
+            log.pauses.add(new Pause(today, null));
+        }
         goal.setCycleLog(json.writeValueAsString(log));
     }
 

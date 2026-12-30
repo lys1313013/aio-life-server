@@ -1,5 +1,7 @@
 package top.aiolife.record.provider.impl;
 
+import java.time.LocalDate;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.ResourceAccessException;
 import top.aiolife.record.client.DuolingoClient;
@@ -8,9 +10,6 @@ import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.provider.CardUnavailableException;
 import top.aiolife.record.provider.impl.DuolingoCardProvider.CheckInStatus;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
-
-import java.time.LocalDate;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -24,7 +23,9 @@ class DuolingoCardProviderTest {
         var client = mock(DuolingoClient.class);
         var provider = new DuolingoCardProvider(accounts, client);
         when(accounts.getBindByUserIdAndPlatform(1L, "duolingo"))
-                .thenReturn(UserThirdPartyAccountEntity.builder().platformUsername("example").build());
+                .thenReturn(UserThirdPartyAccountEntity.builder()
+                        .platformUsername("example")
+                        .build());
         when(client.getStreak("example"))
                 .thenThrow(new ResourceAccessException("I/O error on GET request"))
                 .thenThrow(new IllegalStateException("多邻国账号数据异常"))
@@ -41,11 +42,13 @@ class DuolingoCardProviderTest {
     void checkInStatus_区分今日打卡未打卡及未知() {
         var today = LocalDate.of(2026, 11, 25);
         assertEquals(CheckInStatus.CHECKED_IN, DuolingoCardProvider.checkInStatus(new Streak(3, today), today));
-        assertEquals(CheckInStatus.NOT_CHECKED_IN,
+        assertEquals(
+                CheckInStatus.NOT_CHECKED_IN,
                 DuolingoCardProvider.checkInStatus(new Streak(3, today.minusDays(1)), today));
         assertEquals(CheckInStatus.NOT_CHECKED_IN, DuolingoCardProvider.checkInStatus(new Streak(0, null), today));
         assertEquals(CheckInStatus.UNKNOWN, DuolingoCardProvider.checkInStatus(new Streak(3, null), today));
-        assertEquals(CheckInStatus.UNKNOWN, DuolingoCardProvider.checkInStatus(new Streak(3, today.plusDays(1)), today));
+        assertEquals(
+                CheckInStatus.UNKNOWN, DuolingoCardProvider.checkInStatus(new Streak(3, today.plusDays(1)), today));
     }
 
     @Test
@@ -54,7 +57,9 @@ class DuolingoCardProviderTest {
         var client = mock(DuolingoClient.class);
         var provider = new DuolingoCardProvider(accounts, client);
         when(accounts.getBindByUserIdAndPlatform(1L, "duolingo"))
-                .thenReturn(UserThirdPartyAccountEntity.builder().platformUsername("example").build());
+                .thenReturn(UserThirdPartyAccountEntity.builder()
+                        .platformUsername("example")
+                        .build());
         when(client.getStreak("example")).thenReturn(Optional.of(new Streak(0, null)));
 
         var card = provider.getCard(1L);

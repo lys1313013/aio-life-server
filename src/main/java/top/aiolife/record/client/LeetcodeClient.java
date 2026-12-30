@@ -1,16 +1,15 @@
 package top.aiolife.record.client;
 
-import top.aiolife.record.pojo.leetcode.QuestionDataResponse;
-import top.aiolife.record.pojo.leetcode.TodayRecordResponse;
-import top.aiolife.record.pojo.leetcode.UserCalendarResponse;
-import lombok.AllArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.http.MediaType;
-import org.springframework.web.client.RestClient;
-import top.aiolife.record.pojo.leetcode.RecentACSubmissionsResponse;
-
 import java.util.HashMap;
 import java.util.Map;
+import lombok.AllArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import top.aiolife.record.pojo.leetcode.QuestionDataResponse;
+import top.aiolife.record.pojo.leetcode.RecentACSubmissionsResponse;
+import top.aiolife.record.pojo.leetcode.TodayRecordResponse;
+import top.aiolife.record.pojo.leetcode.UserCalendarResponse;
 
 /**
  * 类功能描述
@@ -216,7 +215,11 @@ public class LeetcodeClient {
     }
 
     private <T> T post(String endpoint, Map<String, Object> body, Class<T> responseType) {
-        return client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
-                .body(body).retrieve().body(responseType);
+        return client.post()
+                .uri(endpoint)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(responseType);
     }
 }

@@ -1,10 +1,10 @@
 package top.aiolife.record.mcp.req;
 
-import top.aiolife.mcp.annotation.McpDescription;
-import lombok.Data;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Max;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import lombok.Data;
+import top.aiolife.mcp.annotation.McpDescription;
 
 /**
  * 阅读记录查询请求（AI接口专用）
@@ -28,7 +28,8 @@ public class ReadRecordQueryMcpReq {
     private Integer page;
 
     @McpDescription("每页条数，默认 10，最大 100")
-    @Min(1) @Max(100)
+    @Min(1)
+    @Max(100)
     @Schema(defaultValue = "10")
     private Integer pageSize;
 }

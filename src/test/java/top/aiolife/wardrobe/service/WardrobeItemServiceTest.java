@@ -61,14 +61,15 @@ class WardrobeItemServiceTest {
     @ValueSource(ints = {1, 100})
     void listItems_分类查询次数不随衣物数量增加(int count) {
         var records = LongStream.rangeClosed(1, count)
-                .mapToObj(id -> item(id, 11L, id % 2 == 0 ? 22L : 21L)).toList();
+                .mapToObj(id -> item(id, 11L, id % 2 == 0 ? 22L : 21L))
+                .toList();
         when(items.selectItemsPage(anyLong(), any(), anyLong())).thenReturn(records);
-        when(categories.selectList(anyWrapper()))
-                .thenReturn(List.of(category(21L, "上装"), category(22L, "下装")));
+        when(categories.selectList(anyWrapper())).thenReturn(List.of(category(21L, "上装"), category(22L, "下装")));
 
         var query = new WardrobeItemQuery();
         query.setPageSize(100);
-        when(items.aggregateStats(11L, query)).thenReturn(new WardrobeStatsAggregate(count, BigDecimal.ZERO, 0, 0, 0, 0));
+        when(items.aggregateStats(11L, query))
+                .thenReturn(new WardrobeStatsAggregate(count, BigDecimal.ZERO, 0, 0, 0, 0));
         var result = service.listItems(11L, query).getItems();
 
         assertEquals(count, result.size());
@@ -84,7 +85,8 @@ class WardrobeItemServiceTest {
 
     @Test
     void listItems_空列表不查询分类() {
-        when(items.aggregateStats(11L, new WardrobeItemQuery())).thenReturn(new WardrobeStatsAggregate(0, BigDecimal.ZERO, 0, 0, 0, 0));
+        when(items.aggregateStats(11L, new WardrobeItemQuery()))
+                .thenReturn(new WardrobeStatsAggregate(0, BigDecimal.ZERO, 0, 0, 0, 0));
 
         assertTrue(service.listItems(11L, new WardrobeItemQuery()).getItems().isEmpty());
 
@@ -97,11 +99,13 @@ class WardrobeItemServiceTest {
                 .thenReturn(List.of(item(1L, 11L, 21L), item(2L, 11L, 99L)))
                 .thenReturn(List.of(item(3L, 12L, 22L)));
         when(categories.selectList(anyWrapper()))
-                .thenReturn(List.of(category(21L, "用户甲分类"))).thenReturn(List.of(category(22L, "用户乙分类")));
+                .thenReturn(List.of(category(21L, "用户甲分类")))
+                .thenReturn(List.of(category(22L, "用户乙分类")));
 
-        when(items.aggregateStats(anyLong(), any())).thenReturn(
-                new WardrobeStatsAggregate(2, BigDecimal.ZERO, 0, 0, 0, 0),
-                new WardrobeStatsAggregate(1, BigDecimal.ZERO, 0, 0, 0, 0));
+        when(items.aggregateStats(anyLong(), any()))
+                .thenReturn(
+                        new WardrobeStatsAggregate(2, BigDecimal.ZERO, 0, 0, 0, 0),
+                        new WardrobeStatsAggregate(1, BigDecimal.ZERO, 0, 0, 0, 0));
         var first = service.listItems(11L, new WardrobeItemQuery()).getItems();
         var second = service.listItems(12L, new WardrobeItemQuery()).getItems();
 

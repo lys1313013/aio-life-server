@@ -57,8 +57,9 @@ class MbtiControllerIntegrationTest extends BaseIntegrationTest {
         entity.fillCreateCommonField(999L);
         mbtiResultService.save(entity);
 
-        var exception = assertThrows(ApiException.class, () ->
-                mbtiController.deleteResult(String.valueOf(TEST_USER_ID), String.valueOf(entity.getId())));
+        var exception = assertThrows(
+                ApiException.class,
+                () -> mbtiController.deleteResult(String.valueOf(TEST_USER_ID), String.valueOf(entity.getId())));
         assertEquals(ResponseCodeConst.COMMON_FAIL, exception.getCode());
         assertNotNull(mbtiResultService.getById(entity.getId()));
     }

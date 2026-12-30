@@ -22,18 +22,26 @@ public class AchievementAccount {
     Map<String, String> keys(long userId) {
         Map<String, String> result = new HashMap<>();
         for (var binding : accounts.listForUser(userId)) {
-            if (binding.getPlatform() == null || !PLATFORMS.contains(binding.getPlatform())) continue;
+            if (binding.getPlatform() == null || !PLATFORMS.contains(binding.getPlatform())) {
+                continue;
+            }
             String key = key(binding);
-            if (key != null) result.put(binding.getPlatform(), key);
+            if (key != null) {
+                result.put(binding.getPlatform(), key);
+            }
         }
         return Map.copyOf(result);
     }
 
     public static String key(UserThirdPartyAccountEntity binding) {
-        if (binding == null || !StringUtils.hasText(binding.getPlatform())) return null;
+        if (binding == null || !StringUtils.hasText(binding.getPlatform())) {
+            return null;
+        }
         String identity = binding.getPlatformUsername();
         if ("weread".equals(binding.getPlatform())) {
-            if (!StringUtils.hasText(binding.getMetaFields())) return null;
+            if (!StringUtils.hasText(binding.getMetaFields())) {
+                return null;
+            }
             try {
                 var meta = JSON.parseObject(binding.getMetaFields());
                 identity = meta == null ? null : meta.getString("connectionVersion");
@@ -42,7 +50,9 @@ public class AchievementAccount {
                 return null;
             }
         }
-        if (!StringUtils.hasText(identity)) return null;
+        if (!StringUtils.hasText(identity)) {
+            return null;
+        }
         return DigestUtil.sha256Hex(binding.getPlatform() + ":" + identity.strip());
     }
 }

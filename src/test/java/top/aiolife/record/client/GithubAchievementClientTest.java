@@ -21,10 +21,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class GithubAchievementClientTest {
     private final RestClient.Builder builder = RestClient.builder();
-    private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    private final MockRestServiceServer server =
+            MockRestServiceServer.bindTo(builder).build();
     private final GithubAchievementClient client = new GithubAchievementClient(builder);
     private final UserThirdPartyAccountEntity account = UserThirdPartyAccountEntity.builder()
-            .platform("github").platformUsername("test-user").accessToken("example").build();
+            .platform("github")
+            .platformUsername("test-user")
+            .accessToken("example")
+            .build();
 
     @Test
     void 提交历史使用北京时间零点续查() {
@@ -33,7 +37,11 @@ class GithubAchievementClientTest {
                 .andExpect(requestTo(containsString("sort=committer-date&order=asc&per_page=100&page=2")))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer example"))
                 .andRespond(withSuccess("{\"items\":[],\"total_count\":0}", MediaType.APPLICATION_JSON));
-        assertEquals(0, client.commits(account, LocalDate.of(2026, 1, 1), 2).path("total_count").intValue());
+        assertEquals(
+                0,
+                client.commits(account, LocalDate.of(2026, 1, 1), 2)
+                        .path("total_count")
+                        .intValue());
         server.verify();
     }
 
@@ -49,7 +57,8 @@ class GithubAchievementClientTest {
                 .andExpect(jsonPath("$.query", containsString("privacy:PUBLIC, isFork:false")))
                 .andExpect(jsonPath("$.query", containsString("history(first:1, author:{id:$author})")))
                 .andRespond(withSuccess("{\"data\":{\"user\":{}},\"errors\":[{}]}", MediaType.APPLICATION_JSON));
-        assertEquals("abc", client.calendars(account, List.of(2024, 2025)).path("id").asString());
+        assertEquals(
+                "abc", client.calendars(account, List.of(2024, 2025)).path("id").asString());
         assertNull(client.projects(account, "abc", null));
         server.verify();
     }

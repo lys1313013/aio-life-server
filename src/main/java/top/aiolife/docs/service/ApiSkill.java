@@ -31,27 +31,50 @@ public final class ApiSkill {
     public ApiSkill() throws IOException {
         byte[] bytes = new ClassPathResource(PATH).getContentAsByteArray();
         resource = new ByteArrayResource(bytes);
-        text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+        text = StandardCharsets.UTF_8
+                .newDecoder()
+                .decode(ByteBuffer.wrap(bytes))
+                .toString();
         digest = "sha256:" + DigestUtil.sha256Hex(bytes);
         size = bytes.length;
-        var header = Pattern.compile("\\A---\\R(.*?)^---(?:\\R|\\z)", Pattern.MULTILINE | Pattern.DOTALL).matcher(text);
+        var header = Pattern.compile("\\A---\\R(.*?)^---(?:\\R|\\z)", Pattern.MULTILINE | Pattern.DOTALL)
+                .matcher(text);
         if (!header.find()) {
             throw new IllegalStateException("SKILL.md 缺少 YAML 元数据");
         }
         LoaderOptions options = new LoaderOptions();
         options.setAllowDuplicateKeys(false);
         Map<String, Object> fields = new Yaml(new SafeConstructor(options)).load(header.group(1));
-        if (fields == null || !NAME.equals(fields.get("name"))
-                || !(fields.get("description") instanceof String description) || description.isBlank()) {
+        if (fields == null
+                || !NAME.equals(fields.get("name"))
+                || !(fields.get("description") instanceof String description)
+                || description.isBlank()) {
             throw new IllegalStateException("SKILL.md 名称与目录不匹配或缺少描述");
         }
         frontmatter = Map.copyOf(fields);
     }
 
-    public Resource resource() { return resource; }
-    public String text() { return text; }
-    public String description() { return (String) frontmatter.get("description"); }
-    public Map<String, Object> frontmatter() { return frontmatter; }
-    public String digest() { return digest; }
-    public long size() { return size; }
+    public Resource resource() {
+        return resource;
+    }
+
+    public String text() {
+        return text;
+    }
+
+    public String description() {
+        return (String) frontmatter.get("description");
+    }
+
+    public Map<String, Object> frontmatter() {
+        return frontmatter;
+    }
+
+    public String digest() {
+        return digest;
+    }
+
+    public long size() {
+        return size;
+    }
 }

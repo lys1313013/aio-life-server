@@ -2,20 +2,6 @@ package top.aiolife.record.service.impl;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.util.Pair;
-import org.springframework.stereotype.Service;
-import top.aiolife.record.client.LeetcodeClient;
-import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
-import top.aiolife.record.pojo.leetcode.RecentACSubmissionsResponse;
-import top.aiolife.record.pojo.leetcode.TodayRecordResponse;
-import top.aiolife.record.pojo.leetcode.UserCalendarResponse;
-import top.aiolife.record.service.ILeetcodeService;
-import top.aiolife.record.service.IUserThirdPartyAccountService;
-import top.aiolife.core.redis.RedisUtil;
-import top.aiolife.sso.pojo.entity.UserEntity;
-
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -23,8 +9,21 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.util.Pair;
+import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import top.aiolife.core.redis.RedisUtil;
+import top.aiolife.record.client.LeetcodeClient;
+import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
+import top.aiolife.record.pojo.leetcode.RecentACSubmissionsResponse;
+import top.aiolife.record.pojo.leetcode.TodayRecordResponse;
+import top.aiolife.record.pojo.leetcode.UserCalendarResponse;
+import top.aiolife.record.service.ILeetcodeService;
+import top.aiolife.record.service.IUserThirdPartyAccountService;
+import top.aiolife.sso.pojo.entity.UserEntity;
 
 /**
  * 类功能描述
@@ -48,7 +47,9 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     /** 每日一题确定后按上海日期固定。用户提交状态只查共享数据。 */
     private final Cache<LocalDate, String> dailyQuestions = Caffeine.newBuilder()
-            .maximumSize(2).expireAfterWrite(1, TimeUnit.DAYS).build();
+            .maximumSize(2)
+            .expireAfterWrite(1, TimeUnit.DAYS)
+            .build();
 
     @Override
     public Pair<Boolean, String> checkToday(UserEntity userEntity) {
@@ -65,7 +66,8 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
             return Pair.of(true, todayUrl);
         }
 
-        UserThirdPartyAccountEntity bind = userThirdPartyAccountService.getBindByUserIdAndPlatform((long) userEntity.getId(), "leetcode");
+        UserThirdPartyAccountEntity bind =
+                userThirdPartyAccountService.getBindByUserIdAndPlatform((long) userEntity.getId(), "leetcode");
         if (bind == null || bind.getPlatformUsername() == null) {
             throw new IllegalStateException("力扣账号已解绑");
         }
@@ -73,15 +75,24 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
 
         // 查询最近提交
         RecentACSubmissionsResponse recentACSubmissions = leetcodeClient.fetchRecentAcSubmissions(leetcodeAcct);
-        List<RecentACSubmissionsResponse.RecentACSubmission> submissions = recentACSubmissions.getData().getRecentACSubmissions();
+        List<RecentACSubmissionsResponse.RecentACSubmission> submissions =
+                recentACSubmissions.getData().getRecentACSubmissions();
 
         // 比对是否完成每日一题
-        if (submissions == null) throw new IllegalStateException("无法获取力扣提交记录");
+        if (submissions == null) {
+            throw new IllegalStateException("无法获取力扣提交记录");
+        }
         LocalDate today = LocalDate.now(ZONE);
         for (var submission : submissions) {
-            if (!todayTitleSlug.equals(submission.getQuestion().getTitleSlug())) continue;
-            if (submission.getSubmitTime() == null) throw new IllegalStateException("力扣提交时间缺失");
-            if (today.equals(Instant.ofEpochSecond(submission.getSubmitTime()).atZone(ZONE).toLocalDate())) {
+            if (!todayTitleSlug.equals(submission.getQuestion().getTitleSlug())) {
+                continue;
+            }
+            if (submission.getSubmitTime() == null) {
+                throw new IllegalStateException("力扣提交时间缺失");
+            }
+            if (today.equals(Instant.ofEpochSecond(submission.getSubmitTime())
+                    .atZone(ZONE)
+                    .toLocalDate())) {
                 redisUtil.set(redisKey, "1", 24, TimeUnit.HOURS);
                 return Pair.of(true, todayUrl);
             }
@@ -95,7 +106,9 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
             return 0;
         }
         UserCalendarResponse userCalendar = leetcodeClient.getUserCalendar(leetcodeAcct);
-        if (userCalendar == null || userCalendar.getData() == null || userCalendar.getData().getUserCalendar() == null) {
+        if (userCalendar == null
+                || userCalendar.getData() == null
+                || userCalendar.getData().getUserCalendar() == null) {
             return 0;
         }
         String submissionCalendar = userCalendar.getData().getUserCalendar().getSubmissionCalendar();
@@ -104,11 +117,12 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
         }
 
         try {
-            Map<String, Integer> calendarMap = objectMapper.readValue(submissionCalendar, new TypeReference<Map<String, Integer>>() {
-            });
+            Map<String, Integer> calendarMap =
+                    objectMapper.readValue(submissionCalendar, new TypeReference<Map<String, Integer>>() {});
 
             // 获取今天的 0 点时间戳（秒），LeetCode 使用的是 UTC 时间戳
-            long todayStartTimestamp = LocalDate.now(ZONE).atStartOfDay(ZoneOffset.UTC).toEpochSecond();
+            long todayStartTimestamp =
+                    LocalDate.now(ZONE).atStartOfDay(ZoneOffset.UTC).toEpochSecond();
 
             return calendarMap.getOrDefault(String.valueOf(todayStartTimestamp), 0);
         } catch (Exception e) {
@@ -124,10 +138,14 @@ public class LeetcodeServiceImpl implements ILeetcodeService {
         return dailyQuestions.get(LocalDate.now(ZONE), day -> {
             String key = "leetcode:cache:leetcode:today_title_slug:" + day;
             String slug = redisUtil.getObject(key, String.class);
-            if (slug != null && !slug.isBlank()) return slug;
+            if (slug != null && !slug.isBlank()) {
+                return slug;
+            }
             TodayRecordResponse today = leetcodeClient.getTodayRecord();
             slug = today.getData().getTodayRecord().getFirst().getQuestion().getTitleSlug();
-            if (slug == null || slug.isBlank()) throw new IllegalStateException("力扣每日一题标识缺失");
+            if (slug == null || slug.isBlank()) {
+                throw new IllegalStateException("力扣每日一题标识缺失");
+            }
             redisUtil.setObject(key, slug, 24, TimeUnit.HOURS);
             return slug;
         });

@@ -3,6 +3,7 @@ package top.aiolife.record.api;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,8 +14,6 @@ import top.aiolife.record.convertor.SysDictDataConvertor;
 import top.aiolife.record.pojo.vo.SysDictDataVO;
 import top.aiolife.record.pojo.vo.SysDictTypeDetailVO;
 import top.aiolife.record.service.ISysDictService;
-
-import java.util.List;
 
 /**
  * 系统字典类型查询控制器。
@@ -32,15 +31,13 @@ public class SysDictTypeController {
 
     @Operation(summary = "查询系统字典类型及明细")
     @GetMapping("/getByDictType")
-    public ApiResponse<SysDictTypeDetailVO> queryById(
-            @Parameter(description = "系统字典类型标识") String dictType) {
+    public ApiResponse<SysDictTypeDetailVO> queryById(@Parameter(description = "系统字典类型标识") String dictType) {
         ISysDictService.DictTypeDetail detail = sysDictService.getDictTypeDetail(dictType);
         if (detail == null) {
             return ApiResponse.success();
         }
         SysDictTypeDetailVO sysDictTypeDetailVO = new SysDictTypeDetailVO();
-        sysDictTypeDetailVO.setSysDictTypeEntity(
-                RecordApiConvertor.INSTANCE.toSysDictTypeVO(detail.type()));
+        sysDictTypeDetailVO.setSysDictTypeEntity(RecordApiConvertor.INSTANCE.toSysDictTypeVO(detail.type()));
         List<SysDictDataVO> detailVoList = detail.data().stream()
                 .map(SysDictDataConvertor.INSTANCE::Entity2VO)
                 .toList();

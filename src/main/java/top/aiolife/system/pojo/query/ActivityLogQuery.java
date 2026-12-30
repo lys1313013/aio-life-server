@@ -11,17 +11,25 @@ public class ActivityLogQuery {
     private int page = 1;
     private int pageSize = 20;
     private String username;
-    public LocalDate getEndExclusive() { return endDate == null ? null : endDate.plusDays(1); }
 
-    public String getUsernameLike() { return like(username); }
+    public LocalDate getEndExclusive() {
+        return endDate == null ? null : endDate.plusDays(1);
+    }
+
+    public String getUsernameLike() {
+        return like(username);
+    }
 
     private static String like(String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || value.isBlank()) {
+            return null;
+        }
         return "%" + value.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate startDate;
+
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate endDate;
 

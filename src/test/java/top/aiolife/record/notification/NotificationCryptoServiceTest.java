@@ -10,8 +10,7 @@ class NotificationCryptoServiceTest {
 
     @Test
     void encrypt_随机Iv且可正确解密() {
-        NotificationCryptoService service =
-                new NotificationCryptoService("test-notification-key-123456");
+        NotificationCryptoService service = new NotificationCryptoService("test-notification-key-123456");
 
         String first = service.encrypt("secret-value");
         String second = service.encrypt("secret-value");
@@ -30,8 +29,7 @@ class NotificationCryptoServiceTest {
 
     @Test
     void decrypt_密文被篡改时拒绝解密() {
-        NotificationCryptoService service =
-                new NotificationCryptoService("test-notification-key-123456");
+        NotificationCryptoService service = new NotificationCryptoService("test-notification-key-123456");
         String ciphertext = service.encrypt("secret-value");
         String tampered = ciphertext.substring(0, ciphertext.length() - 2) + "AA";
 

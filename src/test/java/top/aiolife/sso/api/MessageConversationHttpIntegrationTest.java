@@ -26,13 +26,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @RecordApplicationTest
 @Transactional
 class MessageConversationHttpIntegrationTest {
-    @Autowired MockMvc mvc;
-    @Autowired JdbcTemplate jdbc;
-    @Autowired ObjectMapper json;
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    ObjectMapper json;
 
     private JsonNode response(MockHttpServletRequestBuilder request) throws Exception {
-        return json.readTree(mvc.perform(request).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsByteArray());
+        return json.readTree(mvc.perform(request)
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray());
     }
 
     private JsonNode data(MockHttpServletRequestBuilder request) throws Exception {
@@ -48,12 +56,19 @@ class MessageConversationHttpIntegrationTest {
         long peer = user - 1;
         String name = "msg" + user;
         String password = UUID.randomUUID().toString();
-        jdbc.update("INSERT INTO sys_user(id, username, nickname, password, role) VALUES (?,?,?,?,?)",
-                user, name, "测试用户", PasswordUtil.hashPassword(password), "user");
+        jdbc.update(
+                "INSERT INTO sys_user(id, username, nickname, password, role) VALUES (?,?,?,?,?)",
+                user,
+                name,
+                "测试用户",
+                PasswordUtil.hashPassword(password),
+                "user");
         jdbc.update("INSERT INTO sys_user(id, username, nickname) VALUES (?,?,?)", peer, "peer" + peer, "林%晓");
-        String token = data(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(Map.of("username", name, "password", password))))
-                .path("accessToken").asString("");
+        String token = data(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(Map.of("username", name, "password", password))))
+                .path("accessToken")
+                .asString("");
         assertFalse(token.isBlank());
         String auth = "Bearer " + token;
         jdbc.update("""
@@ -64,8 +79,12 @@ class MessageConversationHttpIntegrationTest {
                 """, peer, user, peer, user, user);
         String list = "/message/conversations";
         String thread = list + "/" + peer;
-        var conversations = data(get(list).header("Authorization", auth)
-                .param("page", "1").param("pageSize", "1").param("unreadOnly", "true").param("keyword", "林%"));
+        var conversations = data(get(list)
+                .header("Authorization", auth)
+                .param("page", "1")
+                .param("pageSize", "1")
+                .param("unreadOnly", "true")
+                .param("keyword", "林%"));
         assertTrue(conversations.path("total").isNull());
         var summary = conversations.path("items").path(0);
         assertEquals(String.valueOf(peer), summary.path("userId").asString());
@@ -75,22 +94,43 @@ class MessageConversationHttpIntegrationTest {
         assertTrue(summary.path("unreadCount").isInt());
         assertEquals(2, summary.path("unreadCount").asInt());
         assertFalse(summary.has("avatarHash"));
-        var history = data(get(thread + "/messages").header("Authorization", auth)
-                .param("beforeId", "9007199254740994").param("pageSize", "30"));
+        var history = data(get(thread + "/messages")
+                .header("Authorization", auth)
+                .param("beforeId", "9007199254740994")
+                .param("pageSize", "30"));
         assertEquals(1, history.size());
         assertTrue(history.path(0).path("id").isString());
         assertTrue(history.path(0).path("isRead").isBoolean());
-        var newer = data(get(thread + "/messages").header("Authorization", auth)
-                .param("afterId", "9007199254740993").param("pageSize", "30"));
+        var newer = data(get(thread + "/messages")
+                .header("Authorization", auth)
+                .param("afterId", "9007199254740993")
+                .param("pageSize", "30"));
         assertEquals(1, newer.size());
         assertEquals("9007199254740994", newer.path(0).path("id").asString());
         data(put(thread + "/read").header("Authorization", auth).param("throughId", "9007199254740993"));
-        assertEquals(1, data(get("/message/unread-count").header("Authorization", auth)).path("count").asInt());
+        assertEquals(
+                1,
+                data(get("/message/unread-count").header("Authorization", auth))
+                        .path("count")
+                        .asInt());
         jdbc.update("INSERT INTO user_secondary_lock_menu(id,user_id,menu_id) VALUES(?,?,2000)", user, user);
-        assertEquals(2001, response(get(list).header("Authorization", auth)).path("code").asInt());
-        assertEquals(2001, response(get(thread + "/messages").header("Authorization", auth)).path("code").asInt());
-        assertEquals(2001, response(put(thread + "/read").header("Authorization", auth)
-                .param("throughId", "9007199254740994")).path("code").asInt());
-        assertEquals(1, data(get("/message/unread-count").header("Authorization", auth)).path("count").asInt());
+        assertEquals(
+                2001,
+                response(get(list).header("Authorization", auth)).path("code").asInt());
+        assertEquals(
+                2001,
+                response(get(thread + "/messages").header("Authorization", auth))
+                        .path("code")
+                        .asInt());
+        assertEquals(
+                2001,
+                response(put(thread + "/read").header("Authorization", auth).param("throughId", "9007199254740994"))
+                        .path("code")
+                        .asInt());
+        assertEquals(
+                1,
+                data(get("/message/unread-count").header("Authorization", auth))
+                        .path("count")
+                        .asInt());
     }
 }

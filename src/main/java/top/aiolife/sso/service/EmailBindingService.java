@@ -43,9 +43,12 @@ public class EmailBindingService {
         rate.rateLimit("email-current", Long.toString(userId), 5);
         String current = requireCurrentEmail(requireUser(users.selectById(userId)));
         String code = attempts.issueCurrentEmailCode(userId, current, ip);
-        mail.sendSimpleEmail(current, "换绑邮箱身份验证码",
-                "您正在申请更换绑定邮箱。原邮箱验证码是：" + code + "，有效期" + AuthAttemptStore.CODE_MINUTES
-                        + "分钟。如非本人操作，请勿转发，并检查账号安全。", "verify_email", ip);
+        mail.sendSimpleEmail(
+                current,
+                "换绑邮箱身份验证码",
+                "您正在申请更换绑定邮箱。原邮箱验证码是：" + code + "，有效期" + AuthAttemptStore.CODE_MINUTES + "分钟。如非本人操作，请勿转发，并检查账号安全。",
+                "verify_email",
+                ip);
         return limits.getCode().getIntervalSeconds();
     }
 
@@ -79,9 +82,12 @@ public class EmailBindingService {
                 ? attempts.issueNewEmailCode(userId, body.email(), body.verificationTicket(), ip)
                 : attempts.issueBindingCode(userId, body.email(), ip);
         String title = changing ? "新邮箱验证码" : "绑定邮箱验证码";
-        mail.sendSimpleEmail(body.email(), title,
+        mail.sendSimpleEmail(
+                body.email(),
+                title,
                 "您的" + title + "是：" + code + "，有效期" + AuthAttemptStore.CODE_MINUTES + "分钟。请勿转发。",
-                changing ? "change_email" : "bind_email", ip);
+                changing ? "change_email" : "bind_email",
+                ip);
         return limits.getCode().getIntervalSeconds();
     }
 
@@ -89,14 +95,15 @@ public class EmailBindingService {
         String openid = user.getWechatOpenid();
         if (StringUtils.hasText(openid)) {
             if (StringUtils.hasText(loginCode)) {
-                if (openid.equals(wechat.exchangeLogin(loginCode).openid())) return;
+                if (openid.equals(wechat.exchangeLogin(loginCode).openid())) {
+                    return;
+                }
             } else if (scene != null && secret != null) {
                 web.verifyEmailBinding(user.getId(), openid, scene, secret, changing);
                 return;
             }
         }
-        throw new ResponseStatusException(HttpStatus.FORBIDDEN, changing
-                ? "请使用原邮箱或本人微信验证身份" : "请使用本人微信或登录密码验证身份");
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, changing ? "请使用原邮箱或本人微信验证身份" : "请使用本人微信或登录密码验证身份");
     }
 
     @Transactional
@@ -111,12 +118,16 @@ public class EmailBindingService {
             attempts.consumeBindingCode(userId, body.email(), body.code());
         }
         try {
-            int changed = users.update(null, new LambdaUpdateWrapper<UserEntity>()
-                    .eq(UserEntity::getId, userId)
-                    .set(UserEntity::getEmail, body.email())
-                    .set(UserEntity::getUpdateTime, LocalDateTime.now())
-                    .set(UserEntity::getUpdateUser, userId));
-            if (changed != 1) throw new IllegalStateException("绑定失败，请重试");
+            int changed = users.update(
+                    null,
+                    new LambdaUpdateWrapper<UserEntity>()
+                            .eq(UserEntity::getId, userId)
+                            .set(UserEntity::getEmail, body.email())
+                            .set(UserEntity::getUpdateTime, LocalDateTime.now())
+                            .set(UserEntity::getUpdateUser, userId));
+            if (changed != 1) {
+                throw new IllegalStateException("绑定失败，请重试");
+            }
         } catch (DuplicateKeyException e) {
             throw occupied();
         }
@@ -127,7 +138,9 @@ public class EmailBindingService {
     }
 
     private UserEntity requireUser(UserEntity user) {
-        if (user == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "账号不存在或已删除");
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "账号不存在或已删除");
+        }
         return user;
     }
 
@@ -143,7 +156,9 @@ public class EmailBindingService {
             attempts.requireEmailChange(user.getId(), user.getEmail(), ticket);
             return true;
         }
-        if (ticket != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "邮箱状态已变更，请重新打开");
+        if (ticket != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "邮箱状态已变更，请重新打开");
+        }
         return false;
     }
 
@@ -153,7 +168,9 @@ public class EmailBindingService {
         }
         LambdaQueryWrapper<UserEntity> query = new LambdaQueryWrapper<>();
         IlikeQuery.lowerEquals(query, UserEntity::getEmail, email);
-        if (users.selectCount(query) > 0) throw occupied();
+        if (users.selectCount(query) > 0) {
+            throw occupied();
+        }
     }
 
     record EmailChanged(String previous) {}

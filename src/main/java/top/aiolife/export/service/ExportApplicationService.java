@@ -1,12 +1,11 @@
 package top.aiolife.export.service;
 
 import jakarta.servlet.http.HttpServletResponse;
-
+import java.util.ArrayList;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
-
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
-
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.export.config.ExportProperties;
 import top.aiolife.export.dataset.ExportDatasetRegistry;
@@ -14,9 +13,6 @@ import top.aiolife.export.pojo.entity.ExportJobEntity;
 import top.aiolife.export.pojo.req.ExportAuthorizeReq;
 import top.aiolife.export.pojo.req.ExportCreateReq;
 import top.aiolife.export.storage.ExportArtifactStore;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * 数据导出应用编排：统一处理开关、会话校验、限流和任务操作，Controller 只传用户 ID。
@@ -40,8 +36,12 @@ public class ExportApplicationService {
     /** 校验导出开关与本次会话身份。 */
     public void requireReady(long userId) {
         long sessionUser = access.requestUser();
-        if (sessionUser != userId) throw ExportException.denied();
-        if (!properties.isEnabled()) throw ExportException.unavailable();
+        if (sessionUser != userId) {
+            throw ExportException.denied();
+        }
+        if (!properties.isEnabled()) {
+            throw ExportException.unavailable();
+        }
     }
 
     public Catalog catalog(long userId) {
@@ -102,14 +102,16 @@ public class ExportApplicationService {
         jobs.revokeArtifact(userId, id, "DELETED");
     }
 
-    public void download(long userId, long id, String grant, String range, String method,
-                         HttpServletResponse response) throws Exception {
+    public void download(long userId, long id, String grant, String range, String method, HttpServletResponse response)
+            throws Exception {
         requireReady(userId);
         if ("HEAD".equals(method)) {
             downloads.check(userId, jobs.owned(userId, id));
             return;
         }
-        if (range != null) throw new IllegalArgumentException("暂不支持分段下载");
+        if (range != null) {
+            throw new IllegalArgumentException("暂不支持分段下载");
+        }
         rate.check("download", String.valueOf(userId), 5, 60);
         try (var lease = downloads.acquire(userId)) {
             var transfer = downloads.begin(userId, id, grant);
@@ -117,14 +119,12 @@ public class ExportApplicationService {
         }
     }
 
-    public record DatasetInfo(String key, String title, String state) {
-    }
+    public record DatasetInfo(String key, String title, String state) {}
 
     public record Catalog(
             String version,
             int artifactHours,
             List<DatasetInfo> datasets,
             String verificationMethod,
-            List<String> exclusions) {
-    }
+            List<String> exclusions) {}
 }

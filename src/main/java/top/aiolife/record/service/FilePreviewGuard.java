@@ -1,19 +1,17 @@
 package top.aiolife.record.service;
 
-import java.util.Set;
-import top.aiolife.record.mapper.AttachmentBusinessMapper;
-
-import lombok.RequiredArgsConstructor;
 import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.stp.StpUtil;
+import java.util.List;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import top.aiolife.bankcard.mapper.BankCardFileMapper;
+import top.aiolife.record.mapper.AttachmentBusinessMapper;
 import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.sso.service.AccountStatusGuard;
-
-import java.util.List;
 
 /**
  * 文件预览/下载访问守卫。
@@ -50,8 +48,7 @@ public class FilePreviewGuard {
     public Identity resolveIdentity() {
         if (StpUtil.isLogin()) {
             long userId = StpUtil.getLoginIdAsLong();
-            return accountStatusGuard.isActive(userId)
-                    ? new Identity(userId) : null;
+            return accountStatusGuard.isActive(userId) ? new Identity(userId) : null;
         }
         String tokenName = StpUtil.getTokenName();
         String token = SaHolder.getRequest().getCookieValue(tokenName);
@@ -66,7 +63,9 @@ public class FilePreviewGuard {
         }
         Object loginId = StpUtil.getLoginIdByToken(token);
         Long userId = loginId == null ? null : Long.parseLong(loginId.toString());
-        if (!accountStatusGuard.isActive(userId)) return null;
+        if (!accountStatusGuard.isActive(userId)) {
+            return null;
+        }
         try {
             StpUtil.getStpLogic().checkActiveTimeout(token);
         } catch (NotLoginException e) {
@@ -97,41 +96,72 @@ public class FilePreviewGuard {
      * @return 访问判定结果
      */
     public AccessDecision check(AttachmentEntity fileEntity, Identity identity) {
-        if (identity == null) return AccessDecision.UNAUTHORIZED;
+        if (identity == null) {
+            return AccessDecision.UNAUTHORIZED;
+        }
         Long userId = identity.userId();
         if ("b_video_cover".equals(fileEntity.getBizType())) {
-            if (!userId.equals(fileEntity.getUserId()) || fileEntity.getBizId() == null)
+            if (!userId.equals(fileEntity.getUserId()) || fileEntity.getBizId() == null) {
                 return AccessDecision.FORBIDDEN;
+            }
             return videoMapper.countOwnedVideo(fileEntity.getBizId(), userId) > 0
-                    ? AccessDecision.ALLOW : AccessDecision.FORBIDDEN;
+                    ? AccessDecision.ALLOW
+                    : AccessDecision.FORBIDDEN;
         }
         if ("bank_card_template_face".equals(fileEntity.getBizType())) {
-            if (isAdmin(userId)) return AccessDecision.ALLOW;
-            if (fileEntity.getBizId()==null) return AccessDecision.FORBIDDEN;
+            if (isAdmin(userId)) {
+                return AccessDecision.ALLOW;
+            }
+            if (fileEntity.getBizId() == null) {
+                return AccessDecision.FORBIDDEN;
+            }
             long visible = bankCardFileMapper.countVisibleTemplate(fileEntity.getBizId(), userId);
-            return visible>0 ? AccessDecision.ALLOW : AccessDecision.FORBIDDEN;
+            return visible > 0 ? AccessDecision.ALLOW : AccessDecision.FORBIDDEN;
         }
         if ("bank_card_face".equals(fileEntity.getBizType())) {
-            if (!userId.equals(fileEntity.getUserId())) return AccessDecision.FORBIDDEN;
-            if (fileEntity.getBizId() != null && bankCardFileMapper.countOwnedCard(fileEntity.getBizId(), userId) == 0) return AccessDecision.FORBIDDEN;
+            if (!userId.equals(fileEntity.getUserId())) {
+                return AccessDecision.FORBIDDEN;
+            }
+            if (fileEntity.getBizId() != null
+                    && bankCardFileMapper.countOwnedCard(fileEntity.getBizId(), userId) == 0) {
+                return AccessDecision.FORBIDDEN;
+            }
             return AccessDecision.ALLOW;
         }
         if ("feedback_comment".equals(fileEntity.getBizType())) {
             boolean permitted = fileEntity.getBizId() == null
                     ? userId.equals(fileEntity.getUserId())
-                    : fileEntity.getUserId() != null && bindings.countReadableFeedbackComment(
-                            fileEntity.getBizId(), fileEntity.getUserId(), userId, isAdmin(userId)) > 0;
+                    : fileEntity.getUserId() != null
+                            && bindings.countReadableFeedbackComment(
+                                            fileEntity.getBizId(), fileEntity.getUserId(), userId, isAdmin(userId))
+                                    > 0;
             if (!permitted) {
                 return AccessDecision.FORBIDDEN;
             }
             return AccessDecision.ALLOW;
         }
-        if (!userId.equals(fileEntity.getUserId()) && !(isAdmin(userId) && Set.of("feedback","feedback_comment").contains(fileEntity.getBizType()))) {
+        if (!userId.equals(fileEntity.getUserId())
+                && !(isAdmin(userId) && Set.of("feedback", "feedback_comment").contains(fileEntity.getBizType()))) {
             return AccessDecision.FORBIDDEN;
         }
-        if(fileEntity.getBizId()!=null && Set.of("movie_cover","read_cover","device_cover","wardrobe_item_cover","household_item_cover","honor_record","event_record","feedback","feedback_comment","avatar").contains(fileEntity.getBizType())) {
-            if(fileEntity.getUserId()==null || bindings.countOwned(fileEntity.getBizType(),fileEntity.getBizId(),fileEntity.getUserId())==0)
+        if (fileEntity.getBizId() != null
+                && Set.of(
+                                "movie_cover",
+                                "read_cover",
+                                "device_cover",
+                                "wardrobe_item_cover",
+                                "household_item_cover",
+                                "honor_record",
+                                "event_record",
+                                "feedback",
+                                "feedback_comment",
+                                "avatar")
+                        .contains(fileEntity.getBizType())) {
+            if (fileEntity.getUserId() == null
+                    || bindings.countOwned(fileEntity.getBizType(), fileEntity.getBizId(), fileEntity.getUserId())
+                            == 0) {
                 return AccessDecision.FORBIDDEN;
+            }
         }
         return AccessDecision.ALLOW;
     }

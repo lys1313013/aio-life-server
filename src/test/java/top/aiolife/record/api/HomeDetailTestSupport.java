@@ -2,8 +2,6 @@ package top.aiolife.record.api;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.mapping.Environment;
@@ -26,7 +24,8 @@ final class HomeDetailTestSupport implements AutoCloseable {
 
     HomeDetailTestSupport() throws Exception {
         var source = new JdbcDataSource();
-        source.setURL("jdbc:h2:mem:home_details_" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
+        source.setURL("jdbc:h2:mem:home_details_" + UUID.randomUUID()
+                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
         jdbc = new JdbcTemplate(source);
         for (String table : List.of("memo", "b_video")) {
             jdbc.execute(top.aiolife.support.CurrentSchema.h2Table(table));
@@ -49,7 +48,8 @@ final class HomeDetailTestSupport implements AutoCloseable {
                 .setCustomArgumentResolvers(
                         new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
                         new top.aiolife.core.web.CurrentTokenArgumentResolver())
-                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json))
+                .build();
     }
 
     @Override

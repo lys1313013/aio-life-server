@@ -1,12 +1,12 @@
 package top.aiolife.bankcard.pojo.vo;
 
-import tools.jackson.databind.annotation.JsonSerialize;
-import tools.jackson.databind.ser.std.ToStringSerializer;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.ser.std.ToStringSerializer;
 
 /** 只含脱敏信息；文件 ID 来自 file 反向关联。 */
 @Getter
@@ -26,10 +26,13 @@ public class BankCardVO {
     private String status;
     private LocalDate openedDate;
     private LocalDate expiryMonth;
+
     @JsonSerialize(using = ToStringSerializer.class)
     private BigDecimal creditLimit;
+
     @JsonSerialize(using = ToStringSerializer.class)
     private BigDecimal balance;
+
     private Integer statementDay;
     private Integer repaymentDay;
     private String coverTemplateId;
@@ -42,6 +45,8 @@ public class BankCardVO {
     private String remark;
     private List<Tag> tags = List.of();
     private List<String> coverFileIds = List.of();
+
     public record Tag(String id, String name, String color, Integer isEnabled) {}
+
     public record Bank(String id, String name, String code, Integer isEnabled) {}
 }

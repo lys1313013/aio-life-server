@@ -1,8 +1,8 @@
 package top.aiolife.record.pojo.req;
 
+import java.util.List;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
-import java.util.List;
 
 @Data
 @EqualsAndHashCode(callSuper = true)

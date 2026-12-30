@@ -15,6 +15,7 @@ import top.aiolife.core.redis.RedisReadCache;
 @RequiredArgsConstructor
 public class WereadReadCache {
     private record Entry(JsonNode data, String error) {}
+
     private final RedisReadCache cache;
     private final ObjectMapper json;
 
@@ -24,13 +25,17 @@ public class WereadReadCache {
         Entry entry = cache.read(key, Entry.class, value -> value.error() == null ? 300 : 30, () -> {
             try {
                 JsonNode data = fetch.get();
-                if (data == null || !data.isObject()) throw new IllegalStateException("微信读书响应格式异常");
+                if (data == null || !data.isObject()) {
+                    throw new IllegalStateException("微信读书响应格式异常");
+                }
                 return new Entry(data, null);
             } catch (IllegalStateException error) {
                 return new Entry(null, error.getMessage() == null ? "微信读书读取失败" : error.getMessage());
             }
         });
-        if (entry.error() != null) throw new IllegalStateException(entry.error());
+        if (entry.error() != null) {
+            throw new IllegalStateException(entry.error());
+        }
         return entry.data().deepCopy();
     }
 }

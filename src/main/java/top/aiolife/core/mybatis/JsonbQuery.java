@@ -8,8 +8,7 @@ import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
  */
 public final class JsonbQuery {
 
-    private JsonbQuery() {
-    }
+    private JsonbQuery() {}
 
     public static <T> void arrayContains(LambdaQueryWrapper<T> wrapper, SFunction<T, ?> column, String value) {
         wrapper.apply("jsonb_exists(" + IlikeQuery.columnName(column) + ", {0})", value);

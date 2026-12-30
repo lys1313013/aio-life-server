@@ -23,8 +23,8 @@ public class AnnualReportController {
 
     @GetMapping
     @Operation(summary = "查看个人年度报告", description = "按北京时间自然年汇总本人可访问的记录。year 省略取当年，支持 1900 年至当年。")
-    public ApiResponse<AnnualReportVO> get(@CurrentUserId String userId, @RequestParam(required = false) Integer year,
-                                           HttpServletResponse response) {
+    public ApiResponse<AnnualReportVO> get(
+            @CurrentUserId String userId, @RequestParam(required = false) Integer year, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
         return ApiResponse.success(reports.get(IdCodec.decode(userId), year));
     }

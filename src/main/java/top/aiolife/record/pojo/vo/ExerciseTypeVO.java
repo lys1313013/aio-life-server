@@ -12,6 +12,7 @@ public class ExerciseTypeVO {
     private Long id;
     /** 一级分组无此属性，二级项目关联一级分组。 */
     private Long parentId;
+
     private String dictLabel;
     private String icon;
     private String color;

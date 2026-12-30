@@ -1,12 +1,11 @@
 package top.aiolife.sso.query;
 
+import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
-
-import java.util.Set;
 
 /** 默认关闭；内部服务密钥只由部署环境提供。 */
 @Getter

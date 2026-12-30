@@ -20,9 +20,12 @@ public class EmailChangeNotification {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void notifyPrevious(EmailBindingService.EmailChanged event) {
         try {
-            mail.sendSimpleEmail(event.previous(), "AIO Life 绑定邮箱已变更",
+            mail.sendSimpleEmail(
+                    event.previous(),
+                    "AIO Life 绑定邮箱已变更",
                     "您的 AIO Life 账号已更换绑定邮箱。此邮箱将不再用于该账号的密码找回或通知。如非本人操作，请尽快联系管理员。",
-                    "email_changed", null);
+                    "email_changed",
+                    null);
         } catch (RuntimeException ex) {
             log.warn("原邮箱变更通知发送失败", LogSafeException.withoutMessages(ex));
         }

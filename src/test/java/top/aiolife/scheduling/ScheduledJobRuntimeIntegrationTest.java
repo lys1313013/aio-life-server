@@ -44,11 +44,18 @@ class ScheduledJobRuntimeIntegrationTest {
         properties.add("spring.data.redis.password", () -> "");
     }
 
-    @Autowired ScheduledJobService jobs;
-    @MockitoBean VideoCoverWorker video;
+    @Autowired
+    ScheduledJobService jobs;
 
-    @Test void 提交后立即改期且执行中暂停不会被旧回调覆盖() throws Exception {
-        var row = jobs.list().stream().filter(job -> "life.video-cover".equals(job.getJobCode())).findFirst().orElseThrow();
+    @MockitoBean
+    VideoCoverWorker video;
+
+    @Test
+    void 提交后立即改期且执行中暂停不会被旧回调覆盖() throws Exception {
+        var row = jobs.list().stream()
+                .filter(job -> "life.video-cover".equals(job.getJobCode()))
+                .findFirst()
+                .orElseThrow();
         assertTrue(row.isSchedulerEnabled());
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -79,7 +86,10 @@ class ScheduledJobRuntimeIntegrationTest {
         verify(video, after(1300).times(1)).runBatch();
         assertNull(jobs.require(row.getId()).getNextTriggerTime());
         assertEquals(0, jobs.require(row.getId()).getIsEnabled());
-        var export = jobs.list().stream().filter(job -> "export.poll".equals(job.getJobCode())).findFirst().orElseThrow();
+        var export = jobs.list().stream()
+                .filter(job -> "export.poll".equals(job.getJobCode()))
+                .findFirst()
+                .orElseThrow();
         assertNotNull(jobs.require(export.getId()).getNextTriggerTime());
     }
 }

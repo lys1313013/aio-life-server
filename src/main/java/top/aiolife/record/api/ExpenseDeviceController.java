@@ -36,26 +36,25 @@ public class ExpenseDeviceController {
 
     @Operation(summary = "查询支出关联设备及候选项")
     @GetMapping
-    public ApiResponse<ExpenseDeviceContextVO> context(@CurrentUserId String userId,
-                                                       @PathVariable String expenseId) {
-        return ApiResponse.success(service.context(
-                IdCodec.decode(userId), IdCodec.decode(expenseId)));
+    public ApiResponse<ExpenseDeviceContextVO> context(@CurrentUserId String userId, @PathVariable String expenseId) {
+        return ApiResponse.success(service.context(IdCodec.decode(userId), IdCodec.decode(expenseId)));
     }
 
     @Operation(summary = "为支出关联已有设备")
     @PutMapping
-    public ApiResponse<DeviceVO> bind(@CurrentUserId String userId, @PathVariable String expenseId,
-                                      @Valid @RequestBody ExpenseDeviceBindReq request) {
-        return ApiResponse.success(service.bind(
-                IdCodec.decode(userId), IdCodec.decode(expenseId), request.getDeviceId()));
+    public ApiResponse<DeviceVO> bind(
+            @CurrentUserId String userId,
+            @PathVariable String expenseId,
+            @Valid @RequestBody ExpenseDeviceBindReq request) {
+        return ApiResponse.success(
+                service.bind(IdCodec.decode(userId), IdCodec.decode(expenseId), request.getDeviceId()));
     }
 
     @Operation(summary = "新建设备并关联支出")
     @PostMapping
-    public ApiResponse<DeviceVO> create(@CurrentUserId String userId, @PathVariable String expenseId,
-                                        @Valid @RequestBody DeviceCreateReq request) {
-        return ApiResponse.success(service.createAndBind(
-                IdCodec.decode(userId), IdCodec.decode(expenseId), request));
+    public ApiResponse<DeviceVO> create(
+            @CurrentUserId String userId, @PathVariable String expenseId, @Valid @RequestBody DeviceCreateReq request) {
+        return ApiResponse.success(service.createAndBind(IdCodec.decode(userId), IdCodec.decode(expenseId), request));
     }
 
     @Operation(summary = "解除支出与设备的关联")

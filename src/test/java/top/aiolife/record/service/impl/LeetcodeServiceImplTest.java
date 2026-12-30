@@ -1,11 +1,22 @@
 package top.aiolife.record.service.impl;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
+import top.aiolife.core.redis.RedisUtil;
+import top.aiolife.record.client.LeetcodeClient;
+import top.aiolife.record.config.ThirdPartyRestClientConfig;
+import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
+import top.aiolife.record.service.IUserThirdPartyAccountService;
+import top.aiolife.sso.pojo.entity.UserEntity;
+
 import static org.hamcrest.Matchers.containsString;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -16,34 +27,28 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
-import java.time.LocalDate;
-import java.time.ZoneId;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
-import top.aiolife.record.config.ThirdPartyRestClientConfig;
-import top.aiolife.core.redis.RedisUtil;
-import top.aiolife.record.client.LeetcodeClient;
-import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
-import top.aiolife.record.service.IUserThirdPartyAccountService;
-import top.aiolife.sso.pojo.entity.UserEntity;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class LeetcodeServiceImplTest {
     private final IUserThirdPartyAccountService binds = mock(IUserThirdPartyAccountService.class);
     private final RedisUtil redis = mock(RedisUtil.class);
     private final RestClient.Builder builder = ThirdPartyRestClientConfig.builder();
-    private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-    private final LeetcodeServiceImpl service = spy(new LeetcodeServiceImpl(binds, redis,
-            new LeetcodeClient(builder.build()), JsonMapper.builderWithJackson2Defaults().build()));
+    private final MockRestServiceServer server =
+            MockRestServiceServer.bindTo(builder).build();
+    private final LeetcodeServiceImpl service = spy(new LeetcodeServiceImpl(
+            binds,
+            redis,
+            new LeetcodeClient(builder.build()),
+            JsonMapper.builderWithJackson2Defaults().build()));
     private final UserEntity user = new UserEntity();
 
     @Test
     void 每日一题复用共享结果且同一天只读取一次() {
-        var daily = new LeetcodeServiceImpl(binds, redis, mock(LeetcodeClient.class), JsonMapper.builder().build());
+        var daily = new LeetcodeServiceImpl(
+                binds, redis, mock(LeetcodeClient.class), JsonMapper.builder().build());
         String key = "leetcode:cache:leetcode:today_title_slug:" + LocalDate.now(ZoneId.of("Asia/Shanghai"));
         when(redis.getObject(key, String.class)).thenReturn("two-sum");
         assertEquals("two-sum", daily.getTodayQuestionTitleSlug());

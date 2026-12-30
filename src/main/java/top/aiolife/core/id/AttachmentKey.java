@@ -17,6 +17,8 @@ public final class AttachmentKey {
     }
 
     public static void require(String id) {
-        if (!isValid(id)) throw new IllegalArgumentException("附件标识必须为 UUIDv4");
+        if (!isValid(id)) {
+            throw new IllegalArgumentException("附件标识必须为 UUIDv4");
+        }
     }
 }

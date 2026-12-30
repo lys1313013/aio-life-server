@@ -1,6 +1,9 @@
 package top.aiolife.sso.wechat;
 
 import cn.hutool.crypto.SecureUtil;
+import java.security.SecureRandom;
+import java.util.HexFormat;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -10,10 +13,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.system.service.WechatSystemConfigService;
 
-import java.security.SecureRandom;
-import java.util.HexFormat;
-import java.util.List;
-
 /** 二维码只携带随机 scene；浏览器持有独立密钥。所有状态迁移原子执行，不延长有效期。 */
 @Component
 @RequiredArgsConstructor
@@ -22,12 +21,14 @@ public class WechatWebTicketStore {
     private static final SecureRandom RANDOM = new SecureRandom();
     private final StringRedisTemplate redis;
     private final WechatMiniProperties properties;
+
     @Autowired(required = false)
     private WechatSystemConfigService configuration;
 
     private WechatMiniProperties settings() {
         return configuration == null ? properties : configuration.snapshot().mini();
     }
+
     private static final DefaultRedisScript<Long> CREATE = new DefaultRedisScript<>("""
             if redis.call('exists', KEYS[1]) == 1 then return 0 end
             redis.call('hset', KEYS[1], 'secret', ARGV[1], 'state', 'WAITING', 'purpose', ARGV[3])
@@ -84,13 +85,22 @@ public class WechatWebTicketStore {
     }
 
     public void create(String scene, String browserSecret, String purpose, Long owner) {
-        Long result = redis.execute(CREATE, List.of(key(scene)), SecureUtil.sha256(browserSecret), String.valueOf(EXPIRES_IN),
-                purpose, owner == null ? "" : owner.toString());
-        if (!Long.valueOf(1).equals(result)) throw new IllegalStateException("无法创建扫码登录请求");
+        Long result = redis.execute(
+                CREATE,
+                List.of(key(scene)),
+                SecureUtil.sha256(browserSecret),
+                String.valueOf(EXPIRES_IN),
+                purpose,
+                owner == null ? "" : owner.toString());
+        if (!Long.valueOf(1).equals(result)) {
+            throw new IllegalStateException("无法创建扫码登录请求");
+        }
     }
 
     public String browser(String scene, String secret, String operation) {
-        if (secret == null || !secret.matches("[a-f0-9]{64}")) throw denied();
+        if (secret == null || !secret.matches("[a-f0-9]{64}")) {
+            throw denied();
+        }
         return transition(scene, operation, SecureUtil.sha256(secret));
     }
 
@@ -103,19 +113,23 @@ public class WechatWebTicketStore {
     }
 
     public boolean consumeVerification(String scene, String secret, long userId, String openid, String purpose) {
-        String result = transition(scene, "verify", SecureUtil.sha256(secret), String.valueOf(userId),
-                SecureUtil.sha256(openid), purpose);
+        String result = transition(
+                scene, "verify", SecureUtil.sha256(secret), String.valueOf(userId), SecureUtil.sha256(openid), purpose);
         return result.equals("USER:" + userId);
     }
 
     private String transition(String scene, String... args) {
         String result = redis.execute(TRANSITION, List.of(key(scene)), (Object[]) args);
-        if (result == null || result.equals("DENIED")) throw denied();
+        if (result == null || result.equals("DENIED")) {
+            throw denied();
+        }
         return result;
     }
 
     private String key(String scene) {
-        if (scene == null || !scene.matches("[a-f0-9]{32}")) throw denied();
+        if (scene == null || !scene.matches("[a-f0-9]{32}")) {
+            throw denied();
+        }
         return "auth:wechat:web:" + settings().getAppId() + ":" + scene;
     }
 

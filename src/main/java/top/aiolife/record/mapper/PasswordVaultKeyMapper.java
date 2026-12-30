@@ -5,5 +5,4 @@ import org.apache.ibatis.annotations.Mapper;
 import top.aiolife.record.pojo.entity.PasswordVaultKeyEntity;
 
 @Mapper
-public interface PasswordVaultKeyMapper extends BaseMapper<PasswordVaultKeyEntity> {
-}
+public interface PasswordVaultKeyMapper extends BaseMapper<PasswordVaultKeyEntity> {}

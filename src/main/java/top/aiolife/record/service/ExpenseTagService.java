@@ -45,7 +45,9 @@ public class ExpenseTagService {
         var ids = UserTagService.ids(patch.getTagIds());
         var locked = tags.resolve(uid, ExpenseTagUsage.BUSINESS, ids, true);
         var current = expenses.lockOwned(uid, patch.getId());
-        if (current == null) throw invalid("支出不存在");
+        if (current == null) {
+            throw invalid("支出不存在");
+        }
         ensureEnabled(locked, current.getTagIds());
         patch.setTagIds(ids.stream().map(Object::toString).toList());
         return current;
@@ -67,17 +69,25 @@ public class ExpenseTagService {
 
     public void enrich(long uid, List<ExpenseEntity> rows, List<ExpenseVO> views) {
         var catalog = catalog(uid, rows);
-        for (int i = 0; i < rows.size(); i++) views.get(i).setTags(brief(rows.get(i), catalog));
+        for (int i = 0; i < rows.size(); i++) {
+            views.get(i).setTags(brief(rows.get(i), catalog));
+        }
     }
 
     private Map<Long, UserTagEntity> catalog(long uid, List<ExpenseEntity> rows) {
-        var ids = rows.stream().flatMap(row -> UserTagService.ids(row.getTagIds()).stream()).distinct().toList();
+        var ids = rows.stream()
+                .flatMap(row -> UserTagService.ids(row.getTagIds()).stream())
+                .distinct()
+                .toList();
         return tags.resolve(uid, ExpenseTagUsage.BUSINESS, ids, false);
     }
 
     private List<ExpenseTagVO> brief(ExpenseEntity row, Map<Long, UserTagEntity> catalog) {
-        return UserTagService.ids(row.getTagIds()).stream().map(catalog::get).filter(Objects::nonNull)
-                .map(t -> new ExpenseTagVO(t.getId(), t.getName(), t.getColor(), t.getIcon(), t.getIsEnabled())).toList();
+        return UserTagService.ids(row.getTagIds()).stream()
+                .map(catalog::get)
+                .filter(Objects::nonNull)
+                .map(t -> new ExpenseTagVO(t.getId(), t.getName(), t.getColor(), t.getIcon(), t.getIsEnabled()))
+                .toList();
     }
 
     @Transactional
@@ -86,7 +96,9 @@ public class ExpenseTagService {
         var locked = tags.resolve(uid, ExpenseTagUsage.BUSINESS, ids, true);
         var expenseIds = UserTagService.ids(request.getExpenseIds());
         var rows = expenses.lockBatch(uid, expenseIds);
-        if (rows.size() != expenseIds.size()) throw invalid("部分支出不存在，请重新选择");
+        if (rows.size() != expenseIds.size()) {
+            throw invalid("部分支出不存在，请重新选择");
+        }
         var delta = ids.stream().map(Object::toString).toList();
         for (var row : rows) {
             var next = new LinkedHashSet<>(row.getTagIds());
@@ -97,22 +109,32 @@ public class ExpenseTagService {
                 next.removeAll(delta);
             }
             var result = new ArrayList<>(next);
-            if (result.equals(row.getTagIds())) continue;
+            if (result.equals(row.getTagIds())) {
+                continue;
+            }
             var patch = new ExpenseEntity();
             patch.setId(row.getId());
             patch.setUpdateTime(LocalDateTime.now());
             patch.setUpdateUser(uid);
             patch.setTagIds(result);
-            if (expenses.updateById(patch) != 1) throw invalid("支出已变化，请重新选择");
+            if (expenses.updateById(patch) != 1) {
+                throw invalid("支出已变化，请重新选择");
+            }
             row.setTagIds(result);
         }
         var catalog = catalog(uid, rows);
-        return rows.stream().map(row -> new ExpenseTagChangeVO(row.getId(), brief(row, catalog))).toList();
+        return rows.stream()
+                .map(row -> new ExpenseTagChangeVO(row.getId(), brief(row, catalog)))
+                .toList();
     }
 
     public List<ExpenseTagSummaryVO> summary(long uid, Integer year) {
-        if (year == null) return expenses.tagSummary(uid, null, null);
-        if (year < 1 || year > 9999) throw invalid("年份无效");
+        if (year == null) {
+            return expenses.tagSummary(uid, null, null);
+        }
+        if (year < 1 || year > 9999) {
+            throw invalid("年份无效");
+        }
         var start = LocalDate.of(year, 1, 1);
         return expenses.tagSummary(uid, start, start.plusYears(1));
     }

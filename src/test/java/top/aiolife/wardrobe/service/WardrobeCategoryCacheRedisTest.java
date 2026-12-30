@@ -37,7 +37,9 @@ class WardrobeCategoryCacheRedisTest {
 
     @AfterAll
     static void close() {
-        if (connection != null) connection.destroy();
+        if (connection != null) {
+            connection.destroy();
+        }
         REDIS.stop();
     }
 
@@ -126,11 +128,16 @@ class WardrobeCategoryCacheRedisTest {
 
     private static class TestTransactionManager extends AbstractPlatformTransactionManager {
         @Override
-        protected Object doGetTransaction() { return new Object(); }
+        protected Object doGetTransaction() {
+            return new Object();
+        }
+
         @Override
         protected void doBegin(Object transaction, TransactionDefinition definition) {}
+
         @Override
         protected void doCommit(DefaultTransactionStatus status) {}
+
         @Override
         protected void doRollback(DefaultTransactionStatus status) {}
     }

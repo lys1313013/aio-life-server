@@ -33,7 +33,8 @@ public class UsernameChangeController {
 
     @Operation(summary = "修改本人登录账号，每个北京时间自然年最多两次")
     @PutMapping
-    public ApiResponse<UsernameChangeVO> change(@CurrentUserId String userId, @Valid @RequestBody ChangeUsernameReq body) {
+    public ApiResponse<UsernameChangeVO> change(
+            @CurrentUserId String userId, @Valid @RequestBody ChangeUsernameReq body) {
         AuthService.requireAccountSession();
         return ApiResponse.success(service.change(IdCodec.decode(userId), body));
     }

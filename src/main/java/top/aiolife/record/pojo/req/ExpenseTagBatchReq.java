@@ -12,8 +12,10 @@ public class ExpenseTagBatchReq {
     @NotEmpty
     @Size(max = 200)
     private List<String> expenseIds;
+
     @NotEmpty
     private List<String> tagIds;
+
     @NotBlank
     @Pattern(regexp = "ADD|REMOVE")
     private String action;

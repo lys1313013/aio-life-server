@@ -1,5 +1,10 @@
 package top.aiolife.system.service;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,12 +16,6 @@ import top.aiolife.system.pojo.entity.UserMenuHiddenEntity;
 import top.aiolife.system.pojo.vo.MenuRouteVO;
 import top.aiolife.system.pojo.vo.UserMenuPreferenceVO;
 import top.aiolife.system.pojo.vo.UserMenuPreferenceVO.Menu;
-
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 /** 个人菜单显示偏好，不改变路由、角色权限、菜单锁和快捷导航。 */
 @Service
@@ -34,7 +33,9 @@ public class UserMenuPreferenceService {
         List<Menu> menus = configurableMenus(userId, client);
         Set<Long> allowed = leafIds(menus);
         List<String> hidden = hiddenMapper.selectHiddenMenuIds(userId).stream()
-                .filter(allowed::contains).map(String::valueOf).toList();
+                .filter(allowed::contains)
+                .map(String::valueOf)
+                .toList();
         return new UserMenuPreferenceVO(menus, hidden);
     }
 
@@ -68,7 +69,8 @@ public class UserMenuPreferenceService {
                 hiddenMapper.insert(entity);
             }
         }
-        return new UserMenuPreferenceVO(menus, desired.stream().sorted().map(String::valueOf).toList());
+        return new UserMenuPreferenceVO(
+                menus, desired.stream().sorted().map(String::valueOf).toList());
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -93,8 +95,10 @@ public class UserMenuPreferenceService {
             throw new IllegalArgumentException("用户不存在");
         }
         List<String> roles = StringUtils.hasText(user.getRole())
-                ? List.of(user.getRole().split(",")).stream().map(String::trim)
-                    .filter(StringUtils::hasText).toList()
+                ? List.of(user.getRole().split(",")).stream()
+                        .map(String::trim)
+                        .filter(StringUtils::hasText)
+                        .toList()
                 : List.of("user");
         return toPreferences(menuService.getAccessibleMenuTree(userId, roles, client));
     }
@@ -104,18 +108,23 @@ public class UserMenuPreferenceService {
         for (MenuRouteVO route : routes) {
             Map<String, Object> meta = route.getMeta() == null ? Map.of() : route.getMeta();
             // 保留个人中心恢复入口，不向用户暴露管理员已隐藏的菜单。
-            if (route.getId() == null || Boolean.TRUE.equals(meta.get("hideInMenu"))
-                    || "Profile".equals(route.getName()) || "/profile".equals(route.getPath())) {
+            if (route.getId() == null
+                    || Boolean.TRUE.equals(meta.get("hideInMenu"))
+                    || "Profile".equals(route.getName())
+                    || "/profile".equals(route.getPath())) {
                 continue;
             }
             List<Menu> children = Boolean.TRUE.equals(meta.get("hideChildrenInMenu"))
-                    ? List.of() : toPreferences(route.getChildren() == null ? List.of() : route.getChildren());
-            boolean directory = !StringUtils.hasText(route.getComponent()) || "BasicLayout".equals(route.getComponent());
+                    ? List.of()
+                    : toPreferences(route.getChildren() == null ? List.of() : route.getChildren());
+            boolean directory =
+                    !StringUtils.hasText(route.getComponent()) || "BasicLayout".equals(route.getComponent());
             if (children.isEmpty() && directory && !Boolean.TRUE.equals(meta.get("hideChildrenInMenu"))) {
                 continue;
             }
             Object title = meta.get("title");
-            result.add(new Menu(route.getId().toString(), title == null ? route.getName() : title.toString(), children));
+            result.add(
+                    new Menu(route.getId().toString(), title == null ? route.getName() : title.toString(), children));
         }
         return result;
     }

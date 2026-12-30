@@ -10,15 +10,16 @@ import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.query.QueryOrder;
-import top.aiolife.record.mapper.IAnniversaryRecordMapper;
 import top.aiolife.record.convertor.RecordApiConvertor;
+import top.aiolife.record.mapper.IAnniversaryRecordMapper;
 import top.aiolife.record.pojo.entity.AnniversaryRecordEntity;
 import top.aiolife.record.pojo.req.AnniversaryRecordUpdateReq;
 import top.aiolife.record.service.IAnniversaryRecordService;
 
 /** 纪念日服务：固定顺序与业务写操作在同一用户锁和事务内保存。 */
 @Service
-public class AnniversaryRecordServiceImpl extends ServiceImpl<IAnniversaryRecordMapper, AnniversaryRecordEntity> implements IAnniversaryRecordService {
+public class AnniversaryRecordServiceImpl extends ServiceImpl<IAnniversaryRecordMapper, AnniversaryRecordEntity>
+        implements IAnniversaryRecordService {
 
     @Override
     public List<AnniversaryRecordEntity> listForUser(long userId, Integer isPinned) {
@@ -29,7 +30,8 @@ public class AnniversaryRecordServiceImpl extends ServiceImpl<IAnniversaryRecord
             queryWrapper.eq(AnniversaryRecordEntity::getIsPinned, isPinned);
         }
         if (Integer.valueOf(1).equals(isPinned)) {
-            queryWrapper.orderByAsc(AnniversaryRecordEntity::getPinnedSortOrder)
+            queryWrapper
+                    .orderByAsc(AnniversaryRecordEntity::getPinnedSortOrder)
                     .orderByDesc(AnniversaryRecordEntity::getId);
         } else {
             QueryOrder.descNullsLast(queryWrapper, AnniversaryRecordEntity::getCreateTime)
@@ -71,10 +73,21 @@ public class AnniversaryRecordServiceImpl extends ServiceImpl<IAnniversaryRecord
         entity.setUserId(null);
         entity.setUpdateUser(userId);
         entity.setUpdateTime(LocalDateTime.now());
-        baseMapper.update(entity, ownedUpdate(userId, entity.getId())
-                .set(request.hasField("remark") && entity.getRemark() == null, AnniversaryRecordEntity::getRemark, null)
-                .set(request.hasField("color") && entity.getColor() == null, AnniversaryRecordEntity::getColor, null)
-                .set(request.hasField("icon") && entity.getIcon() == null, AnniversaryRecordEntity::getIcon, null));
+        baseMapper.update(
+                entity,
+                ownedUpdate(userId, entity.getId())
+                        .set(
+                                request.hasField("remark") && entity.getRemark() == null,
+                                AnniversaryRecordEntity::getRemark,
+                                null)
+                        .set(
+                                request.hasField("color") && entity.getColor() == null,
+                                AnniversaryRecordEntity::getColor,
+                                null)
+                        .set(
+                                request.hasField("icon") && entity.getIcon() == null,
+                                AnniversaryRecordEntity::getIcon,
+                                null));
         return owned(userId, entity.getId());
     }
 
@@ -95,11 +108,11 @@ public class AnniversaryRecordServiceImpl extends ServiceImpl<IAnniversaryRecord
     @Transactional
     public void reorderPinned(long userId, List<Long> ids) {
         lockOwner(userId);
-        if (ids == null || ids.stream().anyMatch(Objects::isNull)
-                || new HashSet<>(ids).size() != ids.size()) {
+        if (ids == null || ids.stream().anyMatch(Objects::isNull) || new HashSet<>(ids).size() != ids.size()) {
             throw new IllegalArgumentException("固定记录 ID 不能为空或重复");
         }
-        List<Long> current = pinned(userId).stream().map(AnniversaryRecordEntity::getId).toList();
+        List<Long> current =
+                pinned(userId).stream().map(AnniversaryRecordEntity::getId).toList();
         if (!new HashSet<>(current).equals(new HashSet<>(ids))) {
             throw new IllegalArgumentException("固定列表已变化，请刷新后重试");
         }
@@ -110,60 +123,86 @@ public class AnniversaryRecordServiceImpl extends ServiceImpl<IAnniversaryRecord
     @Transactional
     public void deleteForUser(long userId, List<String> ids) {
         lockOwner(userId);
-        if (ids == null || ids.isEmpty()) throw new IllegalArgumentException("请选择要删除的记录");
-        baseMapper.update(null, new LambdaUpdateWrapper<AnniversaryRecordEntity>()
-                .eq(AnniversaryRecordEntity::getUserId, userId).eq(AnniversaryRecordEntity::getIsDeleted, 0)
-                .in(AnniversaryRecordEntity::getId, ids)
-                .set(AnniversaryRecordEntity::getIsDeleted, 1)
-                .set(AnniversaryRecordEntity::getIsPinned, 0).set(AnniversaryRecordEntity::getPinnedSortOrder, 0)
-                .set(AnniversaryRecordEntity::getUpdateUser, userId)
-                .set(AnniversaryRecordEntity::getUpdateTime, LocalDateTime.now()));
+        if (ids == null || ids.isEmpty()) {
+            throw new IllegalArgumentException("请选择要删除的记录");
+        }
+        baseMapper.update(
+                null,
+                new LambdaUpdateWrapper<AnniversaryRecordEntity>()
+                        .eq(AnniversaryRecordEntity::getUserId, userId)
+                        .eq(AnniversaryRecordEntity::getIsDeleted, 0)
+                        .in(AnniversaryRecordEntity::getId, ids)
+                        .set(AnniversaryRecordEntity::getIsDeleted, 1)
+                        .set(AnniversaryRecordEntity::getIsPinned, 0)
+                        .set(AnniversaryRecordEntity::getPinnedSortOrder, 0)
+                        .set(AnniversaryRecordEntity::getUpdateUser, userId)
+                        .set(AnniversaryRecordEntity::getUpdateTime, LocalDateTime.now()));
     }
 
     private void lockOwner(long userId) {
-        if (baseMapper.lockPinOwner(userId) == null) throw new IllegalArgumentException("用户不存在");
+        if (baseMapper.lockPinOwner(userId) == null) {
+            throw new IllegalArgumentException("用户不存在");
+        }
     }
 
     private AnniversaryRecordEntity owned(long userId, Long id) {
-        if (id == null) throw new IllegalArgumentException("记录 ID 不能为空");
+        if (id == null) {
+            throw new IllegalArgumentException("记录 ID 不能为空");
+        }
         AnniversaryRecordEntity entity = baseMapper.selectOne(new LambdaQueryWrapper<AnniversaryRecordEntity>()
-                .eq(AnniversaryRecordEntity::getId, id).eq(AnniversaryRecordEntity::getUserId, userId)
+                .eq(AnniversaryRecordEntity::getId, id)
+                .eq(AnniversaryRecordEntity::getUserId, userId)
                 .eq(AnniversaryRecordEntity::getIsDeleted, 0));
-        if (entity == null) throw new IllegalArgumentException("记录不存在或无权限");
+        if (entity == null) {
+            throw new IllegalArgumentException("记录不存在或无权限");
+        }
         return entity;
     }
 
     private LambdaUpdateWrapper<AnniversaryRecordEntity> ownedUpdate(long userId, long id) {
         return new LambdaUpdateWrapper<AnniversaryRecordEntity>()
-                .eq(AnniversaryRecordEntity::getId, id).eq(AnniversaryRecordEntity::getUserId, userId)
+                .eq(AnniversaryRecordEntity::getId, id)
+                .eq(AnniversaryRecordEntity::getUserId, userId)
                 .eq(AnniversaryRecordEntity::getIsDeleted, 0);
     }
 
     private List<AnniversaryRecordEntity> pinned(long userId) {
         return baseMapper.selectList(new LambdaQueryWrapper<AnniversaryRecordEntity>()
-                .eq(AnniversaryRecordEntity::getUserId, userId).eq(AnniversaryRecordEntity::getIsDeleted, 0)
+                .eq(AnniversaryRecordEntity::getUserId, userId)
+                .eq(AnniversaryRecordEntity::getIsDeleted, 0)
                 .eq(AnniversaryRecordEntity::getIsPinned, 1)
-                .orderByAsc(AnniversaryRecordEntity::getPinnedSortOrder).orderByDesc(AnniversaryRecordEntity::getId));
+                .orderByAsc(AnniversaryRecordEntity::getPinnedSortOrder)
+                .orderByDesc(AnniversaryRecordEntity::getId));
     }
 
-    private void applyPin(long userId, AnniversaryRecordEntity update, AnniversaryRecordEntity existing, Integer requested) {
+    private void applyPin(
+            long userId, AnniversaryRecordEntity update, AnniversaryRecordEntity existing, Integer requested) {
         int value = requested == null ? existing.getIsPinned() : requested;
         validatePin(value);
         update.setIsPinned(value);
-        update.setPinnedSortOrder(value == 0 ? 0 : Integer.valueOf(1).equals(existing.getIsPinned())
-                ? existing.getPinnedSortOrder() : nextFirstSort(userId));
+        update.setPinnedSortOrder(
+                value == 0
+                        ? 0
+                        : Integer.valueOf(1).equals(existing.getIsPinned())
+                                ? existing.getPinnedSortOrder()
+                                : nextFirstSort(userId));
     }
 
     private void validatePin(int value) {
-        if (value != 0 && value != 1) throw new IllegalArgumentException("固定状态仅支持 0 或 1");
+        if (value != 0 && value != 1) {
+            throw new IllegalArgumentException("固定状态仅支持 0 或 1");
+        }
     }
 
     private int nextFirstSort(long userId) {
         List<AnniversaryRecordEntity> records = pinned(userId);
-        if (records.isEmpty()) return 0;
+        if (records.isEmpty()) {
+            return 0;
+        }
         int first = records.getFirst().getPinnedSortOrder();
         if (first == Integer.MIN_VALUE) {
-            writeOrder(userId, records.stream().map(AnniversaryRecordEntity::getId).toList());
+            writeOrder(
+                    userId, records.stream().map(AnniversaryRecordEntity::getId).toList());
             return -1;
         }
         return first - 1;
@@ -172,10 +211,13 @@ public class AnniversaryRecordServiceImpl extends ServiceImpl<IAnniversaryRecord
     private void writeOrder(long userId, List<Long> ids) {
         LocalDateTime now = LocalDateTime.now();
         for (int index = 0; index < ids.size(); index++) {
-            baseMapper.update(null, ownedUpdate(userId, ids.get(index))
-                    .eq(AnniversaryRecordEntity::getIsPinned, 1)
-                    .set(AnniversaryRecordEntity::getPinnedSortOrder, index)
-                    .set(AnniversaryRecordEntity::getUpdateUser, userId).set(AnniversaryRecordEntity::getUpdateTime, now));
+            baseMapper.update(
+                    null,
+                    ownedUpdate(userId, ids.get(index))
+                            .eq(AnniversaryRecordEntity::getIsPinned, 1)
+                            .set(AnniversaryRecordEntity::getPinnedSortOrder, index)
+                            .set(AnniversaryRecordEntity::getUpdateUser, userId)
+                            .set(AnniversaryRecordEntity::getUpdateTime, now));
         }
     }
 }

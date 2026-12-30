@@ -15,22 +15,42 @@ public class UserProfileCache {
     private final UserMapper users;
     private final UserAvatarFileService avatars;
 
-    public record Profile(Long id, String nickname, String accountUsername, boolean hasPassword,
-                          boolean wechatBound, String phoneMasked, String email, String introduction,
-                          List<String> roles, UserAvatarFileService.AvatarSource avatar) {}
+    public record Profile(
+            Long id,
+            String nickname,
+            String accountUsername,
+            boolean hasPassword,
+            boolean wechatBound,
+            String phoneMasked,
+            String email,
+            String introduction,
+            List<String> roles,
+            UserAvatarFileService.AvatarSource avatar) {}
 
-    @Cacheable(cacheNames = CACHE_NAME, key = "#userId", unless = "#result == null",
-            condition = "!T(org.springframework.transaction.support.TransactionSynchronizationManager).isActualTransactionActive()")
+    @Cacheable(
+            cacheNames = CACHE_NAME,
+            key = "#userId",
+            unless = "#result == null",
+            condition =
+                    "!T(org.springframework.transaction.support.TransactionSynchronizationManager).isActualTransactionActive()")
     public Profile get(long userId) {
         var user = users.selectById(userId);
-        if (user == null) return null;
+        if (user == null) {
+            return null;
+        }
         String phone = user.getPhone();
         String masked = StringUtils.hasText(phone)
                 ? "+" + user.getPhoneCountryCode() + " ****" + phone.substring(Math.max(0, phone.length() - 4))
                 : null;
-        return new Profile(user.getId(), user.getNickname(), user.getUsername(),
-                StringUtils.hasText(user.getPassword()), StringUtils.hasText(user.getWechatOpenid()),
-                masked, user.getEmail(), user.getIntroduction(),
+        return new Profile(
+                user.getId(),
+                user.getNickname(),
+                user.getUsername(),
+                StringUtils.hasText(user.getPassword()),
+                StringUtils.hasText(user.getWechatOpenid()),
+                masked,
+                user.getEmail(),
+                user.getIntroduction(),
                 StringUtils.hasText(user.getRole()) ? List.of(user.getRole().split(",")) : List.of("user"),
                 avatars.source(userId));
     }

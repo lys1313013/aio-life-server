@@ -4,6 +4,14 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,6 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.mybatis.IlikeQuery;
+import top.aiolife.core.mybatis.QueryLimit;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.util.SysUtil;
 import top.aiolife.core.web.UpdateFields;
@@ -23,11 +32,8 @@ import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
 import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
 import top.aiolife.record.pojo.vo.UserDictDataSortVO;
-import top.aiolife.record.service.UserDictDataService;
 import top.aiolife.record.service.UserDictDataCache;
-
-import java.util.*;
-import java.util.stream.Collectors;
+import top.aiolife.record.service.UserDictDataService;
 
 /**
  * 用户字典数据服务实现类
@@ -36,7 +42,8 @@ import java.util.stream.Collectors;
  */
 @Service
 @RequiredArgsConstructor
-public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, UserDictDataEntity> implements UserDictDataService {
+public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, UserDictDataEntity>
+        implements UserDictDataService {
 
     private static final JsonMapper DICT_JSON = JsonMapper.builder().build();
     private static final String MINUTES = "measureInMinutes";
@@ -47,14 +54,18 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     @Override
     @Transactional
     public void requireExerciseTypes(long userId, List<Long> typeIds) {
-        if (typeIds.isEmpty()) return;
+        if (typeIds.isEmpty()) {
+            return;
+        }
         if (typeIds.stream().anyMatch(id -> id == null || id <= 0)) {
             throw new IllegalArgumentException("请选择有效的二级运动类型");
         }
         var ids = typeIds.stream().distinct().sorted().toList();
         var types = baseMapper.lockExerciseTypes(userId, ids);
         var categories = new TreeSet<>(ids);
-        for (var type : types) categories.add(type.getParentId());
+        for (var type : types) {
+            categories.add(type.getParentId());
+        }
         if (types.size() != ids.size() || baseMapper.countDisabledCategories(userId, List.copyOf(categories)) != 0) {
             throw new IllegalArgumentException("请选择已启用的二级运动类型");
         }
@@ -99,7 +110,8 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         // 构建覆盖 Map: templateId -> CategoryOverride
         Map<Long, UserDictDataEntity> overrideMap = userRecords.stream()
                 .filter(record -> record.getTemplateId() != null)
-                .collect(Collectors.toMap(UserDictDataEntity::getTemplateId, record -> record, (existing, replacement) -> replacement));
+                .collect(Collectors.toMap(
+                        UserDictDataEntity::getTemplateId, record -> record, (existing, replacement) -> replacement));
 
         List<UserDictDataEntity> result = new ArrayList<>();
 
@@ -109,7 +121,9 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
 
             if (overrideRecord != null) {
                 // 业务页（includeDisabled=false）：如果覆盖记录标记为停用，则隐藏该公共分类。
-                Integer enabled = overrideRecord.getIsEnabled() != null ? overrideRecord.getIsEnabled() : publicCategory.getIsEnabled();
+                Integer enabled = overrideRecord.getIsEnabled() != null
+                        ? overrideRecord.getIsEnabled()
+                        : publicCategory.getIsEnabled();
                 if (!includeDisabled && isDisabled(enabled)) {
                     continue;
                 }
@@ -122,16 +136,37 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
                 merged.setDictType(publicCategory.getDictType());
                 boolean readonly = Integer.valueOf(1).equals(publicCategory.getIsReadonly());
 
-                merged.setDictLabel((!readonly && overrideRecord.getDictLabel() != null) ? overrideRecord.getDictLabel() : publicCategory.getDictLabel());
-                merged.setDictValue((!readonly && overrideRecord.getDictValue() != null) ? overrideRecord.getDictValue() : publicCategory.getDictValue());
-                merged.setColor((!readonly && overrideRecord.getColor() != null) ? overrideRecord.getColor() : publicCategory.getColor());
-                merged.setIcon((!readonly && overrideRecord.getIcon() != null) ? overrideRecord.getIcon() : publicCategory.getIcon());
+                merged.setDictLabel(
+                        (!readonly && overrideRecord.getDictLabel() != null)
+                                ? overrideRecord.getDictLabel()
+                                : publicCategory.getDictLabel());
+                merged.setDictValue(
+                        (!readonly && overrideRecord.getDictValue() != null)
+                                ? overrideRecord.getDictValue()
+                                : publicCategory.getDictValue());
+                merged.setColor(
+                        (!readonly && overrideRecord.getColor() != null)
+                                ? overrideRecord.getColor()
+                                : publicCategory.getColor());
+                merged.setIcon(
+                        (!readonly && overrideRecord.getIcon() != null)
+                                ? overrideRecord.getIcon()
+                                : publicCategory.getIcon());
                 merged.setExtraData(mergedExtraData(publicCategory, overrideRecord, readonly));
-                merged.setSortOrder((!readonly && overrideRecord.getSortOrder() != null) ? overrideRecord.getSortOrder() : publicCategory.getSortOrder());
+                merged.setSortOrder(
+                        (!readonly && overrideRecord.getSortOrder() != null)
+                                ? overrideRecord.getSortOrder()
+                                : publicCategory.getSortOrder());
                 // 保留真实状态：覆盖记录的 isEnabled 优先；管理页需要看到停用项
                 merged.setIsEnabled(enabled);
-                merged.setRemark(!readonly && overrideRecord.getRemark() != null ? overrideRecord.getRemark() : publicCategory.getRemark());
-                merged.setIsDefault(!readonly && overrideRecord.getIsDefault() != null ? overrideRecord.getIsDefault() : publicCategory.getIsDefault());
+                merged.setRemark(
+                        !readonly && overrideRecord.getRemark() != null
+                                ? overrideRecord.getRemark()
+                                : publicCategory.getRemark());
+                merged.setIsDefault(
+                        !readonly && overrideRecord.getIsDefault() != null
+                                ? overrideRecord.getIsDefault()
+                                : publicCategory.getIsDefault());
                 merged.setIsReadonly(publicCategory.getIsReadonly());
                 result.add(merged);
             } else {
@@ -146,14 +181,16 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
 
         // 4. 添加用户纯原创的私有分类；NULL 未显式停用，按启用处理。
         List<UserDictDataEntity> privateCategories = userRecords.stream()
-                .filter(record -> record.getTemplateId() == null
-                        && (includeDisabled || !isDisabled(record.getIsEnabled())))
+                .filter(record ->
+                        record.getTemplateId() == null && (includeDisabled || !isDisabled(record.getIsEnabled())))
                 .collect(Collectors.toList());
         result.addAll(privateCategories);
 
         if (!includeDisabled && DictTypeEnum.supportsChildren(dictType)) {
-            Set<Long> roots = result.stream().filter(row -> row.getParentId() == null)
-                    .map(UserDictDataEntity::getId).collect(Collectors.toSet());
+            Set<Long> roots = result.stream()
+                    .filter(row -> row.getParentId() == null)
+                    .map(UserDictDataEntity::getId)
+                    .collect(Collectors.toSet());
             result.removeIf(row -> row.getParentId() != null && !roots.contains(row.getParentId()));
         }
 
@@ -168,20 +205,30 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     private String mergedExtraData(UserDictDataEntity preset, UserDictDataEntity override, boolean readonly) {
         String base = preset.getExtraData();
         String personal = override.getExtraData();
-        if (personal == null) return base;
+        if (personal == null) {
+            return base;
+        }
         String visible = readonly ? base : personal;
-        if (!DictTypeEnum.EXERCISE_TYPE.getValue().equals(preset.getDictType())) return visible;
+        if (!DictTypeEnum.EXERCISE_TYPE.getValue().equals(preset.getDictType())) {
+            return visible;
+        }
 
         var own = DICT_JSON.readTree(personal);
         var minutes = own.path(MINUTES);
         if (readonly) {
-            if (!minutes.isBoolean()) return base;
+            if (!minutes.isBoolean()) {
+                return base;
+            }
             var options = base == null ? DICT_JSON.createObjectNode() : DICT_JSON.readTree(base);
-            if (options instanceof ObjectNode object) return object.put(MINUTES, minutes.booleanValue()).toString();
+            if (options instanceof ObjectNode object) {
+                return object.put(MINUTES, minutes.booleanValue()).toString();
+            }
         } else if (base != null && own instanceof ObjectNode object) {
             var defaults = DICT_JSON.readTree(base);
             var inherited = defaults.path(MINUTES);
-            if (!minutes.isBoolean() && inherited.isBoolean()) object.put(MINUTES, inherited.booleanValue());
+            if (!minutes.isBoolean() && inherited.isBoolean()) {
+                object.put(MINUTES, inherited.booleanValue());
+            }
             if (!object.has("aliases") && defaults.path("aliases").isArray()) {
                 object.set("aliases", defaults.path("aliases"));
             }
@@ -199,25 +246,30 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     @Override
-    public PageResp<UserDictDataEntity> pageVisibleDictData(long userId, String dictType, String dictLabel, Long parentId,
-                                                            Integer isEnabled, int page, int pageSize) {
+    public PageResp<UserDictDataEntity> pageVisibleDictData(
+            long userId, String dictType, String dictLabel, Long parentId, Integer isEnabled, int page, int pageSize) {
         // 管控页需要看到所有记录（含已停用），方便用户改回启用或删除
         List<UserDictDataEntity> dataList = listUserVisibleDictData(userId, dictType, true);
 
         if (parentId != null || DictTypeEnum.supportsChildren(dictType)) {
-            dataList = dataList.stream().filter(row -> Objects.equals(parentId, row.getParentId())).toList();
+            dataList = dataList.stream()
+                    .filter(row -> Objects.equals(parentId, row.getParentId()))
+                    .toList();
         }
         if (SysUtil.isNotEmpty(dictLabel) || isEnabled != null) {
-            dataList = dataList.stream().filter(item -> {
-                boolean match = true;
-                if (SysUtil.isNotEmpty(dictLabel)) {
-                    match = item.getDictLabel() != null && item.getDictLabel().contains(dictLabel);
-                }
-                if (match && isEnabled != null) {
-                    match = isEnabled.equals(item.getIsEnabled());
-                }
-                return match;
-            }).toList();
+            dataList = dataList.stream()
+                    .filter(item -> {
+                        boolean match = true;
+                        if (SysUtil.isNotEmpty(dictLabel)) {
+                            match = item.getDictLabel() != null
+                                    && item.getDictLabel().contains(dictLabel);
+                        }
+                        if (match && isEnabled != null) {
+                            match = isEnabled.equals(item.getIsEnabled());
+                        }
+                        return match;
+                    })
+                    .toList();
         }
 
         int total = dataList.size();
@@ -235,13 +287,12 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     public UserDictDataEntity getAccessibleById(long userId, long id) {
         return this.getOne(new LambdaQueryWrapper<UserDictDataEntity>()
                 .eq(UserDictDataEntity::getId, id)
-                .and(w -> w.eq(UserDictDataEntity::getUserId, userId)
-                        .or().isNull(UserDictDataEntity::getUserId)));
+                .and(w -> w.eq(UserDictDataEntity::getUserId, userId).or().isNull(UserDictDataEntity::getUserId)));
     }
 
     @Override
-    public PageResp<UserDictDataEntity> pageBaseDictData(String dictType, String dictLabel, Long parentId,
-                                                         Integer isEnabled, int page, int pageSize) {
+    public PageResp<UserDictDataEntity> pageBaseDictData(
+            String dictType, String dictLabel, Long parentId, Integer isEnabled, int page, int pageSize) {
         LambdaQueryWrapper<UserDictDataEntity> wrapper = new LambdaQueryWrapper<>();
         // 强制只能查询基础值（user_id 为空）
         wrapper.isNull(UserDictDataEntity::getUserId);
@@ -250,9 +301,8 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         wrapper.eq(SysUtil.isNotEmpty(dictType), UserDictDataEntity::getDictType, dictType);
         IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(dictLabel), dictLabel, UserDictDataEntity::getDictLabel);
         wrapper.eq(isEnabled != null, UserDictDataEntity::getIsEnabled, isEnabled);
-        wrapper.orderByAsc(UserDictDataEntity::getDictType,
-                UserDictDataEntity::getSortOrder,
-                UserDictDataEntity::getId);
+        wrapper.orderByAsc(
+                UserDictDataEntity::getDictType, UserDictDataEntity::getSortOrder, UserDictDataEntity::getId);
         var result = this.page(new Page<>(page, pageSize), wrapper);
         return PageResp.of(result.getRecords(), result.getTotal());
     }
@@ -263,7 +313,9 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     private void rejectBankTag(String type) {
-        if ("bank_card_tag".equals(type)) throw new IllegalArgumentException("请在银行卡页面管理标签");
+        if ("bank_card_tag".equals(type)) {
+            throw new IllegalArgumentException("请在银行卡页面管理标签");
+        }
     }
 
     private static boolean isExercise(String type) {
@@ -271,32 +323,44 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     private void validateExerciseOptions(UserDictDataEntity row, String options) {
-        if (options == null || !isExercise(row.getDictType())) return;
+        if (options == null || !isExercise(row.getDictType())) {
+            return;
+        }
         var data = DICT_JSON.readTree(options);
-        if (!data.has(MINUTES)) return;
+        if (!data.has(MINUTES)) {
+            return;
+        }
         if (row.getParentId() == null && row.getTemplateId() == null) {
             throw new IllegalArgumentException("只有二级运动类型可以设置按分钟计量");
         }
-        if (!data.path(MINUTES).isBoolean()) throw new IllegalArgumentException("按分钟计量必须为布尔值");
+        if (!data.path(MINUTES).isBoolean()) {
+            throw new IllegalArgumentException("按分钟计量必须为布尔值");
+        }
     }
 
     private static boolean isLedgerType(String type) {
-        return DictTypeEnum.EXP_TYPE.getValue().equals(type) || DictTypeEnum.INCOME_TYPE.getValue().equals(type);
+        return DictTypeEnum.EXP_TYPE.getValue().equals(type)
+                || DictTypeEnum.INCOME_TYPE.getValue().equals(type);
     }
 
     private void validateNewCategory(UserDictDataEntity row) {
         validateExerciseOptions(row, row.getExtraData());
-        if ((DictTypeEnum.supportsChildren(row.getDictType()) || isPayment(row.getDictType())
-                || isLedgerType(row.getDictType()))
+        if ((DictTypeEnum.supportsChildren(row.getDictType())
+                        || isPayment(row.getDictType())
+                        || isLedgerType(row.getDictType()))
                 && (row.getDictLabel() == null || row.getDictLabel().isBlank())) {
             throw new IllegalArgumentException("请填写分类名称");
         }
-        if (row.getParentId() == null) return;
+        if (row.getParentId() == null) {
+            return;
+        }
         if (!DictTypeEnum.supportsChildren(row.getDictType())) {
             throw new IllegalArgumentException("该类型仅支持一级分类");
         }
         var parent = baseMapper.lockCategory(row.getParentId());
-        if (parent == null || parent.getTemplateId() != null || parent.getParentId() != null
+        if (parent == null
+                || parent.getTemplateId() != null
+                || parent.getParentId() != null
                 || !row.getDictType().equals(parent.getDictType())
                 || (parent.getUserId() != null && !parent.getUserId().equals(row.getUserId()))) {
             throw new IllegalArgumentException("请选择同类型的公共或本人一级分类");
@@ -305,9 +369,10 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
 
     /** 层级在新增时确定，编辑、开关及个人覆盖不改变原分类归属。 */
     private void validateEdit(UserDictDataEntity target, UserDictDataEntity updates, UpdateFields request) {
-        if (updates.getDictType() != null && !Objects.equals(target.getDictType(), updates.getDictType())
+        if (updates.getDictType() != null
+                && !Objects.equals(target.getDictType(), updates.getDictType())
                 && (DictTypeEnum.supportsChildren(target.getDictType())
-                    || DictTypeEnum.supportsChildren(updates.getDictType()))) {
+                        || DictTypeEnum.supportsChildren(updates.getDictType()))) {
             throw new IllegalArgumentException("不能更改字典类型");
         }
         validateExerciseOptions(target, updates.getExtraData());
@@ -317,23 +382,30 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         String nextType = updates.getDictType() == null ? target.getDictType() : updates.getDictType();
         if (!Objects.equals(nextType, target.getDictType())) {
             requirePaymentUnused(target);
-            if (isPayment(nextType) && (target.getTemplateId() != null
-                    || (updates.getDictLabel() == null && target.getDictLabel() == null))) {
+            if (isPayment(nextType)
+                    && (target.getTemplateId() != null
+                            || (updates.getDictLabel() == null && target.getDictLabel() == null))) {
                 throw new IllegalArgumentException("支付方式须为有名称的基础项");
             }
         }
-        if (isLedgerType(nextType) && target.getTemplateId() == null
+        if (isLedgerType(nextType)
+                && target.getTemplateId() == null
                 && (target.getUserId() != null || request instanceof UserDictDataAdminUpdateReq)
                 && (request.hasField("dictLabel") || !Objects.equals(nextType, target.getDictType()))) {
             String label = request.hasField("dictLabel") ? updates.getDictLabel() : target.getDictLabel();
-            if (label == null || label.isBlank()) throw new IllegalArgumentException("请填写分类名称");
+            if (label == null || label.isBlank()) {
+                throw new IllegalArgumentException("请填写分类名称");
+            }
         }
-        if (isPayment(nextType) && request.hasField("dictLabel") && updates.getDictLabel() == null
+        if (isPayment(nextType)
+                && request.hasField("dictLabel")
+                && updates.getDictLabel() == null
                 && target.getTemplateId() == null
                 && (target.getUserId() != null || request instanceof UserDictDataAdminUpdateReq)) {
             throw new IllegalArgumentException("支付方式名称不能为空");
         }
-        if (request.hasField("dictLabel") && updates.getDictLabel() == null
+        if (request.hasField("dictLabel")
+                && updates.getDictLabel() == null
                 && DictTypeEnum.supportsChildren(target.getDictType())
                 && (target.getUserId() != null || request instanceof UserDictDataAdminUpdateReq)) {
             throw new IllegalArgumentException("请填写分类名称");
@@ -347,17 +419,34 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
                 .eq(UserDictDataEntity::getId, updates.getId())
                 .eq(owner != null, UserDictDataEntity::getUserId, owner)
                 .isNull(owner == null, UserDictDataEntity::getUserId);
-        patch.set(request.hasField("isEnabled") && updates.getIsEnabled() == null, UserDictDataEntity::getIsEnabled, null);
+        patch.set(
+                request.hasField("isEnabled") && updates.getIsEnabled() == null,
+                UserDictDataEntity::getIsEnabled,
+                null);
         if (!statusOnly) {
-            patch.set(request.hasField("dictLabel") && updates.getDictLabel() == null, UserDictDataEntity::getDictLabel, null)
-                    .set(request.hasField("dictValue") && updates.getDictValue() == null, UserDictDataEntity::getDictValue, null)
+            patch.set(
+                            request.hasField("dictLabel") && updates.getDictLabel() == null,
+                            UserDictDataEntity::getDictLabel,
+                            null)
+                    .set(
+                            request.hasField("dictValue") && updates.getDictValue() == null,
+                            UserDictDataEntity::getDictValue,
+                            null)
                     .set(request.hasField("color") && updates.getColor() == null, UserDictDataEntity::getColor, null)
                     .set(request.hasField("icon") && updates.getIcon() == null, UserDictDataEntity::getIcon, null)
-                    .set(request.hasField("extraData") && updates.getExtraData() == null, UserDictDataEntity::getExtraData, null)
-                    .set(request.hasField("remark") && updates.getRemark() == null, UserDictDataEntity::getRemark, null);
+                    .set(
+                            request.hasField("extraData") && updates.getExtraData() == null,
+                            UserDictDataEntity::getExtraData,
+                            null)
+                    .set(
+                            request.hasField("remark") && updates.getRemark() == null,
+                            UserDictDataEntity::getRemark,
+                            null);
         }
         updates.fillUpdateCommonField(owner);
-        if (!this.update(updates, patch)) throw new IllegalArgumentException("字典数据不存在或已删除");
+        if (!this.update(updates, patch)) {
+            throw new IllegalArgumentException("字典数据不存在或已删除");
+        }
     }
 
     private void checkRemoval(UserDictDataEntity target) {
@@ -368,8 +457,8 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
             }
             return;
         }
-        if (DictTypeEnum.supportsChildren(target.getDictType()) &&
-                (baseMapper.lockCategory(target.getId()) == null || baseMapper.hasReferences(target.getId()))) {
+        if (DictTypeEnum.supportsChildren(target.getDictType())
+                && (baseMapper.lockCategory(target.getId()) == null || baseMapper.hasReferences(target.getId()))) {
             throw new IllegalArgumentException("分类不存在或仍有子分类、生活用品引用");
         }
     }
@@ -384,7 +473,7 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         validateNewCategory(entity);
         entity.setIsDeleted(0);
         entity.fillCreateCommonField(userId);
-        
+
         this.save(entity);
         dictDataCache.evictAfterCommit(userId, entity.getDictType());
     }
@@ -392,8 +481,12 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     /** 修改支付方式、运动分类或个人覆盖时与新增引用共用基础项行锁。 */
     private UserDictDataEntity mutationTarget(Long id) {
         UserDictDataEntity row = this.getById(id);
-        if (row == null || !(isPayment(row.getDictType()) || isExercise(row.getDictType()))) return row;
-        if (row.getTemplateId() != null) baseMapper.lockCategory(row.getTemplateId());
+        if (row == null || !(isPayment(row.getDictType()) || isExercise(row.getDictType()))) {
+            return row;
+        }
+        if (row.getTemplateId() != null) {
+            baseMapper.lockCategory(row.getTemplateId());
+        }
         return baseMapper.lockCategory(id);
     }
 
@@ -408,7 +501,9 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         Long id = request.getId();
         rejectBankTag(updates.getDictType());
         UserDictDataEntity target = mutationTarget(id);
-        if (target == null) throw new IllegalArgumentException("字典数据不存在");
+        if (target == null) {
+            throw new IllegalArgumentException("字典数据不存在");
+        }
         rejectBankTag(target.getDictType());
         validateEdit(target, updates, request);
         if (target.getUserId() == null) {
@@ -416,7 +511,8 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
                 throw new IllegalArgumentException("不能更改公共字典类型");
             }
             // 覆盖锁按用户与公共项隔离，避免并发首次覆盖各插入一条记录。
-            if (!locks.tryRun(overrideLockKey(userId, id), () -> savePublicOverride(target, updates, userId, request))) {
+            if (!locks.tryRun(
+                    overrideLockKey(userId, id), () -> savePublicOverride(target, updates, userId, request))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "字典正在更新，请稍后重试");
             }
         } else if (target.getUserId().equals(userId)) {
@@ -426,22 +522,34 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         } else {
             throw new IllegalArgumentException("无权修改此字典数据");
         }
-        if (evict) dictDataCache.evictAfterCommit(userId, target.getDictType(), updates.getDictType());
+        if (evict) {
+            dictDataCache.evictAfterCommit(userId, target.getDictType(), updates.getDictType());
+        }
     }
 
     /** 事务内读取完整可见顺序，包含停用项。公共预设通过个人覆盖写入，失败时整组回滚。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public List<UserDictDataSortVO> reSortForUser(long userId, String dictType, Long dragId, Long targetId, String position) {
-        if (!isExercise(dictType) || dragId == null || targetId == null || dragId.equals(targetId)
+    public List<UserDictDataSortVO> reSortForUser(
+            long userId, String dictType, Long dragId, Long targetId, String position) {
+        if (!isExercise(dictType)
+                || dragId == null
+                || targetId == null
+                || dragId.equals(targetId)
                 || !("before".equals(position) || "after".equals(position))) {
             throw new IllegalArgumentException("请指定运动分类、目标和移动方向");
         }
         var visible = listUserVisibleDictData(userId, dictType, true);
-        var drag = visible.stream().filter(row -> dragId.equals(row.getId())).findFirst()
+        var drag = visible.stream()
+                .filter(row -> dragId.equals(row.getId()))
+                .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("分类不存在或无权限"));
-        var siblings = visible.stream().filter(row -> Objects.equals(drag.getParentId(), row.getParentId())).toList();
-        var target = siblings.stream().filter(row -> targetId.equals(row.getId())).findFirst()
+        var siblings = visible.stream()
+                .filter(row -> Objects.equals(drag.getParentId(), row.getParentId()))
+                .toList();
+        var target = siblings.stream()
+                .filter(row -> targetId.equals(row.getId()))
+                .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("只能移动到本人可见的同级分类"));
         int from = siblings.indexOf(drag);
         int to = siblings.indexOf(target);
@@ -458,7 +566,8 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         for (int i = 0; i < ordered.size(); i++) {
             var row = ordered.get(i);
             long sort = Math.max(previous + 1, siblings.get(i).getSortOrder());
-            if (sort > Integer.MAX_VALUE || (Integer.valueOf(1).equals(row.getIsReadonly()) && sort != row.getSortOrder())) {
+            if (sort > Integer.MAX_VALUE
+                    || (Integer.valueOf(1).equals(row.getIsReadonly()) && sort != row.getSortOrder())) {
                 throw new IllegalArgumentException("排序值冲突，请先调整分类序号");
             }
             if (sort != row.getSortOrder()) {
@@ -507,21 +616,26 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
     }
 
     /** 持锁期间读取并写入当前用户对公共字典的覆盖记录。 */
-    private void savePublicOverride(UserDictDataEntity target, UserDictDataEntity updates, Long userId,
-                                    UserDictDataUpdateReq request) {
+    private void savePublicOverride(
+            UserDictDataEntity target, UserDictDataEntity updates, Long userId, UserDictDataUpdateReq request) {
         boolean readonly = Integer.valueOf(1).equals(target.getIsReadonly());
-        var existing = this.getOne(new LambdaQueryWrapper<UserDictDataEntity>()
-                .eq(UserDictDataEntity::getUserId, userId)
-                .eq(UserDictDataEntity::getTemplateId, target.getId())
-                .last("LIMIT 1"));
+        var existing = this.getOne(QueryLimit.rows(
+                new LambdaQueryWrapper<UserDictDataEntity>()
+                        .eq(UserDictDataEntity::getUserId, userId)
+                        .eq(UserDictDataEntity::getTemplateId, target.getId()),
+                1));
         if (readonly) {
             updates = new UserDictDataEntity();
             updates.setIsEnabled(request.getIsEnabled());
-            if (request.hasField("extraData") && DictTypeEnum.EXERCISE_TYPE.getValue().equals(target.getDictType())) {
+            if (request.hasField("extraData")
+                    && DictTypeEnum.EXERCISE_TYPE.getValue().equals(target.getDictType())) {
                 boolean minutes = readonlyMinutes(request.getExtraData());
                 var options = existing == null || existing.getExtraData() == null
-                        ? DICT_JSON.createObjectNode() : DICT_JSON.readTree(existing.getExtraData());
-                if (!(options instanceof ObjectNode object)) throw new IllegalArgumentException("运动分类扩展配置格式错误");
+                        ? DICT_JSON.createObjectNode()
+                        : DICT_JSON.readTree(existing.getExtraData());
+                if (!(options instanceof ObjectNode object)) {
+                    throw new IllegalArgumentException("运动分类扩展配置格式错误");
+                }
                 updates.setExtraData(object.put(MINUTES, minutes).toString());
             } else if (!request.hasField("isEnabled")) {
                 throw new IllegalArgumentException("只读分类只能更改启用状态");
@@ -536,10 +650,16 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
             updates.setId(null);
             updates.setDictType(target.getDictType());
             // 两列非空，首次创建覆盖时沿用原值，不能让默认 0 覆盖公共排序及默认标志。
-            if (updates.getSortOrder() == null) updates.setSortOrder(target.getSortOrder());
-            if (updates.getIsDefault() == null) updates.setIsDefault(target.getIsDefault());
+            if (updates.getSortOrder() == null) {
+                updates.setSortOrder(target.getSortOrder());
+            }
+            if (updates.getIsDefault() == null) {
+                updates.setIsDefault(target.getIsDefault());
+            }
             updates.fillCreateCommonField(userId);
-            if (baseMapper.insertOverride(updates) != 1) throw new IllegalStateException("保存字典配置失败");
+            if (baseMapper.insertOverride(updates) != 1) {
+                throw new IllegalStateException("保存字典配置失败");
+            }
         }
     }
 
@@ -550,7 +670,9 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         validateNewCategory(entity);
         entity.fillCreateCommonField(null);
         boolean saved = this.save(entity);
-        if (saved) dictDataCache.evictAfterCommit(null, entity.getDictType());
+        if (saved) {
+            dictDataCache.evictAfterCommit(null, entity.getDictType());
+        }
         return saved;
     }
 
@@ -571,7 +693,9 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         }
         updates.setId(id);
         validateEdit(target, updates, request);
-        if (updates.getDictType() != null && !Objects.equals(target.getDictType(), updates.getDictType())) checkBillRules(target);
+        if (updates.getDictType() != null && !Objects.equals(target.getDictType(), updates.getDictType())) {
+            checkBillRules(target);
+        }
         applyPatch(updates, request, null, false);
         dictDataCache.evictAfterCommit(null, target.getDictType(), updates.getDictType());
         return true;
@@ -587,7 +711,9 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
         checkBillRules(target);
         checkRemoval(target);
         boolean deleted = this.removeById(id);
-        if (deleted) dictDataCache.evictAfterCommit(null, target.getDictType());
+        if (deleted) {
+            dictDataCache.evictAfterCommit(null, target.getDictType());
+        }
         return deleted;
     }
 
@@ -607,12 +733,7 @@ public class UserDictDataServiceImpl extends ServiceImpl<UserDictDataMapper, Use
             return List.of();
         }
 
-        List<UserDictDataEntity> dictDataList = this.list(
-                new LambdaQueryWrapper<UserDictDataEntity>()
-                        .isNull(UserDictDataEntity::getUserId)
-                        .eq(UserDictDataEntity::getDictType, dictType)
-                        .orderByAsc(UserDictDataEntity::getSortOrder, UserDictDataEntity::getId)
-                        .last("FOR UPDATE"));
+        List<UserDictDataEntity> dictDataList = baseMapper.lockPublicOrder(dictType);
 
         UserDictDataEntity draggedItem = dictDataList.stream()
                 .filter(item -> dragId.equals(item.getId()))

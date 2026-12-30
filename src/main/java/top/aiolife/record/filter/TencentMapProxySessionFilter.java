@@ -39,12 +39,20 @@ public class TencentMapProxySessionFilter extends OncePerRequestFilter {
 
     public void issue(HttpServletRequest request, HttpServletResponse response) {
         String token = StpUtil.getTokenValue();
-        if (!StringUtils.hasText(token) || StpUtil.isSwitch()) return;
+        if (!StringUtils.hasText(token) || StpUtil.isSwitch()) {
+            return;
+        }
         String value = crypto.encrypt(PURPOSE + Instant.now().plus(LIFETIME).getEpochSecond() + "\n" + token);
-        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(COOKIE, value)
-                .httpOnly(true).secure(request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto")))
-                .sameSite("Strict")
-                .path(request.getContextPath() + PATH).maxAge(LIFETIME).build().toString());
+        response.addHeader(
+                HttpHeaders.SET_COOKIE,
+                ResponseCookie.from(COOKIE, value)
+                        .httpOnly(true)
+                        .secure(request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto")))
+                        .sameSite("Strict")
+                        .path(request.getContextPath() + PATH)
+                        .maxAge(LIFETIME)
+                        .build()
+                        .toString());
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
     }
 
@@ -62,32 +70,50 @@ public class TencentMapProxySessionFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        chain.doFilter(new HttpServletRequestWrapper(request) {
-            @Override public String getHeader(String name) {
-                return HttpHeaders.AUTHORIZATION.equalsIgnoreCase(name) ? "Bearer " + token : super.getHeader(name);
-            }
-            @Override public Enumeration<String> getHeaders(String name) {
-                return HttpHeaders.AUTHORIZATION.equalsIgnoreCase(name)
-                        ? Collections.enumeration(Collections.singleton("Bearer " + token)) : super.getHeaders(name);
-            }
-            @Override public Enumeration<String> getHeaderNames() {
-                var names = new LinkedHashSet<>(Collections.list(super.getHeaderNames()));
-                names.add(HttpHeaders.AUTHORIZATION);
-                return Collections.enumeration(names);
-            }
-        }, response);
+        chain.doFilter(
+                new HttpServletRequestWrapper(request) {
+                    @Override
+                    public String getHeader(String name) {
+                        return HttpHeaders.AUTHORIZATION.equalsIgnoreCase(name)
+                                ? "Bearer " + token
+                                : super.getHeader(name);
+                    }
+
+                    @Override
+                    public Enumeration<String> getHeaders(String name) {
+                        return HttpHeaders.AUTHORIZATION.equalsIgnoreCase(name)
+                                ? Collections.enumeration(Collections.singleton("Bearer " + token))
+                                : super.getHeaders(name);
+                    }
+
+                    @Override
+                    public Enumeration<String> getHeaderNames() {
+                        var names = new LinkedHashSet<>(Collections.list(super.getHeaderNames()));
+                        names.add(HttpHeaders.AUTHORIZATION);
+                        return Collections.enumeration(names);
+                    }
+                },
+                response);
     }
 
     private String readToken(Cookie[] cookies) {
-        if (cookies == null) return null;
+        if (cookies == null) {
+            return null;
+        }
         for (Cookie cookie : cookies) {
-            if (!COOKIE.equals(cookie.getName()) || cookie.getValue().length() > 4096) continue;
+            if (!COOKIE.equals(cookie.getName()) || cookie.getValue().length() > 4096) {
+                continue;
+            }
             try {
                 String value = crypto.decrypt(cookie.getValue());
-                if (!value.startsWith(PURPOSE)) return null;
+                if (!value.startsWith(PURPOSE)) {
+                    return null;
+                }
                 int split = value.indexOf('\n');
                 long expires = Long.parseLong(value.substring(PURPOSE.length(), split));
-                if (expires <= Instant.now().getEpochSecond()) return null;
+                if (expires <= Instant.now().getEpochSecond()) {
+                    return null;
+                }
                 return value.substring(split + 1);
             } catch (RuntimeException ignored) {
                 // 损坏、伪造、过期 Cookie 均不能建立身份，交由正常鉴权拒绝。

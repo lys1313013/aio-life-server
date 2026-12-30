@@ -1,12 +1,12 @@
 package top.aiolife.record.service;
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.ObjectNode;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -73,9 +73,8 @@ class WereadStatsServiceTest {
         LocalDate today = LocalDate.of(2026, 3, 31);
         LocalDate start = LocalDate.of(2026, 3, 1);
         LocalDate previousStart = LocalDate.of(2026, 2, 1);
-        var previousMonth = data(Map.of(LocalDate.of(2026, 2, 1), 600,
-                LocalDate.of(2026, 2, 28), 900,
-                LocalDate.of(2026, 3, 1), 5000));
+        var previousMonth = data(
+                Map.of(LocalDate.of(2026, 2, 1), 600, LocalDate.of(2026, 2, 28), 900, LocalDate.of(2026, 3, 1), 5000));
         when(weread.statsForUser(1L, "monthly", epoch(start)))
                 .thenReturn(data(Map.of(start, 1200, LocalDate.of(2026, 3, 31), 2400)));
         when(weread.statsForUser(1L, "monthly", epoch(previousStart))).thenReturn(previousMonth);
@@ -99,8 +98,8 @@ class WereadStatsServiceTest {
         when(weread.statsForUser(1L, "annually", epoch(start)))
                 .thenReturn(data(Map.of(start, 3600, LocalDate.of(2026, 11, 1), 7200)));
         when(weread.statsForUser(1L, "annually", epoch(previousStart)))
-                .thenReturn(data(Map.of(previousStart, 600, LocalDate.of(2025, 11, 1), 900,
-                        LocalDate.of(2025, 12, 1), 1200)));
+                .thenReturn(data(
+                        Map.of(previousStart, 600, LocalDate.of(2025, 11, 1), 900, LocalDate.of(2025, 12, 1), 1200)));
 
         var result = service.stats(1L, "year", today);
 
@@ -119,7 +118,8 @@ class WereadStatsServiceTest {
     @Test
     void testUnbound_返回未连接且只查询一次() {
         LocalDate today = LocalDate.of(2026, 11, 6);
-        when(weread.statsForUser(1L, "weekly", epoch(LocalDate.of(2026, 11, 2)))).thenReturn(null);
+        when(weread.statsForUser(1L, "weekly", epoch(LocalDate.of(2026, 11, 2))))
+                .thenReturn(null);
 
         var result = service.stats(1L, "week", today);
 
@@ -150,8 +150,7 @@ class WereadStatsServiceTest {
 
     @Test
     void testInvalidGranularity_不查询权限和上游() {
-        assertThrows(IllegalArgumentException.class,
-                () -> service.stats(1L, "day", LocalDate.of(2026, 11, 6)));
+        assertThrows(IllegalArgumentException.class, () -> service.stats(1L, "day", LocalDate.of(2026, 11, 6)));
 
         verifyNoInteractions(access, weread);
     }
@@ -164,7 +163,8 @@ class WereadStatsServiceTest {
         readTimes.put("not-a-timestamp", 100);
         readTimes.put(String.valueOf(epoch(LocalDate.of(2026, 11, 2))), -10);
         readTimes.put(String.valueOf(epoch(LocalDate.of(2026, 11, 3))), 120);
-        when(weread.statsForUser(1L, "weekly", epoch(LocalDate.of(2026, 11, 2)))).thenReturn(current);
+        when(weread.statsForUser(1L, "weekly", epoch(LocalDate.of(2026, 11, 2))))
+                .thenReturn(current);
         when(weread.statsForUser(1L, "weekly", epoch(LocalDate.of(2026, 10, 26))))
                 .thenReturn(JsonNodeFactory.instance.objectNode());
 

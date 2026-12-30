@@ -1,13 +1,12 @@
 package top.aiolife.record.service.impl;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
-import top.aiolife.record.client.PlatformHttpClient;
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -15,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import top.aiolife.core.query.PaginationRequest;
+import top.aiolife.record.client.PlatformHttpClient;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.vo.GithubCommitVO;
 import top.aiolife.record.service.IGithubService;
@@ -66,7 +66,8 @@ public class GithubServiceImpl implements IGithubService {
                 + "&page=" + page
                 + "&per_page=" + perPage;
 
-        var request = HttpRequest.newBuilder(URI.create(url)).GET()
+        var request = HttpRequest.newBuilder(URI.create(url))
+                .GET()
                 .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28")
                 .header("User-Agent", "aio-life-server");

@@ -11,5 +11,4 @@ import top.aiolife.sso.pojo.entity.MailLogEntity;
  * @date 2026/03/01
  */
 @Mapper
-public interface MailLogMapper extends BaseMapper<MailLogEntity> {
-}
+public interface MailLogMapper extends BaseMapper<MailLogEntity> {}

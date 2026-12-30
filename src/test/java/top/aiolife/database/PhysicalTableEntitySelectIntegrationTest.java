@@ -4,20 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfo;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.SpringBootConfiguration;
-import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Import;
-import org.springframework.core.ResolvableType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.transaction.annotation.Transactional;
-import top.aiolife.config.MybatisPlusConfig;
-import top.aiolife.system.mapper.QuerySchemaCatalogMapper;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -26,6 +12,19 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.ResolvableType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+import top.aiolife.config.MybatisPlusConfig;
+import top.aiolife.system.mapper.QuerySchemaCatalogMapper;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -41,8 +40,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 @ActiveProfiles("test")
 @SpringBootTest(
         classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
-        webEnvironment = SpringBootTest.WebEnvironment.NONE
-)
+        webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Transactional(readOnly = true)
 class PhysicalTableEntitySelectIntegrationTest {
 
@@ -69,16 +67,20 @@ class PhysicalTableEntitySelectIntegrationTest {
     void 图谱目录映射真实字段注释主键和可空性() {
         var columns = schemaCatalogMapper.listBusinessColumns();
         var userId = columns.stream()
-                .filter(column -> column.tableName().equals("sys_user") && column.columnName().equals("id"))
-                .findFirst().orElseThrow();
+                .filter(column -> column.tableName().equals("sys_user")
+                        && column.columnName().equals("id"))
+                .findFirst()
+                .orElseThrow();
         assertTrue(userId.primaryKey());
         assertFalse(userId.nullable());
         assertFalse(userId.tableComment().isBlank());
         assertFalse(userId.columnComment().isBlank());
 
         var userEmail = columns.stream()
-                .filter(column -> column.tableName().equals("sys_user") && column.columnName().equals("email"))
-                .findFirst().orElseThrow();
+                .filter(column -> column.tableName().equals("sys_user")
+                        && column.columnName().equals("email"))
+                .findFirst()
+                .orElseThrow();
         assertFalse(userEmail.primaryKey());
         assertTrue(userEmail.nullable());
     }
@@ -86,8 +88,7 @@ class PhysicalTableEntitySelectIntegrationTest {
     @Test
     void 所有物理表均可按实体全部字段查询一条() {
         Set<String> physicalTables = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        jdbcTemplate.queryForList(PHYSICAL_TABLE_SQL, String.class)
-                .stream()
+        jdbcTemplate.queryForList(PHYSICAL_TABLE_SQL, String.class).stream()
                 .map(PhysicalTableEntitySelectIntegrationTest::normalizeTableName)
                 .forEach(physicalTables::add);
         assertFalse(physicalTables.isEmpty(), "当前数据库中没有物理表，请检查测试数据源配置");
@@ -97,8 +98,7 @@ class PhysicalTableEntitySelectIntegrationTest {
 
         for (String table : physicalTables) {
             if (!bindingsByTable.containsKey(table)) {
-                failures.add("物理表 \"" + table + "\" 没有对应的 MyBatis-Plus 实体 Mapper；字段："
-                        + describeColumns(table));
+                failures.add("物理表 \"" + table + "\" 没有对应的 MyBatis-Plus 实体 Mapper；字段：" + describeColumns(table));
             }
         }
 
@@ -140,8 +140,7 @@ class PhysicalTableEntitySelectIntegrationTest {
 
             TableInfo tableInfo = TableInfoHelper.getTableInfo(entityType);
             if (tableInfo == null) {
-                failures.add(mapperType.getName() + " 的实体 " + entityType.getName()
-                        + " 没有 MyBatis-Plus 表映射信息");
+                failures.add(mapperType.getName() + " 的实体 " + entityType.getName() + " 没有 MyBatis-Plus 表映射信息");
                 continue;
             }
 
@@ -215,6 +214,5 @@ class PhysicalTableEntitySelectIntegrationTest {
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @Import(MybatisPlusConfig.class)
-    static class DatabaseMapperTestApplication {
-    }
+    static class DatabaseMapperTestApplication {}
 }

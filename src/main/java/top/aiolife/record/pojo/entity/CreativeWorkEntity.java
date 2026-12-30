@@ -23,7 +23,9 @@ public class CreativeWorkEntity extends BaseEntity {
     private String platform;
     private String resourceType;
     private String externalKey;
+
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String coverUrl;
+
     private LocalDateTime metadataReadyTime;
 }

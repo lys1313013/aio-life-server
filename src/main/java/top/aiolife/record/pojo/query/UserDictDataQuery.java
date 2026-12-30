@@ -10,7 +10,6 @@ public class UserDictDataQuery {
     /** 层级字典不传时分页查询一级，传入时只查直接子项。 */
     private Long parentId;
 
-
     /**
      * 字典类型
      */

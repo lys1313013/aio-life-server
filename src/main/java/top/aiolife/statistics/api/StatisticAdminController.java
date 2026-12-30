@@ -54,35 +54,37 @@ public class StatisticAdminController {
 
     @PostMapping("/views")
     @Operation(summary = "创建统计视图草稿")
-    public ApiResponse<StatisticAdminVO> create(@CurrentUserId String userId,
-                                                @Valid @RequestBody StatisticDefinitionReq request) {
+    public ApiResponse<StatisticAdminVO> create(
+            @CurrentUserId String userId, @Valid @RequestBody StatisticDefinitionReq request) {
         return ApiResponse.success(views.create(IdCodec.decode(userId), request));
     }
 
     @PutMapping("/views/{id}")
     @Operation(summary = "替换统计视图草稿")
-    public ApiResponse<StatisticAdminVO> update(@CurrentUserId String userId, @PathVariable String id,
-                                                @Valid @RequestBody StatisticDraftReq request) {
-        return ApiResponse.success(views.save(IdCodec.decode(userId), IdCodec.decode(id), request.revision(), request.definition()));
+    public ApiResponse<StatisticAdminVO> update(
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody StatisticDraftReq request) {
+        return ApiResponse.success(
+                views.save(IdCodec.decode(userId), IdCodec.decode(id), request.revision(), request.definition()));
     }
 
     @PostMapping("/preview")
     @Operation(summary = "按本人数据预览统计视图")
-    public ApiResponse<StatisticResultVO> preview(@CurrentUserId String userId, @Valid @RequestBody StatisticPreviewReq request) {
+    public ApiResponse<StatisticResultVO> preview(
+            @CurrentUserId String userId, @Valid @RequestBody StatisticPreviewReq request) {
         return ApiResponse.success(queries.preview(IdCodec.decode(userId), request.definition(), request.query()));
     }
 
     @PostMapping("/views/{id}/publish")
     @Operation(summary = "发布统计视图")
-    public ApiResponse<StatisticAdminVO> publish(@CurrentUserId String userId, @PathVariable String id,
-                                                 @Valid @RequestBody StatisticRevisionReq request) {
+    public ApiResponse<StatisticAdminVO> publish(
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody StatisticRevisionReq request) {
         return ApiResponse.success(views.enable(IdCodec.decode(userId), IdCodec.decode(id), request.revision(), true));
     }
 
     @PostMapping("/views/{id}/disable")
     @Operation(summary = "下架统计视图")
-    public ApiResponse<StatisticAdminVO> disable(@CurrentUserId String userId, @PathVariable String id,
-                                                 @Valid @RequestBody StatisticRevisionReq request) {
+    public ApiResponse<StatisticAdminVO> disable(
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody StatisticRevisionReq request) {
         return ApiResponse.success(views.enable(IdCodec.decode(userId), IdCodec.decode(id), request.revision(), false));
     }
 

@@ -1,20 +1,20 @@
 package top.aiolife.record.pojo.enums;
 
-import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ProgressStatusEnumTest {
 
-    private final JsonMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
+    private final JsonMapper objectMapper =
+            JsonMapper.builderWithJackson2Defaults().build();
 
     @Test
     void testJson_使用小写语义Code序列化与反序列化() throws Exception {
-        assertEquals("\"in_progress\"",
-                objectMapper.writeValueAsString(ProgressStatusEnum.IN_PROGRESS));
-        assertEquals(ProgressStatusEnum.IN_PROGRESS,
-                objectMapper.readValue("\"in_progress\"", ProgressStatusEnum.class));
+        assertEquals("\"in_progress\"", objectMapper.writeValueAsString(ProgressStatusEnum.IN_PROGRESS));
+        assertEquals(
+                ProgressStatusEnum.IN_PROGRESS, objectMapper.readValue("\"in_progress\"", ProgressStatusEnum.class));
     }
 
     @Test

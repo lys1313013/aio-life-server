@@ -12,7 +12,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.bankcard.api.BankCardCoverTemplateAdminController;
-import top.aiolife.bankcard.pojo.query.BankCardCoverQuery;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.core.exception.ExceptionHandle;
 import top.aiolife.record.api.EventRecordController;
@@ -22,20 +21,24 @@ import top.aiolife.record.api.MovieController;
 import top.aiolife.record.api.ReadRecordController;
 import top.aiolife.record.api.TaskController;
 import top.aiolife.record.api.WereadController;
-import top.aiolife.record.pojo.query.MovieQuery;
 import top.aiolife.record.pojo.query.TaskPageQuery;
 import top.aiolife.record.pojo.query.WereadRecentQuery;
 import top.aiolife.record.service.EventRecordService;
 import top.aiolife.sso.api.MessageAdminController;
 import top.aiolife.sso.api.MessageController;
-import top.aiolife.sso.pojo.query.MessagePageQuery;
 import top.aiolife.wardrobe.api.WardrobeController;
 import top.aiolife.wardrobe.enums.WardrobeSort;
 import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,10 +47,12 @@ class PaginationHttpContractTest {
 
     private MockMvc mvc(Object controller) {
         return MockMvcBuilders.standaloneSetup(controller)
-                .setCustomArgumentResolvers(new QueryParamsArgumentResolver(mapper),
+                .setCustomArgumentResolvers(
+                        new QueryParamsArgumentResolver(mapper),
                         new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
                         new top.aiolife.core.web.CurrentTokenArgumentResolver())
-                .setControllerAdvice(new ExceptionHandle()).build();
+                .setControllerAdvice(new ExceptionHandle())
+                .build();
     }
 
     static Stream<Arguments> endpoints() {
@@ -78,7 +83,8 @@ class PaginationHttpContractTest {
             mvc.perform(get(path).param("pageSize", String.valueOf(limit + 1))).andExpect(status().isBadRequest());
             mvc.perform(get(path).param("page", "1", "2")).andExpect(status().isBadRequest());
             verifyNoInteractions(controller);
-            mvc.perform(get(path).param("page", "2").param("pageSize", String.valueOf(limit))).andExpect(status().isOk());
+            mvc.perform(get(path).param("page", "2").param("pageSize", String.valueOf(limit)))
+                    .andExpect(status().isOk());
             assertEquals(1, mockingDetails(controller).getInvocations().size());
         }
     }
@@ -90,8 +96,7 @@ class PaginationHttpContractTest {
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsString).thenReturn("1");
             for (String alias : List.of("current", "size", "get", "perPage")) {
-                mvc(controller).perform(get(path).param(alias, "2"))
-                        .andExpect(status().isBadRequest());
+                mvc(controller).perform(get(path).param(alias, "2")).andExpect(status().isBadRequest());
             }
         }
         verifyNoInteractions(controller);
@@ -107,8 +112,11 @@ class PaginationHttpContractTest {
             mvc.perform(get("/wardrobe/items").param("sort", "UNKNOWN")).andExpect(status().isBadRequest());
             mvc.perform(get("/wardrobe/items").param("season", "春", "未知")).andExpect(status().isBadRequest());
             verifyNoInteractions(controller);
-            mvc.perform(get("/wardrobe/items").param("season", "春", "秋").param("sort", "RATING_DESC")
-                    .param("categoryId", "9007199254740993")).andExpect(status().isOk());
+            mvc.perform(get("/wardrobe/items")
+                            .param("season", "春", "秋")
+                            .param("sort", "RATING_DESC")
+                            .param("categoryId", "9007199254740993"))
+                    .andExpect(status().isOk());
         }
         var query = ArgumentCaptor.forClass(WardrobeItemQuery.class);
         verify(controller).listItems(eq("1"), query.capture());
@@ -159,8 +167,8 @@ class PaginationHttpContractTest {
     @Test
     void testEventRecord_非法分页不调用业务且直接CommonQuery也拒绝越界() throws Exception {
         var mapper = mock(top.aiolife.record.mapper.IEventRecordMapper.class);
-        EventRecordService service = new EventRecordService(mapper,
-                mock(top.aiolife.record.service.IAttachmentService.class));
+        EventRecordService service =
+                new EventRecordService(mapper, mock(top.aiolife.record.service.IAttachmentService.class));
         MockMvc mvc = mvc(new EventRecordController(service));
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsString).thenReturn("1");

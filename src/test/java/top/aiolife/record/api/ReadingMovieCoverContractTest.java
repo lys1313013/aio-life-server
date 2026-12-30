@@ -1,16 +1,17 @@
 package top.aiolife.record.api;
 
-import top.aiolife.config.JsonConfig;
-import tools.jackson.databind.json.JsonMapper;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import tools.jackson.databind.exc.InvalidNullException;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.support.TransactionOperations;
+import tools.jackson.databind.exc.InvalidNullException;
+import tools.jackson.databind.json.JsonMapper;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.pojo.entity.MovieEntity;
 import top.aiolife.record.pojo.entity.ReadRecordEntity;
@@ -21,7 +22,6 @@ import top.aiolife.record.pojo.req.MovieReq;
 import top.aiolife.record.pojo.req.ReadRecordReq;
 import top.aiolife.record.pojo.vo.AttachmentVO;
 import top.aiolife.record.service.IAttachmentService;
-import org.springframework.transaction.support.TransactionOperations;
 import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.service.impl.MovieServiceImpl;
 import top.aiolife.record.service.impl.ReadRecordServiceImpl;
@@ -51,15 +51,23 @@ class ReadingMovieCoverContractTest {
     }
 
     @ParameterizedTest
-    @ValueSource(classes = {MovieReq.class, ReadRecordReq.class, EventRecordUpdateReq.class,
-            BVideoUpdateReq.class, HonorRecordUpdateReq.class})
+    @ValueSource(
+            classes = {
+                MovieReq.class,
+                ReadRecordReq.class,
+                EventRecordUpdateReq.class,
+                BVideoUpdateReq.class,
+                HonorRecordUpdateReq.class
+            })
     void 局部更新标题可省略但不能传空值(Class<?> type) throws Exception {
         json.readValue("{}", type);
         assertThrows(InvalidNullException.class, () -> json.readValue("{\"title\":null}", type));
     }
 
     @ParameterizedTest
-    @EnumSource(value = AttachmentBizType.class, names = {"READ_RECORD", "MOVIE"})
+    @EnumSource(
+            value = AttachmentBizType.class,
+            names = {"READ_RECORD", "MOVIE"})
     void 时迹仅更新状态时不触碰封面(AttachmentBizType type) throws Exception {
         update(type, """
                 {"id":"2","status":"completed"}
@@ -68,7 +76,9 @@ class ReadingMovieCoverContractTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = AttachmentBizType.class, names = {"READ_RECORD", "MOVIE"})
+    @EnumSource(
+            value = AttachmentBizType.class,
+            names = {"READ_RECORD", "MOVIE"})
     void 显式清空时不重新导入原封面(AttachmentBizType type) throws Exception {
         update(type, """
                 {"id":"2","fileId":null,"coverImgUrl":"%s"}
@@ -78,7 +88,9 @@ class ReadingMovieCoverContractTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = AttachmentBizType.class, names = {"READ_RECORD", "MOVIE"})
+    @EnumSource(
+            value = AttachmentBizType.class,
+            names = {"READ_RECORD", "MOVIE"})
     void 换图绑定指定附件(AttachmentBizType type) throws Exception {
         update(type, """
                 {"id":"2","fileId":"%s"}
@@ -88,7 +100,9 @@ class ReadingMovieCoverContractTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = AttachmentBizType.class, names = {"READ_RECORD", "MOVIE"})
+    @EnumSource(
+            value = AttachmentBizType.class,
+            names = {"READ_RECORD", "MOVIE"})
     void 仅提供图片地址时绑定导入的文件(AttachmentBizType type) throws Exception {
         var uploaded = new AttachmentVO();
         uploaded.setId(FILE_ID);

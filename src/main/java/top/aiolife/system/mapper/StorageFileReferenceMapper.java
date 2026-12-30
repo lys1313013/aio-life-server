@@ -1,8 +1,11 @@
 package top.aiolife.system.mapper;
 
-import org.apache.ibatis.annotations.*;
-import top.aiolife.system.pojo.dto.StorageFileReference;
 import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import top.aiolife.system.pojo.dto.StorageFileReference;
 
 @Mapper
 public interface StorageFileReferenceMapper {
@@ -12,6 +15,6 @@ public interface StorageFileReferenceMapper {
         FROM attachment a JOIN storage_object o ON o.id=a.storage_object_id
         WHERE o.object_key=#{key}
         """)
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     List<StorageFileReference> selectReferencesIncludingDeleted(@Param("key") String key);
 }

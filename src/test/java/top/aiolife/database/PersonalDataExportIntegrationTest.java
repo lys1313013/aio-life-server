@@ -1,12 +1,12 @@
 package top.aiolife.database;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
-
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.json.JsonMapper;
-
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -20,7 +20,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.export.config.ExportProperties;
 import top.aiolife.export.dataset.ExportDatasetRegistry;
 import top.aiolife.export.mapper.ExportDatasetMapper;
@@ -29,16 +30,30 @@ import top.aiolife.export.mapper.SqlDatasetDefinition;
 import top.aiolife.export.pojo.entity.ExportGrantEntity;
 import top.aiolife.export.pojo.entity.ExportJobEntity;
 import top.aiolife.export.pojo.req.ExportCreateReq;
-import top.aiolife.export.service.*;
+import top.aiolife.export.service.ExportAccessGuard;
+import top.aiolife.export.service.ExportAuditRecorder;
+import top.aiolife.export.service.ExportAuthorizationService;
+import top.aiolife.export.service.ExportException;
+import top.aiolife.export.service.ExportJobService;
+import top.aiolife.export.service.ExportQuotaService;
+import top.aiolife.export.service.ExportScope;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.support.PostgresFixture;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.Executors;
-import java.util.stream.IntStream;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.anyList;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.calls;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.isNull;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
 
 /** 专用隔离 PostgreSQL 中验证生产 Mapper/事务；不能用生产库执行这些写入夹具。 */
 @ActiveProfiles("test")
@@ -63,22 +78,39 @@ class PersonalDataExportIntegrationTest {
     }
 
     private static final long USER = 880000000000000101L;
-    @Autowired JdbcTemplate sql;
-    @Autowired ExportJobService service;
-    @Autowired ExportQuotaService quota;
-    @Autowired ExportJobMapper jobs;
-    @Autowired ExportDatasetMapper datasets;
-    @Autowired ExportDatasetRegistry registry;
-    @MockitoBean ExportAccessGuard access;
-    @MockitoBean ExportAuthorizationService authorization;
-    @MockitoSpyBean ExportAuditRecorder audit;
+
+    @Autowired
+    JdbcTemplate sql;
+
+    @Autowired
+    ExportJobService service;
+
+    @Autowired
+    ExportQuotaService quota;
+
+    @Autowired
+    ExportJobMapper jobs;
+
+    @Autowired
+    ExportDatasetMapper datasets;
+
+    @Autowired
+    ExportDatasetRegistry registry;
+
+    @MockitoBean
+    ExportAccessGuard access;
+
+    @MockitoBean
+    ExportAuthorizationService authorization;
+
+    @MockitoSpyBean
+    ExportAuditRecorder audit;
 
     @BeforeEach
     void setup() {
         cleanup();
         sql.update(
-                "INSERT INTO sys_user (id,username,nickname,password) VALUES"
-                        + " (?,?,?,?)",
+                "INSERT INTO sys_user (id,username,nickname,password) VALUES" + " (?,?,?,?)",
                 USER,
                 "export-fixture",
                 "模拟用户",
@@ -114,22 +146,19 @@ class PersonalDataExportIntegrationTest {
         req.setDatasetKeys(List.of("task"));
         req.setCatalogVersion(registry.version());
         assertThrows(
-                IllegalStateException.class,
-                () -> service.create(USER, req, "audit-failure-fixture-key", "token"));
+                IllegalStateException.class, () -> service.create(USER, req, "audit-failure-fixture-key", "token"));
         assertEquals(0, quota.current(USER).used());
         assertEquals(
-                0L,
-                jobs.selectCount(
-                        new LambdaQueryWrapper<ExportJobEntity>()
-                                .eq(ExportJobEntity::getUserId, USER)));
+                0L, jobs.selectCount(new LambdaQueryWrapper<ExportJobEntity>().eq(ExportJobEntity::getUserId, USER)));
     }
 
     @Test
     void 同一天完成五次之后第六次被月度额度拒绝() {
-        for (int i = 0; i < 5; i++) finish(create("monthly-key-00000" + i));
+        for (int i = 0; i < 5; i++) {
+            finish(create("monthly-key-00000" + i));
+        }
         assertEquals(0, quota.current(USER).remaining());
-        ExportException error =
-                assertThrows(ExportException.class, () -> create("monthly-key-000009"));
+        ExportException error = assertThrows(ExportException.class, () -> create("monthly-key-000009"));
         assertEquals("EXPORT_QUOTA_EXCEEDED", error.getErrorCode());
     }
 
@@ -147,24 +176,26 @@ class PersonalDataExportIntegrationTest {
 
     @Test
     void 多线程申请只保留一个活动任务且不超扣额度() throws Exception {
-        for (int i = 0; i < 4; i++) finish(create("concurrent-base-000" + i));
+        for (int i = 0; i < 4; i++) {
+            finish(create("concurrent-base-000" + i));
+        }
         try (var pool = Executors.newFixedThreadPool(8)) {
-            List<Callable<Boolean>> calls =
-                    IntStream.range(0, 8)
-                            .mapToObj(
-                                    i ->
-                                            (Callable<Boolean>)
-                                                    () -> {
-                                                        try {
-                                                            create("concurrent-race-000" + i);
-                                                            return true;
-                                                        } catch (ExportException denied) {
-                                                            return false;
-                                                        }
-                                                    })
-                            .toList();
+            List<Callable<Boolean>> calls = IntStream.range(0, 8)
+                    .mapToObj(i -> (Callable<Boolean>) () -> {
+                        try {
+                            create("concurrent-race-000" + i);
+                            return true;
+                        } catch (ExportException denied) {
+                            return false;
+                        }
+                    })
+                    .toList();
             int accepted = 0;
-            for (var result : pool.invokeAll(calls)) if (result.get()) accepted++;
+            for (var result : pool.invokeAll(calls)) {
+                if (result.get()) {
+                    accepted++;
+                }
+            }
             assertEquals(1, accepted);
             assertEquals(0, quota.current(USER).remaining());
         }
@@ -172,16 +203,17 @@ class PersonalDataExportIntegrationTest {
 
     @Test
     void 所有白名单字段均能在真实PostgreSQL读取且父表越权不泄露() throws Exception {
-        List<SqlDatasetDefinition> definitions =
-                JsonMapper.builderWithJackson2Defaults().build()
-                        .readValue(
-                                Files.readString(
-                                        Path.of("src/main/resources/export/datasets.json")),
-                                new TypeReference<>() {});
-        for (var definition : definitions)
+        List<SqlDatasetDefinition> definitions = JsonMapper.builderWithJackson2Defaults()
+                .build()
+                .readValue(
+                        Files.readString(Path.of("src/main/resources/export/datasets.json")), new TypeReference<>() {});
+        for (var definition : definitions) {
             assertDoesNotThrow(() -> datasets.read(definition, USER, null, 2), definition.key());
-        var profile =
-                definitions.stream().filter(d -> d.key().equals("user")).findFirst().orElseThrow();
+        }
+        var profile = definitions.stream()
+                .filter(d -> d.key().equals("user"))
+                .findFirst()
+                .orElseThrow();
         var row = datasets.read(profile, USER, null, 2).getFirst();
         assertFalse(row.containsKey("password"));
         assertFalse(row.containsValue("never-export-this"));
@@ -198,11 +230,17 @@ class PersonalDataExportIntegrationTest {
                   (880000000000000203,880000000000000303,?,'deleted-parent'),
                   (880000000000000204,880000000000000301,2,'foreign-step')
                 """, USER, USER, USER);
-        var task = definitions.stream().filter(d -> d.key().equals("task")).findFirst().orElseThrow();
+        var task = definitions.stream()
+                .filter(d -> d.key().equals("task"))
+                .findFirst()
+                .orElseThrow();
         var tasks = datasets.read(task, USER, null, 10);
         assertEquals(1, tasks.size());
         assertEquals("standalone", tasks.getFirst().get("title"));
-        var step = definitions.stream().filter(d -> d.key().equals("task_step")).findFirst().orElseThrow();
+        var step = definitions.stream()
+                .filter(d -> d.key().equals("task_step"))
+                .findFirst()
+                .orElseThrow();
         var rows = datasets.read(step, USER, null, 10);
         assertEquals(1, rows.size());
         assertEquals("visible", rows.getFirst().get("title"));
@@ -218,7 +256,6 @@ class PersonalDataExportIntegrationTest {
     private void finish(ExportJobEntity created) {
         var claimed = service.claim();
         assertEquals(created.getId(), claimed.getId());
-        service.finish(
-                claimed, "test/object", "test.xlsx", "application/test", 10, "test-sha", 1, "{}");
+        service.finish(claimed, "test/object", "test.xlsx", "application/test", 10, "test-sha", 1, "{}");
     }
 }

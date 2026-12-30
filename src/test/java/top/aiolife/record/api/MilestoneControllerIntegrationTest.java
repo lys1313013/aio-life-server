@@ -6,7 +6,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import top.aiolife.record.mapper.IMilestoneMapper;
 import top.aiolife.record.pojo.entity.MilestoneEntity;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * MilestoneController 集成测试

@@ -14,13 +14,15 @@ public class CurrentTokenArgumentResolver implements HandlerMethodArgumentResolv
 
     @Override
     public boolean supportsParameter(MethodParameter parameter) {
-        return parameter.hasParameterAnnotation(CurrentToken.class)
-                && parameter.getParameterType() == String.class;
+        return parameter.hasParameterAnnotation(CurrentToken.class) && parameter.getParameterType() == String.class;
     }
 
     @Override
-    public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
-                                  NativeWebRequest request, WebDataBinderFactory binderFactory) {
+    public Object resolveArgument(
+            MethodParameter parameter,
+            ModelAndViewContainer container,
+            NativeWebRequest request,
+            WebDataBinderFactory binderFactory) {
         return StpUtil.getTokenValue();
     }
 }

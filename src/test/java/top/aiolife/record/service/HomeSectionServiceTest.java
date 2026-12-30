@@ -4,8 +4,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 import top.aiolife.record.mapper.HomeSectionMapper;
 import top.aiolife.record.pojo.entity.BVideoEntity;
@@ -19,7 +19,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class HomeSectionServiceTest {
@@ -99,29 +98,43 @@ class HomeSectionServiceTest {
         row.setCurrentEpisode(3);
         row.setWatchedDurationSeconds(1200);
         row.setUrl("https://www.bilibili.com/video/BV123?p=2&t=60&foo=bar");
-        var crossEpisode = UriComponentsBuilder.fromUriString(HomeSectionService.video(row).getResumeUrl()).build();
+        var crossEpisode = UriComponentsBuilder.fromUriString(
+                        HomeSectionService.video(row).getResumeUrl())
+                .build();
         assertEquals("www.bilibili.com", crossEpisode.getHost());
         assertEquals("/video/BV123", crossEpisode.getPath());
         assertEquals(List.of("3"), crossEpisode.getQueryParams().get("p"));
         assertEquals("bar", crossEpisode.getQueryParams().getFirst("foo"));
         assertNull(crossEpisode.getQueryParams().get("t"));
         row.setUrl("https://www.bilibili.com/video/BV123?p=3&t=60");
-        var sameEpisode = UriComponentsBuilder.fromUriString(HomeSectionService.video(row).getResumeUrl()).build();
+        var sameEpisode = UriComponentsBuilder.fromUriString(
+                        HomeSectionService.video(row).getResumeUrl())
+                .build();
         assertEquals(List.of("3"), sameEpisode.getQueryParams().get("p"));
         assertEquals(List.of("60"), sameEpisode.getQueryParams().get("t"));
         row.setUrl("http://www.bilibili.com/video/BV123?p=3&t=60");
-        var secure = UriComponentsBuilder.fromUriString(HomeSectionService.video(row).getResumeUrl()).build();
+        var secure = UriComponentsBuilder.fromUriString(
+                        HomeSectionService.video(row).getResumeUrl())
+                .build();
         assertEquals("https", secure.getScheme());
         assertEquals("60", secure.getQueryParams().getFirst("t"));
         row.setUrl(null);
         row.setBvid("BV123");
-        assertEquals("https://www.bilibili.com/video/BV123?p=3", HomeSectionService.video(row).getResumeUrl());
+        assertEquals(
+                "https://www.bilibili.com/video/BV123?p=3",
+                HomeSectionService.video(row).getResumeUrl());
     }
 
     @Test
     void testVideo_拒绝伪造域名脚本地址和非法BV号() {
         var row = new BVideoEntity();
-        for (var url : List.of("javascript:alert(1)", "https://bilibili.com.attacker.invalid/video/BV123", "https://bilibili.com@attacker.invalid/video/BV123", "https://evilbilibili.com/video/BV123", "file:///tmp/video", "not a url")) {
+        for (var url : List.of(
+                "javascript:alert(1)",
+                "https://bilibili.com.attacker.invalid/video/BV123",
+                "https://bilibili.com@attacker.invalid/video/BV123",
+                "https://evilbilibili.com/video/BV123",
+                "file:///tmp/video",
+                "not a url")) {
             row.setUrl(url);
             assertNull(HomeSectionService.video(row).getResumeUrl(), url);
         }
@@ -166,14 +179,6 @@ class HomeSectionServiceTest {
         verify(dicts).listUserVisibleDictData(7L, "device_type");
     }
 
-
-
-
-
-
-
-
-
     @Test
     void testImages_摘要映射保留图片文件ID与封面状态() {
         var video = new BVideoEntity();
@@ -183,7 +188,7 @@ class HomeSectionServiceTest {
         assertEquals("READY", HomeSectionService.video(video).getCoverState());
         var device = device(today, "10");
         device.setFileId("9007199254740995");
-        assertEquals("9007199254740995", HomeSectionService.device(device, today).getFileId());
+        assertEquals(
+                "9007199254740995", HomeSectionService.device(device, today).getFileId());
     }
-
 }

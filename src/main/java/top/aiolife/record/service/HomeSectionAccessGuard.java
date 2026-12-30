@@ -9,8 +9,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
-import top.aiolife.sso.service.SecondaryLockPolicy;
 import top.aiolife.sso.service.SecondaryLockGuard;
+import top.aiolife.sso.service.SecondaryLockPolicy;
 import top.aiolife.system.service.MenuClient;
 import top.aiolife.system.service.MenuVisualService;
 
@@ -30,17 +30,23 @@ public class HomeSectionAccessGuard {
 
     /** 一批统计来源共用一次权限读取，单个来源受限不影响其他来源。 */
     public Set<String> allowedSources(long userId, Set<String> required) {
-        if (required.isEmpty()) return Set.of();
+        if (required.isEmpty()) {
+            return Set.of();
+        }
         var visible = visuals.roleMenuPaths(userId).stream()
-                .map(SecondaryLockPolicy::canonicalMenu).collect(Collectors.toCollection(HashSet::new));
+                .map(SecondaryLockPolicy::canonicalMenu)
+                .collect(Collectors.toCollection(HashSet::new));
         visible.retainAll(required);
-        if (!visible.isEmpty()) visible.removeAll(locks.blockedMenus(userId, visible, true).keySet());
+        if (!visible.isEmpty()) {
+            visible.removeAll(locks.blockedMenus(userId, visible, true).keySet());
+        }
         return visible;
     }
 
     public Set<String> accessibleMenus(long userId) {
         return Stream.of(MenuClient.WEB, MenuClient.MOBILE)
                 .flatMap(client -> visuals.get(userId, client).menus().stream())
-                .map(menu -> SecondaryLockPolicy.canonicalMenu(menu.path())).collect(Collectors.toSet());
+                .map(menu -> SecondaryLockPolicy.canonicalMenu(menu.path()))
+                .collect(Collectors.toSet());
     }
 }

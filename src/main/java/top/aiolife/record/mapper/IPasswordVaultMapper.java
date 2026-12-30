@@ -17,7 +17,7 @@ import top.aiolife.record.pojo.entity.PasswordVaultEntity;
 public interface IPasswordVaultMapper extends BaseMapper<PasswordVaultEntity> {
     /** 初始化与写入按用户串行，空库也有稳定的锁。 */
     @Select("SELECT id FROM sys_user WHERE id=#{userId} AND is_deleted=0 FOR UPDATE")
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     Long lockOwner(@Param("userId") long userId);
 
     /** 在用户锁内核对新增重试。已删除记录也不能由迟到的重试重新创建。 */

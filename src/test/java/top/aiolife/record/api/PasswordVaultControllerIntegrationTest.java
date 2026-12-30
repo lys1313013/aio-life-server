@@ -35,8 +35,8 @@ class PasswordVaultControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void 修改主密码只更新密钥封装_已有密文不变且旧封装不能重复提交() {
         String owner = "9007199254740993";
-        jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (?, 'vault-fixture', '模拟')",
-                Long.parseLong(owner));
+        jdbc.update(
+                "INSERT INTO sys_user(id,username,nickname) VALUES (?, 'vault-fixture', '模拟')", Long.parseLong(owner));
         assertNull(assertSuccessWithData(passwordVaultController.key(owner)).getWrappedKey());
         var key = new VaultKeyReq();
         key.setWrappedKey("k1." + "a".repeat(64) + "." + "b".repeat(120));
@@ -49,7 +49,8 @@ class PasswordVaultControllerIntegrationTest extends BaseIntegrationTest {
         input.setRemark("v1." + "e".repeat(56));
         assertSuccess(passwordVaultController.save(owner, input));
         assertSuccess(passwordVaultController.save(owner, input));
-        assertEquals(1, assertSuccessWithData(passwordVaultController.list(owner)).size());
+        assertEquals(
+                1, assertSuccessWithData(passwordVaultController.list(owner)).size());
         input.setTitle("同标识不同内容");
         assertThrows(ApiException.class, () -> passwordVaultController.save(owner, input));
         input.setTitle("模拟记录");
@@ -62,10 +63,13 @@ class PasswordVaultControllerIntegrationTest extends BaseIntegrationTest {
         var current = assertSuccessWithData(passwordVaultController.key(owner));
         assertEquals(owner, current.getOwnerId());
         assertEquals(key.getWrappedKey(), current.getWrappedKey());
-        assertEquals(before, assertSuccessWithData(passwordVaultController.list(owner)).getFirst());
+        assertEquals(
+                before,
+                assertSuccessWithData(passwordVaultController.list(owner)).getFirst());
         assertSuccess(passwordVaultController.delete(owner, before.getId().toString()));
         assertThrows(ApiException.class, () -> passwordVaultController.save(owner, input));
-        assertEquals(0, assertSuccessWithData(passwordVaultController.list(owner)).size());
+        assertEquals(
+                0, assertSuccessWithData(passwordVaultController.list(owner)).size());
     }
 
     @Test

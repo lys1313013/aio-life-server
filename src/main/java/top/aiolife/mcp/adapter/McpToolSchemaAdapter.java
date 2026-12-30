@@ -1,17 +1,13 @@
 package top.aiolife.mcp.adapter;
 
 import io.modelcontextprotocol.spec.McpSchema;
-import org.springframework.stereotype.Component;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import io.swagger.v3.oas.annotations.media.Schema;
-import top.aiolife.mcp.annotation.McpDescription;
-import top.aiolife.mcp.annotation.McpTool;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
@@ -30,6 +26,9 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.stereotype.Component;
+import top.aiolife.mcp.annotation.McpDescription;
+import top.aiolife.mcp.annotation.McpTool;
 
 /**
  * 依据方法参数、字段说明和校验约束构建 MCP SDK 工具定义。
@@ -51,7 +50,8 @@ public class McpToolSchemaAdapter {
         return McpSchema.Tool.builder(name, schemaMap)
                 .title(name)
                 .description(metadata.value())
-                .annotations(new McpSchema.ToolAnnotations(name, metadata.readOnly(), metadata.destructive(), false, false, null))
+                .annotations(new McpSchema.ToolAnnotations(
+                        name, metadata.readOnly(), metadata.destructive(), false, false, null))
                 .meta(Map.of())
                 .build();
     }
@@ -97,7 +97,8 @@ public class McpToolSchemaAdapter {
         }
         if (Collection.class.isAssignableFrom(rawClass)) {
             Type itemType = Object.class;
-            if (type instanceof ParameterizedType parameterizedType && parameterizedType.getActualTypeArguments().length > 0) {
+            if (type instanceof ParameterizedType parameterizedType
+                    && parameterizedType.getActualTypeArguments().length > 0) {
                 itemType = parameterizedType.getActualTypeArguments()[0];
             }
             Map<String, Object> schema = new LinkedHashMap<>();
@@ -122,26 +123,48 @@ public class McpToolSchemaAdapter {
             }
             Schema declared = field.getAnnotation(Schema.class);
             if (declared != null) {
-                if (!declared.description().isBlank() && !fieldSchema.containsKey("description")) fieldSchema.put("description", declared.description());
-                if (declared.allowableValues().length > 0) {
-                    fieldSchema.put("enum", java.util.Arrays.stream(declared.allowableValues())
-                            .map(value -> "integer".equals(fieldSchema.get("type")) ? (Object) Integer.valueOf(value) : value).toList());
+                if (!declared.description().isBlank() && !fieldSchema.containsKey("description")) {
+                    fieldSchema.put("description", declared.description());
                 }
-                if (!declared.defaultValue().isBlank() && !"##default".equals(declared.defaultValue())) fieldSchema.put("default",
-                        "integer".equals(fieldSchema.get("type")) ? Integer.valueOf(declared.defaultValue()) : declared.defaultValue());
+                if (declared.allowableValues().length > 0) {
+                    fieldSchema.put(
+                            "enum",
+                            java.util.Arrays.stream(declared.allowableValues())
+                                    .map(value -> "integer".equals(fieldSchema.get("type"))
+                                            ? (Object) Integer.valueOf(value)
+                                            : value)
+                                    .toList());
+                }
+                if (!declared.defaultValue().isBlank() && !"##default".equals(declared.defaultValue())) {
+                    fieldSchema.put(
+                            "default",
+                            "integer".equals(fieldSchema.get("type"))
+                                    ? Integer.valueOf(declared.defaultValue())
+                                    : declared.defaultValue());
+                }
             }
-            if (field.isAnnotationPresent(Min.class)) fieldSchema.put("minimum", field.getAnnotation(Min.class).value());
-            if (field.isAnnotationPresent(Max.class)) fieldSchema.put("maximum", field.getAnnotation(Max.class).value());
-            if (field.isAnnotationPresent(Pattern.class)) fieldSchema.put("pattern", field.getAnnotation(Pattern.class).regexp());
+            if (field.isAnnotationPresent(Min.class)) {
+                fieldSchema.put("minimum", field.getAnnotation(Min.class).value());
+            }
+            if (field.isAnnotationPresent(Max.class)) {
+                fieldSchema.put("maximum", field.getAnnotation(Max.class).value());
+            }
+            if (field.isAnnotationPresent(Pattern.class)) {
+                fieldSchema.put("pattern", field.getAnnotation(Pattern.class).regexp());
+            }
             if (field.isAnnotationPresent(NotBlank.class)) {
                 fieldSchema.put("minLength", 1);
                 fieldSchema.putIfAbsent("pattern", "\\S");
             }
-            if (field.getType() == LocalDate.class) fieldSchema.put("format", "date");
+            if (field.getType() == LocalDate.class) {
+                fieldSchema.put("format", "date");
+            }
             properties.put(field.getName(), fieldSchema);
-            if (!fieldSchema.containsKey("default") && (field.getType().isPrimitive()
-                    || field.isAnnotationPresent(NotNull.class) || field.isAnnotationPresent(NotBlank.class)
-                    || field.isAnnotationPresent(NotEmpty.class))) {
+            if (!fieldSchema.containsKey("default")
+                    && (field.getType().isPrimitive()
+                            || field.isAnnotationPresent(NotNull.class)
+                            || field.isAnnotationPresent(NotBlank.class)
+                            || field.isAnnotationPresent(NotEmpty.class))) {
                 required.add(field.getName());
             }
         }
@@ -173,7 +196,8 @@ public class McpToolSchemaAdapter {
         return schema;
     }
 
-    private Map<String, Object> objectSchema(Map<String, Object> properties, List<String> required, boolean additionalProperties) {
+    private Map<String, Object> objectSchema(
+            Map<String, Object> properties, List<String> required, boolean additionalProperties) {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("properties", properties);

@@ -33,28 +33,38 @@ public interface BankCardFileMapper {
         """)
     List<BankCardFileBinding> selectPrivateCovers(@Param("userId") long userId, @Param("cardId") Long cardId);
 
-    @Select("SELECT file_key AS id,biz_id,create_user FROM attachment WHERE file_key=#{fileId} AND biz_type='bank_card_face' AND user_id=#{userId} AND is_public=0 AND is_deleted=0 FOR UPDATE")
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Select(
+            "SELECT file_key AS id,biz_id,create_user FROM attachment WHERE file_key=#{fileId} AND biz_type='bank_card_face' AND user_id=#{userId} AND is_public=0 AND is_deleted=0 FOR UPDATE")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     BankCardFileBinding lockPrivateCover(@Param("fileId") String fileId, @Param("userId") long userId);
 
-    @Select("SELECT file_key AS id,biz_id,create_user FROM attachment WHERE file_key=#{fileId} AND biz_type='bank_card_template_face' AND is_deleted=0 FOR UPDATE")
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Select(
+            "SELECT file_key AS id,biz_id,create_user FROM attachment WHERE file_key=#{fileId} AND biz_type='bank_card_template_face' AND is_deleted=0 FOR UPDATE")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     BankCardFileBinding lockTemplateCover(@Param("fileId") String fileId);
 
-    @Select("SELECT COUNT(*) FROM attachment WHERE biz_type='bank_card_template_face' AND biz_id=#{templateId} AND is_deleted=0")
+    @Select(
+            "SELECT COUNT(*) FROM attachment WHERE biz_type='bank_card_template_face' AND biz_id=#{templateId} AND is_deleted=0")
     long countTemplateFiles(@Param("templateId") long templateId);
 
-    @Update("<script>UPDATE attachment SET is_deleted=1,update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE biz_type='bank_card_face' AND biz_id=#{cardId} AND user_id=#{userId} AND is_deleted=0 <if test='fileId != null'>AND file_key&lt;&gt;#{fileId}</if></script>")
-    int deletePrivateCoversExcept(@Param("userId") long userId, @Param("cardId") long cardId, @Param("fileId") String fileId);
+    @Update(
+            "<script>UPDATE attachment SET is_deleted=1,update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE biz_type='bank_card_face' AND biz_id=#{cardId} AND user_id=#{userId} AND is_deleted=0 <if test='fileId != null'>AND file_key&lt;&gt;#{fileId}</if></script>")
+    int deletePrivateCoversExcept(
+            @Param("userId") long userId, @Param("cardId") long cardId, @Param("fileId") String fileId);
 
-    @Update("UPDATE attachment SET biz_id=#{cardId},update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE file_key=#{fileId} AND user_id=#{userId} AND is_deleted=0")
+    @Update(
+            "UPDATE attachment SET biz_id=#{cardId},update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE file_key=#{fileId} AND user_id=#{userId} AND is_deleted=0")
     int bindPrivateCover(@Param("cardId") long cardId, @Param("userId") long userId, @Param("fileId") String fileId);
 
-    @Update("<script>UPDATE attachment SET is_deleted=1,update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE biz_type='bank_card_template_face' AND biz_id=#{templateId} AND is_deleted=0 <if test='fileId != null'>AND file_key&lt;&gt;#{fileId}</if></script>")
-    int deleteTemplateCoversExcept(@Param("userId") long userId, @Param("templateId") long templateId, @Param("fileId") String fileId);
+    @Update(
+            "<script>UPDATE attachment SET is_deleted=1,update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE biz_type='bank_card_template_face' AND biz_id=#{templateId} AND is_deleted=0 <if test='fileId != null'>AND file_key&lt;&gt;#{fileId}</if></script>")
+    int deleteTemplateCoversExcept(
+            @Param("userId") long userId, @Param("templateId") long templateId, @Param("fileId") String fileId);
 
-    @Update("UPDATE attachment SET biz_id=#{templateId},is_public=1,update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE file_key=#{fileId}")
-    int bindTemplateCover(@Param("templateId") long templateId, @Param("userId") long userId, @Param("fileId") String fileId);
+    @Update(
+            "UPDATE attachment SET biz_id=#{templateId},is_public=1,update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE file_key=#{fileId}")
+    int bindTemplateCover(
+            @Param("templateId") long templateId, @Param("userId") long userId, @Param("fileId") String fileId);
 
     /** 仅公开已发布且银行仍启用的模板图片，卡片回显与模板查询共用。 */
     String PUBLISHED_TEMPLATE = """

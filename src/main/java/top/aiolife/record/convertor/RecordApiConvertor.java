@@ -1,12 +1,20 @@
 package top.aiolife.record.convertor;
 
 import java.util.List;
-import org.mapstruct.*;
+import org.mapstruct.AfterMapping;
+import org.mapstruct.BeanMapping;
+import org.mapstruct.Builder;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+import org.mapstruct.ReportingPolicy;
 import org.mapstruct.factory.Mappers;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.entity.AnniversaryRecordEntity;
 import top.aiolife.record.pojo.entity.BVideoEntity;
 import top.aiolife.record.pojo.entity.DeviceEntity;
+import top.aiolife.record.pojo.entity.EventRecordEntity;
 import top.aiolife.record.pojo.entity.ExerciseRecordEntity;
 import top.aiolife.record.pojo.entity.ExpenseEntity;
 import top.aiolife.record.pojo.entity.GoalEntity;
@@ -17,14 +25,13 @@ import top.aiolife.record.pojo.entity.MbtiResultEntity;
 import top.aiolife.record.pojo.entity.MemoEntity;
 import top.aiolife.record.pojo.entity.MilestoneEntity;
 import top.aiolife.record.pojo.entity.PasswordVaultEntity;
-import top.aiolife.record.pojo.entity.EventRecordEntity;
 import top.aiolife.record.pojo.entity.SysDictDataEntity;
 import top.aiolife.record.pojo.entity.SysDictTypeEntity;
 import top.aiolife.record.pojo.entity.ThoughtEntity;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
-import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.query.DeviceQuery;
 import top.aiolife.record.pojo.query.ExerciseRecordQuery;
 import top.aiolife.record.pojo.query.MemoQuery;
@@ -38,6 +45,8 @@ import top.aiolife.record.pojo.req.BVideoProgressReq;
 import top.aiolife.record.pojo.req.BVideoUpdateReq;
 import top.aiolife.record.pojo.req.DeviceCreateReq;
 import top.aiolife.record.pojo.req.DeviceUpdateReq;
+import top.aiolife.record.pojo.req.EventRecordCreateReq;
+import top.aiolife.record.pojo.req.EventRecordUpdateReq;
 import top.aiolife.record.pojo.req.ExerciseRecordCreateReq;
 import top.aiolife.record.pojo.req.ExerciseRecordReq;
 import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
@@ -45,10 +54,6 @@ import top.aiolife.record.pojo.req.ExpenseCreateReq;
 import top.aiolife.record.pojo.req.ExpenseUpdateReq;
 import top.aiolife.record.pojo.req.GoalCreateReq;
 import top.aiolife.record.pojo.req.GoalCycleReq;
-import top.aiolife.record.pojo.vo.GoalCycleVO;
-import tools.jackson.databind.json.JsonMapper;
-import top.aiolife.statistics.pojo.req.StatisticMeasureReq;
-import top.aiolife.statistics.pojo.vo.StatisticMeasureVO;
 import top.aiolife.record.pojo.req.GoalUpdateReq;
 import top.aiolife.record.pojo.req.HonorRecordCreateReq;
 import top.aiolife.record.pojo.req.HonorRecordUpdateReq;
@@ -62,8 +67,6 @@ import top.aiolife.record.pojo.req.MovieCreateReq;
 import top.aiolife.record.pojo.req.MovieReq;
 import top.aiolife.record.pojo.req.PasswordVaultCreateReq;
 import top.aiolife.record.pojo.req.PasswordVaultUpdateReq;
-import top.aiolife.record.pojo.req.EventRecordCreateReq;
-import top.aiolife.record.pojo.req.EventRecordUpdateReq;
 import top.aiolife.record.pojo.req.ReadRecordCreateReq;
 import top.aiolife.record.pojo.req.ReadRecordReq;
 import top.aiolife.record.pojo.req.SysDictDataCreateReq;
@@ -81,17 +84,19 @@ import top.aiolife.record.pojo.req.TimeTrackerCategoryAdminUpdateReq;
 import top.aiolife.record.pojo.req.TimeTrackerCategoryCreateReq;
 import top.aiolife.record.pojo.req.TimeTrackerCategorySortReq;
 import top.aiolife.record.pojo.req.TimeTrackerCategoryUpdateReq;
-import top.aiolife.record.pojo.req.UserThirdPartyAccountCreateReq;
-import top.aiolife.record.pojo.req.UserThirdPartyAccountUpdateReq;
 import top.aiolife.record.pojo.req.UserDictDataAdminCreateReq;
 import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
 import top.aiolife.record.pojo.req.UserDictDataCreateReq;
 import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
+import top.aiolife.record.pojo.req.UserThirdPartyAccountCreateReq;
+import top.aiolife.record.pojo.req.UserThirdPartyAccountUpdateReq;
 import top.aiolife.record.pojo.vo.AnniversaryRecordVO;
 import top.aiolife.record.pojo.vo.BVideoVO;
 import top.aiolife.record.pojo.vo.DeviceVO;
+import top.aiolife.record.pojo.vo.EventRecordVO;
 import top.aiolife.record.pojo.vo.ExerciseRecordVO;
 import top.aiolife.record.pojo.vo.ExpenseVO;
+import top.aiolife.record.pojo.vo.GoalCycleVO;
 import top.aiolife.record.pojo.vo.GoalVO;
 import top.aiolife.record.pojo.vo.HonorCategoryVO;
 import top.aiolife.record.pojo.vo.HonorRecordVO;
@@ -101,7 +106,6 @@ import top.aiolife.record.pojo.vo.MemoVO;
 import top.aiolife.record.pojo.vo.MilestoneVO;
 import top.aiolife.record.pojo.vo.MovieParseVO;
 import top.aiolife.record.pojo.vo.PasswordVaultVO;
-import top.aiolife.record.pojo.vo.EventRecordVO;
 import top.aiolife.record.pojo.vo.ReadRecordParseVO;
 import top.aiolife.record.pojo.vo.RecommendNextVO;
 import top.aiolife.record.pojo.vo.SysDictDataRecordVO;
@@ -110,8 +114,10 @@ import top.aiolife.record.pojo.vo.ThoughtRecordVO;
 import top.aiolife.record.pojo.vo.TimeRecordListVO;
 import top.aiolife.record.pojo.vo.TimeRecordRecommendationVO;
 import top.aiolife.record.pojo.vo.TimeTrackerCategoryVO;
-import top.aiolife.record.pojo.vo.UserThirdPartyAccountVO;
 import top.aiolife.record.pojo.vo.UserDictDataVO;
+import top.aiolife.record.pojo.vo.UserThirdPartyAccountVO;
+import top.aiolife.statistics.pojo.req.StatisticMeasureReq;
+import top.aiolife.statistics.pojo.vo.StatisticMeasureVO;
 
 /** 接口模型与持久化模型的显式转换，响应仅暴露 VO 声明的字段。 */
 @Mapper(builder = @Builder(disableBuilder = true), unmappedTargetPolicy = ReportingPolicy.ERROR)
@@ -119,6 +125,7 @@ public interface RecordApiConvertor {
     RecordApiConvertor INSTANCE = Mappers.getMapper(RecordApiConvertor.class);
 
     MilestoneVO toMilestoneVO(MilestoneEntity entity);
+
     List<MilestoneVO> toMilestoneVOList(List<MilestoneEntity> entities);
 
     default PageResp<MilestoneVO> toMilestoneVOPage(PageResp<MilestoneEntity> page) {
@@ -126,6 +133,7 @@ public interface RecordApiConvertor {
     }
 
     DeviceVO toDeviceVO(DeviceEntity entity);
+
     List<DeviceVO> toDeviceVOList(List<DeviceEntity> entities);
 
     default PageResp<DeviceVO> toDeviceVOPage(PageResp<DeviceEntity> page) {
@@ -134,6 +142,7 @@ public interface RecordApiConvertor {
 
     @Mapping(target = "preset", expression = "java(entity.getUserId() == null || entity.getTemplateId() != null)")
     UserDictDataVO toUserDictDataVO(UserDictDataEntity entity);
+
     List<UserDictDataVO> toUserDictDataVOList(List<UserDictDataEntity> entities);
 
     default PageResp<UserDictDataVO> toUserDictDataVOPage(PageResp<UserDictDataEntity> page) {
@@ -141,6 +150,7 @@ public interface RecordApiConvertor {
     }
 
     HonorRecordVO toHonorRecordVO(HonorRecordEntity entity);
+
     List<HonorRecordVO> toHonorRecordVOList(List<HonorRecordEntity> entities);
 
     default PageResp<HonorRecordVO> toHonorRecordVOPage(PageResp<HonorRecordEntity> page) {
@@ -148,6 +158,7 @@ public interface RecordApiConvertor {
     }
 
     SysDictTypeVO toSysDictTypeVO(SysDictTypeEntity entity);
+
     List<SysDictTypeVO> toSysDictTypeVOList(List<SysDictTypeEntity> entities);
 
     default PageResp<SysDictTypeVO> toSysDictTypeVOPage(PageResp<SysDictTypeEntity> page) {
@@ -155,6 +166,7 @@ public interface RecordApiConvertor {
     }
 
     BVideoVO toBVideoVO(BVideoEntity entity);
+
     List<BVideoVO> toBVideoVOList(List<BVideoEntity> entities);
 
     default PageResp<BVideoVO> toBVideoVOPage(PageResp<BVideoEntity> page) {
@@ -165,12 +177,15 @@ public interface RecordApiConvertor {
     @Mapping(target = "deviceName", ignore = true)
     @Mapping(target = "tags", ignore = true)
     ExpenseVO toExpenseVO(ExpenseEntity entity);
+
     List<ExpenseVO> toExpenseVOList(List<ExpenseEntity> entities);
 
     IncomeVO toIncomeVO(IncomeEntity entity);
+
     List<IncomeVO> toIncomeVOList(List<IncomeEntity> entities);
 
     MbtiResultVO toMbtiResultVO(MbtiResultEntity entity);
+
     List<MbtiResultVO> toMbtiResultVOList(List<MbtiResultEntity> entities);
 
     default PageResp<MbtiResultVO> toMbtiResultVOPage(PageResp<MbtiResultEntity> page) {
@@ -178,6 +193,7 @@ public interface RecordApiConvertor {
     }
 
     PasswordVaultVO toPasswordVaultVO(PasswordVaultEntity entity);
+
     List<PasswordVaultVO> toPasswordVaultVOList(List<PasswordVaultEntity> entities);
 
     default PageResp<PasswordVaultVO> toPasswordVaultVOPage(PageResp<PasswordVaultEntity> page) {
@@ -185,6 +201,7 @@ public interface RecordApiConvertor {
     }
 
     TimeRecordListVO toTimeRecordListVO(TimeRecordEntity entity);
+
     List<TimeRecordListVO> toTimeRecordListVOList(List<TimeRecordEntity> entities);
 
     default PageResp<TimeRecordListVO> toTimeRecordListVOPage(PageResp<TimeRecordEntity> page) {
@@ -192,13 +209,16 @@ public interface RecordApiConvertor {
     }
 
     UserThirdPartyAccountVO toUserThirdPartyAccountVO(UserThirdPartyAccountEntity entity);
+
     List<UserThirdPartyAccountVO> toUserThirdPartyAccountVOList(List<UserThirdPartyAccountEntity> entities);
 
-    default PageResp<UserThirdPartyAccountVO> toUserThirdPartyAccountVOPage(PageResp<UserThirdPartyAccountEntity> page) {
+    default PageResp<UserThirdPartyAccountVO> toUserThirdPartyAccountVOPage(
+            PageResp<UserThirdPartyAccountEntity> page) {
         return page == null ? null : page.map(this::toUserThirdPartyAccountVO);
     }
 
     HonorCategoryVO toHonorCategoryVO(HonorCategoryEntity entity);
+
     List<HonorCategoryVO> toHonorCategoryVOList(List<HonorCategoryEntity> entities);
 
     default PageResp<HonorCategoryVO> toHonorCategoryVOPage(PageResp<HonorCategoryEntity> page) {
@@ -206,6 +226,7 @@ public interface RecordApiConvertor {
     }
 
     ThoughtRecordVO toThoughtRecordVO(ThoughtEntity entity);
+
     List<ThoughtRecordVO> toThoughtRecordVOList(List<ThoughtEntity> entities);
 
     default PageResp<ThoughtRecordVO> toThoughtRecordVOPage(PageResp<ThoughtEntity> page) {
@@ -213,6 +234,7 @@ public interface RecordApiConvertor {
     }
 
     SysDictDataRecordVO toSysDictDataRecordVO(SysDictDataEntity entity);
+
     List<SysDictDataRecordVO> toSysDictDataRecordVOList(List<SysDictDataEntity> entities);
 
     default PageResp<SysDictDataRecordVO> toSysDictDataRecordVOPage(PageResp<SysDictDataEntity> page) {
@@ -251,6 +273,7 @@ public interface RecordApiConvertor {
     @Mapping(target = "periodValues", ignore = true)
     @Mapping(target = "periodDays", ignore = true)
     GoalVO toGoalVO(GoalEntity entity);
+
     List<GoalVO> toGoalVOList(List<GoalEntity> entities);
 
     default PageResp<GoalVO> toGoalVOPage(PageResp<GoalEntity> page) {
@@ -260,6 +283,7 @@ public interface RecordApiConvertor {
     @Mapping(target = "isHidden", expression = "java(java.util.Objects.equals(entity.getIsDeleted(), 1))")
     @Mapping(target = "preset", expression = "java(entity.getUserId() == null)")
     TimeTrackerCategoryVO toTimeTrackerCategoryVO(TimeTrackerCategoryEntity entity);
+
     List<TimeTrackerCategoryVO> toTimeTrackerCategoryVOList(List<TimeTrackerCategoryEntity> entities);
 
     default PageResp<TimeTrackerCategoryVO> toTimeTrackerCategoryVOPage(PageResp<TimeTrackerCategoryEntity> page) {
@@ -267,6 +291,7 @@ public interface RecordApiConvertor {
     }
 
     ExerciseRecordVO toExerciseRecordVO(ExerciseRecordEntity entity);
+
     List<ExerciseRecordVO> toExerciseRecordVOList(List<ExerciseRecordEntity> entities);
 
     default PageResp<ExerciseRecordVO> toExerciseRecordVOPage(PageResp<ExerciseRecordEntity> page) {
@@ -274,6 +299,7 @@ public interface RecordApiConvertor {
     }
 
     EventRecordVO toEventRecordVO(EventRecordEntity entity);
+
     List<EventRecordVO> toEventRecordVOList(List<EventRecordEntity> entities);
 
     default PageResp<EventRecordVO> toEventRecordVOPage(PageResp<EventRecordEntity> page) {
@@ -281,6 +307,7 @@ public interface RecordApiConvertor {
     }
 
     MemoVO toMemoVO(MemoEntity entity);
+
     List<MemoVO> toMemoVOList(List<MemoEntity> entities);
 
     default PageResp<MemoVO> toMemoVOPage(PageResp<MemoEntity> page) {
@@ -288,6 +315,7 @@ public interface RecordApiConvertor {
     }
 
     AnniversaryRecordVO toAnniversaryRecordVO(AnniversaryRecordEntity entity);
+
     List<AnniversaryRecordVO> toAnniversaryRecordVOList(List<AnniversaryRecordEntity> entities);
 
     default PageResp<AnniversaryRecordVO> toAnniversaryRecordVOPage(PageResp<AnniversaryRecordEntity> page) {
@@ -398,8 +426,11 @@ public interface RecordApiConvertor {
     TimeTrackerCategoryEntity fromTimeTrackerCategoryCreateReq(TimeTrackerCategoryCreateReq request);
 
     @AfterMapping
-    default void preserveParentPresence(TimeTrackerCategoryCreateReq request, @MappingTarget TimeTrackerCategoryEntity entity) {
-        if (request.isParentIdSpecified()) entity.setParentId(request.getParentId());
+    default void preserveParentPresence(
+            TimeTrackerCategoryCreateReq request, @MappingTarget TimeTrackerCategoryEntity entity) {
+        if (request.isParentIdSpecified()) {
+            entity.setParentId(request.getParentId());
+        }
     }
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
@@ -407,8 +438,11 @@ public interface RecordApiConvertor {
     TimeTrackerCategoryEntity fromTimeTrackerCategoryUpdateReq(TimeTrackerCategoryUpdateReq request);
 
     @AfterMapping
-    default void preserveParentPresence(TimeTrackerCategoryUpdateReq request, @MappingTarget TimeTrackerCategoryEntity entity) {
-        if (request.isParentIdSpecified()) entity.setParentId(request.getParentId());
+    default void preserveParentPresence(
+            TimeTrackerCategoryUpdateReq request, @MappingTarget TimeTrackerCategoryEntity entity) {
+        if (request.isParentIdSpecified()) {
+            entity.setParentId(request.getParentId());
+        }
     }
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
@@ -419,8 +453,11 @@ public interface RecordApiConvertor {
     TimeTrackerCategoryEntity fromTimeTrackerCategoryAdminCreateReq(TimeTrackerCategoryAdminCreateReq request);
 
     @AfterMapping
-    default void preserveParentPresence(TimeTrackerCategoryAdminCreateReq request, @MappingTarget TimeTrackerCategoryEntity entity) {
-        if (request.isParentIdSpecified()) entity.setParentId(request.getParentId());
+    default void preserveParentPresence(
+            TimeTrackerCategoryAdminCreateReq request, @MappingTarget TimeTrackerCategoryEntity entity) {
+        if (request.isParentIdSpecified()) {
+            entity.setParentId(request.getParentId());
+        }
     }
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
@@ -428,8 +465,11 @@ public interface RecordApiConvertor {
     TimeTrackerCategoryEntity fromTimeTrackerCategoryAdminUpdateReq(TimeTrackerCategoryAdminUpdateReq request);
 
     @AfterMapping
-    default void preserveParentPresence(TimeTrackerCategoryAdminUpdateReq request, @MappingTarget TimeTrackerCategoryEntity entity) {
-        if (request.isParentIdSpecified()) entity.setParentId(request.getParentId());
+    default void preserveParentPresence(
+            TimeTrackerCategoryAdminUpdateReq request, @MappingTarget TimeTrackerCategoryEntity entity) {
+        if (request.isParentIdSpecified()) {
+            entity.setParentId(request.getParentId());
+        }
     }
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
@@ -467,20 +507,31 @@ public interface RecordApiConvertor {
 
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     TimeRecordReq fromTimeRecordUpdateReq(TimeRecordUpdateReq request);
+
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     ExerciseRecordReq fromTimeRecordExerciseReq(TimeRecordExerciseReq request);
+
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     @Mapping(target = "rating", ignore = true)
     MovieReq fromMovieCreateReq(MovieCreateReq request);
+
     @AfterMapping
     default void preserveRatingPresence(MovieCreateReq request, @MappingTarget MovieReq target) {
-        if (request.isRatingProvided()) target.setRating(request.getRating());
+        if (request.isRatingProvided()) {
+            target.setRating(request.getRating());
+        }
     }
+
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     ReadRecordReq fromReadRecordCreateReq(ReadRecordCreateReq request);
+
     TimeRecordRecommendationVO toTimeRecordRecommendationVO(RecommendNextVO result);
+
     TimeRecordSaveReq toTimeRecordSaveReq(TimeRecordReq request);
+
     TimeRecordExerciseReq toTimeRecordExerciseReq(ExerciseRecordReq request);
+
     MovieParseVO toMovieParseVO(MovieReq parsed);
+
     ReadRecordParseVO toReadRecordParseVO(ReadRecordReq parsed);
 }

@@ -4,14 +4,14 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.time.LocalDate;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 import top.aiolife.core.mybatis.ItemOrderSql;
 import top.aiolife.core.order.ItemOrder;
-import top.aiolife.membership.pojo.entity.MembershipRecordEntity;
 import top.aiolife.membership.pojo.dto.MembershipStatsAggregate;
+import top.aiolife.membership.pojo.entity.MembershipRecordEntity;
 
 /**
  * 会员 Mapper
@@ -53,10 +53,11 @@ public interface IMembershipMapper extends BaseMapper<MembershipRecordEntity> {
             FROM membership_record
             WHERE user_id = #{userId} AND is_deleted = 0
             """)
-    MembershipStatsAggregate aggregateStats(@Param("userId") long userId,
-                                            @Param("today") LocalDate today,
-                                            @Param("remindDate") LocalDate remindDate,
-                                            @Param("monthEnd") LocalDate monthEnd);
+    MembershipStatsAggregate aggregateStats(
+            @Param("userId") long userId,
+            @Param("today") LocalDate today,
+            @Param("remindDate") LocalDate remindDate,
+            @Param("monthEnd") LocalDate monthEnd);
 
     @Select("SELECT * FROM membership_record WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0 FOR UPDATE")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)

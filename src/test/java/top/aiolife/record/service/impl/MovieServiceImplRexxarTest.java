@@ -3,16 +3,15 @@ package top.aiolife.record.service.impl;
 import org.jsoup.Connection;
 import org.jsoup.HttpStatusException;
 import org.jsoup.Jsoup;
-import tools.jackson.databind.json.JsonMapper;
-import top.aiolife.record.util.DoubanSubjectUrl;
-import org.springframework.transaction.support.TransactionOperations;
-import top.aiolife.record.service.RecordImageService;
-
-import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.record.pojo.req.MovieReq;
 import top.aiolife.record.pojo.vo.AttachmentVO;
 import top.aiolife.record.service.IAttachmentService;
+import top.aiolife.record.service.RecordImageService;
+import top.aiolife.record.util.DoubanSubjectUrl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,10 +26,13 @@ import static org.mockito.Mockito.when;
 class MovieServiceImplRexxarTest {
 
     private final IAttachmentService fileService = mock(IAttachmentService.class);
-    private final MovieServiceImpl movieService = new MovieServiceImpl(fileService, mock(RecordImageService.class), TransactionOperations.withoutTransaction());
-    private final JsonMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
+    private final MovieServiceImpl movieService = new MovieServiceImpl(
+            fileService, mock(RecordImageService.class), TransactionOperations.withoutTransaction());
+    private final JsonMapper objectMapper =
+            JsonMapper.builderWithJackson2Defaults().build();
 
-    private static final DoubanSubjectUrl.Subject SUBJECT = DoubanSubjectUrl.parse("https://movie.douban.com/subject/1300200/");
+    private static final DoubanSubjectUrl.Subject SUBJECT =
+            DoubanSubjectUrl.parse("https://movie.douban.com/subject/1300200/");
     private static final String MOBILE = "https://m.douban.com/movie/subject/1300200/";
     private static final String RESTRICTED = "{\"msg\":\"need_permission\",\"code\":1000}";
     private static final String MISSING = "{\"msg\":\"traversal_error\",\"code\":404}";
@@ -62,8 +64,10 @@ class MovieServiceImplRexxarTest {
         var mobile = mock(Connection.class, RETURNS_SELF);
         when(mobile.get()).thenThrow(new HttpStatusException("Not Found", 404, MOBILE));
         try (var network = mockStatic(Jsoup.class)) {
-            network.when(() -> Jsoup.connect("https://m.douban.com/rexxar/api/v2/movie/1300200")).thenReturn(api);
-            network.when(() -> Jsoup.connect("https://m.douban.com/rexxar/api/v2/tv/1300200")).thenReturn(api);
+            network.when(() -> Jsoup.connect("https://m.douban.com/rexxar/api/v2/movie/1300200"))
+                    .thenReturn(api);
+            network.when(() -> Jsoup.connect("https://m.douban.com/rexxar/api/v2/tv/1300200"))
+                    .thenReturn(api);
             network.when(() -> Jsoup.connect(MOBILE)).thenReturn(mobile);
             return movieService.fetchDetails(SUBJECT);
         }
@@ -133,11 +137,10 @@ class MovieServiceImplRexxarTest {
     void prepareCover_保存阶段上传失败时不再静默忽略() {
         MovieReq result = new MovieReq();
         result.setCoverImgUrl("https://img1.doubanio.com/cover.jpg");
-        when(fileService.prepareCover(anyString(), any()))
-                .thenThrow(new IllegalStateException("MinIO unavailable"));
+        when(fileService.prepareCover(anyString(), any())).thenThrow(new IllegalStateException("MinIO unavailable"));
 
-        IllegalStateException exception = assertThrows(IllegalStateException.class,
-                () -> movieService.prepareCover(result, true));
+        IllegalStateException exception =
+                assertThrows(IllegalStateException.class, () -> movieService.prepareCover(result, true));
 
         assertEquals("封面图上传失败，请确认 MinIO 服务可用后重试", exception.getMessage());
     }

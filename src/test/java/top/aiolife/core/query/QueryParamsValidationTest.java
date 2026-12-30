@@ -18,7 +18,9 @@ import top.aiolife.core.exception.ExceptionHandle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class QueryParamsValidationTest {
 
@@ -46,8 +48,11 @@ class QueryParamsValidationTest {
     @Test
     void 默认参数校验在英文请求环境中仍返回中文() throws Exception {
         var controller = new QueryController();
-        mvc(controller).perform(get("/required").locale(Locale.US)
-                        .param("date", "2026-10-04").param("count", "0"))
+        mvc(controller)
+                .perform(get("/required")
+                        .locale(Locale.US)
+                        .param("date", "2026-10-04")
+                        .param("count", "0"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("数值必须大于 0"));
         assertEquals(0, controller.calls);
@@ -56,7 +61,8 @@ class QueryParamsValidationTest {
     @Test
     void testOptional_未标校验注解的查询保持原有绑定行为() throws Exception {
         QueryController controller = new QueryController();
-        mvc(controller).perform(get("/optional"))
+        mvc(controller)
+                .perform(get("/optional"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("optional"));
         assertEquals(1, controller.calls);
@@ -82,13 +88,14 @@ class QueryParamsValidationTest {
     public interface RequiredDate {}
 
     public record RequiredQuery(
-            @NotNull(message = "date 不能为空")
-            @JsonFormat(pattern = "yyyy-MM-dd") LocalDate date,
+            @NotNull(message = "date 不能为空") @JsonFormat(pattern = "yyyy-MM-dd")
+            LocalDate date,
+
             @Positive Integer count) {}
 
     public record GroupedQuery(
-            @NotNull(groups = RequiredDate.class, message = "分组日期不能为空")
-            @JsonFormat(pattern = "yyyy-MM-dd") LocalDate date) {}
+            @NotNull(groups = RequiredDate.class, message = "分组日期不能为空") @JsonFormat(pattern = "yyyy-MM-dd")
+            LocalDate date) {}
 
     @Hidden
     @RestController

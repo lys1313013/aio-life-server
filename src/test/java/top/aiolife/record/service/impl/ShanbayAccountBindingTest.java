@@ -8,8 +8,8 @@ import top.aiolife.record.client.ThirdPartyAccountVerificationClient;
 import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
 import top.aiolife.record.notification.NotificationCryptoService;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
-import top.aiolife.record.pojo.req.UserThirdPartyAccountVerifyReq;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountUpdateReq;
+import top.aiolife.record.pojo.req.UserThirdPartyAccountVerifyReq;
 import top.aiolife.record.service.IWereadService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,8 +27,8 @@ class ShanbayAccountBindingTest {
     private final UserThirdPartyAccountMapper mapper = mock(UserThirdPartyAccountMapper.class);
     private final ThirdPartyAccountVerificationClient verifier = mock(ThirdPartyAccountVerificationClient.class);
     private final NotificationCryptoService crypto = new NotificationCryptoService("synthetic-test-master-key");
-    private final UserThirdPartyAccountServiceImpl service = new UserThirdPartyAccountServiceImpl(
-            mock(IWereadService.class), mock(RedisUtil.class), verifier, crypto);
+    private final UserThirdPartyAccountServiceImpl service =
+            new UserThirdPartyAccountServiceImpl(mock(IWereadService.class), mock(RedisUtil.class), verifier, crypto);
 
     @BeforeEach
     void setUp() {
@@ -52,7 +52,9 @@ class ShanbayAccountBindingTest {
         var oldBinding = binding(11L, null);
         when(mapper.selectById(11L)).thenReturn(oldBinding);
         when(verifier.verify("shanbay", null, null)).thenThrow(new IllegalArgumentException("请填写扇贝 API Key"));
-        assertThrows(IllegalArgumentException.class, () -> service.updateForUser(42L, binding(11L, null), new UserThirdPartyAccountUpdateReq()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.updateForUser(42L, binding(11L, null), new UserThirdPartyAccountUpdateReq()));
         verify(mapper, never()).updateById(any(UserThirdPartyAccountEntity.class));
 
         var form = binding(11L, "fixture-key");

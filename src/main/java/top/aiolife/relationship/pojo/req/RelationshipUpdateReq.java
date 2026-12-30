@@ -12,11 +12,18 @@ import top.aiolife.core.web.UpdateFields;
 public class RelationshipUpdateReq extends UpdateFields {
     @JsonSetter(nulls = Nulls.FAIL)
     private String relationType;
+
     @JsonSetter(nulls = Nulls.FAIL)
     private String direction;
+
     private String description;
     private String tags;
 
-    public void setDescription(String value) { this.description = provided("description", value); }
-    public void setTags(String value) { this.tags = provided("tags", value); }
+    public void setDescription(String value) {
+        this.description = provided("description", value);
+    }
+
+    public void setTags(String value) {
+        this.tags = provided("tags", value);
+    }
 }

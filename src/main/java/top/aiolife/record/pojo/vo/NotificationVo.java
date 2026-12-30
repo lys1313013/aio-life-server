@@ -1,8 +1,7 @@
 package top.aiolife.record.pojo.vo;
 
-import lombok.Data;
-
 import java.time.LocalDateTime;
+import lombok.Data;
 
 /**
  * 消息通知VO

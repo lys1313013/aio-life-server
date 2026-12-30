@@ -13,10 +13,17 @@ public class VideoCoverWorker {
     private final ExternalResourceService resources;
     private final ImageImportTaskMapper tasks;
     private final VideoCoverService service;
+
     public int runBatch() {
-        int processed=0;
-        for(var source:sources.due()) { resources.fetch(source.getId()); processed++; }
-        for(var task:tasks.due()) { service.settle(task.getId()); processed++; }
+        int processed = 0;
+        for (var source : sources.due()) {
+            resources.fetch(source.getId());
+            processed++;
+        }
+        for (var task : tasks.due()) {
+            service.settle(task.getId());
+            processed++;
+        }
         return processed;
     }
 }

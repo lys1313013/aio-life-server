@@ -17,6 +17,8 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.query.QueryOrder;
@@ -27,8 +29,6 @@ import top.aiolife.record.pojo.req.MbtiResultSaveReq;
 import top.aiolife.record.pojo.vo.MbtiResultDetailVO;
 import top.aiolife.record.service.IMbtiResultService;
 import top.aiolife.system.service.IntegrationSystemConfigService;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * MBTI测试结果服务实现
@@ -39,7 +39,8 @@ import tools.jackson.databind.ObjectMapper;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class MbtiResultServiceImpl extends ServiceImpl<IMbtiResultMapper, MbtiResultEntity> implements IMbtiResultService {
+public class MbtiResultServiceImpl extends ServiceImpl<IMbtiResultMapper, MbtiResultEntity>
+        implements IMbtiResultService {
 
     private static final String OWNER_KEY = "mbti:test:owner:";
     private static final long TEST_TTL_DAYS = 7;
@@ -56,12 +57,18 @@ public class MbtiResultServiceImpl extends ServiceImpl<IMbtiResultMapper, MbtiRe
             throw new ApiException(ResponseCodeConst.COMMON_FAIL, "请管理员在系统配置中填写 MBTI API Key");
         }
 
-        var url = UriComponentsBuilder.fromUriString(settings.baseUrl()).path("/v1/new_test")
-                .queryParam("api_key", "{key}").queryParam("lang", "cn").encode()
-                .buildAndExpand(settings.apiKey()).toUri();
+        var url = UriComponentsBuilder.fromUriString(settings.baseUrl())
+                .path("/v1/new_test")
+                .queryParam("api_key", "{key}")
+                .queryParam("lang", "cn")
+                .encode()
+                .buildAndExpand(settings.apiKey())
+                .toUri();
         var response = request("创建", url);
-        if (response == null || !(response.get("data") instanceof Map<?, ?> data)
-                || !(data.get("test_id") instanceof String testId) || !validTestId(testId)
+        if (response == null
+                || !(response.get("data") instanceof Map<?, ?> data)
+                || !(data.get("test_id") instanceof String testId)
+                || !validTestId(testId)
                 || !redis.setIfAbsent(OWNER_KEY + testId, Long.toString(userId), TEST_TTL_DAYS, TimeUnit.DAYS)) {
             throw new ApiException(ResponseCodeConst.COMMON_FAIL, "创建测试失败，请稍后重试或联系管理员检查接口配置");
         }
@@ -81,9 +88,13 @@ public class MbtiResultServiceImpl extends ServiceImpl<IMbtiResultMapper, MbtiRe
             return Map.of("success", false, "message", "请管理员在系统配置中填写 MBTI API Key");
         }
 
-        var url = UriComponentsBuilder.fromUriString(settings.baseUrl()).path("/v1/check_test")
-                .queryParam("api_key", "{key}").queryParam("test_id", "{id}").encode()
-                .buildAndExpand(settings.apiKey(), testId).toUri();
+        var url = UriComponentsBuilder.fromUriString(settings.baseUrl())
+                .path("/v1/check_test")
+                .queryParam("api_key", "{key}")
+                .queryParam("test_id", "{id}")
+                .encode()
+                .buildAndExpand(settings.apiKey(), testId)
+                .toUri();
         var response = request("查询", url);
         if (response == null || !response.containsKey("data")) {
             return Map.of("success", false, "message", "查询结果失败，请稍后重试或联系管理员检查接口配置");
@@ -118,7 +129,10 @@ public class MbtiResultServiceImpl extends ServiceImpl<IMbtiResultMapper, MbtiRe
         long start = System.nanoTime();
         int status = 0;
         try {
-            var response = restClient.get().uri(url).retrieve()
+            var response = restClient
+                    .get()
+                    .uri(url)
+                    .retrieve()
                     .toEntity(new ParameterizedTypeReference<Map<String, Object>>() {});
             status = response.getStatusCode().value();
             return response.getStatusCode().is2xxSuccessful() ? response.getBody() : null;
@@ -128,7 +142,10 @@ public class MbtiResultServiceImpl extends ServiceImpl<IMbtiResultMapper, MbtiRe
         } catch (RestClientException e) {
             return null;
         } finally {
-            log.info("MBTI{} status={} durationMs={}", operation, status,
+            log.info(
+                    "MBTI{} status={} durationMs={}",
+                    operation,
+                    status,
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
         }
     }

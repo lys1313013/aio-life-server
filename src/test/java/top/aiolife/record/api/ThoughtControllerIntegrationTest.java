@@ -8,7 +8,8 @@ import top.aiolife.record.mapper.IThoughtMapper;
 import top.aiolife.record.pojo.entity.ThoughtEntity;
 import top.aiolife.record.pojo.query.ThoughtQuery;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * ThoughtController 集成测试
@@ -35,7 +36,8 @@ class ThoughtControllerIntegrationTest extends BaseIntegrationTest {
         query.setPageSize(10);
         query.setCondition(new ThoughtEntity());
 
-        var response = thoughtController.query(String.valueOf(TEST_USER_ID), ApiRequestFixtures.query(query, ThoughtQuery.class));
+        var response = thoughtController.query(
+                String.valueOf(TEST_USER_ID), ApiRequestFixtures.query(query, ThoughtQuery.class));
         assertSuccess(response);
         assertNotNull(response.getData());
         assertTrue(response.getData().getTotal() >= 1);

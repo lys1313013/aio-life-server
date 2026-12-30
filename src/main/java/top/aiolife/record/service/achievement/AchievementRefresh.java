@@ -34,7 +34,11 @@ public class AchievementRefresh {
     private final UserAchievementMapper mapper;
     private final RedisUtil redis;
     private final ExecutorService workers = new ThreadPoolExecutor(
-            0, 16, 30, TimeUnit.SECONDS, new SynchronousQueue<>(),
+            0,
+            16,
+            30,
+            TimeUnit.SECONDS,
+            new SynchronousQueue<>(),
             Thread.ofPlatform().daemon().name("achievement-sync-", 0).factory());
 
     @PreDestroy
@@ -59,7 +63,9 @@ public class AchievementRefresh {
         Map<String, Channel> result = new LinkedHashMap<>();
         for (var badge : scope.catalog()) {
             String platform = badge.platform();
-            if (result.containsKey(platform) || scope.lock(badge) != null) continue;
+            if (result.containsKey(platform) || scope.lock(badge) != null) {
+                continue;
+            }
             String account = scope.account(platform);
             if (platform == null || account != null) {
                 result.put(platform, new Channel(scope.userId(), platform, account));
@@ -80,8 +86,12 @@ public class AchievementRefresh {
         boolean refreshing = false;
         var failures = new ArrayList<String>();
         for (var channel : channels) {
-            if (statuses.get(i++) != null) refreshing = true;
-            if (statuses.get(i++) != null) failures.add(channel.label());
+            if (statuses.get(i++) != null) {
+                refreshing = true;
+            }
+            if (statuses.get(i++) != null) {
+                failures.add(channel.label());
+            }
         }
         return new Status(refreshing, failures);
     }
@@ -91,11 +101,17 @@ public class AchievementRefresh {
         var tasks = new ArrayList<CompletableFuture<Boolean>>();
         var channels = channels(scope);
         var local = channels.get(null);
-        if (local != null) tasks.add(CompletableFuture.completedFuture(local(scope, local)));
+        if (local != null) {
+            tasks.add(CompletableFuture.completedFuture(local(scope, local)));
+        }
         for (var source : sources) {
-            if (!(source instanceof ExternalAchievementSource external)) continue;
+            if (!(source instanceof ExternalAchievementSource external)) {
+                continue;
+            }
             var channel = channels.get(external.platform());
-            if (channel != null) tasks.add(remote(scope, channel, external));
+            if (channel != null) {
+                tasks.add(remote(scope, channel, external));
+            }
         }
         return CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new))
                 .thenApply(ignored -> tasks.stream().allMatch(CompletableFuture::join));
@@ -103,21 +119,31 @@ public class AchievementRefresh {
 
     private boolean local(AchievementAccess.Scope scope, Channel channel) {
         var token = UUID.randomUUID().toString();
-        if (!redis.setIfAbsent(channel.key("running"), token, 60, TimeUnit.SECONDS)) return true;
+        if (!redis.setIfAbsent(channel.key("running"), token, 60, TimeUnit.SECONDS)) {
+            return true;
+        }
         try {
             boolean success = true;
             var now = LocalDateTime.now(ScheduledJobRules.ZONE);
             var values = new LinkedHashMap<String, AchievementProgress>();
             for (var source : sources) {
-                if (source instanceof ExternalAchievementSource) continue;
+                if (source instanceof ExternalAchievementSource) {
+                    continue;
+                }
                 String menu = source.requiredMenu();
-                if (menu != null && scope.catalog().stream().noneMatch(badge ->
-                        badge.menuPaths().contains(menu) && scope.lock(badge) == null)) continue;
+                if (menu != null
+                        && scope.catalog().stream()
+                                .noneMatch(badge -> badge.menuPaths().contains(menu) && scope.lock(badge) == null)) {
+                    continue;
+                }
                 try {
                     values.putAll(source.evaluate(scope.userId(), now.toLocalDate()));
                 } catch (RuntimeException ex) {
                     success = false;
-                    log.warn("成就来源 {} 暂不可用，异常类型 {}", source.getClass().getSimpleName(), ex.getClass().getSimpleName());
+                    log.warn(
+                            "成就来源 {} 暂不可用，异常类型 {}",
+                            source.getClass().getSimpleName(),
+                            ex.getClass().getSimpleName());
                 }
             }
             save(scope, channel, values, now);
@@ -127,8 +153,8 @@ public class AchievementRefresh {
         }
     }
 
-    private CompletableFuture<Boolean> remote(AchievementAccess.Scope scope, Channel channel,
-                                              ExternalAchievementSource source) {
+    private CompletableFuture<Boolean> remote(
+            AchievementAccess.Scope scope, Channel channel, ExternalAchievementSource source) {
         String token = UUID.randomUUID().toString();
         if (redis.hasKey(channel.key("cooldown"))
                 || !redis.setIfAbsent(channel.key("running"), token, 60, TimeUnit.SECONDS)) {
@@ -141,16 +167,23 @@ public class AchievementRefresh {
                     .handle((values, error) -> {
                         try {
                             if (error != null) {
-                                log.warn("成就平台 {} 刷新失败，异常类型 {}", channel.label(), error.getClass().getSimpleName());
+                                log.warn(
+                                        "成就平台 {} 刷新失败，异常类型 {}",
+                                        channel.label(),
+                                        error.getClass().getSimpleName());
                                 return finish(channel, false);
                             }
-                            if (!channel.account().equals(accounts.keys(scope.userId()).get(channel.platform()))) {
+                            if (!channel.account()
+                                    .equals(accounts.keys(scope.userId()).get(channel.platform()))) {
                                 return true;
                             }
                             save(scope, channel, values, now);
                             return finish(channel, true);
                         } catch (RuntimeException ex) {
-                            log.warn("成就平台 {} 保存失败，异常类型 {}", channel.label(), ex.getClass().getSimpleName());
+                            log.warn(
+                                    "成就平台 {} 保存失败，异常类型 {}",
+                                    channel.label(),
+                                    ex.getClass().getSimpleName());
                             return finish(channel, false);
                         } finally {
                             redis.unlock(channel.key("running"), token);
@@ -166,8 +199,11 @@ public class AchievementRefresh {
     }
 
     private boolean finish(Channel channel, boolean success) {
-        if (success) redis.delete(channel.key("failed"));
-        else redis.set(channel.key("failed"), "1", 1, TimeUnit.DAYS);
+        if (success) {
+            redis.delete(channel.key("failed"));
+        } else {
+            redis.set(channel.key("failed"), "1", 1, TimeUnit.DAYS);
+        }
         if (channel.platform() != null) {
             redis.set(channel.key("cooldown"), "1", success ? 300 : 15, TimeUnit.SECONDS);
         }
@@ -175,13 +211,20 @@ public class AchievementRefresh {
     }
 
     /** 当前范围内有证据才写入。缺失数据不清空旧进度，授权来源交集外的结果不落库。 */
-    private void save(AchievementAccess.Scope scope, Channel channel, Map<String, AchievementProgress> values,
-                      LocalDateTime checkedAt) {
+    private void save(
+            AchievementAccess.Scope scope,
+            Channel channel,
+            Map<String, AchievementProgress> values,
+            LocalDateTime checkedAt) {
         var rows = new ArrayList<UserAchievementEntity>();
         for (var badge : scope.catalog()) {
-            if (!Objects.equals(badge.platform(), channel.platform()) || scope.lock(badge) != null) continue;
+            if (!Objects.equals(badge.platform(), channel.platform()) || scope.lock(badge) != null) {
+                continue;
+            }
             var progress = values.get(badge.code());
-            if (progress == null) continue;
+            if (progress == null) {
+                continue;
+            }
             var row = new UserAchievementEntity();
             row.setId(IdWorker.getId());
             row.setUserId(scope.userId());
@@ -196,6 +239,8 @@ public class AchievementRefresh {
             }
             rows.add(row);
         }
-        if (!rows.isEmpty()) mapper.upsertBatch(rows);
+        if (!rows.isEmpty()) {
+            mapper.upsertBatch(rows);
+        }
     }
 }

@@ -1,8 +1,7 @@
 package top.aiolife.wardrobe.pojo.vo;
 
-import lombok.Data;
-
 import java.util.List;
+import lombok.Data;
 
 /**
  * 分类 VO

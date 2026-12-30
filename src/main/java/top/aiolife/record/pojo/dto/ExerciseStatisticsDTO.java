@@ -1,9 +1,8 @@
 package top.aiolife.record.pojo.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.Data;
-
 import java.time.LocalDate;
+import lombok.Data;
 
 /**
  * 运动记录统计DTO

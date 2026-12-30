@@ -11,6 +11,7 @@ public class HouseholdItemVO {
     private String typeName;
     /** 包装日期和开封有效期取较早值。 */
     private LocalDate effectiveExpiryDate;
+
     private LocalDate replacementDate;
     private Long typeId;
     private String name;

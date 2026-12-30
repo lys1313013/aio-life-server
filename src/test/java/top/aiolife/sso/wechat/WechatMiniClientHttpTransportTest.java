@@ -1,16 +1,16 @@
 package top.aiolife.sso.wechat;
 
-import tools.jackson.databind.json.JsonMapper;
 import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
-
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import tools.jackson.databind.json.JsonMapper;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class WechatMiniClientHttpTransportTest {
     @Test
@@ -30,11 +30,24 @@ class WechatMiniClientHttpTransportTest {
         });
         server.start();
         try {
-            var body = Map.of("grant_type", "client_credential", "appid", "wx_test",
-                    "secret", "test-secret", "force_refresh", false);
-            WechatMiniClient.builder().baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).build()
-                    .post().uri("/cgi-bin/stable_token").contentType(MediaType.APPLICATION_JSON)
-                    .body(body).retrieve().toBodilessEntity();
+            var body = Map.of(
+                    "grant_type",
+                    "client_credential",
+                    "appid",
+                    "wx_test",
+                    "secret",
+                    "test-secret",
+                    "force_refresh",
+                    false);
+            WechatMiniClient.builder()
+                    .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
+                    .build()
+                    .post()
+                    .uri("/cgi-bin/stable_token")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .toBodilessEntity();
             assertNull(transferEncoding.get());
             assertEquals(String.valueOf(received.get().length), contentLength.get());
             var json = JsonMapper.builderWithJackson2Defaults().build();

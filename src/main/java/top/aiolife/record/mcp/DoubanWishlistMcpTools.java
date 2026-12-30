@@ -2,16 +2,16 @@ package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.StrUtil;
-import top.aiolife.mcp.annotation.McpTool;
 import lombok.RequiredArgsConstructor;
+import top.aiolife.mcp.annotation.McpTool;
 import top.aiolife.mcp.annotation.McpToolProvider;
 import top.aiolife.record.mcp.req.DoubanWishlistAddMcpReq;
 import top.aiolife.record.mcp.vo.DoubanWishlistAddMcpVO;
 import top.aiolife.record.pojo.entity.MovieEntity;
 import top.aiolife.record.pojo.entity.ReadRecordEntity;
+import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.pojo.req.MovieReq;
 import top.aiolife.record.pojo.req.ReadRecordReq;
-import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.IReadRecordService;
 import top.aiolife.record.util.DoubanSubjectUrl;
@@ -34,7 +34,8 @@ public class DoubanWishlistMcpTools {
             throw new IllegalArgumentException("请求参数不能为空");
         }
         DoubanSubjectUrl.Subject subject = DoubanSubjectUrl.parse(req.getUrl());
-        secondaryLockGuard.checkMenus(StpUtil.getLoginIdAsLong(),
+        secondaryLockGuard.checkMenus(
+                StpUtil.getLoginIdAsLong(),
                 subject.mediaType() == DoubanSubjectUrl.MediaType.MOVIE ? "/record/movie" : "/record/read");
         return switch (subject.mediaType()) {
             case MOVIE -> addMovie(subject);

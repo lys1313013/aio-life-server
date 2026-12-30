@@ -1,10 +1,10 @@
 package top.aiolife.record.api;
 
-import top.aiolife.config.JsonConfig;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.core.ApiRequestFixtures;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.record.mapper.IIncomeMapper;
@@ -12,7 +12,10 @@ import top.aiolife.record.pojo.entity.IncomeEntity;
 import top.aiolife.record.pojo.query.IncomeQuery;
 import top.aiolife.record.pojo.req.IncomeUpdateReq;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * IncomeController 集成测试
@@ -39,7 +42,8 @@ class IncomeControllerIntegrationTest extends BaseIntegrationTest {
         query.setPageSize(10);
         query.setCondition(new IncomeQuery());
 
-        var response = incomeController.query(String.valueOf(TEST_USER_ID), ApiRequestFixtures.query(query, IncomeQuery.class));
+        var response = incomeController.query(
+                String.valueOf(TEST_USER_ID), ApiRequestFixtures.query(query, IncomeQuery.class));
         assertSuccess(response);
         assertNotNull(response.getData());
         assertTrue(response.getData().getTotal() >= 1);

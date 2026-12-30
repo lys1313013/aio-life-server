@@ -1,6 +1,5 @@
 package top.aiolife.record.service.achievement;
 
-import tools.jackson.databind.json.JsonMapper;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -9,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.record.client.DuolingoClient;
 import top.aiolife.record.client.ShanbayOpenApiClient;
@@ -31,7 +31,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class LearningAchievementSourceTest {
-    private static final JsonMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
+    private static final JsonMapper JSON =
+            JsonMapper.builderWithJackson2Defaults().build();
 
     private static final LocalDate TODAY = LocalDate.of(2026, 1, 4);
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
@@ -44,12 +45,20 @@ class LearningAchievementSourceTest {
     private final RedisUtil redis = mock(RedisUtil.class);
     private final WereadAchievementSource books = new WereadAchievementSource(weread);
     private final DuolingoAchievementSource language = new DuolingoAchievementSource(accounts, duo, evidence);
-    private final ShanbayAchievementSource words = new ShanbayAchievementSource(accounts, shanbay, evidence, redis,
+    private final ShanbayAchievementSource words = new ShanbayAchievementSource(
+            accounts,
+            shanbay,
+            evidence,
+            redis,
             Clock.fixed(TODAY.atTime(23, 45).atZone(ZONE).toInstant(), ZONE));
 
     private UserThirdPartyAccountEntity bind(String platform) {
-        var binding = UserThirdPartyAccountEntity.builder().userId(USER).platform(platform)
-                .platformUsername("reader").accessToken("test-token").build();
+        var binding = UserThirdPartyAccountEntity.builder()
+                .userId(USER)
+                .platform(platform)
+                .platformUsername("reader")
+                .accessToken("test-token")
+                .build();
         when(accounts.getBindByUserIdAndPlatform(USER, platform)).thenReturn(binding);
         return binding;
     }
@@ -133,8 +142,17 @@ class LearningAchievementSourceTest {
         String key = AchievementAccount.key(bind("shanbay"));
         var start = TODAY.minusDays(8);
         var days = start.datesUntil(start.plusDays(7)).toList();
-        when(evidence.listDays(USER, "shanbay", key)).thenReturn(List.of(days.getFirst(), days.get(1), days.get(2),
-                days.get(3), days.get(4), days.get(5), days.get(6), TODAY, TODAY.plusDays(1)));
+        when(evidence.listDays(USER, "shanbay", key))
+                .thenReturn(List.of(
+                        days.getFirst(),
+                        days.get(1),
+                        days.get(2),
+                        days.get(3),
+                        days.get(4),
+                        days.get(5),
+                        days.get(6),
+                        TODAY,
+                        TODAY.plusDays(1)));
         var result = words.evaluate(USER, TODAY);
         verifyNoInteractions(shanbay);
         assertEquals(14, result.size());

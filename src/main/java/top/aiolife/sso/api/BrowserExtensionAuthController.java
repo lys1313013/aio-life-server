@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,9 +25,8 @@ import top.aiolife.sso.pojo.vo.BrowserExtensionSessionVO;
 @RequestMapping("/auth/browser-extension")
 @RequiredArgsConstructor
 public class BrowserExtensionAuthController {
-    public static final String[] PUBLIC_PATHS = {
-            "/auth/browser-extension/exchange", "/auth/browser-extension/refresh", "/auth/browser-extension/revoke"
-    };
+    public static final List<String> PUBLIC_PATHS = List.of(
+            "/auth/browser-extension/exchange", "/auth/browser-extension/refresh", "/auth/browser-extension/revoke");
 
     private final BrowserExtensionSessionService sessions;
 
@@ -37,9 +37,10 @@ public class BrowserExtensionAuthController {
 
     @Operation(summary = "签发浏览器插件一次性授权码")
     @PostMapping("/authorize")
-    public ApiResponse<String> authorize(@CurrentUserId long userId,
-                                         @RequestHeader("Authorization") String authorization,
-                                         @Valid @RequestBody BrowserExtensionAuthorizeReq body) {
+    public ApiResponse<String> authorize(
+            @CurrentUserId long userId,
+            @RequestHeader("Authorization") String authorization,
+            @Valid @RequestBody BrowserExtensionAuthorizeReq body) {
         return ApiResponse.success(sessions.authorize(userId, authorization, body.getCodeChallenge()));
     }
 

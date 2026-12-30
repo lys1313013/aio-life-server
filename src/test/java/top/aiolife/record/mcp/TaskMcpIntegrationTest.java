@@ -4,8 +4,8 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import top.aiolife.record.api.BaseIntegrationTest;
 import top.aiolife.core.exception.ApiException;
+import top.aiolife.record.api.BaseIntegrationTest;
 import top.aiolife.record.mapper.ITaskMapper;
 import top.aiolife.record.mcp.req.TaskListMcpReq;
 import top.aiolife.record.mcp.req.TaskSaveMcpReq;
@@ -17,13 +17,23 @@ import top.aiolife.record.pojo.req.TaskStepReq;
 import top.aiolife.record.pojo.vo.TaskVO;
 import top.aiolife.record.service.ITaskService;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TaskMcpIntegrationTest extends BaseIntegrationTest {
 
-    @Autowired private TaskMcpTools tools;
-    @Autowired private ITaskService tasks;
-    @Autowired private ITaskMapper mapper;
+    @Autowired
+    private TaskMcpTools tools;
+
+    @Autowired
+    private ITaskService tasks;
+
+    @Autowired
+    private ITaskMapper mapper;
 
     @Test
     void 项目和独立任务使用相同查询及关注入口() {
@@ -45,10 +55,14 @@ class TaskMcpIntegrationTest extends BaseIntegrationTest {
         req.setIsStarred(1);
         var updated = tools.task_update(req);
         assertEquals(1, updated.getIsStarred());
-        assertTrue(tasks.watched(TEST_USER_ID).stream().anyMatch(row -> linked.getId().equals(row.getId())));
+        assertTrue(tasks.watched(TEST_USER_ID).stream()
+                .anyMatch(row -> linked.getId().equals(row.getId())));
         var page = tools.task_list(new TaskListMcpReq());
         assertTrue(page.getItems().stream().anyMatch(row -> standalone.getId().equals(row.getId())));
-        var listed = page.getItems().stream().filter(row -> linked.getId().equals(row.getId())).findFirst().orElseThrow();
+        var listed = page.getItems().stream()
+                .filter(row -> linked.getId().equals(row.getId()))
+                .findFirst()
+                .orElseThrow();
         assertEquals(updated.getVersion(), listed.getVersion());
         assertEquals(1, listed.getIsStarred());
         assertEquals(created.getName(), listed.getProjectName());

@@ -1,7 +1,5 @@
 package top.aiolife.wardrobe.service;
 
-import static top.aiolife.support.MockMatchers.anyWrapper;
-
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.util.List;
@@ -31,6 +29,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static top.aiolife.support.MockMatchers.anyWrapper;
 
 class WardrobeCategoryServiceTest {
 
@@ -51,7 +50,8 @@ class WardrobeCategoryServiceTest {
         categories = mock(WardrobeCategoryMapper.class);
         items = mock(WardrobeItemMapper.class);
         cache = mock(WardrobeCategoryCache.class);
-        when(cache.list(anyLong(), any())).thenAnswer(call -> call.getArgument(1, Supplier.class).get());
+        when(cache.list(anyLong(), any()))
+                .thenAnswer(call -> call.getArgument(1, Supplier.class).get());
         service = new WardrobeCategoryServiceImpl(items, cache);
         ReflectionTestUtils.setField(service, "baseMapper", categories);
     }
@@ -119,8 +119,7 @@ class WardrobeCategoryServiceTest {
     void saveCategory_上级分类不存在或不可见时拒绝() {
         when(categories.selectList(anyWrapper())).thenReturn(List.of());
 
-        var error = assertThrows(IllegalArgumentException.class,
-                () -> service.saveCategory(11L, request("运动", 99L)));
+        var error = assertThrows(IllegalArgumentException.class, () -> service.saveCategory(11L, request("运动", 99L)));
 
         assertEquals("上级分类不存在或无权使用", error.getMessage());
         verify(categories, never()).insert(any(WardrobeCategoryEntity.class));
@@ -130,8 +129,7 @@ class WardrobeCategoryServiceTest {
     void saveCategory_上级分类已有父级时拒绝第三层() {
         when(categories.selectList(anyWrapper())).thenReturn(List.of(category(50L, 11L, 40L)));
 
-        var error = assertThrows(IllegalArgumentException.class,
-                () -> service.saveCategory(11L, request("运动", 50L)));
+        var error = assertThrows(IllegalArgumentException.class, () -> service.saveCategory(11L, request("运动", 50L)));
 
         assertEquals("分类最多支持两级，请选择一级分类作为上级", error.getMessage());
         verify(categories, never()).insert(any(WardrobeCategoryEntity.class));
@@ -154,8 +152,8 @@ class WardrobeCategoryServiceTest {
         when(categories.selectList(anyWrapper())).thenReturn(List.of(category(50L, 11L, null)));
         when(categories.selectCount(anyWrapper())).thenReturn(1L);
 
-        var error = assertThrows(IllegalArgumentException.class,
-                () -> service.updateCategory(11L, request(1L, "上装", 50L)));
+        var error =
+                assertThrows(IllegalArgumentException.class, () -> service.updateCategory(11L, request(1L, "上装", 50L)));
 
         assertEquals("该分类已有子分类，不能移动到其他分类下", error.getMessage());
         verify(categories, never()).update(any(WardrobeCategoryEntity.class), anyWrapper());
@@ -165,8 +163,8 @@ class WardrobeCategoryServiceTest {
     void updateCategory_不能把自身设为上级() {
         when(categories.selectById(1L)).thenReturn(category(1L, 11L, null));
 
-        var error = assertThrows(IllegalArgumentException.class,
-                () -> service.updateCategory(11L, request(1L, "上装", 1L)));
+        var error =
+                assertThrows(IllegalArgumentException.class, () -> service.updateCategory(11L, request(1L, "上装", 1L)));
 
         assertEquals("分类不能作为自己的上级", error.getMessage());
         verifyNoInteractions(items);
@@ -198,17 +196,22 @@ class WardrobeCategoryServiceTest {
 
     @Test
     void listCategories_第三层节点不再被丢弃() {
-        when(categories.selectList(anyWrapper())).thenReturn(List.of(
-                category(1L, 11L, null),
-                category(2L, 11L, 1L),
-                category(3L, 11L, 2L)));
+        when(categories.selectList(anyWrapper()))
+                .thenReturn(List.of(category(1L, 11L, null), category(2L, 11L, 1L), category(3L, 11L, 2L)));
 
         var tree = service.listCategories(11L);
 
         verify(cache).list(eq(11L), any());
         assertEquals(1, tree.size());
         assertEquals(2L, tree.getFirst().getChildren().getFirst().getId());
-        assertEquals(3L, tree.getFirst().getChildren().getFirst().getChildren().getFirst().getId());
+        assertEquals(
+                3L,
+                tree.getFirst()
+                        .getChildren()
+                        .getFirst()
+                        .getChildren()
+                        .getFirst()
+                        .getId());
     }
 
     @Test

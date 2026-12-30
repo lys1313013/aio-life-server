@@ -19,25 +19,32 @@ public class StorageObjectLock {
 
     public Lease acquire(String bucket, String key) {
         var encoder = Base64.getUrlEncoder().withoutPadding();
-        String lockKey = "aio:storage-object:" + encoder.encodeToString(bucket.getBytes(StandardCharsets.UTF_8))
-                + ":" + encoder.encodeToString(key.getBytes(StandardCharsets.UTF_8));
+        String lockKey = "aio:storage-object:" + encoder.encodeToString(bucket.getBytes(StandardCharsets.UTF_8)) + ":"
+                + encoder.encodeToString(key.getBytes(StandardCharsets.UTF_8));
         RLock lock = redisson.getLock(lockKey);
         // 不指定租期，由 watchdog 续期；忙时拒绝删除，不能绕过持锁中的上传。
-        if (!lock.tryLock()) throw new ResponseStatusException(HttpStatus.CONFLICT, "文件正在处理中，请稍后重试");
+        if (!lock.tryLock()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "文件正在处理中，请稍后重试");
+        }
         return () -> DistributedLockExecutor.unlockIfOwned(lock);
     }
 
     public void holdUntilTransactionCompletion(String bucket, String key) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.isSynchronizationActive())
+                || !TransactionSynchronizationManager.isSynchronizationActive()) {
             throw new IllegalStateException("文件上传必须在事务中执行");
+        }
         Lease lease = acquire(bucket, key);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override public void afterCompletion(int status) { lease.close(); }
+            @Override
+            public void afterCompletion(int status) {
+                lease.close();
+            }
         });
     }
 
     public interface Lease extends AutoCloseable {
-        @Override void close();
+        @Override
+        void close();
     }
 }

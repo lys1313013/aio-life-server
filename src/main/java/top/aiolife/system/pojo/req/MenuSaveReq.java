@@ -2,13 +2,12 @@ package top.aiolife.system.pojo.req;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import java.util.List;
+import java.util.Map;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
 import top.aiolife.core.web.UpdateFields;
-
-import java.util.List;
-import java.util.Map;
 
 /**
  * 系统菜单保存请求体

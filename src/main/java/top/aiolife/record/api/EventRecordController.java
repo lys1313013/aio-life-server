@@ -43,11 +43,11 @@ public class EventRecordController {
      */
     @Operation(summary = "分页查询活动记录")
     @GetMapping
-    public ApiResponse<PageResp<EventRecordVO>> queryEventRecords(@CurrentUserId String userId,
-                                                                  @RequestParam(defaultValue = "1") long page,
-                                                                  @RequestParam(defaultValue = "10") long pageSize) {
-        PageResp<EventRecordEntity> objectPageResp = eventRecords.list(
-                IdCodec.decode(userId), page, pageSize);
+    public ApiResponse<PageResp<EventRecordVO>> queryEventRecords(
+            @CurrentUserId String userId,
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "10") long pageSize) {
+        PageResp<EventRecordEntity> objectPageResp = eventRecords.list(IdCodec.decode(userId), page, pageSize);
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toEventRecordVOPage(objectPageResp));
     }
 
@@ -56,8 +56,8 @@ public class EventRecordController {
      */
     @Operation(summary = "新增活动记录")
     @PostMapping
-    public ApiResponse<EventRecordVO> createEventRecord(@CurrentUserId String userId,
-                                                        @Valid @RequestBody EventRecordCreateReq entityReq) {
+    public ApiResponse<EventRecordVO> createEventRecord(
+            @CurrentUserId String userId, @Valid @RequestBody EventRecordCreateReq entityReq) {
         EventRecordEntity entity = RecordApiConvertor.INSTANCE.fromEventRecordCreateReq(entityReq);
         entity = eventRecords.create(entity, IdCodec.decode(userId));
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toEventRecordVO(entity));
@@ -68,8 +68,8 @@ public class EventRecordController {
      */
     @Operation(summary = "更新活动记录")
     @PutMapping
-    public ApiResponse<EventRecordVO> updateEventRecord(@CurrentUserId String userId,
-                                                        @Valid @RequestBody EventRecordUpdateReq entityReq) {
+    public ApiResponse<EventRecordVO> updateEventRecord(
+            @CurrentUserId String userId, @Valid @RequestBody EventRecordUpdateReq entityReq) {
         EventRecordEntity entity = eventRecords.update(entityReq, IdCodec.decode(userId));
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toEventRecordVO(entity));
     }
@@ -79,8 +79,7 @@ public class EventRecordController {
      */
     @Operation(summary = "删除活动记录")
     @DeleteMapping("/{id}")
-    public ApiResponse<Boolean> deleteEventRecord(@CurrentUserId String userId,
-                                                  @PathVariable String id) {
+    public ApiResponse<Boolean> deleteEventRecord(@CurrentUserId String userId, @PathVariable String id) {
         boolean b = eventRecords.delete(IdCodec.decode(id), IdCodec.decode(userId));
         return ApiResponse.success(b);
     }

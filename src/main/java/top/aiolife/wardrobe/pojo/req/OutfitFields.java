@@ -28,7 +28,8 @@ public class OutfitFields extends UpdateFields {
     @JsonSetter(nulls = Nulls.FAIL)
     private String displayMode;
 
-    @Min(0) @Max(5)
+    @Min(0)
+    @Max(5)
     @JsonSetter(nulls = Nulls.FAIL)
     private Integer rating;
 

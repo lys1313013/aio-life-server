@@ -52,7 +52,11 @@ class AttachmentReadQueryIntegrationTest {
     private JdbcTemplate jdbc;
     private SqlSessionTemplate session;
 
-    @Intercepts(@Signature(type = StatementHandler.class, method = "query", args = {Statement.class, ResultHandler.class}))
+    @Intercepts(
+            @Signature(
+                    type = StatementHandler.class,
+                    method = "query",
+                    args = {Statement.class, ResultHandler.class}))
     static class Queries implements Interceptor {
         int count;
 
@@ -102,15 +106,27 @@ class AttachmentReadQueryIntegrationTest {
                     (1,1,5,52,1,1),(2,1,5,51,1,1),(3,1,5,53,1,1),(4,1,5,54,1,1);
                 """);
         var crypto = mock(BankCardCrypto.class);
-        for (int i = 1; i <= 20; i++) when(crypto.decrypt("sample-" + i, 1, i)).thenReturn("012345678901");
+        for (int i = 1; i <= 20; i++) {
+            when(crypto.decrypt("sample-" + i, 1, i)).thenReturn("012345678901");
+        }
         var cards = session.getMapper(BankCardMapper.class);
         var banks = session.getMapper(BankCardDictionaryMapper.class);
         var files = session.getMapper(BankCardFileMapper.class);
         var covers = session.getMapper(BankCardCoverTemplateMapper.class);
         var attachments = session.getMapper(IAttachmentMapper.class);
         var templates = new BankCardCoverTemplateService(covers, null, banks, cards, files, minio, attachments, null);
-        var service = new BankCardService(cards, crypto, null, banks, session.getMapper(BankCardTagMapper.class),
-                session.getMapper(BankCardTagRelMapper.class), files, attachments, null, covers, templates);
+        var service = new BankCardService(
+                cards,
+                crypto,
+                null,
+                banks,
+                session.getMapper(BankCardTagMapper.class),
+                session.getMapper(BankCardTagRelMapper.class),
+                files,
+                attachments,
+                null,
+                covers,
+                templates);
 
         queries.count = 0;
         var detail = service.detail(1, 5);
@@ -119,7 +135,9 @@ class AttachmentReadQueryIntegrationTest {
         verifyNoMoreInteractions(crypto);
         assertEquals("0123", detail.getCardNoFirst4());
         assertEquals("测试银行", detail.getBankName());
-        assertEquals(List.of("52", "51"), detail.getTags().stream().map(BankCardVO.Tag::id).toList());
+        assertEquals(
+                List.of("52", "51"),
+                detail.getTags().stream().map(BankCardVO.Tag::id).toList());
         assertEquals(0, detail.getTags().getLast().isEnabled());
         assertEquals("https://fixture.test/f/" + "a".repeat(64) + ".png", detail.getCoverTemplatePublicUrl());
 
@@ -127,7 +145,8 @@ class AttachmentReadQueryIntegrationTest {
         var list = service.list(1);
         assertEquals(5, queries.count);
         assertEquals(20, list.size());
-        assertTrue(list.stream().allMatch(card -> detail.getCoverTemplatePublicUrl().equals(card.getCoverTemplatePublicUrl())));
+        assertTrue(list.stream()
+                .allMatch(card -> detail.getCoverTemplatePublicUrl().equals(card.getCoverTemplatePublicUrl())));
         queries.count = 0;
         assertThrows(IllegalArgumentException.class, () -> service.detail(2, 5));
         assertEquals(1, queries.count);
@@ -179,7 +198,9 @@ class AttachmentReadQueryIntegrationTest {
                 """);
         rows = honors.listForUser(1);
         var ordered = rows.getFirst().getFiles();
-        assertEquals(List.of("最前", "附件20", "最后"), ordered.stream().map(AttachmentVO::getFileName).toList());
+        assertEquals(
+                List.of("最前", "附件20", "最后"),
+                ordered.stream().map(AttachmentVO::getFileName).toList());
         assertEquals(68L, ordered.getFirst().getFileSize());
         assertTrue(rows.getLast().getFiles().isEmpty());
         queries.count = 0;

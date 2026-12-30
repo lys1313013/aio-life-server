@@ -33,15 +33,21 @@ public class ScheduledJobExecutionService {
         var next = new AtomicReference<Instant>();
         boolean acquired = locks.tryRun(lockKey(expected.getId()), () -> {
             var current = jobs.require(expected.getId());
-            if (scheduled != null && (!Integer.valueOf(1).equals(current.getIsEnabled())
-                    || !Objects.equals(expected.getRevision(), current.getRevision()))) return;
+            if (scheduled != null
+                    && (!Integer.valueOf(1).equals(current.getIsEnabled())
+                            || !Objects.equals(expected.getRevision(), current.getRevision()))) {
+                return;
+            }
             if (scheduled == null || current.getCron() != null) {
                 executeLogged(current, scheduled, operator);
                 return;
             }
             // 其他实例可能已经完成本轮，锁内复核进度，不能只依赖本机定时器。
-            Instant due = current.getNextTriggerTime() == null ? scheduled
-                    : current.getNextTriggerTime().atZone(ScheduledJobRules.ZONE).toInstant();
+            Instant due = current.getNextTriggerTime() == null
+                    ? scheduled
+                    : current.getNextTriggerTime()
+                            .atZone(ScheduledJobRules.ZONE)
+                            .toInstant();
             if (due.isAfter(Instant.now())) {
                 next.set(due);
                 return;
@@ -72,7 +78,9 @@ public class ScheduledJobExecutionService {
             interruptRunning(current.getId(), new LambdaUpdateWrapper<>());
             entry.setTriggerKey(scheduled == null ? UUID.randomUUID().toString() : "AUTO:" + scheduled.toEpochMilli());
             entry.setStatus("RUNNING");
-            if (logs.insertIfAbsent(entry) == 0) return;
+            if (logs.insertIfAbsent(entry) == 0) {
+                return;
+            }
         }
         long started = System.nanoTime();
         String status = "SUCCESS";
@@ -102,15 +110,19 @@ public class ScheduledJobExecutionService {
 
     public void skipped(ScheduledJobEntity job, Instant scheduled, Long operator, String reason) {
         var entry = entry(job, scheduled, operator);
-        entry.setTriggerKey(UUID.randomUUID().toString()); entry.setStatus("SKIPPED");
-        entry.setEndTime(entry.getStartTime()); entry.setDurationMs(0L); entry.setMessage(reason);
+        entry.setTriggerKey(UUID.randomUUID().toString());
+        entry.setStatus("SKIPPED");
+        entry.setEndTime(entry.getStartTime());
+        entry.setDurationMs(0L);
+        entry.setMessage(reason);
         logs.insert(entry);
     }
 
     /** 锁服务等基础设施异常也形成可见记录；数据库自身不可用时由服务日志兜底。 */
     public void infrastructureFailed(ScheduledJobEntity job, Instant scheduled, Long operator) {
         var entry = entry(job, scheduled, operator);
-        entry.setTriggerKey(UUID.randomUUID().toString()); entry.setStatus("FAILED");
+        entry.setTriggerKey(UUID.randomUUID().toString());
+        entry.setStatus("FAILED");
         entry.setEndTime(entry.getStartTime());
         entry.setMessage("执行基础设施异常，业务结果需核查，请按日志 ID 和任务 ID 查看服务日志");
         logs.insert(entry);
@@ -122,51 +134,68 @@ public class ScheduledJobExecutionService {
      * 条件更新仅处理快照内仍为 RUNNING 的记录，保留并发写入的终态。
      */
     public void recover(List<Long> jobIds) {
-        if (jobIds.isEmpty()) return;
-        var candidates = logs.selectList(new LambdaQueryWrapper<ScheduledJobLogEntity>()
-                .select(ScheduledJobLogEntity::getJobId, ScheduledJobLogEntity::getId)
-                .in(ScheduledJobLogEntity::getJobId, jobIds)
-                .eq(ScheduledJobLogEntity::getStatus, "RUNNING"))
-                .stream().collect(Collectors.groupingBy(ScheduledJobLogEntity::getJobId,
+        if (jobIds.isEmpty()) {
+            return;
+        }
+        var candidates = logs
+                .selectList(new LambdaQueryWrapper<ScheduledJobLogEntity>()
+                        .select(ScheduledJobLogEntity::getJobId, ScheduledJobLogEntity::getId)
+                        .in(ScheduledJobLogEntity::getJobId, jobIds)
+                        .eq(ScheduledJobLogEntity::getStatus, "RUNNING"))
+                .stream()
+                .collect(Collectors.groupingBy(
+                        ScheduledJobLogEntity::getJobId,
                         Collectors.mapping(ScheduledJobLogEntity::getId, Collectors.toList())));
         candidates.forEach((id, logIds) -> {
             try {
-                if (locks.isLocked(lockKey(id))) return;
+                if (locks.isLocked(lockKey(id))) {
+                    return;
+                }
             } catch (RuntimeException unavailable) {
                 log.warn("无法确认执行锁状态，保留任务日志等待下次检查 jobId={}", id, unavailable);
                 return;
             }
-            interruptRunning(id, new LambdaUpdateWrapper<ScheduledJobLogEntity>()
-                    .in(ScheduledJobLogEntity::getId, logIds));
+            interruptRunning(
+                    id, new LambdaUpdateWrapper<ScheduledJobLogEntity>().in(ScheduledJobLogEntity::getId, logIds));
         });
     }
 
     private void interruptRunning(Long id, LambdaUpdateWrapper<ScheduledJobLogEntity> update) {
-        logs.update(null, update
-                .eq(ScheduledJobLogEntity::getJobId, id).eq(ScheduledJobLogEntity::getStatus, "RUNNING")
-                .set(ScheduledJobLogEntity::getStatus, "INTERRUPTED")
-                .set(ScheduledJobLogEntity::getMessage, "执行锁已释放但未记录完成，结果未知，请核查后再手动执行")
-                .set(ScheduledJobLogEntity::getEndTime, LocalDateTime.now(ScheduledJobRules.ZONE))
-                .set(ScheduledJobLogEntity::getUpdateTime, LocalDateTime.now(ScheduledJobRules.ZONE)));
+        logs.update(
+                null,
+                update.eq(ScheduledJobLogEntity::getJobId, id)
+                        .eq(ScheduledJobLogEntity::getStatus, "RUNNING")
+                        .set(ScheduledJobLogEntity::getStatus, "INTERRUPTED")
+                        .set(ScheduledJobLogEntity::getMessage, "执行锁已释放但未记录完成，结果未知，请核查后再手动执行")
+                        .set(ScheduledJobLogEntity::getEndTime, LocalDateTime.now(ScheduledJobRules.ZONE))
+                        .set(ScheduledJobLogEntity::getUpdateTime, LocalDateTime.now(ScheduledJobRules.ZONE)));
     }
 
     private ScheduledJobLogEntity entry(ScheduledJobEntity job, Instant scheduled, Long operator) {
         var entry = new ScheduledJobLogEntity();
-        entry.fillCreateCommonField(operator); entry.setJobId(job.getId());
+        entry.fillCreateCommonField(operator);
+        entry.setJobId(job.getId());
         entry.setTriggerType(scheduled == null ? "MANUAL" : "AUTO");
         entry.setScheduledTime(scheduled == null ? null : LocalDateTime.ofInstant(scheduled, ScheduledJobRules.ZONE));
-        entry.setStartTime(LocalDateTime.now(ScheduledJobRules.ZONE)); entry.setInstanceId(instanceId);
+        entry.setStartTime(LocalDateTime.now(ScheduledJobRules.ZONE));
+        entry.setInstanceId(instanceId);
         return entry;
     }
 
     private void finish(Long id, String status, String message, long started) {
-        logs.update(null, new LambdaUpdateWrapper<ScheduledJobLogEntity>().eq(ScheduledJobLogEntity::getId, id)
-                .eq(ScheduledJobLogEntity::getStatus, "RUNNING")
-                .set(ScheduledJobLogEntity::getStatus, status).set(ScheduledJobLogEntity::getMessage, message)
-                .set(ScheduledJobLogEntity::getEndTime, LocalDateTime.now(ScheduledJobRules.ZONE))
-                .set(ScheduledJobLogEntity::getDurationMs, (System.nanoTime() - started) / 1_000_000)
-                .set(ScheduledJobLogEntity::getUpdateTime, LocalDateTime.now(ScheduledJobRules.ZONE)));
+        logs.update(
+                null,
+                new LambdaUpdateWrapper<ScheduledJobLogEntity>()
+                        .eq(ScheduledJobLogEntity::getId, id)
+                        .eq(ScheduledJobLogEntity::getStatus, "RUNNING")
+                        .set(ScheduledJobLogEntity::getStatus, status)
+                        .set(ScheduledJobLogEntity::getMessage, message)
+                        .set(ScheduledJobLogEntity::getEndTime, LocalDateTime.now(ScheduledJobRules.ZONE))
+                        .set(ScheduledJobLogEntity::getDurationMs, (System.nanoTime() - started) / 1_000_000)
+                        .set(ScheduledJobLogEntity::getUpdateTime, LocalDateTime.now(ScheduledJobRules.ZONE)));
     }
 
-    private String lockKey(Long id) { return "scheduled-job:execution:" + id; }
+    private String lockKey(Long id) {
+        return "scheduled-job:execution:" + id;
+    }
 }

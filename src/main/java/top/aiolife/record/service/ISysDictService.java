@@ -1,14 +1,13 @@
 package top.aiolife.record.service;
 
+import java.util.List;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.entity.SysDictDataEntity;
 import top.aiolife.record.pojo.entity.SysDictTypeEntity;
-import top.aiolife.record.pojo.query.SysDictTypeQuery;
 import top.aiolife.record.pojo.query.SysDictTypeFilterQuery;
+import top.aiolife.record.pojo.query.SysDictTypeQuery;
 import top.aiolife.record.pojo.req.SysDictDataUpdateReq;
 import top.aiolife.record.pojo.req.SysDictTypeUpdateReq;
-
-import java.util.List;
 
 /**
  * 系统字典服务接口。
@@ -41,6 +40,5 @@ public interface ISysDictService {
 
     boolean deleteSysDictType(long id, long userId);
 
-    record DictTypeDetail(SysDictTypeEntity type, List<SysDictDataEntity> data) {
-    }
+    record DictTypeDetail(SysDictTypeEntity type, List<SysDictDataEntity> data) {}
 }

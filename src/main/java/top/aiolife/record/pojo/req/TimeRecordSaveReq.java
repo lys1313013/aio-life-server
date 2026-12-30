@@ -2,15 +2,15 @@ package top.aiolife.record.pojo.req;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import top.aiolife.mcp.annotation.McpDescription;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.Data;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.NotNull;
-import io.swagger.v3.oas.annotations.media.Schema;
+import top.aiolife.mcp.annotation.McpDescription;
 
 /**
  * 新增时迹。分钟采用闭区间，结束不得早于开始；时长由服务端计算。
@@ -40,14 +40,16 @@ public class TimeRecordSaveReq {
      */
     @McpDescription("开始分钟（从 0:00 开始的分钟数，0–1439，包含该分钟）")
     @NotNull
-    @Min(0) @Max(1439)
+    @Min(0)
+    @Max(1439)
     private Integer startMinute;
     /**
      * 结束分钟（当天 0:00 起的分钟数，0–1439，包含该分钟）
      */
     @McpDescription("结束分钟（从 0:00 开始的分钟数，0–1439，包含该分钟）")
     @NotNull
-    @Min(0) @Max(1439)
+    @Min(0)
+    @Max(1439)
     private Integer endMinute;
     /**
      * 标题

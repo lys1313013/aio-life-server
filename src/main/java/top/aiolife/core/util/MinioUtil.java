@@ -1,6 +1,16 @@
 package top.aiolife.core.util;
 
-import io.minio.*;
+import io.minio.BucketExistsArgs;
+import io.minio.CopyObjectArgs;
+import io.minio.CopySource;
+import io.minio.GetObjectArgs;
+import io.minio.MakeBucketArgs;
+import io.minio.MinioClient;
+import io.minio.PutObjectArgs;
+import io.minio.RemoveObjectArgs;
+import io.minio.StatObjectArgs;
+import java.io.InputStream;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -8,9 +18,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 import top.aiolife.config.MinioConfig;
 import top.aiolife.core.id.AttachmentKey;
-
-import java.io.InputStream;
-import java.util.UUID;
 
 /**
  * MinIO 工具类
@@ -36,7 +43,9 @@ public class MinioUtil {
 
     /** 仅为业务已确认公开的图片生成地址；实际读取还会校验绑定与真实图片格式。 */
     public String getPublicImageUrl(String fileId, String contentType) {
-        if (fileId == null || !fileId.matches("[a-f0-9]{64}")) return null;
+        if (fileId == null || !fileId.matches("[a-f0-9]{64}")) {
+            return null;
+        }
         String extension = switch (contentType == null ? "" : contentType) {
             case "image/png" -> "png";
             case "image/jpeg" -> "jpg";
@@ -45,8 +54,7 @@ public class MinioUtil {
             case "image/bmp" -> "bmp";
             default -> null;
         };
-        return extension == null ? null : serveBaseUrl.replaceAll("/+$", "")
-                + "/f/" + fileId + "." + extension;
+        return extension == null ? null : serveBaseUrl.replaceAll("/+$", "") + "/f/" + fileId + "." + extension;
     }
 
     /**
@@ -61,39 +69,30 @@ public class MinioUtil {
         ensureBucketExists(bucketName);
 
         try (InputStream inputStream = file.getInputStream()) {
-            minioClient.putObject(
-                    PutObjectArgs.builder()
-                            .bucket(bucketName)
-                            .object(objectName)
-                            .stream(inputStream, file.getSize(), -1)
-                            .contentType(file.getContentType())
-                            .build()
-            );
+            minioClient.putObject(PutObjectArgs.builder().bucket(bucketName).object(objectName).stream(
+                            inputStream, file.getSize(), -1)
+                    .contentType(file.getContentType())
+                    .build());
 
             return objectName;
         }
     }
 
-    public void putObject(String bucketName, String objectName, InputStream inputStream, long size, String contentType) throws Exception {
+    public void putObject(String bucketName, String objectName, InputStream inputStream, long size, String contentType)
+            throws Exception {
         ensureBucketExists(bucketName);
         minioClient.putObject(
-                PutObjectArgs.builder()
-                        .bucket(bucketName)
-                        .object(objectName)
-                        .stream(inputStream, size, -1)
+                PutObjectArgs.builder().bucket(bucketName).object(objectName).stream(inputStream, size, -1)
                         .contentType(contentType)
-                        .build()
-        );
+                        .build());
     }
 
     public boolean objectExists(String bucketName, String objectName) {
         try {
-            minioClient.statObject(
-                    StatObjectArgs.builder()
-                            .bucket(bucketName)
-                            .object(objectName)
-                            .build()
-            );
+            minioClient.statObject(StatObjectArgs.builder()
+                    .bucket(bucketName)
+                    .object(objectName)
+                    .build());
             return true;
         } catch (Exception e) {
             return false;
@@ -108,16 +107,17 @@ public class MinioUtil {
      */
     public InputStream getFile(String bucketName, String objectName) throws Exception {
         return minioClient.getObject(
-                GetObjectArgs.builder()
-                        .bucket(bucketName)
-                        .object(objectName)
-                        .build()
-        );
+                GetObjectArgs.builder().bucket(bucketName).object(objectName).build());
     }
 
     /** 读取由服务端上传入口确认并写入的对象类型。 */
     public String getContentType(String bucketName, String objectName) throws Exception {
-        return minioClient.statObject(StatObjectArgs.builder().bucket(bucketName).object(objectName).build()).contentType();
+        return minioClient
+                .statObject(StatObjectArgs.builder()
+                        .bucket(bucketName)
+                        .object(objectName)
+                        .build())
+                .contentType();
     }
 
     /**
@@ -137,11 +137,7 @@ public class MinioUtil {
      */
     public void removeObject(String bucketName, String objectName) throws Exception {
         minioClient.removeObject(
-                RemoveObjectArgs.builder()
-                        .bucket(bucketName)
-                        .object(objectName)
-                        .build()
-        );
+                RemoveObjectArgs.builder().bucket(bucketName).object(objectName).build());
     }
 
     /**
@@ -151,15 +147,17 @@ public class MinioUtil {
      * @param targetBucket 目标桶名
      * @param targetObject 目标对象名
      */
-    public void copyObject(String sourceBucket, String sourceObject, String targetBucket, String targetObject) throws Exception {
+    public void copyObject(String sourceBucket, String sourceObject, String targetBucket, String targetObject)
+            throws Exception {
         ensureBucketExists(targetBucket);
-        minioClient.copyObject(
-                CopyObjectArgs.builder()
-                        .source(CopySource.builder().bucket(sourceBucket).object(sourceObject).build())
-                        .bucket(targetBucket)
-                        .object(targetObject)
-                        .build()
-        );
+        minioClient.copyObject(CopyObjectArgs.builder()
+                .source(CopySource.builder()
+                        .bucket(sourceBucket)
+                        .object(sourceObject)
+                        .build())
+                .bucket(targetBucket)
+                .object(targetObject)
+                .build());
     }
 
     /**
@@ -168,17 +166,10 @@ public class MinioUtil {
      */
     private void ensureBucketExists(String bucketName) throws Exception {
         boolean exists = minioClient.bucketExists(
-                BucketExistsArgs.builder()
-                        .bucket(bucketName)
-                        .build()
-        );
+                BucketExistsArgs.builder().bucket(bucketName).build());
 
         if (!exists) {
-            minioClient.makeBucket(
-                    MakeBucketArgs.builder()
-                            .bucket(bucketName)
-                            .build()
-            );
+            minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
             log.info("创建 MinIO 桶: {}", bucketName);
         }
     }

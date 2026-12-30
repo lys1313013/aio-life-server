@@ -43,8 +43,8 @@ public class TimeTrackerCategoryAdminController {
     @Operation(summary = "管理员查询全部时迹分类")
     @GetMapping("/admin/list")
     public ApiResponse<List<TimeTrackerCategoryVO>> adminList() {
-        return ApiResponse.success(RecordApiConvertor.INSTANCE.toTimeTrackerCategoryVOList(
-                categoryService.listAllCategories()));
+        return ApiResponse.success(
+                RecordApiConvertor.INSTANCE.toTimeTrackerCategoryVOList(categoryService.listAllCategories()));
     }
 
     @Operation(summary = "管理员新增公共时迹分类")
@@ -59,13 +59,14 @@ public class TimeTrackerCategoryAdminController {
     @PutMapping("/admin/order")
     public ApiResponse<List<TimeTrackerCategoryOrderVO>> adminMove(
             @Valid @RequestBody TimeTrackerCategoryAdminMoveReq request) {
-        return ApiResponse.success(categoryService.adminMoveCategory(request.id(), request.targetId(), request.after()));
+        return ApiResponse.success(
+                categoryService.adminMoveCategory(request.id(), request.targetId(), request.after()));
     }
 
     @Operation(summary = "管理员更新公共时迹分类")
     @PutMapping("/admin/{id}")
-    public ApiResponse<Boolean> adminUpdate(@PathVariable String id,
-                                            @Valid @RequestBody TimeTrackerCategoryAdminUpdateReq entityReq) {
+    public ApiResponse<Boolean> adminUpdate(
+            @PathVariable String id, @Valid @RequestBody TimeTrackerCategoryAdminUpdateReq entityReq) {
         TimeTrackerCategoryEntity entity = RecordApiConvertor.INSTANCE.fromTimeTrackerCategoryAdminUpdateReq(entityReq);
         categoryService.adminUpdateCategory(IdCodec.decode(id), entity, entityReq);
         return ApiResponse.success(true);

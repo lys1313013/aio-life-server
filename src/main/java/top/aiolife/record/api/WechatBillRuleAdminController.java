@@ -45,16 +45,17 @@ public class WechatBillRuleAdminController {
 
     @Operation(summary = "新增微信账单分类规则")
     @PostMapping
-    public ApiResponse<WechatBillRuleVO> create(@Valid @RequestBody WechatBillRuleSaveReq request,
-                                                @CurrentUserId String userId) {
+    public ApiResponse<WechatBillRuleVO> create(
+            @Valid @RequestBody WechatBillRuleSaveReq request, @CurrentUserId String userId) {
         return ApiResponse.success(service.save(null, request, IdCodec.decode(userId)));
     }
 
     @Operation(summary = "修改微信账单分类规则")
     @PutMapping("/{id}")
-    public ApiResponse<WechatBillRuleVO> update(@PathVariable String id,
-                                                @Valid @RequestBody WechatBillRuleUpdateReq request,
-                                                @CurrentUserId String userId) {
+    public ApiResponse<WechatBillRuleVO> update(
+            @PathVariable String id,
+            @Valid @RequestBody WechatBillRuleUpdateReq request,
+            @CurrentUserId String userId) {
         return ApiResponse.success(service.update(IdCodec.decode(id), request, IdCodec.decode(userId)));
     }
 

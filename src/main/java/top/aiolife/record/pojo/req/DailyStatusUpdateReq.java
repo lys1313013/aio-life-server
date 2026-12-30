@@ -11,9 +11,15 @@ public class DailyStatusUpdateReq extends UpdateFields {
     @JsonSetter(nulls = Nulls.FAIL)
     @Size(max = 100)
     private String statusText;
+
     @Size(max = 64)
     private String stickerKey;
 
-    public void setStatusText(String value) { statusText = provided("statusText", value); }
-    public void setStickerKey(String value) { stickerKey = provided("stickerKey", value); }
+    public void setStatusText(String value) {
+        statusText = provided("statusText", value);
+    }
+
+    public void setStickerKey(String value) {
+        stickerKey = provided("stickerKey", value);
+    }
 }

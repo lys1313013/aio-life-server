@@ -1,8 +1,7 @@
 package top.aiolife.record.pojo.vo;
 
-import lombok.Data;
-
 import java.math.BigDecimal;
+import lombok.Data;
 
 @Data
 public class IncStaByYearVO {

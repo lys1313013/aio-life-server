@@ -15,5 +15,6 @@ public class WardrobeOutfitItemEntity extends BaseEntity {
     private Integer sortOrder;
     /** JSONB 由服务端序列化已校验的排版属性。 */
     private String flatLayout;
+
     private String wearLayout;
 }

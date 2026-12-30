@@ -1,15 +1,12 @@
 package top.aiolife.export;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mock;
-
-import top.aiolife.config.JsonConfig;
 import java.nio.file.Path;
 import java.util.List;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.export.config.ExportProperties;
 import top.aiolife.export.dataset.ExportDatasetRegistry;
 import top.aiolife.export.mapper.ExportDatasetMapper;
@@ -22,6 +19,11 @@ import top.aiolife.export.writer.ExcelExportWriter;
 import top.aiolife.export.writer.ExportPoiTemporaryFiles;
 import top.aiolife.support.AttachmentDatabaseFixture;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.mock;
+
 class ExportMergedDataIntegrationTest extends AttachmentDatabaseFixture {
     @Test
     void testExport_合并关联列不重复主记录且只读取本人有效数据(@TempDir Path directory) {
@@ -32,8 +34,9 @@ class ExportMergedDataIntegrationTest extends AttachmentDatabaseFixture {
     }
 
     private void verifyWorkbook(Path directory) throws Exception {
-        if (!session.getConfiguration().hasMapper(ExportDatasetMapper.class))
+        if (!session.getConfiguration().hasMapper(ExportDatasetMapper.class)) {
             session.getConfiguration().addMapper(ExportDatasetMapper.class);
+        }
         jdbc.execute("""
                 TRUNCATE time_tracker_category, time_record, honor_category, honor_record, wardrobe_category,
                          wardrobe_item, wardrobe_outfit, wardrobe_outfit_item, bank_card, bank_card_tag_rel, user_dict_data, device, device_expense,
@@ -97,8 +100,15 @@ class ExportMergedDataIntegrationTest extends AttachmentDatabaseFixture {
         job.setId(123L);
         job.setUserId(42L);
         job.setScopeJson(scope.encode(registry.resolve(List.of(
-                "time_record", "honor_record", "wardrobe_item", "wardrobe_outfit", "bank_card", "device",
-                "income", "expense", "exercise_record"))));
+                "time_record",
+                "honor_record",
+                "wardrobe_item",
+                "wardrobe_outfit",
+                "bank_card",
+                "device",
+                "income",
+                "expense",
+                "exercise_record"))));
         var snapshots = new ExportSnapshotService(scope, mock(ExportJobService.class), properties, json);
         var writer = new ExcelExportWriter(json, properties, scope, new ExportPoiTemporaryFiles());
         try (var workspace = new ExportWorkspace(properties)) {
@@ -139,9 +149,11 @@ class ExportMergedDataIntegrationTest extends AttachmentDatabaseFixture {
     }
 
     private String cell(Sheet sheet, int row, String key) {
-        for (var header : sheet.getRow(0))
-            if (header.getStringCellValue().endsWith("[" + key + "]"))
+        for (var header : sheet.getRow(0)) {
+            if (header.getStringCellValue().endsWith("[" + key + "]")) {
                 return sheet.getRow(row).getCell(header.getColumnIndex()).getStringCellValue();
+            }
+        }
         throw new AssertionError("缺少导出列 " + key);
     }
 }

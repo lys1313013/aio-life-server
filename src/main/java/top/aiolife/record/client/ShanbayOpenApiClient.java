@@ -1,5 +1,8 @@
 package top.aiolife.record.client;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -9,10 +12,6 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
-
-import java.net.http.HttpClient;
-import java.time.Duration;
-import java.util.Optional;
 import tools.jackson.databind.JsonNode;
 
 /** 扇贝官方 OpenAPI，仅使用用户授权的 API Key。 */
@@ -33,7 +32,9 @@ public class ShanbayOpenApiClient {
 
     private static RestClient.Builder clientBuilder() {
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER).build());
+                .connectTimeout(Duration.ofSeconds(3))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build());
         factory.setReadTimeout(Duration.ofSeconds(5));
         return RestClient.builder().requestFactory(factory);
     }
@@ -52,25 +53,30 @@ public class ShanbayOpenApiClient {
 
     /** 空值表示用户还未设置当前词书。 */
     public Optional<String> currentBookId(String apiKey) {
-        return get(apiKey, HttpStatus.NOT_FOUND, "/wordsapp/user_material_books/current").map(book -> {
-            String bookId = book.path("materialbook_id").stringValue(null);
-            if (bookId == null || !bookId.matches("[a-z]+")) {
-                throw new IllegalStateException("扇贝词书信息异常，请稍后重试");
-            }
-            return bookId;
-        });
+        return get(apiKey, HttpStatus.NOT_FOUND, "/wordsapp/user_material_books/current")
+                .map(book -> {
+                    String bookId = book.path("materialbook_id").stringValue(null);
+                    if (bookId == null || !bookId.matches("[a-z]+")) {
+                        throw new IllegalStateException("扇贝词书信息异常，请稍后重试");
+                    }
+                    return bookId;
+                });
     }
 
     /** 当天首次查询可能生成学习任务，生成期间返回 412。 */
     public Optional<LearningProgress> todayProgress(String apiKey, String bookId) {
-        return get(apiKey, HttpStatus.PRECONDITION_FAILED,
-                "/wordsapp/user_material_books/{bookId}/learning/statuses", bookId).map(progress -> {
-            var finished = progress.path("is_finished");
-            if (!finished.isBoolean()) {
-                throw new IllegalStateException("扇贝学习进度异常，请稍后重试");
-            }
-            return new LearningProgress(count(progress, "learning_time"), finished.booleanValue());
-        });
+        return get(
+                        apiKey,
+                        HttpStatus.PRECONDITION_FAILED,
+                        "/wordsapp/user_material_books/{bookId}/learning/statuses",
+                        bookId)
+                .map(progress -> {
+                    var finished = progress.path("is_finished");
+                    if (!finished.isBoolean()) {
+                        throw new IllegalStateException("扇贝学习进度异常，请稍后重试");
+                    }
+                    return new LearningProgress(count(progress, "learning_time"), finished.booleanValue());
+                });
     }
 
     private Optional<JsonNode> get(String apiKey, HttpStatus emptyStatus, String path, Object... variables) {
@@ -81,9 +87,12 @@ public class ShanbayOpenApiClient {
             throw new IllegalArgumentException("扇贝 API Key 格式无效");
         }
         try {
-            var result = client.get().uri(path, variables).accept(MediaType.APPLICATION_JSON)
+            var result = client.get()
+                    .uri(path, variables)
+                    .accept(MediaType.APPLICATION_JSON)
                     .headers(headers -> headers.setBearerAuth(apiKey))
-                    .retrieve().body(JsonNode.class);
+                    .retrieve()
+                    .body(JsonNode.class);
             if (result == null || !result.isObject()) {
                 throw unavailable();
             }

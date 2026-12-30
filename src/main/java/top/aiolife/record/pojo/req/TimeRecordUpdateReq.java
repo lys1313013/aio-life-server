@@ -1,21 +1,21 @@
 package top.aiolife.record.pojo.req;
 
-import top.aiolife.core.web.UpdateFields;
-import com.fasterxml.jackson.annotation.JsonSetter;
-import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import top.aiolife.mcp.annotation.McpDescription;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.NotNull;
-import io.swagger.v3.oas.annotations.media.Schema;
+import top.aiolife.core.web.UpdateFields;
+import top.aiolife.mcp.annotation.McpDescription;
 
 /**
  * 更新时迹。未提交的起止分钟保留原值；合并后结束不得早于开始，时长由服务端计算。
@@ -47,14 +47,16 @@ public class TimeRecordUpdateReq extends UpdateFields {
      * 开始分钟（当天 0:00 起的分钟数，0–1439，包含该分钟）
      */
     @McpDescription("开始分钟（从 0:00 开始的分钟数，0–1439，包含该分钟）")
-    @Min(0) @Max(1439)
+    @Min(0)
+    @Max(1439)
     @JsonSetter(nulls = Nulls.FAIL)
     private Integer startMinute;
     /**
      * 结束分钟（当天 0:00 起的分钟数，0–1439，包含该分钟）
      */
     @McpDescription("结束分钟（从 0:00 开始的分钟数，0–1439，包含该分钟）")
-    @Min(0) @Max(1439)
+    @Min(0)
+    @Max(1439)
     @JsonSetter(nulls = Nulls.FAIL)
     private Integer endMinute;
     /**
@@ -89,10 +91,27 @@ public class TimeRecordUpdateReq extends UpdateFields {
     @Valid
     List<@NotNull TimeRecordExerciseReq> exercises;
 
-    public void setCategoryId(String value) { this.categoryId = provided("categoryId", value); }
-    public void setTitle(String value) { this.title = provided("title", value); }
-    public void setDescription(String value) { this.description = provided("description", value); }
-    public void setRelateType(Integer value) { this.relateType = provided("relateType", value); }
-    public void setRelateId(Long value) { this.relateId = provided("relateId", value); }
-    public void setExercises(List<TimeRecordExerciseReq> value) { this.exercises = provided("exercises", value); }
+    public void setCategoryId(String value) {
+        this.categoryId = provided("categoryId", value);
+    }
+
+    public void setTitle(String value) {
+        this.title = provided("title", value);
+    }
+
+    public void setDescription(String value) {
+        this.description = provided("description", value);
+    }
+
+    public void setRelateType(Integer value) {
+        this.relateType = provided("relateType", value);
+    }
+
+    public void setRelateId(Long value) {
+        this.relateId = provided("relateId", value);
+    }
+
+    public void setExercises(List<TimeRecordExerciseReq> value) {
+        this.exercises = provided("exercises", value);
+    }
 }

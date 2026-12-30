@@ -16,8 +16,8 @@ import top.aiolife.record.api.MbtiController;
 import top.aiolife.record.config.ThirdPartyRestClientConfig;
 import top.aiolife.record.pojo.entity.MbtiResultEntity;
 import top.aiolife.record.pojo.req.MbtiResultSaveReq;
-import top.aiolife.system.service.IntegrationSystemConfigService.MbtiSnapshot;
 import top.aiolife.system.service.IntegrationSystemConfigService;
+import top.aiolife.system.service.IntegrationSystemConfigService.MbtiSnapshot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -36,11 +36,13 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class MbtiRuntimeConfigTest {
-    private static final JsonMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
+    private static final JsonMapper JSON =
+            JsonMapper.builderWithJackson2Defaults().build();
 
     private final RedisUtil redis = mock(RedisUtil.class);
 
-    @Test void testCall_下一次请求使用新地址密钥且清除后停止调用() {
+    @Test
+    void testCall_下一次请求使用新地址密钥且清除后停止调用() {
         var config = mock(IntegrationSystemConfigService.class);
         var http = ThirdPartyRestClientConfig.builder();
         var server = MockRestServiceServer.bindTo(http).build();
@@ -48,11 +50,14 @@ class MbtiRuntimeConfigTest {
         when(config.mbti()).thenReturn(new MbtiSnapshot("first-key", "https://first.example.com"));
         server.expect(requestTo("https://first.example.com/v1/new_test?api_key=first-key&lang=cn"))
                 .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess("{\"data\":{\"test_id\":\"test&id\",\"test_url\":\"https://test.example.com\"}}", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(
+                        "{\"data\":{\"test_id\":\"test&id\",\"test_url\":\"https://test.example.com\"}}",
+                        MediaType.APPLICATION_JSON));
         server.expect(requestTo("https://second.example.com/v1/check_test?api_key=second%26key&test_id=test%26id"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("{\"data\":{\"prediction\":\"INTJ\"}}", MediaType.APPLICATION_JSON));
-        when(redis.setIfAbsent("mbti:test:owner:test&id", "1", 7, TimeUnit.DAYS)).thenReturn(true);
+        when(redis.setIfAbsent("mbti:test:owner:test&id", "1", 7, TimeUnit.DAYS))
+                .thenReturn(true);
         when(redis.get("mbti:test:owner:test&id")).thenReturn("1");
         var controller = new MbtiController(service);
         assertEquals("test&id", controller.createTest("1").getData().get("testId"));
@@ -65,32 +70,38 @@ class MbtiRuntimeConfigTest {
         server.verify();
     }
 
-    @Test void testError_上游错误不泄露携带密钥的请求地址() {
+    @Test
+    void testError_上游错误不泄露携带密钥的请求地址() {
         var config = mock(IntegrationSystemConfigService.class);
         when(config.mbti()).thenReturn(new MbtiSnapshot("synthetic-secret", "https://api.example.com"));
         var http = ThirdPartyRestClientConfig.builder();
         var server = MockRestServiceServer.bindTo(http).build();
-        server.expect(anything()).andRespond(request -> { throw new IOException(request.getURI().toString()); });
-        var error = assertThrows(ApiException.class, () ->
-                new MbtiResultServiceImpl(http.build(), config, JSON, redis).createTest(1));
+        server.expect(anything()).andRespond(request -> {
+            throw new IOException(request.getURI().toString());
+        });
+        var error = assertThrows(
+                ApiException.class, () -> new MbtiResultServiceImpl(http.build(), config, JSON, redis).createTest(1));
         assertFalse(error.getMessage().contains("synthetic-secret"));
         assertFalse(error.toString().contains("synthetic-secret"));
         server.verify();
     }
 
-    @Test void testOwner_他人和缺失归属统一拒绝查询及保存且不访问上游() {
+    @Test
+    void testOwner_他人和缺失归属统一拒绝查询及保存且不访问上游() {
         var config = mock(IntegrationSystemConfigService.class);
         var http = ThirdPartyRestClientConfig.builder();
         var server = MockRestServiceServer.bindTo(http).build();
         var controller = new MbtiController(new MbtiResultServiceImpl(http.build(), config, JSON, redis));
         when(redis.get("mbti:test:owner:owned")).thenReturn("1");
         String reason = null;
-        for (String id : new String[]{"owned", "expired", "", null}) {
+        for (String id : new String[] {"owned", "expired", "", null}) {
             var req = new MbtiResultSaveReq();
             req.setTestId(id);
             var query = assertThrows(ResponseStatusException.class, () -> controller.checkTest("2", id));
             var save = assertThrows(ResponseStatusException.class, () -> controller.saveResult("2", req));
-            if (reason == null) reason = query.getReason();
+            if (reason == null) {
+                reason = query.getReason();
+            }
             assertEquals(HttpStatus.FORBIDDEN, query.getStatusCode());
             assertEquals(HttpStatus.FORBIDDEN, save.getStatusCode());
             assertEquals(reason, query.getReason());
@@ -100,7 +111,8 @@ class MbtiRuntimeConfigTest {
         server.verify();
     }
 
-    @Test void testCreate_第三方重复编号不能覆盖原归属() {
+    @Test
+    void testCreate_第三方重复编号不能覆盖原归属() {
         var config = mock(IntegrationSystemConfigService.class);
         when(config.mbti()).thenReturn(new MbtiSnapshot("key", "https://api.example.com"));
         var http = ThirdPartyRestClientConfig.builder();
@@ -114,10 +126,11 @@ class MbtiRuntimeConfigTest {
         server.verify();
     }
 
-    @Test void testSave_本人可以将测试结果保存到本人历史() {
+    @Test
+    void testSave_本人可以将测试结果保存到本人历史() {
         when(redis.get("mbti:test:owner:owned")).thenReturn("1");
-        var service = spy(new MbtiResultServiceImpl(ThirdPartyRestClientConfig.builder().build(),
-                mock(IntegrationSystemConfigService.class), JSON, redis));
+        var service = spy(new MbtiResultServiceImpl(
+                ThirdPartyRestClientConfig.builder().build(), mock(IntegrationSystemConfigService.class), JSON, redis));
         doReturn(null).when(service).getOne(any());
         doReturn(true).when(service).save(any(MbtiResultEntity.class));
         var req = new MbtiResultSaveReq();

@@ -1,20 +1,25 @@
 package top.aiolife.sso.interceptor;
 
-import top.aiolife.config.JsonConfig;
-import java.util.Set;
 import cn.dev33.satoken.stp.StpUtil;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-import top.aiolife.sso.service.SecondaryLockMenuResolver;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.core.redis.RedisUtil;
+import top.aiolife.sso.service.SecondaryLockMenuResolver;
 import top.aiolife.sso.util.RequestLoginContext;
 import top.aiolife.sso.util.SecondaryLockSession;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class SecondaryLockInterceptorTest {
     @Test
@@ -29,7 +34,8 @@ class SecondaryLockInterceptorTest {
             stp.when(StpUtil::getTokenValue).thenReturn("session-a");
             RequestLoginContext.checkLogin();
             when(menu.findMatchedPaths(7L, "/timeRecord/recommendNext")).thenReturn(Set.of("/timeRecord"));
-            String unlockKey = SecondaryLockSession.unlockKey(7L, SecondaryLockSession.hash("session-a"), "/timeRecord");
+            String unlockKey =
+                    SecondaryLockSession.unlockKey(7L, SecondaryLockSession.hash("session-a"), "/timeRecord");
             when(redis.hasKey(unlockKey)).thenReturn(false, true);
             var response = new MockHttpServletResponse();
             assertFalse(interceptor.preHandle(request, response, new Object()));

@@ -1,16 +1,13 @@
 package top.aiolife.export.pojo.req;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
-
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.util.List;
 
 @Getter
 @Setter

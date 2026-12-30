@@ -2,14 +2,14 @@ package top.aiolife.record.mcp.req;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
-import top.aiolife.mcp.annotation.McpDescription;
-import lombok.Data;
-import java.math.BigDecimal;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import java.math.BigDecimal;
+import lombok.Data;
+import top.aiolife.mcp.annotation.McpDescription;
 
 /**
  * 目标进展更新请求（AI接口专用）

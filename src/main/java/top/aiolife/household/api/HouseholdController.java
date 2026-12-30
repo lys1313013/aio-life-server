@@ -1,16 +1,9 @@
 package top.aiolife.household.api;
 
-import lombok.RequiredArgsConstructor;
-import top.aiolife.core.pojo.req.ItemMoveReq;
-import top.aiolife.core.query.CommonQuery;
-import top.aiolife.core.resq.PageResp;
-import top.aiolife.household.pojo.query.HouseholdQuery;
-import top.aiolife.household.pojo.req.HouseholdCreateReq;
-import top.aiolife.household.pojo.req.HouseholdItemReq;
-import top.aiolife.household.pojo.vo.HouseholdItemVO;
-import java.util.List;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,9 +13,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
+import top.aiolife.core.pojo.req.ItemMoveReq;
+import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.resq.ApiResponse;
+import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.web.CurrentUserId;
+import top.aiolife.household.pojo.query.HouseholdQuery;
+import top.aiolife.household.pojo.req.HouseholdCreateReq;
+import top.aiolife.household.pojo.req.HouseholdItemReq;
+import top.aiolife.household.pojo.vo.HouseholdItemVO;
 import top.aiolife.household.service.HouseholdService;
 
 @RestController
@@ -33,8 +33,8 @@ public class HouseholdController {
 
     @GetMapping
     @Operation(summary = "分页查询生活用品")
-    public ApiResponse<PageResp<HouseholdItemVO>> page(@CurrentUserId String user,
-            @QueryParams CommonQuery<HouseholdQuery> query) {
+    public ApiResponse<PageResp<HouseholdItemVO>> page(
+            @CurrentUserId String user, @QueryParams CommonQuery<HouseholdQuery> query) {
         return ApiResponse.success(service.page(IdCodec.decode(user), query));
     }
 
@@ -46,15 +46,15 @@ public class HouseholdController {
 
     @PostMapping
     @Operation(summary = "新增生活用品")
-    public ApiResponse<List<HouseholdItemVO>> create(@CurrentUserId String user,
-            @Valid @RequestBody HouseholdCreateReq form) {
+    public ApiResponse<List<HouseholdItemVO>> create(
+            @CurrentUserId String user, @Valid @RequestBody HouseholdCreateReq form) {
         return ApiResponse.success(service.create(IdCodec.decode(user), form));
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "更新生活用品", description = "完整表单替换，名称和状态必填。省略或传 null 的可选字段（含图片）会清空。")
-    public ApiResponse<HouseholdItemVO> update(@CurrentUserId String user, @PathVariable("id") String id,
-            @Valid @RequestBody HouseholdItemReq form) {
+    public ApiResponse<HouseholdItemVO> update(
+            @CurrentUserId String user, @PathVariable("id") String id, @Valid @RequestBody HouseholdItemReq form) {
         return ApiResponse.success(service.update(IdCodec.decode(user), IdCodec.decode(id), form));
     }
 

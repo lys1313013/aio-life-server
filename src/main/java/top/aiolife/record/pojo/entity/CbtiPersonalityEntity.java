@@ -1,10 +1,9 @@
 package top.aiolife.record.pojo.entity;
 
-import top.aiolife.core.pojo.entity.BaseEntity;
-
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import top.aiolife.core.pojo.entity.BaseEntity;
 
 /**
  * CBTI 人格类型实体
@@ -39,4 +38,3 @@ public class CbtiPersonalityEntity extends BaseEntity {
 
     private Integer isSpecial;
 }
-

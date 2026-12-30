@@ -2,13 +2,13 @@ package top.aiolife.record.pojo.vo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.time.LocalDateTime;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Data;
-import top.aiolife.statistics.pojo.vo.StatisticMeasureVO;
 import top.aiolife.record.pojo.enums.GoalTypeEnum;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
+import top.aiolife.statistics.pojo.vo.StatisticMeasureVO;
 
 /** GoalVO：仅包含接口需要返回的字段。 */
 @Data
@@ -20,14 +20,17 @@ public class GoalVO {
 
     /** 本期实际起止日期，含边界。 */
     private String periodStart;
+
     private String periodEnd;
     /** active、skipped、future、ended、paused。 */
     private String cycleState;
     /** 本期实际达标天数及应执行天数。 */
     private Integer achievedDays;
+
     private Integer eligibleDays;
     /** 与条件顺序一致的整期实绩，今日有效时另给当日实绩。 */
     private List<String> conditionNames;
+
     private List<String> conditionUnits;
     private List<BigDecimal> periodValues;
     private List<BigDecimal> todayValues;
@@ -55,7 +58,6 @@ public class GoalVO {
 
     /** 首页固定顺序，越小越靠前。 */
     private Integer pinnedSortOrder;
-
 
     private Long id;
 

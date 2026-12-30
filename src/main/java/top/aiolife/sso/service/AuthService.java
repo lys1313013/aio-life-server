@@ -13,8 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
  */
 public final class AuthService {
 
-    private AuthService() {
-    }
+    private AuthService() {}
 
     /** 退出当前登录会话。 */
     public static void logout() {
@@ -30,9 +29,12 @@ public final class AuthService {
 
     /** 扫码绑定只接受真实 Bearer 登录会话，不能使用 API Key 或切换身份。 */
     public static void requireScanSession(String authorization, String token) {
-        if (Boolean.TRUE.equals(SaHolder.getStorage().get("IS_API_KEY_AUTH")) || StpUtil.isSwitch()
-                || authorization == null || !authorization.startsWith("Bearer ")
-                || token == null || !authorization.substring(7).equals(token)) {
+        if (Boolean.TRUE.equals(SaHolder.getStorage().get("IS_API_KEY_AUTH"))
+                || StpUtil.isSwitch()
+                || authorization == null
+                || !authorization.startsWith("Bearer ")
+                || token == null
+                || !authorization.substring(7).equals(token)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "请使用已登录的 App 或小程序扫码");
         }
     }

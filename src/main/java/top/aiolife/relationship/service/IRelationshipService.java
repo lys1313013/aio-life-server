@@ -11,7 +11,8 @@ public interface IRelationshipService {
     /**
      * 创建关系
      */
-    RelatesToRelationship createRelationship(RelatesToRelationship relationship, Long userId, String sourcePersonId, String targetPersonId);
+    RelatesToRelationship createRelationship(
+            RelatesToRelationship relationship, Long userId, String sourcePersonId, String targetPersonId);
 
     /**
      * 更新关系

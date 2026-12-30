@@ -1,6 +1,5 @@
 package top.aiolife.system.service;
 
-import top.aiolife.core.lock.StorageObjectLock;
 import io.minio.GetObjectArgs;
 import io.minio.MinioClient;
 import io.minio.RemoveObjectArgs;
@@ -17,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.config.MinioConfig;
+import top.aiolife.core.lock.StorageObjectLock;
 import top.aiolife.system.pojo.query.StorageObjectQuery;
 import top.aiolife.system.pojo.vo.StorageObjectVO;
 import top.aiolife.system.pojo.vo.StoragePageVO;
@@ -27,8 +27,20 @@ import top.aiolife.system.pojo.vo.StoragePageVO;
 public class StorageAdminService {
     private static final long MAX_PREVIEW_SIZE = 20 * 1024 * 1024;
     private static final Map<String, String> IMAGE_TYPES = Map.of(
-            "jpg", "image/jpeg", "jpeg", "image/jpeg", "png", "image/png",
-            "gif", "image/gif", "webp", "image/webp", "avif", "image/avif", "bmp", "image/bmp");
+            "jpg",
+            "image/jpeg",
+            "jpeg",
+            "image/jpeg",
+            "png",
+            "image/png",
+            "gif",
+            "image/gif",
+            "webp",
+            "image/webp",
+            "avif",
+            "image/avif",
+            "bmp",
+            "image/bmp");
     private final MinioConfig config;
     private final StorageListClient listClient;
     private final MinioClient minioClient;
@@ -46,32 +58,43 @@ public class StorageAdminService {
         }
         for (var item : result.contents()) {
             item.setEncodingType(result.encodingType());
-            items.add(new StorageObjectVO(item.objectName(), false, item.size(),
-                    item.lastModified() == null ? null : item.lastModified().toInstant().toString(),
+            items.add(new StorageObjectVO(
+                    item.objectName(),
+                    false,
+                    item.size(),
+                    item.lastModified() == null
+                            ? null
+                            : item.lastModified().toInstant().toString(),
                     imageType(item.objectName()) != null && item.size() <= MAX_PREVIEW_SIZE));
         }
-        return new StoragePageVO(bucket, query.getPrefix(), items,
-                result.isTruncated() ? result.nextContinuationToken() : null);
+        return new StoragePageVO(
+                bucket, query.getPrefix(), items, result.isTruncated() ? result.nextContinuationToken() : null);
     }
 
     public void read(String key, boolean download, HttpServletResponse response) throws Exception {
         validateKey(key);
         String bucket = bucket();
-        var stat = minioClient.statObject(StatObjectArgs.builder().bucket(bucket).object(key).build());
+        var stat = minioClient.statObject(
+                StatObjectArgs.builder().bucket(bucket).object(key).build());
         String type = imageType(key);
         if (!download && (type == null || stat.size() > MAX_PREVIEW_SIZE)) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "此文件不支持预览，请下载查看（图片预览上限 20 MB）");
         }
         // 仅内联栅格图片；HTML/SVG 等一律通过 attachment 下载，且不生成可绕过角色校验的签名 URL。
-        try (var input = minioClient.getObject(GetObjectArgs.builder().bucket(bucket).object(key).build())) {
+        try (var input = minioClient.getObject(
+                GetObjectArgs.builder().bucket(bucket).object(key).build())) {
             response.setHeader("Cache-Control", "no-store");
             response.setHeader("X-Content-Type-Options", "nosniff");
             response.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
             response.setContentType(download ? "application/octet-stream" : type);
             response.setContentLengthLong(stat.size());
             String name = key.substring(key.lastIndexOf('/') + 1);
-            response.setHeader("Content-Disposition", (download ? ContentDisposition.attachment() : ContentDisposition.inline())
-                    .filename(name.isEmpty() ? "file" : name, StandardCharsets.UTF_8).build().toString());
+            response.setHeader(
+                    "Content-Disposition",
+                    (download ? ContentDisposition.attachment() : ContentDisposition.inline())
+                            .filename(name.isEmpty() ? "file" : name, StandardCharsets.UTF_8)
+                            .build()
+                            .toString());
             input.transferTo(response.getOutputStream());
         }
     }
@@ -85,7 +108,8 @@ public class StorageAdminService {
         String bucket = bucket();
         try (var lease = objectLock.acquire(bucket, key)) {
             referenceGuard.check(bucket, key);
-            minioClient.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(key).build());
+            minioClient.removeObject(
+                    RemoveObjectArgs.builder().bucket(bucket).object(key).build());
         }
     }
 

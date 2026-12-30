@@ -86,5 +86,4 @@ public class UserDictDataEntity extends BaseEntity {
      * 备注
      */
     private String remark;
-
 }

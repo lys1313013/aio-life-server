@@ -19,10 +19,11 @@ import top.aiolife.bankcard.pojo.vo.BankCardOrderVO;
 public interface BankCardCoverTemplateMapper extends BaseMapper<BankCardCoverTemplateEntity> {
     /** 仅锁定排序数据，按主键加锁以串行化同一范围内的拖动。 */
     @Select("SELECT id,sort_order FROM bank_card_cover_template WHERE is_deleted=0 ORDER BY id FOR UPDATE")
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     List<BankCardOrderVO> lockOrder();
 
-    @Update("UPDATE bank_card_cover_template SET sort_order=#{sortOrder},update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE id=#{id} AND is_deleted=0")
+    @Update(
+            "UPDATE bank_card_cover_template SET sort_order=#{sortOrder},update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE id=#{id} AND is_deleted=0")
     int updateOrder(@Param("userId") long userId, @Param("id") long id, @Param("sortOrder") int sortOrder);
 
     String DETAIL_SELECT = """
@@ -67,14 +68,15 @@ public interface BankCardCoverTemplateMapper extends BaseMapper<BankCardCoverTem
         WHERE t.bank_id=#{bankId} AND t.card_type=#{cardType} AND t.is_deleted=0 AND t.is_enabled=1
         ORDER BY t.sort_order,t.id
         """)
-    List<BankCardCoverTemplateVO.Option> selectOptions(@Param("bankId") long bankId, @Param("cardType") String cardType);
+    List<BankCardCoverTemplateVO.Option> selectOptions(
+            @Param("bankId") long bankId, @Param("cardType") String cardType);
 
     @Select("SELECT * FROM bank_card_cover_template WHERE id=#{id} AND is_deleted=0 FOR UPDATE")
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     BankCardCoverTemplateEntity lockById(@Param("id") long id);
 
     @Select("SELECT id FROM bank_card_cover_template WHERE bank_id=#{bankId} AND is_deleted=0 FOR UPDATE")
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     List<Long> lockBankReferences(@Param("bankId") long bankId);
 
     /** 停用模板仍回显历史引用，只有符合公开条件时才读出图片元数据。 */
@@ -102,6 +104,7 @@ public interface BankCardCoverTemplateMapper extends BaseMapper<BankCardCoverTem
                 .set(BankCardCoverTemplateEntity::getUpdateTime, LocalDateTime.now()));
     }
 
-    @Update("UPDATE bank_card_cover_template SET is_deleted=1,update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE id=#{id} AND is_deleted=0")
+    @Update(
+            "UPDATE bank_card_cover_template SET is_deleted=1,update_user=#{userId},update_time=CURRENT_TIMESTAMP WHERE id=#{id} AND is_deleted=0")
     int softDelete(@Param("userId") long userId, @Param("id") long id);
 }

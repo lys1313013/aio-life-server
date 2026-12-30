@@ -5,9 +5,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 import top.aiolife.record.service.IMailService;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.service.IMessageService;
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class NotificationSenderResultTest {
     @Test
@@ -29,6 +34,16 @@ class NotificationSenderResultTest {
         var user = new UserEntity();
         user.setId(7L);
         assertFalse(sender.send(user, "title", "html", "text"));
+    }
+
+    @Test
+    void station_缺少接收人或用户ID不写入消息() {
+        var messages = mock(IMessageService.class);
+        var sender = new SystemNotificationSender();
+        ReflectionTestUtils.setField(sender, "messageService", messages);
+        assertFalse(sender.send(null, "title", "html", "text"));
+        assertFalse(sender.send(new UserEntity(), "title", "html", "text"));
+        verifyNoInteractions(messages);
     }
 
     @Test

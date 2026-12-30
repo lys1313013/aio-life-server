@@ -1,10 +1,10 @@
 package top.aiolife.record.mcp;
 
-import top.aiolife.mcp.annotation.McpTool;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import top.aiolife.core.resq.PageResp;
+import top.aiolife.mcp.annotation.McpTool;
 import top.aiolife.mcp.annotation.McpToolProvider;
 import top.aiolife.record.api.ReadRecordController;
 import top.aiolife.record.mcp.req.ReadRecordQueryMcpReq;
@@ -47,9 +47,8 @@ public class ReadRecordMcpTools {
         query.setPageSize(size);
 
         PageResp<ReadRecordVO> page = readRecordController.pageList(query).getData();
-        List<ReadRecordMcpVO> records = page.getItems().stream()
-                .map(this::toMcpVO)
-                .toList();
+        List<ReadRecordMcpVO> records =
+                page.getItems().stream().map(this::toMcpVO).toList();
         return ReadRecordPageMcpVO.builder()
                 .records(records)
                 .total(page.getTotal())

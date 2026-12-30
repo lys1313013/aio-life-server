@@ -1,7 +1,6 @@
 package top.aiolife.sso.util;
 
 import cn.hutool.crypto.digest.BCrypt;
-
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
@@ -9,11 +8,9 @@ import java.util.regex.Pattern;
 public final class PasswordUtil {
     private static final int COST = 10;
     private static final int MAX_PASSWORD_BYTES = 72;
-    private static final Pattern HASH_PATTERN =
-            Pattern.compile("\\$2a\\$" + COST + "\\$[./A-Za-z0-9]{53}");
+    private static final Pattern HASH_PATTERN = Pattern.compile("\\$2a\\$" + COST + "\\$[./A-Za-z0-9]{53}");
 
-    private PasswordUtil() {
-    }
+    private PasswordUtil() {}
 
     public static String hashPassword(String password) {
         validatePassword(password);
@@ -22,9 +19,11 @@ public final class PasswordUtil {
 
     /** 仅验证当前成本的 bcrypt 哈希，使用哈希内的盐，不兼容其他成本或算法。 */
     public static boolean matches(String password, String hash) {
-        if (password == null || password.isBlank()
+        if (password == null
+                || password.isBlank()
                 || password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES
-                || hash == null || !HASH_PATTERN.matcher(hash).matches()) {
+                || hash == null
+                || !HASH_PATTERN.matcher(hash).matches()) {
             return false;
         }
         return BCrypt.checkpw(password, hash);

@@ -7,8 +7,19 @@ import org.redisson.api.RedissonClient;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 class DistributedLockExecutorTest {
     private final RedissonClient client = mock(RedissonClient.class);
@@ -71,7 +82,7 @@ class DistributedLockExecutorTest {
         doThrow(unlockFailure).when(lock).unlock();
 
         assertSame(failure, assertThrows(IllegalArgumentException.class, () -> executor.tryRun("key", action)));
-        assertArrayEquals(new Throwable[]{unlockFailure}, failure.getSuppressed());
+        assertArrayEquals(new Throwable[] {unlockFailure}, failure.getSuppressed());
         verify(lock).unlock();
     }
 

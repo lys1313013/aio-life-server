@@ -9,5 +9,4 @@ import top.aiolife.record.pojo.entity.ThoughtEntity;
  * @author Lys
  * @date 2025-11-16 16:58
  */
-public interface IThoughtMapper extends BaseMapper<ThoughtEntity> {
-}
+public interface IThoughtMapper extends BaseMapper<ThoughtEntity> {}

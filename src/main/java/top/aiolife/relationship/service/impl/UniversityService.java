@@ -32,16 +32,21 @@ public class UniversityService {
         if (name.isEmpty()) {
             return List.of();
         }
-        return universities.selectPage(new Page<>(1, 20, false),
+        return universities
+                .selectPage(
+                        new Page<>(1, 20, false),
                         Wrappers.<UniversityEntity>lambdaQuery()
                                 .like(UniversityEntity::getName, name)
                                 .orderByAsc(UniversityEntity::getName, UniversityEntity::getId))
-                .getRecords().stream().map(university -> {
+                .getRecords()
+                .stream()
+                .map(university -> {
                     var option = new UniversityOptionVO();
                     option.setId(IdCodec.encode(university.getId()));
                     option.setName(university.getName());
                     return option;
-                }).toList();
+                })
+                .toList();
     }
 
     public UniversityDetailVO getDetail(Long userId, String id) {
@@ -61,9 +66,11 @@ public class UniversityService {
         if (names.isEmpty()) {
             return Map.of();
         }
-        Map<String, List<UniversityEntity>> byName = universities.selectList(Wrappers.<UniversityEntity>lambdaQuery()
-                        .in(UniversityEntity::getName, names))
-                .stream().collect(Collectors.groupingBy(UniversityEntity::getName));
+        Map<String, List<UniversityEntity>> byName =
+                universities
+                        .selectList(Wrappers.<UniversityEntity>lambdaQuery().in(UniversityEntity::getName, names))
+                        .stream()
+                        .collect(Collectors.groupingBy(UniversityEntity::getName));
         Map<String, UniversityEntity> unique = new HashMap<>();
         byName.forEach((name, entries) -> {
             if (entries.size() == 1) {
@@ -77,7 +84,9 @@ public class UniversityService {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        return universities.selectByIds(ids.stream().map(IdCodec::decode).distinct().toList()).stream()
+        return universities
+                .selectByIds(ids.stream().map(IdCodec::decode).distinct().toList())
+                .stream()
                 .collect(Collectors.toMap(university -> IdCodec.encode(university.getId()), Function.identity()));
     }
 }

@@ -1,10 +1,10 @@
 package top.aiolife.record.client;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import lombok.RequiredArgsConstructor;
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -66,8 +66,7 @@ public class WeReadClient {
             throw new IllegalStateException("微信读书返回数据为空");
         }
         if (result.containsKey("errcode") && result.getIntValue("errcode") != 0) {
-            log.warn("微信读书接口返回错误，errcode={}, errmsg={}",
-                    result.getIntValue("errcode"), result.getString("errmsg"));
+            log.warn("微信读书接口返回错误，errcode={}, errmsg={}", result.getIntValue("errcode"), result.getString("errmsg"));
             throw new IllegalStateException("微信读书阅读数据暂时无法获取");
         }
         return result;

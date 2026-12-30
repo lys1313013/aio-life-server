@@ -24,9 +24,11 @@ class DictionaryPageSortTest {
         try (var connection = source.getConnection()) {
             var jdbc = new JdbcTemplate(source);
             jdbc.execute("CREATE TABLE sys_dict_type(id BIGINT, dict_name VARCHAR, dict_type VARCHAR, is_deleted INT)");
-            jdbc.execute("CREATE TABLE sys_dict_data(id BIGINT, dict_type_id BIGINT, dict_label VARCHAR, sort_order INT, is_deleted INT)");
+            jdbc.execute(
+                    "CREATE TABLE sys_dict_data(id BIGINT, dict_type_id BIGINT, dict_label VARCHAR, sort_order INT, is_deleted INT)");
             jdbc.execute("INSERT INTO sys_dict_type VALUES (1,'Z','z',0),(2,'A','a',0)");
-            jdbc.execute("INSERT INTO sys_dict_data VALUES (10,1,'fixture',0,0),(20,2,'Fixture',0,0),(30,2,'other',0,0),(40,1,'fixture',0,1)");
+            jdbc.execute(
+                    "INSERT INTO sys_dict_data VALUES (10,1,'fixture',0,0),(20,2,'Fixture',0,0),(30,2,'other',0,0),(40,1,'fixture',0,1)");
 
             var config = new MybatisConfiguration();
             config.addMapper(ISysDictDataMapper.class);
@@ -44,9 +46,19 @@ class DictionaryPageSortTest {
                 var first = mapper.pageWithType(new Page<>(1, 1), query);
                 assertEquals(2, first.getTotal());
                 assertEquals("A", first.getRecords().getFirst().getDictName());
-                assertEquals(10L, mapper.pageWithType(new Page<>(2, 1), query).getRecords().getFirst().getId());
+                assertEquals(
+                        10L,
+                        mapper.pageWithType(new Page<>(2, 1), query)
+                                .getRecords()
+                                .getFirst()
+                                .getId());
                 query.setDescending(true);
-                assertEquals(10L, mapper.pageWithType(new Page<>(1, 1), query).getRecords().getFirst().getId());
+                assertEquals(
+                        10L,
+                        mapper.pageWithType(new Page<>(1, 1), query)
+                                .getRecords()
+                                .getFirst()
+                                .getId());
                 query.setDictType("a");
                 var filtered = mapper.pageWithType(new Page<>(1, 1), query);
                 assertEquals(1, filtered.getTotal());

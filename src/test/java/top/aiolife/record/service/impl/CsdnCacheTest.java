@@ -1,11 +1,5 @@
 package top.aiolife.record.service.impl;
 
-import top.aiolife.support.RedisReadFixture;
-import org.jsoup.Connection;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.junit.jupiter.api.Test;
-
 import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
@@ -13,10 +7,22 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import org.jsoup.Connection;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.junit.jupiter.api.Test;
+import top.aiolife.support.RedisReadFixture;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class CsdnCacheTest {
     @Test
@@ -109,8 +115,10 @@ class CsdnCacheTest {
         when(connection.get()).thenThrow(error).thenReturn(homepage(100));
 
         withConnection(connection, () -> {
-            assertSame(error, assertThrows(IllegalStateException.class,
-                    () -> service.getCsdnStats("fixture")).getCause());
+            assertSame(
+                    error,
+                    assertThrows(IllegalStateException.class, () -> service.getCsdnStats("fixture"))
+                            .getCause());
             assertEquals(2, service.getCsdnArticles("fixture", 20).size());
             assertEquals(100, service.getCsdnStats("fixture").getViewCount());
             return null;

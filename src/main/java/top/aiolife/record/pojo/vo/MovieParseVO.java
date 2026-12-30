@@ -14,9 +14,12 @@ public class MovieParseVO {
 
     @Schema(description = "影片或剧集标题")
     private String title;
+
     private Long retryCoverWorkId;
 
-    @Schema(description = "类型：1=电影，2=电视剧", allowableValues = {"1", "2"})
+    @Schema(
+            description = "类型：1=电影，2=电视剧",
+            allowableValues = {"1", "2"})
     private Integer type;
 
     @Schema(description = "导演")

@@ -60,14 +60,19 @@ import static org.mockito.Mockito.when;
 class GoalBatchIntegrationTest {
     private static final long USER = 501L;
     private static final LocalDate MONDAY = LocalDate.of(2026, 6, 1);
-    private static final StatisticMeasureReq TIME = new StatisticMeasureReq("time_activity", "duration", "sum", List.of());
+    private static final StatisticMeasureReq TIME =
+            new StatisticMeasureReq("time_activity", "duration", "sum", List.of());
     private final ObjectMapper json = JsonConfig.apiMapper();
     private final Queries queries = new Queries();
     private final UserDictDataService dictionaries = mock(UserDictDataService.class);
     private GoalCycleService cycles;
     private JdbcTemplate db;
 
-    @Intercepts(@Signature(type = StatementHandler.class, method = "query", args = {Statement.class, ResultHandler.class}))
+    @Intercepts(
+            @Signature(
+                    type = StatementHandler.class,
+                    method = "query",
+                    args = {Statement.class, ResultHandler.class}))
     static class Queries implements Interceptor {
         int count;
 
@@ -96,9 +101,16 @@ class GoalBatchIntegrationTest {
                     SELECT DATE '2026-06-01'+i,0,'fixture' FROM generate_series(0,6) i ON CONFLICT DO NOTHING
                 """);
         var config = new MybatisConfiguration();
-        for (var type : List.of(ISysMenuMapper.class, UserMapper.class, UserThirdPartyAccountMapper.class,
-                UserSecondaryLockMenuMapper.class, StatisticViewMapper.class, StatisticAggregateMapper.class,
-                IWorkCalendarMapper.class)) config.addMapper(type);
+        for (var type : List.of(
+                ISysMenuMapper.class,
+                UserMapper.class,
+                UserThirdPartyAccountMapper.class,
+                UserSecondaryLockMenuMapper.class,
+                StatisticViewMapper.class,
+                StatisticAggregateMapper.class,
+                IWorkCalendarMapper.class)) {
+            config.addMapper(type);
+        }
         config.addInterceptor(queries);
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(source);
@@ -108,10 +120,15 @@ class GoalBatchIntegrationTest {
         var reader = new MenuAccessReader(menuMapper);
         var menus = new MenuServiceImpl(menuMapper, session.getMapper(UserThirdPartyAccountMapper.class), json, reader);
         var resolver = new SecondaryLockMenuResolver(session.getMapper(UserSecondaryLockMenuMapper.class), reader);
-        var guard = new HomeSectionAccessGuard(new MenuVisualService(menus, session.getMapper(UserMapper.class)),
+        var guard = new HomeSectionAccessGuard(
+                new MenuVisualService(menus, session.getMapper(UserMapper.class)),
                 new SecondaryLockGuard(resolver, mock(RedisUtil.class)));
-        var statistics = new StatisticQueryService(new StatisticViewService(session.getMapper(StatisticViewMapper.class), json),
-                session.getMapper(StatisticAggregateMapper.class), guard, null, dictionaries);
+        var statistics = new StatisticQueryService(
+                new StatisticViewService(session.getMapper(StatisticViewMapper.class), json),
+                session.getMapper(StatisticAggregateMapper.class),
+                guard,
+                null,
+                dictionaries);
         cycles = new GoalCycleService(null, statistics, session.getMapper(IWorkCalendarMapper.class), json);
     }
 
@@ -124,8 +141,8 @@ class GoalBatchIntegrationTest {
         goal.setProgressMode("view");
         goal.setTargetOperator("gte");
         goal.setTargetValue(BigDecimal.ONE);
-        goal.setCycleRule(json.writeValueAsString(new GoalCycle(1, scope, List.of(), excluded,
-                "days", conditions.length, List.of(conditions))));
+        goal.setCycleRule(json.writeValueAsString(
+                new GoalCycle(1, scope, List.of(), excluded, "days", conditions.length, List.of(conditions))));
         return goal;
     }
 
@@ -139,11 +156,18 @@ class GoalBatchIntegrationTest {
     @Test
     void 五个双条件目标只读一次权限和视图且分别计算达标天数() {
         var count = new StatisticMeasureReq("time_activity", "records", "count", List.of());
-        var goals = IntStream.rangeClosed(1, 5).mapToObj(i -> weekly("all", List.of(),
-                new GoalConditionReq(TIME, BigDecimal.valueOf(i * 10L)), new GoalConditionReq(count, BigDecimal.ONE))).toList();
+        var goals = IntStream.rangeClosed(1, 5)
+                .mapToObj(i -> weekly(
+                        "all",
+                        List.of(),
+                        new GoalConditionReq(TIME, BigDecimal.valueOf(i * 10L)),
+                        new GoalConditionReq(count, BigDecimal.ONE)))
+                .toList();
         queries.count = 0;
         var result = cycles.currentAll(USER, goals);
-        assertEquals(List.of(2, 2, 2, 1, 0), result.stream().map(GoalVO::getAchievedDays).toList());
+        assertEquals(
+                List.of(2, 2, 2, 1, 0),
+                result.stream().map(GoalVO::getAchievedDays).toList());
         assertEquals(6, queries.count, "角色、菜单、锁、视图各一次，时迹聚合两次");
     }
 
@@ -154,13 +178,21 @@ class GoalBatchIntegrationTest {
         var tuesday = weekly("all", List.of(MONDAY), condition);
         var shortRange = single(TIME);
         shortRange.setEndDate(MONDAY.atTime(23, 59));
-        var filtered = List.of("35", "35.00").stream().map(value -> single(new StatisticMeasureReq("time_activity",
-                "duration", "sum", List.of(new StatisticFilterReq("duration", "gte", value))))).toList();
+        var filtered = List.of("35", "35.00").stream()
+                .map(value -> single(new StatisticMeasureReq(
+                        "time_activity", "duration", "sum", List.of(new StatisticFilterReq("duration", "gte", value)))))
+                .toList();
         queries.count = 0;
-        var result = cycles.currentAll(USER, List.of(monday, tuesday, single(TIME), shortRange, filtered.getFirst(), filtered.getLast()));
+        var result = cycles.currentAll(
+                USER, List.of(monday, tuesday, single(TIME), shortRange, filtered.getFirst(), filtered.getLast()));
         assertEquals(30, result.getFirst().getPeriodValues().getFirst().intValueExact());
         assertEquals(40, result.get(1).getPeriodValues().getFirst().intValueExact());
-        assertEquals(List.of(70, 30, 40, 40), result.stream().skip(2).map(r -> r.getCurrentValue().intValueExact()).toList());
+        assertEquals(
+                List.of(70, 30, 40, 40),
+                result.stream()
+                        .skip(2)
+                        .map(r -> r.getCurrentValue().intValueExact())
+                        .toList());
         assertEquals(9, queries.count);
     }
 
@@ -196,14 +228,23 @@ class GoalBatchIntegrationTest {
         item.setId(101L);
         item.setParentId(100L);
         when(dictionaries.listUserVisibleDictData(USER, "exercise_type", true)).thenReturn(List.of(item));
-        var measure = new StatisticMeasureReq("exercise_activity", "quantity", "sum",
-                List.of(new StatisticFilterReq("exerciseType", "eq", "101")));
+        var measure = new StatisticMeasureReq(
+                "exercise_activity", "quantity", "sum", List.of(new StatisticFilterReq("exerciseType", "eq", "101")));
         var condition = new GoalConditionReq(measure, BigDecimal.ONE);
-        var duplicate = new GoalConditionReq(new StatisticMeasureReq("exercise_activity", "quantity", "sum",
-                List.of(measure.filters().getFirst(), measure.filters().getFirst())), BigDecimal.TEN);
+        var duplicate = new GoalConditionReq(
+                new StatisticMeasureReq(
+                        "exercise_activity",
+                        "quantity",
+                        "sum",
+                        List.of(measure.filters().getFirst(), measure.filters().getFirst())),
+                BigDecimal.TEN);
         queries.count = 0;
-        var result = cycles.currentAll(USER, List.of(weekly("work", List.of(), condition),
-                weekly("work", List.of(), condition, duplicate), weekly("work", List.of(), condition)));
+        var result = cycles.currentAll(
+                USER,
+                List.of(
+                        weekly("work", List.of(), condition),
+                        weekly("work", List.of(), condition, duplicate),
+                        weekly("work", List.of(), condition)));
         assertEquals(8, result.getFirst().getPeriodValues().getFirst().intValueExact());
         assertTrue(result.get(1).getProgressError().contains("重复"));
         assertEquals(1, result.getLast().getAchievedDays());
@@ -221,7 +262,9 @@ class GoalBatchIntegrationTest {
         graphql.setProgressMode("graphql");
         graphql.setCurrentValue(BigDecimal.TEN);
         queries.count = 0;
-        assertEquals(BigDecimal.TEN, cycles.currentAll(USER, List.of(manual, graphql)).getLast().getCurrentValue());
+        assertEquals(
+                BigDecimal.TEN,
+                cycles.currentAll(USER, List.of(manual, graphql)).getLast().getCurrentValue());
         assertThrows(IllegalArgumentException.class, () -> cycles.currentAll(USER + 1, List.of(manual)));
         assertEquals(0, queries.count);
     }

@@ -1,8 +1,6 @@
 package top.aiolife.relationship;
 
 import cn.dev33.satoken.stp.StpUtil;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -27,9 +25,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
-import top.aiolife.core.web.CurrentUserIdArgumentResolver;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.config.Neo4jConfig;
+import top.aiolife.core.web.CurrentUserIdArgumentResolver;
 import top.aiolife.export.dataset.RelationshipDatasets;
 import top.aiolife.relationship.api.RelationshipController;
 import top.aiolife.relationship.pojo.entity.RelatesToRelationship;
@@ -44,16 +44,30 @@ import top.aiolife.relationship.service.impl.UniversityService;
 import top.aiolife.system.mapper.UniversityMapper;
 import top.aiolife.system.pojo.entity.UniversityEntity;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 在隔离 Neo4j 验证图谱读写和增量迁移。 */
 @Tag("integration")
 class RelationshipElementIdIntegrationTest {
     private static final GenericContainer<?> NEO4J = new GenericContainer<>(
-            System.getProperty("aio.life.test.neo4j.image", "neo4j:5.26.0"))
+                    System.getProperty("aio.life.test.neo4j.image", "neo4j:5.26.0"))
             .withEnv("NEO4J_AUTH", "none")
             .withEnv("NEO4J_server_memory_heap_initial__size", "128m")
             .withEnv("NEO4J_server_memory_heap_max__size", "256m")
@@ -67,6 +81,7 @@ class RelationshipElementIdIntegrationTest {
 
     @EnableTransactionManagement
     static class GraphTransactions {}
+
     private static AnnotationConfigApplicationContext graphContext;
     private final JsonMapper json = JsonConfig.apiMapper();
     private RelationshipServiceImpl relationships;
@@ -78,20 +93,31 @@ class RelationshipElementIdIntegrationTest {
         driver = GraphDatabase.driver("bolt://" + NEO4J.getHost() + ":" + NEO4J.getMappedPort(7687), AuthTokens.none());
         driver.verifyConnectivity();
         graphContext = new AnnotationConfigApplicationContext();
-        graphContext.getEnvironment().getPropertySources().addFirst(
-                new MapPropertySource("graphTest", Map.of("aio.life.neo4j.enabled", "true")));
+        graphContext
+                .getEnvironment()
+                .getPropertySources()
+                .addFirst(new MapPropertySource("graphTest", Map.of("aio.life.neo4j.enabled", "true")));
         graphContext.registerBean(Driver.class, () -> driver, bean -> bean.setDestroyMethodName(""));
         universities = mock(UniversityMapper.class);
         graphContext.registerBean(UniversityMapper.class, () -> universities);
-        graphContext.register(Neo4jConfig.class, DataNeo4jAutoConfiguration.class, GraphTransactions.class,
-                UniversityGraphRepository.class, UniversityService.class, PersonServiceImpl.class);
+        graphContext.register(
+                Neo4jConfig.class,
+                DataNeo4jAutoConfiguration.class,
+                GraphTransactions.class,
+                UniversityGraphRepository.class,
+                UniversityService.class,
+                PersonServiceImpl.class);
         graphContext.refresh();
     }
 
     @AfterAll
     static void stopNeo4j() {
-        if (graphContext != null) graphContext.close();
-        if (driver != null) driver.close();
+        if (graphContext != null) {
+            graphContext.close();
+        }
+        if (driver != null) {
+            driver.close();
+        }
         NEO4J.stop();
     }
 
@@ -101,22 +127,35 @@ class RelationshipElementIdIntegrationTest {
         try (var session = driver.session()) {
             session.run("MATCH (n) DETACH DELETE n").consume();
             session.run("CREATE (:Person {id:'source', userId:1, name:'来源'}), "
-                    + "(:Person {id:'target', userId:1, name:'目标'}), "
-                    + "(:Person {id:'foreign', userId:2, name:'其他用户'})").consume();
+                            + "(:Person {id:'target', userId:1, name:'目标'}), "
+                            + "(:Person {id:'foreign', userId:2, name:'其他用户'})")
+                    .consume();
         }
         var persons = graphContext.getBean(IPersonService.class);
         var universityService = graphContext.getBean(UniversityService.class);
-        relationships = new RelationshipServiceImpl(mock(RelationshipRepository.class), mock(PersonRepository.class), driver);
+        relationships =
+                new RelationshipServiceImpl(mock(RelationshipRepository.class), mock(PersonRepository.class), driver);
         mvc = MockMvcBuilders.standaloneSetup(new RelationshipController(persons, relationships, universityService))
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
-                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json))
+                .build();
     }
 
     @Test
     void 旧学校迁入本科且六个可选字段通过人物接口往返() throws Exception {
         var fields = Map.of(
-                "primarySchool", "模拟小学", "juniorHighSchool", "模拟初中", "highSchool", "模拟高中",
-                "undergraduateSchool", "模拟本科", "mastersSchool", "模拟硕士", "doctoralSchool", "模拟博士");
+                "primarySchool",
+                "模拟小学",
+                "juniorHighSchool",
+                "模拟初中",
+                "highSchool",
+                "模拟高中",
+                "undergraduateSchool",
+                "模拟本科",
+                "mastersSchool",
+                "模拟硕士",
+                "doctoralSchool",
+                "模拟博士");
         String migration = Files.readString(Path.of("neo4j/migrations/V20261119_01__split_person_school.cypher"));
         try (var session = driver.session()) {
             session.run("""
@@ -145,27 +184,44 @@ class RelationshipElementIdIntegrationTest {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
             auth.when(StpUtil::getLoginIdAsString).thenReturn("1");
             var detail = json.readTree(mvc.perform(get("/relationships/persons/source"))
-                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
+                            .andExpect(status().isOk())
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString())
+                    .path("data");
             assertEquals("原有学校", detail.path("undergraduateSchool").asString());
             assertFalse(detail.has("school"));
 
             var request = json.createObjectNode().put("name", "测试人物");
             fields.forEach(request::put);
             var created = json.readTree(mvc.perform(post("/relationships/persons")
-                            .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
-                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(request.toString()))
+                            .andExpect(status().isOk())
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString())
+                    .path("data");
             assertFalse(created.path("id").asString().isBlank());
             String url = "/relationships/persons/" + created.path("id").asString();
-            var saved = json.readTree(mvc.perform(get(url)).andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsString()).path("data");
+            var saved = json.readTree(mvc.perform(get(url))
+                            .andExpect(status().isOk())
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString())
+                    .path("data");
             fields.forEach((key, value) -> assertEquals(value, saved.path(key).asString(), key));
 
             request.put("doctoralSchool", "");
             request.put("mastersSchool", " 更新后的硕士学校 ");
             mvc.perform(put(url).contentType(MediaType.APPLICATION_JSON).content(request.toString()))
                     .andExpect(status().isOk());
-            var updated = json.readTree(mvc.perform(get(url)).andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsString()).path("data");
+            var updated = json.readTree(mvc.perform(get(url))
+                            .andExpect(status().isOk())
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString())
+                    .path("data");
             assertTrue(updated.path("doctoralSchool").isNull());
             assertEquals("更新后的硕士学校", updated.path("mastersSchool").asString());
             assertEquals("模拟本科", updated.path("undergraduateSchool").asString());
@@ -173,7 +229,8 @@ class RelationshipElementIdIntegrationTest {
             var exports = new RelationshipDatasets(graphContext.getBeanProvider(Driver.class), true);
             var exported = exports.datasets().getFirst().readBatch(1L, "", 10).stream()
                     .filter(row -> created.path("id").asString().equals(row.get("id")))
-                    .findFirst().orElseThrow();
+                    .findFirst()
+                    .orElseThrow();
             assertEquals("模拟本科", exported.get("undergraduateSchool"));
             assertEquals("更新后的硕士学校", exported.get("mastersSchool"));
             assertNull(exported.get("doctoralSchool"));
@@ -204,7 +261,8 @@ class RelationshipElementIdIntegrationTest {
             var first = session.run(statements[1], params).single();
             assertEquals(2, first.get("linked").asInt());
             assertEquals(1, first.get("unmatched").asInt());
-            assertEquals(0, session.run(statements[1], params).single().get("linked").asInt());
+            assertEquals(
+                    0, session.run(statements[1], params).single().get("linked").asInt());
         }
 
         try (var auth = mockStatic(StpUtil.class)) {
@@ -215,18 +273,24 @@ class RelationshipElementIdIntegrationTest {
             assertEquals("source", roster.at("/people/0/id").asString());
             assertEquals("本科", roster.at("/people/0/stages/0").asString());
 
-            var person = readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
+            var person =
+                    readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
             assertEquals(id, person.path("undergraduateSchoolId").asString());
             assertEquals("模拟大学", person.path("undergraduateSchool").asString());
 
-            var target = readData(mvc.perform(get("/relationships/persons/target")).andExpect(status().isOk()));
+            var target =
+                    readData(mvc.perform(get("/relationships/persons/target")).andExpect(status().isOk()));
             assertEquals("无法匹配", target.path("mastersSchool").asString());
             assertTrue(target.path("mastersSchoolId").isNull());
 
-            var request = json.createObjectNode().put("name", "来源").put("undergraduateSchoolId", id)
-                    .put("mastersSchoolId", id).put("mastersSchool", "应使用目录名称");
+            var request = json.createObjectNode()
+                    .put("name", "来源")
+                    .put("undergraduateSchoolId", id)
+                    .put("mastersSchoolId", id)
+                    .put("mastersSchool", "应使用目录名称");
             mvc.perform(put("/relationships/persons/source")
-                            .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(request.toString()))
                     .andExpect(status().isOk());
             roster = readData(mvc.perform(get(universityUrl)).andExpect(status().isOk()));
             assertEquals(1, roster.path("people").size());
@@ -236,22 +300,31 @@ class RelationshipElementIdIntegrationTest {
 
             request.remove(List.of("undergraduateSchoolId", "mastersSchoolId", "mastersSchool"));
             mvc.perform(put("/relationships/persons/source")
-                            .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(request.toString()))
                     .andExpect(status().isOk());
             person = readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
             assertEquals(id, person.path("mastersSchoolId").asString());
             assertEquals(id, person.path("undergraduateSchoolId").asString());
 
-            mvc.perform(put("/relationships/persons/source").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"undergraduateSchoolId\":null}")).andExpect(status().isOk());
+            mvc.perform(put("/relationships/persons/source")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"undergraduateSchoolId\":null}"))
+                    .andExpect(status().isOk());
             person = readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
             assertEquals("来源", person.path("name").asString());
             assertEquals(id, person.path("mastersSchoolId").asString());
             assertTrue(person.path("undergraduateSchool").isNull());
 
-            mvc.perform(put("/relationships/persons/source").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"mastersSchool\":null}")).andExpect(status().isOk());
-            assertEquals(0, readData(mvc.perform(get(universityUrl)).andExpect(status().isOk())).path("people").size());
+            mvc.perform(put("/relationships/persons/source")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"mastersSchool\":null}"))
+                    .andExpect(status().isOk());
+            assertEquals(
+                    0,
+                    readData(mvc.perform(get(universityUrl)).andExpect(status().isOk()))
+                            .path("people")
+                            .size());
             person = readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
             assertTrue(person.path("mastersSchool").isNull());
             assertTrue(person.path("undergraduateSchoolId").isNull());
@@ -259,7 +332,8 @@ class RelationshipElementIdIntegrationTest {
             when(universities.selectList(any())).thenReturn(List.of(university));
             request.put("doctoralSchool", "模拟大学");
             mvc.perform(put("/relationships/persons/source")
-                            .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(request.toString()))
                     .andExpect(status().isOk());
             university.setName("模拟大学新校名");
             person = readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
@@ -267,7 +341,11 @@ class RelationshipElementIdIntegrationTest {
             assertEquals("模拟大学新校名", person.path("doctoralSchool").asString());
 
             mvc.perform(delete("/relationships/persons/source")).andExpect(status().isOk());
-            assertEquals(0, readData(mvc.perform(get(universityUrl)).andExpect(status().isOk())).path("people").size());
+            assertEquals(
+                    0,
+                    readData(mvc.perform(get(universityUrl)).andExpect(status().isOk()))
+                            .path("people")
+                            .size());
         }
     }
 
@@ -280,22 +358,26 @@ class RelationshipElementIdIntegrationTest {
 
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsString).thenReturn("1");
-            var original = readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
+            var original =
+                    readData(mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk()));
             assertEquals(json.createArrayNode(), original.path("companies"));
 
             var created = readData(mvc.perform(post("/relationships/persons")
-                    .contentType(MediaType.APPLICATION_JSON).content("""
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
                             {"name":"测试人物","companies":[
                               {"name":" 示例公司 ","startDate":"2020-02-29","endDate":"2022-06-30","ongoing":false},
                               {"name":"示例公司","startDate":"2025-01-01","ongoing":false},
                               {"name":"现公司","startDate":"2025-01-01","ongoing":true},
                               {"name":"另一家公司","ongoing":true}
                             ]}
-                            """)).andExpect(status().isOk()));
+                            """))
+                    .andExpect(status().isOk()));
             String id = created.path("id").asString();
             assertFalse(id.isBlank());
             String url = "/relationships/persons/" + id;
-            var saved = readData(mvc.perform(get(url)).andExpect(status().isOk())).path("companies");
+            var saved =
+                    readData(mvc.perform(get(url)).andExpect(status().isOk())).path("companies");
             assertEquals(4, saved.size());
             assertEquals("示例公司", saved.at("/0/name").asString());
             assertEquals("2020-02-29", saved.at("/0/startDate").asString());
@@ -310,10 +392,14 @@ class RelationshipElementIdIntegrationTest {
             assertTrue(saved.at("/3/ongoing").booleanValue());
 
             try (var session = driver.session()) {
-                assertEquals(0, session.run(migration).single().get("initialized").asInt());
+                assertEquals(
+                        0, session.run(migration).single().get("initialized").asInt());
             }
 
-            for (String invalid : List.of("null", "[null]", "[{\"name\":\" \",\"ongoing\":false}]",
+            for (String invalid : List.of(
+                    "null",
+                    "[null]",
+                    "[{\"name\":\" \",\"ongoing\":false}]",
                     "[{\"name\":\"示例公司\"}]",
                     "[{\"name\":\"示例公司\",\"endDate\":\"2025-02-01\",\"ongoing\":true}]",
                     "[{\"name\":\"示例公司\",\"startDate\":\"2025-02-29\",\"ongoing\":false}]",
@@ -325,12 +411,17 @@ class RelationshipElementIdIntegrationTest {
             }
             mvc.perform(put(url).contentType(MediaType.APPLICATION_JSON).content("""
                     {"name":"修改后的姓名"}
-                    """)).andExpect(status().isOk());
-            assertEquals(saved, readData(mvc.perform(get(url)).andExpect(status().isOk())).path("companies"));
+                    """))
+                    .andExpect(status().isOk());
+            assertEquals(
+                    saved,
+                    readData(mvc.perform(get(url)).andExpect(status().isOk())).path("companies"));
 
             var exports = new RelationshipDatasets(graphContext.getBeanProvider(Driver.class), true);
             var exported = exports.datasets().getFirst().readBatch(1L, "", 10).stream()
-                    .filter(row -> id.equals(row.get("id"))).findFirst().orElseThrow();
+                    .filter(row -> id.equals(row.get("id")))
+                    .findFirst()
+                    .orElseThrow();
             var stored = json.readTree((String) exported.get("companies"));
             assertEquals("示例公司", stored.at("/0/name").asString());
             assertEquals(json.booleanNode(false), stored.at("/1/ongoing"));
@@ -338,8 +429,10 @@ class RelationshipElementIdIntegrationTest {
 
             mvc.perform(put(url).contentType(MediaType.APPLICATION_JSON).content("""
                     {"name":"修改后的姓名","companies":[]}
-                    """)).andExpect(status().isOk());
-            assertEquals(json.createArrayNode(),
+                    """))
+                    .andExpect(status().isOk());
+            assertEquals(
+                    json.createArrayNode(),
                     readData(mvc.perform(get(url)).andExpect(status().isOk())).path("companies"));
         }
     }
@@ -382,7 +475,8 @@ class RelationshipElementIdIntegrationTest {
     }
 
     private JsonNode readData(ResultActions result) throws Exception {
-        return json.readTree(result.andReturn().getResponse().getContentAsString()).path("data");
+        return json.readTree(result.andReturn().getResponse().getContentAsString())
+                .path("data");
     }
 
     @Test
@@ -394,8 +488,12 @@ class RelationshipElementIdIntegrationTest {
         var created = relationships.createRelationship(relation, 1L, "source", "target");
         assertEquals("单向", created.getDirection());
         try (var session = driver.session()) {
-            assertEquals("单向", session.run("MATCH ()-[r:RELATES_TO]->() RETURN r.direction AS dir")
-                    .single().get("dir").asString());
+            assertEquals(
+                    "单向",
+                    session.run("MATCH ()-[r:RELATES_TO]->() RETURN r.direction AS dir")
+                            .single()
+                            .get("dir")
+                            .asString());
             session.run("CREATE (:Person {id:'other', userId:1, name:'独立人物'})").consume();
             session.run("MATCH ()-[r:RELATES_TO]->() SET r.direction = '双向'").consume();
         }
@@ -407,21 +505,33 @@ class RelationshipElementIdIntegrationTest {
         assertEquals("target", edge.get("target"));
         assertEquals("单向", edge.get("direction"));
         for (String id : List.of("source", "target")) {
-            var detail = persons.getPersonWithRelationships(1L, id).getRelationships().getFirst();
+            var detail = persons.getPersonWithRelationships(1L, id)
+                    .getRelationships()
+                    .getFirst();
             assertEquals("单向", detail.getDirection());
-            assertEquals(id.equals("source") ? "target" : "source", detail.getTarget().getId());
+            assertEquals(
+                    id.equals("source") ? "target" : "source",
+                    detail.getTarget().getId());
         }
-        assertTrue(persons.getPersonWithRelationships(1L, "other").getRelationships().isEmpty());
+        assertTrue(persons.getPersonWithRelationships(1L, "other")
+                .getRelationships()
+                .isEmpty());
         var patch = new RelationshipUpdateReq();
         patch.setDirection("双向");
-        assertEquals("单向", relationships.updateRelationship(1L, created.getId(), patch).getDirection());
+        assertEquals(
+                "单向",
+                relationships.updateRelationship(1L, created.getId(), patch).getDirection());
         var friend = new RelationshipUpdateReq();
         friend.setRelationType("朋友");
         friend.setDirection("双向");
-        assertEquals("双向", relationships.updateRelationship(1L, created.getId(), friend).getDirection());
+        assertEquals(
+                "双向",
+                relationships.updateRelationship(1L, created.getId(), friend).getDirection());
         var teacher = new RelationshipUpdateReq();
         teacher.setRelationType("老师");
-        assertEquals("单向", relationships.updateRelationship(1L, created.getId(), teacher).getDirection());
+        assertEquals(
+                "单向",
+                relationships.updateRelationship(1L, created.getId(), teacher).getDirection());
     }
 
     @Test
@@ -429,9 +539,15 @@ class RelationshipElementIdIntegrationTest {
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
             auth.when(StpUtil::getLoginIdAsString).thenReturn("1");
-            var created = mvc.perform(post("/relationships").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"sourcePersonId\":\"source\",\"targetPersonId\":\"target\",\"relationType\":\"朋友\"}"))
-                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            var created = mvc.perform(
+                            post("/relationships")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            "{\"sourcePersonId\":\"source\",\"targetPersonId\":\"target\",\"relationType\":\"朋友\"}"))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
             var response = json.readTree(created);
             assertEquals(0, response.path("code").asInt());
             assertTrue(response.at("/data/id").isString());
@@ -439,21 +555,33 @@ class RelationshipElementIdIntegrationTest {
             assertFalse(id.isBlank());
             try (var session = driver.session()) {
                 String stored = session.run("MATCH ()-[r:RELATES_TO]->() RETURN elementId(r) AS id")
-                        .single().get("id").asString();
+                        .single()
+                        .get("id")
+                        .asString();
                 assertEquals(stored, id);
             }
 
-            var detail = mvc.perform(get("/relationships/persons/source")).andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsString();
-            assertEquals(id, json.readTree(detail).at("/data/relationships/0/id").asString());
+            var detail = mvc.perform(get("/relationships/persons/source"))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+            assertEquals(
+                    id, json.readTree(detail).at("/data/relationships/0/id").asString());
             var other = new RelatesToRelationship();
             other.setRelationType("同事");
-            String otherId = relationships.createRelationship(other, 1L, "source", "target").getId();
+            String otherId = relationships
+                    .createRelationship(other, 1L, "source", "target")
+                    .getId();
             assertNotEquals(id, otherId);
 
-            var updated = mvc.perform(put("/relationships/{id}", id).contentType(MediaType.APPLICATION_JSON)
+            var updated = mvc.perform(put("/relationships/{id}", id)
+                            .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"relationType\":\"家人\",\"description\":\"更新\"}"))
-                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
             assertEquals(id, json.readTree(updated).at("/data/id").asString());
             var patch = new RelationshipUpdateReq();
             patch.setTags("标签");
@@ -461,20 +589,40 @@ class RelationshipElementIdIntegrationTest {
             assertEquals("家人", patched.getRelationType());
             assertEquals("更新", patched.getDescription());
             var cleared = readData(mvc.perform(put("/relationships/{id}", id)
-                    .contentType(MediaType.APPLICATION_JSON).content("{\"description\":null}")).andExpect(status().isOk()));
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"description\":null}"))
+                    .andExpect(status().isOk()));
             assertTrue(cleared.path("description").isNull());
             assertEquals("标签", cleared.path("tags").asString());
-            mvc.perform(put("/relationships/{id}", id).contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"direction\":null}")).andExpect(status().isBadRequest());
+            mvc.perform(put("/relationships/{id}", id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"direction\":null}"))
+                    .andExpect(status().isBadRequest());
             try (var session = driver.session()) {
-                assertEquals("家人", session.run("MATCH ()-[r:RELATES_TO]->() WHERE elementId(r)=$id RETURN r.relationType AS type",
-                        Map.of("id", id)).single().get("type").asString());
-                assertEquals("同事", session.run("MATCH ()-[r:RELATES_TO]->() WHERE elementId(r)=$id RETURN r.relationType AS type",
-                        Map.of("id", otherId)).single().get("type").asString());
+                assertEquals(
+                        "家人",
+                        session.run(
+                                        "MATCH ()-[r:RELATES_TO]->() WHERE elementId(r)=$id RETURN r.relationType AS type",
+                                        Map.of("id", id))
+                                .single()
+                                .get("type")
+                                .asString());
+                assertEquals(
+                        "同事",
+                        session.run(
+                                        "MATCH ()-[r:RELATES_TO]->() WHERE elementId(r)=$id RETURN r.relationType AS type",
+                                        Map.of("id", otherId))
+                                .single()
+                                .get("type")
+                                .asString());
                 assertThrows(IllegalArgumentException.class, () -> relationships.deleteRelationship(2L, id));
                 mvc.perform(delete("/relationships/{id}", id)).andExpect(status().isOk());
-                assertEquals(otherId, session.run("MATCH ()-[r:RELATES_TO]->() RETURN elementId(r) AS id")
-                        .single().get("id").asString());
+                assertEquals(
+                        otherId,
+                        session.run("MATCH ()-[r:RELATES_TO]->() RETURN elementId(r) AS id")
+                                .single()
+                                .get("id")
+                                .asString());
             }
         }
     }
@@ -484,8 +632,10 @@ class RelationshipElementIdIntegrationTest {
         String id;
         try (var session = driver.session()) {
             id = session.run("MATCH (a:Person {id:'source'}), (b:Person {id:'target'}) "
-                    + "CREATE (a)-[r:RELATES_TO {relationType:'原有关系'}]->(b) RETURN elementId(r) AS id")
-                    .single().get("id").asString();
+                            + "CREATE (a)-[r:RELATES_TO {relationType:'原有关系'}]->(b) RETURN elementId(r) AS id")
+                    .single()
+                    .get("id")
+                    .asString();
         }
         var update = new RelationshipUpdateReq();
         update.setRelationType("更新");

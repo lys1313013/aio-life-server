@@ -1,12 +1,6 @@
 package top.aiolife.capture;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
-
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,10 +9,23 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.capture.service.CaptureRequests;
 
-import java.util.concurrent.atomic.AtomicReference;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyList;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class CaptureRequestsTest {
     private final ObjectMapper json = JsonMapper.builderWithJackson2Defaults().build();
@@ -35,12 +42,13 @@ class CaptureRequestsTest {
         requests = new CaptureRequests(redis, json);
         when(redis.opsForValue()).thenReturn(values);
         when(values.setIfAbsent(anyString(), anyString(), eq(CaptureRequests.RETENTION)))
-                .thenAnswer(
-                        inv -> {
-                            if (pending.get() != null) return false;
-                            pending.set(inv.getArgument(1));
-                            return true;
-                        });
+                .thenAnswer(inv -> {
+                    if (pending.get() != null) {
+                        return false;
+                    }
+                    pending.set(inv.getArgument(1));
+                    return true;
+                });
         when(values.get(anyString())).thenAnswer(inv -> pending.get());
         TransactionSynchronizationManager.setActualTransactionActive(true);
         TransactionSynchronizationManager.initSynchronization();
@@ -87,9 +95,7 @@ class CaptureRequestsTest {
                 .thenThrow(new RedisConnectionFailureException("simulated"));
         assertThrows(
                 RuntimeException.class,
-                () ->
-                        requests.begin(
-                                1, "direct", json.createObjectNode().put("idempotencyKey", "key")));
+                () -> requests.begin(1, "direct", json.createObjectNode().put("idempotencyKey", "key")));
         assertTrue(TransactionSynchronizationManager.getSynchronizations().isEmpty());
     }
 }

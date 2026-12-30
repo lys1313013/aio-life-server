@@ -5,8 +5,7 @@ public final class SecondaryPasswordPolicy {
     public static final String PATTERN = "[0-9]{4,}";
     public static final String MESSAGE = "二级密码至少为4位纯数字";
 
-    private SecondaryPasswordPolicy() {
-    }
+    private SecondaryPasswordPolicy() {}
 
     public static void validate(String password) {
         if (password == null || !password.matches(PATTERN)) {

@@ -24,7 +24,10 @@ import top.aiolife.core.exception.ExceptionHandle;
 import top.aiolife.sso.config.AuthAbuseProperties;
 import top.aiolife.sso.service.AuthAttemptStore.EmailPurpose;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 通过独立容器验证 Redis 脚本，使用两个存储对象模拟跨实例调用。 */
 class AuthAttemptRedisTest {
@@ -48,7 +51,9 @@ class AuthAttemptRedisTest {
 
     @AfterAll
     static void close() {
-        if (connection != null) connection.destroy();
+        if (connection != null) {
+            connection.destroy();
+        }
         REDIS.stop();
     }
 
@@ -118,8 +123,11 @@ class AuthAttemptRedisTest {
     void testEmailIssue_大小写变体和不同用途并发只发放一次() throws Exception {
         var outcomes = race(30, i -> {
             try {
-                instance(i).issueEmailCode(EmailPurpose.values()[i % 3],
-                        i % 2 == 0 ? EMAIL : "OWNER@EXAMPLE.TEST", "192.0.2." + i);
+                instance(i)
+                        .issueEmailCode(
+                                EmailPurpose.values()[i % 3],
+                                i % 2 == 0 ? EMAIL : "OWNER@EXAMPLE.TEST",
+                                "192.0.2." + i);
                 return true;
             } catch (ResponseStatusException e) {
                 assertEquals(HttpStatus.TOO_MANY_REQUESTS, e.getStatusCode());
@@ -139,15 +147,20 @@ class AuthAttemptRedisTest {
         assertLimited(() -> second.issueEmailCode(EmailPurpose.RESET_PASSWORD, "owner@example.test", "192.0.2.2"));
         assertLimited(() -> second.issueEmailCode(EmailPurpose.RESET_PASSWORD, "second@example.test", IP));
         second.issueEmailCode(EmailPurpose.RESET_PASSWORD, "second@example.test", "192.0.2.2");
-        assertLimited(() -> first.issueEmailCode(EmailPurpose.RESET_SECONDARY_PASSWORD, "third@example.test", "192.0.2.3"));
+        assertLimited(
+                () -> first.issueEmailCode(EmailPurpose.RESET_SECONDARY_PASSWORD, "third@example.test", "192.0.2.3"));
     }
 
     @Test
     void testEmailConsume_跨实例只可成功一次且用途和收件地址隔离() throws Exception {
         String code = first.issueEmailCode(EmailPurpose.REGISTER, EMAIL, IP);
         assertTrue(code.matches("[0-9]{6}"));
-        assertThrows(IllegalArgumentException.class, () -> second.consumeEmailCode(EmailPurpose.RESET_PASSWORD, EMAIL, code));
-        assertThrows(IllegalArgumentException.class, () -> second.consumeEmailCode(EmailPurpose.REGISTER, "owner@example.test", code));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> second.consumeEmailCode(EmailPurpose.RESET_PASSWORD, EMAIL, code));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> second.consumeEmailCode(EmailPurpose.REGISTER, "owner@example.test", code));
         var outcomes = race(24, i -> {
             try {
                 instance(i).consumeEmailCode(EmailPurpose.REGISTER, EMAIL, code);
@@ -165,28 +178,34 @@ class AuthAttemptRedisTest {
         String codeKey = "auth:{email-code}:value:REGISTER:" + SecureUtil.sha256("owner@example.test");
         first.issueEmailCode(EmailPurpose.REGISTER, EMAIL, IP);
         for (int i = 0; i < 4; i++) {
-            assertThrows(IllegalArgumentException.class, () -> first.consumeEmailCode(EmailPurpose.REGISTER, EMAIL, "wrong"));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> first.consumeEmailCode(EmailPurpose.REGISTER, EMAIL, "wrong"));
         }
         redis.expire("auth:{email-code}:cooldown:" + SecureUtil.sha256("owner@example.test"), Duration.ZERO);
         String code = second.issueEmailCode(EmailPurpose.REGISTER, EMAIL, IP);
         long ttl = redis.getExpire(codeKey, TimeUnit.MILLISECONDS);
         for (int i = 0; i < 4; i++) {
-            var failure = assertThrows(IllegalArgumentException.class,
+            var failure = assertThrows(
+                    IllegalArgumentException.class,
                     () -> first.consumeEmailCode(EmailPurpose.REGISTER, EMAIL, "wrong"));
             assertEquals("验证码错误或已过期", failure.getMessage());
         }
         assertTrue(redis.getExpire(codeKey, TimeUnit.MILLISECONDS) <= ttl);
-        var fifth = assertThrows(IllegalArgumentException.class,
-                () -> second.consumeEmailCode(EmailPurpose.REGISTER, EMAIL, "wrong"));
+        var fifth = assertThrows(
+                IllegalArgumentException.class, () -> second.consumeEmailCode(EmailPurpose.REGISTER, EMAIL, "wrong"));
         assertTrue(fifth.getMessage().contains("错误次数过多"));
         assertFalse(redis.hasKey(codeKey));
         assertThrows(IllegalArgumentException.class, () -> second.consumeEmailCode(EmailPurpose.REGISTER, EMAIL, code));
     }
 
-    @Test void 绑定验证码仅限发起账号和原邮箱且一次有效() {
+    @Test
+    void 绑定验证码仅限发起账号和原邮箱且一次有效() {
         String code = first.issueBindingCode(13L, EMAIL, IP);
         assertThrows(IllegalArgumentException.class, () -> second.consumeEmailCode(EmailPurpose.REGISTER, EMAIL, code));
-        assertThrows(IllegalArgumentException.class, () -> second.consumeEmailCode(EmailPurpose.RESET_PASSWORD, EMAIL, code));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> second.consumeEmailCode(EmailPurpose.RESET_PASSWORD, EMAIL, code));
         assertThrows(IllegalArgumentException.class, () -> second.consumeBindingCode(14L, EMAIL, code));
         assertThrows(IllegalArgumentException.class, () -> second.consumeBindingCode(13L, "other@example.test", code));
         assertLimited(() -> second.issueEmailCode(EmailPurpose.REGISTER, EMAIL, IP));
@@ -194,7 +213,8 @@ class AuthAttemptRedisTest {
         assertThrows(IllegalArgumentException.class, () -> first.consumeBindingCode(13L, EMAIL, code));
     }
 
-    @Test void 换绑凭证限制账号原地址和新地址且覆盖后立即失效() {
+    @Test
+    void 换绑凭证限制账号原地址和新地址且覆盖后立即失效() {
         String next = "new@example.test";
         String oldCode = first.issueCurrentEmailCode(13L, EMAIL, IP);
         assertThrows(IllegalArgumentException.class, () -> second.consumeCurrentEmailCode(14L, EMAIL, oldCode));
@@ -215,7 +235,8 @@ class AuthAttemptRedisTest {
         assertThrows(ResponseStatusException.class, () -> second.requireEmailChange(13L, EMAIL, fresh));
     }
 
-    @Test void 换绑清理原邮箱找回验证码并保留防滥发冷却() {
+    @Test
+    void 换绑清理原邮箱找回验证码并保留防滥发冷却() {
         for (var purpose : List.of(EmailPurpose.RESET_PASSWORD, EmailPurpose.RESET_SECONDARY_PASSWORD)) {
             String current = purpose + "@example.test";
             String code = first.issueEmailCode(purpose, current, IP);

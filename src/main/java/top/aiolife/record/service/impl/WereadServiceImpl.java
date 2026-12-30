@@ -1,39 +1,39 @@
 package top.aiolife.record.service.impl;
 
+import cn.hutool.crypto.digest.DigestUtil;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
-import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
-import top.aiolife.record.notification.NotificationCryptoService;
-import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
-import top.aiolife.record.pojo.vo.WereadConnectionVO;
-import top.aiolife.record.pojo.vo.WereadBookLinkVO;
-import top.aiolife.record.service.IWereadService;
-import top.aiolife.record.weread.WereadClient;
-import top.aiolife.record.weread.WereadReadCache;
-import top.aiolife.record.pojo.vo.WereadRecentVO;
-import cn.hutool.crypto.digest.DigestUtil;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
+import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
+import top.aiolife.record.notification.NotificationCryptoService;
+import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
+import top.aiolife.record.pojo.vo.WereadBookLinkVO;
+import top.aiolife.record.pojo.vo.WereadConnectionVO;
+import top.aiolife.record.pojo.vo.WereadRecentVO;
+import top.aiolife.record.service.IWereadService;
+import top.aiolife.record.weread.WereadClient;
+import top.aiolife.record.weread.WereadReadCache;
 
 /** 用户隔离的只读同步。不合并现有阅读记录，不写入微信读书。 */
 @Service
@@ -47,17 +47,20 @@ public class WereadServiceImpl implements IWereadService {
     private final NotificationCryptoService crypto;
 
     private String cacheScope(UserThirdPartyAccountEntity connection) {
-        return connection.getUserId() + ":" + DigestUtil.sha256Hex(
-                connection.getId() + ":" + metadata(connection).getString("connectionVersion") + ":" + credential(connection));
+        return connection.getUserId() + ":"
+                + DigestUtil.sha256Hex(connection.getId() + ":"
+                        + metadata(connection).getString("connectionVersion") + ":" + credential(connection));
     }
 
     private JsonNode cachedCall(UserThirdPartyAccountEntity connection, String endpoint, Map<String, Object> params) {
         return readCache.read(cacheScope(connection), endpoint, params, () -> {
             JsonNode result = client.call(credential(connection), endpoint, params);
-            if ("/book/info".equals(endpoint) && (result == null || safeBookLink(result.path("deepLink").asString("")) == null)) {
+            if ("/book/info".equals(endpoint)
+                    && (result == null || safeBookLink(result.path("deepLink").asString("")) == null)) {
                 throw new IllegalStateException("该书暂未提供可用的微信读书链接，请稍后重试");
             }
-            if ("/shelf/sync".equals(endpoint) && (result == null || !result.path("books").isArray())) {
+            if ("/shelf/sync".equals(endpoint)
+                    && (result == null || !result.path("books").isArray())) {
                 throw new IllegalStateException("微信读书书架数据异常，请重试");
             }
             return result;
@@ -66,7 +69,9 @@ public class WereadServiceImpl implements IWereadService {
 
     @Override
     public WereadRecentVO recent(long userId, String cursor, int size, boolean includeProgress) {
-        if (size < 1 || size > 20) throw new IllegalArgumentException("每批图书数量须在 1 到 20 之间");
+        if (size < 1 || size > 20) {
+            throw new IllegalArgumentException("每批图书数量须在 1 到 20 之间");
+        }
         long beforeTime = Long.MAX_VALUE;
         String beforeId = "";
         if (StringUtils.hasText(cursor)) {
@@ -78,24 +83,35 @@ public class WereadServiceImpl implements IWereadService {
             } catch (NumberFormatException e) {
                 throw new IllegalArgumentException("图书分页游标无效");
             }
-            if (beforeTime <= 0) throw new IllegalArgumentException("图书分页游标无效");
+            if (beforeTime <= 0) {
+                throw new IllegalArgumentException("图书分页游标无效");
+            }
             beforeId = cursor.substring(cursor.indexOf(':') + 1);
         }
         var connection = find(userId);
-        if (!view(connection).connected()) return new WereadRecentVO(false, List.of(), null);
+        if (!view(connection).connected()) {
+            return new WereadRecentVO(false, List.of(), null);
+        }
         JsonNode shelf = cachedCall(connection, "/shelf/sync", Map.of());
-        if (!shelf.path("books").isArray()) throw new IllegalStateException("微信读书书架数据异常，请重试");
+        if (!shelf.path("books").isArray()) {
+            throw new IllegalStateException("微信读书书架数据异常，请重试");
+        }
         List<JsonNode> books = new ArrayList<>();
         Set<String> ids = new HashSet<>();
         for (JsonNode book : shelf.path("books")) {
             String id = book.path("bookId").asString("");
             long time = book.path("readUpdateTime").asLong(0L);
-            if (id.matches("[A-Za-z0-9_-]{1,128}") && time > 0
+            if (id.matches("[A-Za-z0-9_-]{1,128}")
+                    && time > 0
                     && (time < beforeTime || time == beforeTime && id.compareTo(beforeId) > 0)
-                    && ids.add(id)) books.add(book);
+                    && ids.add(id)) {
+                books.add(book);
+            }
         }
         // 同一阅读时间按字符串 ID 排序，避免翻页遗漏同秒阅读的书，也不转换大整数 ID。
-        books.sort(Comparator.comparingLong((JsonNode book) -> book.path("readUpdateTime").asLong(0L)).reversed()
+        books.sort(Comparator.comparingLong(
+                        (JsonNode book) -> book.path("readUpdateTime").asLong(0L))
+                .reversed()
                 .thenComparing(book -> book.path("bookId").asString("")));
         List<WereadRecentVO.Book> result = new ArrayList<>();
         for (JsonNode book : books.stream().limit(size).toList()) {
@@ -103,22 +119,33 @@ public class WereadServiceImpl implements IWereadService {
             Integer percent = null;
             if (includeProgress) {
                 JsonNode progress = cachedCall(connection, "/book/getprogress", Map.of("bookId", id))
-                        .path("book").path("progress");
-                if (progress.isIntegralNumber() && progress.canConvertToInt()
-                        && progress.intValue() >= 0 && progress.intValue() <= 100) {
+                        .path("book")
+                        .path("progress");
+                if (progress.isIntegralNumber()
+                        && progress.canConvertToInt()
+                        && progress.intValue() >= 0
+                        && progress.intValue() <= 100) {
                     percent = progress.intValue();
                 }
             }
-            result.add(new WereadRecentVO.Book(id, book.path("title").asString(""), book.path("author").asString(""),
-                    book.path("cover").asString(""), book.path("readUpdateTime").asLong(0L), percent,
+            result.add(new WereadRecentVO.Book(
+                    id,
+                    book.path("title").asString(""),
+                    book.path("author").asString(""),
+                    book.path("cover").asString(""),
+                    book.path("readUpdateTime").asLong(0L),
+                    percent,
                     safeBookLink(book.path("deepLink").asString(""))));
         }
         var latest = find(userId);
-        if (latest == null || !view(latest).connected() || !cacheScope(connection).equals(cacheScope(latest))) {
+        if (latest == null
+                || !view(latest).connected()
+                || !cacheScope(connection).equals(cacheScope(latest))) {
             throw new IllegalStateException("连接已变更，请重新加载");
         }
         String nextCursor = books.size() > size
-                ? result.getLast().readUpdateTime() + ":" + result.getLast().bookId() : null;
+                ? result.getLast().readUpdateTime() + ":" + result.getLast().bookId()
+                : null;
         return new WereadRecentVO(true, List.copyOf(result), nextCursor);
     }
 
@@ -143,12 +170,14 @@ public class WereadServiceImpl implements IWereadService {
     }
 
     private WereadConnectionVO view(UserThirdPartyAccountEntity connection) {
-        return new WereadConnectionVO(connection != null && StringUtils.hasText(connection.getAccessToken()),
-                lastSyncTime(connection));
+        return new WereadConnectionVO(
+                connection != null && StringUtils.hasText(connection.getAccessToken()), lastSyncTime(connection));
     }
 
     private JSONObject metadata(UserThirdPartyAccountEntity connection) {
-        if (connection == null || !StringUtils.hasText(connection.getMetaFields())) return new JSONObject();
+        if (connection == null || !StringUtils.hasText(connection.getMetaFields())) {
+            return new JSONObject();
+        }
         try {
             JSONObject result = JSON.parseObject(connection.getMetaFields());
             return result == null ? new JSONObject() : result;
@@ -159,9 +188,14 @@ public class WereadServiceImpl implements IWereadService {
 
     private LocalDateTime lastSyncTime(UserThirdPartyAccountEntity connection) {
         String value = metadata(connection).getString("lastSyncTime");
-        if (!StringUtils.hasText(value)) return null;
-        try { return LocalDateTime.parse(value.replace(' ', 'T')); }
-        catch (DateTimeParseException e) { return null; }
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(value.replace(' ', 'T'));
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     private String credential(UserThirdPartyAccountEntity connection) {
@@ -189,13 +223,15 @@ public class WereadServiceImpl implements IWereadService {
             JSONObject meta = metadata(connection);
             meta.remove("lastSyncTime");
             meta.put("connectionVersion", UUID.randomUUID().toString());
-            mapper.update(null, new LambdaUpdateWrapper<UserThirdPartyAccountEntity>()
-                    .eq(UserThirdPartyAccountEntity::getUserId, userId)
-                    .eq(UserThirdPartyAccountEntity::getPlatform, "weread")
-                    .set(UserThirdPartyAccountEntity::getAccessTokenCiphertext, encryptToken(userId, apiKey))
-                    .set(UserThirdPartyAccountEntity::getMetaFields, meta.toJSONString())
-                    .set(UserThirdPartyAccountEntity::getUpdateTime, LocalDateTime.now())
-                    .set(UserThirdPartyAccountEntity::getUpdateUser, userId));
+            mapper.update(
+                    null,
+                    new LambdaUpdateWrapper<UserThirdPartyAccountEntity>()
+                            .eq(UserThirdPartyAccountEntity::getUserId, userId)
+                            .eq(UserThirdPartyAccountEntity::getPlatform, "weread")
+                            .set(UserThirdPartyAccountEntity::getAccessTokenCiphertext, encryptToken(userId, apiKey))
+                            .set(UserThirdPartyAccountEntity::getMetaFields, meta.toJSONString())
+                            .set(UserThirdPartyAccountEntity::getUpdateTime, LocalDateTime.now())
+                            .set(UserThirdPartyAccountEntity::getUpdateUser, userId));
             connection.setAccessToken(apiKey);
             connection.setMetaFields(meta.toJSONString());
         }
@@ -214,7 +250,9 @@ public class WereadServiceImpl implements IWereadService {
     }
 
     private void validateMode(String mode) {
-        if (!MODES.contains(mode)) throw new IllegalArgumentException("不支持的统计周期");
+        if (!MODES.contains(mode)) {
+            throw new IllegalArgumentException("不支持的统计周期");
+        }
     }
 
     private void validateBookId(String bookId) {
@@ -234,11 +272,18 @@ public class WereadServiceImpl implements IWereadService {
         ObjectNode result = JsonNodeFactory.instance.objectNode();
         result.set("shelf", cachedCall(connection, "/shelf/sync", Map.of()));
         result.set("notebooks", notebooks(key, false));
-        result.set("stats", client.call(key, "/readdata/detail", Map.of("mode", mode, "baseTime", "overall".equals(mode) ? 0L : baseTime)));
+        result.set(
+                "stats",
+                client.call(
+                        key,
+                        "/readdata/detail",
+                        Map.of("mode", mode, "baseTime", "overall".equals(mode) ? 0L : baseTime)));
         LocalDateTime now = LocalDateTime.now();
-        int updated = mapper.recordWereadSync(connection.getId(), userId,
-                metadata(connection).getString("connectionVersion"), now.toString(), now);
-        if (updated == 0) throw new IllegalStateException("连接已变更，请重新同步");
+        int updated = mapper.recordWereadSync(
+                connection.getId(), userId, metadata(connection).getString("connectionVersion"), now.toString(), now);
+        if (updated == 0) {
+            throw new IllegalStateException("连接已变更，请重新同步");
+        }
         result.put("lastSyncTime", now.toString());
         return result;
     }
@@ -250,15 +295,22 @@ public class WereadServiceImpl implements IWereadService {
             throw new IllegalArgumentException("统计日期不能晚于今天");
         }
         var connection = requireConnection(userId);
-        return cachedCall(connection, "/readdata/detail", Map.of("mode", mode, "baseTime", "overall".equals(mode) ? 0L : baseTime));
+        return cachedCall(
+                connection,
+                "/readdata/detail",
+                Map.of("mode", mode, "baseTime", "overall".equals(mode) ? 0L : baseTime));
     }
 
     @Override
     public JsonNode statsForUser(long userId, String mode, long baseTime) {
         validateMode(mode);
-        if (baseTime < 0) throw new IllegalArgumentException("统计日期不能小于 0");
+        if (baseTime < 0) {
+            throw new IllegalArgumentException("统计日期不能小于 0");
+        }
         var connection = find(userId);
-        if (connection == null || !StringUtils.hasText(connection.getAccessToken())) return null;
+        if (connection == null || !StringUtils.hasText(connection.getAccessToken())) {
+            return null;
+        }
         return cachedCall(connection, "/readdata/detail", Map.of("mode", mode, "baseTime", baseTime));
     }
 
@@ -267,11 +319,15 @@ public class WereadServiceImpl implements IWereadService {
     public Integer highlightCountForUser(long userId) {
         var connection = requireConnection(userId);
         var all = notebooks(credential(connection), true);
-        if (all == null) return null;
+        if (all == null) {
+            return null;
+        }
         int total = 0;
         for (JsonNode book : all.path("books")) {
             var count = book.path("noteCount");
-            if (!count.isIntegralNumber() || !count.canConvertToInt() || count.intValue() < 0) return null;
+            if (!count.isIntegralNumber() || !count.canConvertToInt() || count.intValue() < 0) {
+                return null;
+            }
             total = Math.addExact(total, count.intValue());
         }
         return total;
@@ -283,20 +339,30 @@ public class WereadServiceImpl implements IWereadService {
         Set<Long> cursors = new HashSet<>();
         Long cursor = null;
         for (int page = 0; page < 50; page++) {
-            if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("微信读书笔记读取已取消");
-            Map<String, Object> params = cursor == null ? Map.of("count", 100)
-                    : Map.of("count", 100, "lastSort", cursor);
+            if (Thread.currentThread().isInterrupted()) {
+                throw new IllegalStateException("微信读书笔记读取已取消");
+            }
+            Map<String, Object> params =
+                    cursor == null ? Map.of("count", 100) : Map.of("count", 100, "lastSort", cursor);
             JsonNode response = client.call(key, "/user/notebooks", params);
             JsonNode rows = response.path("books");
             if (requireComplete) {
                 var more = response.path("hasMore");
-                if (!rows.isArray() || !(more.isBoolean() || more.isIntegralNumber()
-                        && ("0".equals(more.asString("")) || "1".equals(more.asString(""))))) return null;
+                if (!rows.isArray()
+                        || !(more.isBoolean()
+                                || more.isIntegralNumber()
+                                        && ("0".equals(more.asString("")) || "1".equals(more.asString(""))))) {
+                    return null;
+                }
             }
             for (JsonNode row : rows) {
                 String bookId = row.path("bookId").asString("");
-                if (requireComplete && bookId.isBlank()) return null;
-                if (ids.add(bookId)) books.add(row);
+                if (requireComplete && bookId.isBlank()) {
+                    return null;
+                }
+                if (ids.add(bookId)) {
+                    books.add(row);
+                }
             }
             if (!hasMore(response)) {
                 ObjectNode result = ((ObjectNode) response).deepCopy();
@@ -307,7 +373,9 @@ public class WereadServiceImpl implements IWereadService {
                 throw new IllegalStateException("笔记本分页异常，请重试");
             }
             cursor = rows.get(rows.size() - 1).path("sort").asLong(0L);
-            if (!cursors.add(cursor)) throw new IllegalStateException("笔记本分页未推进，请重试");
+            if (!cursors.add(cursor)) {
+                throw new IllegalStateException("笔记本分页未推进，请重试");
+            }
         }
         throw new IllegalStateException("笔记本数量超过单次读取上限，未完成同步");
     }
@@ -329,16 +397,26 @@ public class WereadServiceImpl implements IWereadService {
         long cursor = 0;
         cursors.add(cursor);
         for (int page = 0; page < 50; page++) {
-            JsonNode response = client.call(key, "/review/list/mine",
-                    Map.of("bookid", bookId, "synckey", cursor, "count", 20));
+            JsonNode response =
+                    client.call(key, "/review/list/mine", Map.of("bookid", bookId, "synckey", cursor, "count", 20));
             for (JsonNode review : response.path("reviews")) {
-                String id = review.path("review").path("reviewId").asString(review.path("reviewId").asString(""));
-                if (ids.add(id)) reviews.add(review);
+                String id = review.path("review")
+                        .path("reviewId")
+                        .asString(review.path("reviewId").asString(""));
+                if (ids.add(id)) {
+                    reviews.add(review);
+                }
             }
-            if (!hasMore(response)) return result;
-            if (!response.hasNonNull("synckey")) throw new IllegalStateException("点评分页异常，请重试");
+            if (!hasMore(response)) {
+                return result;
+            }
+            if (!response.hasNonNull("synckey")) {
+                throw new IllegalStateException("点评分页异常，请重试");
+            }
             cursor = response.path("synckey").asLong(0L);
-            if (!cursors.add(cursor)) throw new IllegalStateException("点评分页未推进，请重试");
+            if (!cursors.add(cursor)) {
+                throw new IllegalStateException("点评分页未推进，请重试");
+            }
         }
         throw new IllegalStateException("点评数量超过单次读取上限，未完成同步");
     }
@@ -347,8 +425,12 @@ public class WereadServiceImpl implements IWereadService {
     public WereadBookLinkVO bookLink(long userId, String bookId) {
         validateBookId(bookId);
         var connection = requireConnection(userId);
-        String link = safeBookLink(cachedCall(connection, "/book/info", Map.of("bookId", bookId)).path("deepLink").asString(""));
-        if (link == null) throw new IllegalStateException("该书暂未提供可用的微信读书链接，请稍后重试");
+        String link = safeBookLink(cachedCall(connection, "/book/info", Map.of("bookId", bookId))
+                .path("deepLink")
+                .asString(""));
+        if (link == null) {
+            throw new IllegalStateException("该书暂未提供可用的微信读书链接，请稍后重试");
+        }
         return new WereadBookLinkVO(link);
     }
 
@@ -356,8 +438,10 @@ public class WereadServiceImpl implements IWereadService {
         try {
             URI uri = URI.create(link);
             String host = uri.getHost();
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || host == null
-                    || !(host.equalsIgnoreCase("weread.qq.com") || host.toLowerCase(Locale.ROOT).endsWith(".weread.qq.com"))
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || host == null
+                    || !(host.equalsIgnoreCase("weread.qq.com")
+                            || host.toLowerCase(Locale.ROOT).endsWith(".weread.qq.com"))
                     || uri.getUserInfo() != null) {
                 throw new IllegalArgumentException();
             }
@@ -377,8 +461,10 @@ public class WereadServiceImpl implements IWereadService {
     private UserThirdPartyAccountEntity decryptToken(UserThirdPartyAccountEntity entity) {
         if (entity != null) {
             String ciphertext = entity.getAccessTokenCiphertext();
-            entity.setAccessToken(StringUtils.hasText(ciphertext)
-                    ? crypto.decrypt(TOKEN_PURPOSE, ciphertext, aad(entity.getUserId())) : null);
+            entity.setAccessToken(
+                    StringUtils.hasText(ciphertext)
+                            ? crypto.decrypt(TOKEN_PURPOSE, ciphertext, aad(entity.getUserId()))
+                            : null);
         }
         return entity;
     }

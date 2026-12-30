@@ -14,5 +14,6 @@ public interface DailyStatusConvertor {
     DailyStatusConvertor INSTANCE = Mappers.getMapper(DailyStatusConvertor.class);
 
     DailyStatusRecordVO toVO(DailyStatusRecordEntity entity);
+
     DailyStatusOptionVO toVO(DailyStatusOptionEntity entity);
 }

@@ -11,5 +11,4 @@ import top.aiolife.sso.pojo.entity.ApiKeyEntity;
  * @date 2026/03/09
  */
 @Mapper
-public interface ApiKeyMapper extends BaseMapper<ApiKeyEntity> {
-}
+public interface ApiKeyMapper extends BaseMapper<ApiKeyEntity> {}

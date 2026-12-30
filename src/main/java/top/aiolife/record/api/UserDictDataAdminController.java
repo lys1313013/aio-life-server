@@ -48,10 +48,8 @@ public class UserDictDataAdminController {
      */
     @Operation(summary = "管理员分页查询公共字典数据")
     @GetMapping("/query")
-    public ApiResponse<PageResp<UserDictDataVO>> adminQuery(
-            @QueryParams CommonQuery<UserDictDataQuery> requestQuery) {
-        CommonQuery<UserDictDataEntity> query = requestQuery.map(
-                RecordApiConvertor.INSTANCE::fromUserDictDataQuery);
+    public ApiResponse<PageResp<UserDictDataVO>> adminQuery(@QueryParams CommonQuery<UserDictDataQuery> requestQuery) {
+        CommonQuery<UserDictDataEntity> query = requestQuery.map(RecordApiConvertor.INSTANCE::fromUserDictDataQuery);
         UserDictDataEntity condition = query.getCondition();
         PageResp<UserDictDataEntity> page = userDictDataService.pageBaseDictData(
                 condition == null ? null : condition.getDictType(),
@@ -68,8 +66,7 @@ public class UserDictDataAdminController {
      */
     @Operation(summary = "管理员新增公共字典数据")
     @PostMapping
-    public ApiResponse<Boolean> adminInsert(
-            @Valid @RequestBody UserDictDataAdminCreateReq entityReq) {
+    public ApiResponse<Boolean> adminInsert(@Valid @RequestBody UserDictDataAdminCreateReq entityReq) {
         UserDictDataEntity entity = RecordApiConvertor.INSTANCE.fromUserDictDataAdminCreateReq(entityReq);
         return ApiResponse.success(userDictDataService.createBaseDictData(entity));
     }
@@ -79,8 +76,8 @@ public class UserDictDataAdminController {
      */
     @Operation(summary = "管理员更新公共字典数据")
     @PutMapping("/{id}")
-    public ApiResponse<Boolean> adminUpdate(@PathVariable("id") String id,
-                                            @Valid @RequestBody UserDictDataAdminUpdateReq entityReq) {
+    public ApiResponse<Boolean> adminUpdate(
+            @PathVariable("id") String id, @Valid @RequestBody UserDictDataAdminUpdateReq entityReq) {
         return ApiResponse.success(userDictDataService.updateBaseDictData(IdCodec.decode(id), entityReq));
     }
 
@@ -89,13 +86,9 @@ public class UserDictDataAdminController {
      */
     @Operation(summary = "管理员调整公共字典排序")
     @PostMapping("/reSort")
-    public ApiResponse<List<UserDictDataSortVO>> adminReSort(
-            @Valid @RequestBody UserDictDataReSortReq req) {
+    public ApiResponse<List<UserDictDataSortVO>> adminReSort(@Valid @RequestBody UserDictDataReSortReq req) {
         List<UserDictDataSortVO> result = userDictDataService.reSortBaseDictData(
-                req.getDictType(),
-                req.getDragId(),
-                req.getTargetId(),
-                req.getPosition());
+                req.getDictType(), req.getDragId(), req.getTargetId(), req.getPosition());
         return ApiResponse.success(result);
     }
 

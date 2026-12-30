@@ -5,5 +5,4 @@ import org.apache.ibatis.annotations.Mapper;
 import top.aiolife.record.pojo.entity.NotificationPreferenceEntity;
 
 @Mapper
-public interface NotificationPreferenceMapper extends BaseMapper<NotificationPreferenceEntity> {
-}
+public interface NotificationPreferenceMapper extends BaseMapper<NotificationPreferenceEntity> {}

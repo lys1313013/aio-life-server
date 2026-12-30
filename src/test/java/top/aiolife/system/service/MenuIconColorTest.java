@@ -1,11 +1,13 @@
 package top.aiolife.system.service;
 
-import top.aiolife.config.JsonConfig;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import java.util.List;
+import java.util.Map;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
 import top.aiolife.system.mapper.ISysMenuMapper;
 import top.aiolife.system.mapper.IUserQuickNavMapper;
@@ -14,12 +16,13 @@ import top.aiolife.system.pojo.req.MenuSaveReq;
 import top.aiolife.system.service.impl.MenuServiceImpl;
 import top.aiolife.system.service.impl.QuickNavServiceImpl;
 
-import java.util.List;
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class MenuIconColorTest {
     @Test
@@ -47,7 +50,9 @@ class MenuIconColorTest {
             var objectMapper = JsonConfig.apiMapper();
             var menus = new MenuServiceImpl(mapper, mock(UserThirdPartyAccountMapper.class), objectMapper, reader);
             var req = new MenuSaveReq();
-            req.setName("Sample"); req.setPath("/sample"); req.setComponent("sample/index");
+            req.setName("Sample");
+            req.setPath("/sample");
+            req.setComponent("sample/index");
             req.setMeta(Map.of("title", "示例", "icon", "lucide:book", "keepAlive", true));
             req.setIconColor(" #427bea ");
             req.setSearchKeywords(List.of("消费"));
@@ -56,18 +61,32 @@ class MenuIconColorTest {
             long id = created.getId();
             assertEquals("#427bea", mapper.selectById(id).getIconColor());
             assertEquals("#427bea", menus.getAdminMenuTree().getFirst().getIconColor());
-            var route = menus.getAccessibleMenuTree(7L, List.of(), MenuClient.WEB).getFirst();
+            var route =
+                    menus.getAccessibleMenuTree(7L, List.of(), MenuClient.WEB).getFirst();
             assertEquals("#427bea", route.getIconColor());
             assertFalse(route.getMeta().containsKey("iconColor"));
             assertEquals(true, route.getMeta().get("keepAlive"));
 
             var quickMapper = mock(IUserQuickNavMapper.class);
-            var item = new UserQuickNavEntity(); item.setMenuId(id); item.setIsEnabled(1); item.setSortOrder(0);
+            var item = new UserQuickNavEntity();
+            item.setMenuId(id);
+            item.setIsEnabled(1);
+            item.setSortOrder(0);
             when(quickMapper.selectList(any())).thenReturn(List.of(item));
             var quick = new QuickNavServiceImpl(quickMapper, mapper, menus, objectMapper);
-            assertEquals(List.of("消费"), quick.listCandidates(7L, List.of(), MenuClient.WEB).getFirst().getSearchKeywords());
-            assertEquals("#427bea", quick.listCandidates(7L, List.of(), MenuClient.WEB).getFirst().getColor());
-            assertEquals("#427bea", quick.listMy(1L, List.of(), MenuClient.WEB).getFirst().getColor());
+            assertEquals(
+                    List.of("消费"),
+                    quick.listCandidates(7L, List.of(), MenuClient.WEB)
+                            .getFirst()
+                            .getSearchKeywords());
+            assertEquals(
+                    "#427bea",
+                    quick.listCandidates(7L, List.of(), MenuClient.WEB)
+                            .getFirst()
+                            .getColor());
+            assertEquals(
+                    "#427bea",
+                    quick.listMy(1L, List.of(), MenuClient.WEB).getFirst().getColor());
 
             req.setIconColor("#abcdef");
             menus.update(id, req, 1L);

@@ -20,13 +20,16 @@ public class TimeRecordDayCache {
     private final ITimeRecordMapper timeRecordMapper;
 
     @Cacheable(
-            cacheNames = CACHE_NAME, cacheManager = "cacheManager",
+            cacheNames = CACHE_NAME,
+            cacheManager = "cacheManager",
             key = "#userId + ':' + #date",
-            condition = "!T(org.springframework.transaction.support.TransactionSynchronizationManager).isActualTransactionActive()")
+            condition =
+                    "!T(org.springframework.transaction.support.TransactionSynchronizationManager).isActualTransactionActive()")
     public List<TimeRecordListVO> queryDay(long userId, LocalDate date) {
         Objects.requireNonNull(date, "date");
         List<TimeRecordEntity> records = timeRecordMapper.selectList(new LambdaQueryWrapper<TimeRecordEntity>()
-                .select(TimeRecordEntity::getId, TimeRecordEntity::getDate,
+                .select(
+                        TimeRecordEntity::getId, TimeRecordEntity::getDate,
                         TimeRecordEntity::getCategoryId, TimeRecordEntity::getStartMinute,
                         TimeRecordEntity::getEndMinute, TimeRecordEntity::getTitle,
                         TimeRecordEntity::getRelateId, TimeRecordEntity::getRelateType)

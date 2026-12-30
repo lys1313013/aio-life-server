@@ -15,7 +15,8 @@ public final class AchievementTally {
         for (String code : codes) {
             AchievementProgress previous = progress.get(code);
             LocalDate first = previous == null ? null : previous.reachedOn();
-            if (day != null && (first == null || day.isBefore(first))
+            if (day != null
+                    && (first == null || day.isBefore(first))
                     && value >= AchievementCatalog.get(code).target()) {
                 first = day;
             }
@@ -40,7 +41,8 @@ public final class AchievementTally {
         observe(null, 0, codes);
         LocalDate previous = null;
         int length = 0;
-        for (LocalDate day : days.stream().filter(Objects::nonNull).distinct().sorted().toList()) {
+        for (LocalDate day :
+                days.stream().filter(Objects::nonNull).distinct().sorted().toList()) {
             length = previous != null && day.equals(previous.plusDays(1)) ? length + 1 : 1;
             observe(day, length, codes);
             previous = day;

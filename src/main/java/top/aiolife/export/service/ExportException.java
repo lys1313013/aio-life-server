@@ -1,7 +1,6 @@
 package top.aiolife.export.service;
 
 import lombok.Getter;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -24,7 +23,6 @@ public class ExportException extends ResponseStatusException {
     }
 
     public static ExportException unavailable() {
-        return new ExportException(
-                HttpStatus.SERVICE_UNAVAILABLE, "EXPORT_UNAVAILABLE", "数据导出暂不可用");
+        return new ExportException(HttpStatus.SERVICE_UNAVAILABLE, "EXPORT_UNAVAILABLE", "数据导出暂不可用");
     }
 }

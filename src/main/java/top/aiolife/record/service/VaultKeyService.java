@@ -27,7 +27,9 @@ public class VaultKeyService {
     private final PasswordVaultKeyMapper keys;
 
     private static void require(boolean valid, String message) {
-        if (!valid) throw new ApiException(ResponseCodeConst.PARAM_FAIL, message);
+        if (!valid) {
+            throw new ApiException(ResponseCodeConst.PARAM_FAIL, message);
+        }
     }
 
     private void lock(long owner) {
@@ -47,14 +49,19 @@ public class VaultKeyService {
 
     public static void validateSecrets(String password, String remark, String salt) {
         require(salt != null && SALT.matcher(salt).matches(), "记录标识无效");
-        require(validSecret(password) && password.length() > EMPTY_FIELD_LENGTH
-                && (remark == null || validSecret(remark)), "密码或备注密文格式错误");
+        require(
+                validSecret(password)
+                        && password.length() > EMPTY_FIELD_LENGTH
+                        && (remark == null || validSecret(remark)),
+                "密码或备注密文格式错误");
         require(remark == null || !password.regionMatches(3, remark, 3, 24), "字段随机数不能重复");
     }
 
     private static boolean validSecret(String value) {
-        return value != null && value.length() >= EMPTY_FIELD_LENGTH
-                && value.length() % 2 == 1 && SECRET.matcher(value).matches();
+        return value != null
+                && value.length() >= EMPTY_FIELD_LENGTH
+                && value.length() % 2 == 1
+                && SECRET.matcher(value).matches();
     }
 
     @Transactional
@@ -82,8 +89,7 @@ public class VaultKeyService {
     @Transactional
     public void saveKey(long owner, VaultKeyReq request) {
         var current = status(owner);
-        require(Objects.equals(current.getWrappedKey(), request.getPreviousKey()),
-                "密码库已变化，请刷新重试");
+        require(Objects.equals(current.getWrappedKey(), request.getPreviousKey()), "密码库已变化，请刷新重试");
         validateKey(request.getWrappedKey());
         if (current.getWrappedKey() == null) {
             insertKey(owner, request.getWrappedKey());

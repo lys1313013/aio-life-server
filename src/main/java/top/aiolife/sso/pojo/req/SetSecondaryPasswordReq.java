@@ -1,8 +1,8 @@
 package top.aiolife.sso.pojo.req;
 
-import lombok.Data;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import lombok.Data;
 import top.aiolife.sso.util.SecondaryPasswordPolicy;
 
 /**

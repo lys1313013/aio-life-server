@@ -8,8 +8,16 @@ import org.apache.ibatis.annotations.Select;
 
 /** 设备成就只读取统计字段，配置和照片只判断是否存在，类型沿用设备记录保存的字典 ID。 */
 public interface DeviceAchievementMapper {
-    record Device(LocalDate day, String typeId, int configured, int photographed,
-                  LocalDate purchaseDate, LocalDate endDate, BigDecimal price, String status, int rating) {}
+    record Device(
+            LocalDate day,
+            String typeId,
+            int configured,
+            int photographed,
+            LocalDate purchaseDate,
+            LocalDate endDate,
+            BigDecimal price,
+            String status,
+            int rating) {}
 
     @Select("""
             SELECT d.create_time::date AS day, t.id::text AS type_id,

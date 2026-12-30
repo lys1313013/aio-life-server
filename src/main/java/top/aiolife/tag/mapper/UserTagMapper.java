@@ -36,8 +36,11 @@ public interface UserTagMapper extends BaseMapper<UserTagEntity> {
             """)
     @Results(@Result(column = "biz_types", property = "bizTypes", typeHandler = StringListJsonTypeHandler.class))
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    List<UserTagEntity> scoped(@Param("uid") long userId, @Param("biz") String biz,
-                               @Param("ids") List<Long> ids, @Param("lock") boolean lock);
+    List<UserTagEntity> scoped(
+            @Param("uid") long userId,
+            @Param("biz") String biz,
+            @Param("ids") List<Long> ids,
+            @Param("lock") boolean lock);
 
     /** 基于加锁后的完整记录写入，可空列允许清空。 */
     @Update("""

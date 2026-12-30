@@ -11,20 +11,17 @@ public final class QueryOrder {
     private QueryOrder() {}
 
     @SafeVarargs
-    public static <T> LambdaQueryWrapper<T> descNullsLast(
-            LambdaQueryWrapper<T> wrapper, SFunction<T, ?>... columns) {
+    public static <T> LambdaQueryWrapper<T> descNullsLast(LambdaQueryWrapper<T> wrapper, SFunction<T, ?>... columns) {
         return append(wrapper, " DESC NULLS LAST", columns);
     }
 
     @SafeVarargs
-    public static <T> LambdaQueryWrapper<T> ascNullsLast(
-            LambdaQueryWrapper<T> wrapper, SFunction<T, ?>... columns) {
+    public static <T> LambdaQueryWrapper<T> ascNullsLast(LambdaQueryWrapper<T> wrapper, SFunction<T, ?>... columns) {
         return append(wrapper, " ASC NULLS LAST", columns);
     }
 
     @SafeVarargs
-    public static <T> LambdaQueryWrapper<T> ascNullsFirst(
-            LambdaQueryWrapper<T> wrapper, SFunction<T, ?>... columns) {
+    public static <T> LambdaQueryWrapper<T> ascNullsFirst(LambdaQueryWrapper<T> wrapper, SFunction<T, ?>... columns) {
         return append(wrapper, " ASC NULLS FIRST", columns);
     }
 
@@ -35,7 +32,9 @@ public final class QueryOrder {
             var mapping = LambdaUtils.getColumnMap(lambda.getInstantiatedClass());
             String property = PropertyNamer.methodToProperty(lambda.getImplMethodName());
             var cached = mapping == null ? null : mapping.get(LambdaUtils.formatKey(property));
-            if (cached == null) throw new IllegalArgumentException("排序字段没有实体映射：" + property);
+            if (cached == null) {
+                throw new IllegalArgumentException("排序字段没有实体映射：" + property);
+            }
             wrapper.getExpression().add(SqlKeyword.ORDER_BY, () -> cached.getColumn() + direction);
         }
         return wrapper;

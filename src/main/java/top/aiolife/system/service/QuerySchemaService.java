@@ -1,9 +1,6 @@
 package top.aiolife.system.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -16,6 +13,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.system.mapper.QuerySchemaCatalogMapper;
 import top.aiolife.system.mapper.QuerySchemaCatalogMapper.CatalogColumn;
 import top.aiolife.system.mapper.QuerySchemaRelationMapper;
@@ -40,15 +40,30 @@ public class QuerySchemaService {
         var catalog = readCatalog();
         var relations = relationMapper.selectList(Wrappers.<QuerySchemaRelationEntity>lambdaQuery()
                 .orderByAsc(QuerySchemaRelationEntity::getSourceTable, QuerySchemaRelationEntity::getRelationKey));
-        return new QuerySchemaVO("public", catalog.values().stream().map(columns -> {
-            var first = columns.values().iterator().next();
-            return new SchemaTableVO(first.tableName(), first.tableComment(), columns.values().stream()
-                    .map(column -> new SchemaColumnVO(column.columnName(), column.formattedType(),
-                            column.columnComment(), column.nullable(), column.primaryKey())).toList());
-        }).toList(), relations.stream().map(entity -> {
-            SchemaRelationSaveReq value = deserialize(entity);
-            return toVO(entity.getId(), value, invalidReason(value, catalog));
-        }).toList());
+        return new QuerySchemaVO(
+                "public",
+                catalog.values().stream()
+                        .map(columns -> {
+                            var first = columns.values().iterator().next();
+                            return new SchemaTableVO(
+                                    first.tableName(),
+                                    first.tableComment(),
+                                    columns.values().stream()
+                                            .map(column -> new SchemaColumnVO(
+                                                    column.columnName(),
+                                                    column.formattedType(),
+                                                    column.columnComment(),
+                                                    column.nullable(),
+                                                    column.primaryKey()))
+                                            .toList());
+                        })
+                        .toList(),
+                relations.stream()
+                        .map(entity -> {
+                            SchemaRelationSaveReq value = deserialize(entity);
+                            return toVO(entity.getId(), value, invalidReason(value, catalog));
+                        })
+                        .toList());
     }
 
     @Transactional
@@ -73,7 +88,9 @@ public class QuerySchemaService {
         copy(request, entity);
         entity.fillUpdateCommonField(userId);
         try {
-            if (relationMapper.updateById(entity) != 1) throw notFound();
+            if (relationMapper.updateById(entity) != 1) {
+                throw notFound();
+            }
         } catch (DuplicateKeyException exception) {
             throw duplicateKey(exception);
         }
@@ -87,7 +104,9 @@ public class QuerySchemaService {
                 .set(QuerySchemaRelationEntity::getIsDeleted, 1)
                 .set(QuerySchemaRelationEntity::getUpdateUser, userId)
                 .set(QuerySchemaRelationEntity::getUpdateTime, LocalDateTime.now());
-        if (relationMapper.update(update) != 1) throw notFound();
+        if (relationMapper.update(update) != 1) {
+            throw notFound();
+        }
     }
 
     private Map<String, Map<String, CatalogColumn>> readCatalog() {
@@ -101,20 +120,27 @@ public class QuerySchemaService {
 
     private void validate(SchemaRelationSaveReq request) {
         String reason = invalidReason(request, readCatalog());
-        if (reason != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+        if (reason != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+        }
     }
 
-    private static String invalidReason(SchemaRelationSaveReq value,
-                                        Map<String, Map<String, CatalogColumn>> catalog) {
+    private static String invalidReason(SchemaRelationSaveReq value, Map<String, Map<String, CatalogColumn>> catalog) {
         var source = catalog.get(value.sourceTable());
         var target = catalog.get(value.targetTable());
-        if (source == null || target == null) return "来源表或目标表不存在";
-        if ("owner".equals(value.relationKind()) && !("sys_user".equals(value.targetTable())
-                && value.columnMapping().size() == 1 && "id".equals(value.columnMapping().getFirst().targetColumn()))) {
+        if (source == null || target == null) {
+            return "来源表或目标表不存在";
+        }
+        if ("owner".equals(value.relationKind())
+                && !("sys_user".equals(value.targetTable())
+                        && value.columnMapping().size() == 1
+                        && "id".equals(value.columnMapping().getFirst().targetColumn()))) {
             return "用户归属关系须指向 sys_user.id";
         }
-        if ("polymorphic".equals(value.relationKind()) && value.conditions().stream()
-                .noneMatch(condition -> "source".equals(condition.side()) && "eq".equals(condition.operator()))) {
+        if ("polymorphic".equals(value.relationKind())
+                && value.conditions().stream()
+                        .noneMatch(
+                                condition -> "source".equals(condition.side()) && "eq".equals(condition.operator()))) {
             return "多态关联须包含来源表的等值判别条件";
         }
         Set<String> sourceColumns = new HashSet<>();
@@ -122,9 +148,15 @@ public class QuerySchemaService {
         for (SchemaColumnMapping mapping : value.columnMapping()) {
             var from = source.get(mapping.sourceColumn());
             var to = target.get(mapping.targetColumn());
-            if (from == null || to == null) return "映射字段已不存在：" + mapping.sourceColumn() + " → " + mapping.targetColumn();
-            if (!from.typeName().equals(to.typeName())) return "映射字段类型不同：" + from.formattedType() + " → " + to.formattedType();
-            if (!sourceColumns.add(from.columnName()) || !targetColumns.add(to.columnName())) return "同侧映射字段不可重复";
+            if (from == null || to == null) {
+                return "映射字段已不存在：" + mapping.sourceColumn() + " → " + mapping.targetColumn();
+            }
+            if (!from.typeName().equals(to.typeName())) {
+                return "映射字段类型不同：" + from.formattedType() + " → " + to.formattedType();
+            }
+            if (!sourceColumns.add(from.columnName()) || !targetColumns.add(to.columnName())) {
+                return "同侧映射字段不可重复";
+            }
         }
         for (SchemaRelationCondition condition : value.conditions()) {
             var columns = switch (condition.side()) {
@@ -132,7 +164,9 @@ public class QuerySchemaService {
                 case "target" -> target;
                 default -> Map.<String, CatalogColumn>of();
             };
-            if (!columns.containsKey(condition.column())) return "条件字段已不存在：" + condition.column();
+            if (!columns.containsKey(condition.column())) {
+                return "条件字段已不存在：" + condition.column();
+            }
             if ("eq".equals(condition.operator()) != (condition.value() != null)) {
                 return "等值条件必须提供值，空值判断不填写值";
             }
@@ -147,7 +181,9 @@ public class QuerySchemaService {
         entity.setDisplayName(value.displayName().strip());
         entity.setRelationKind(value.relationKind());
         entity.setCardinality(value.cardinality());
-        if (value.description() == null) throw new IllegalArgumentException("关系说明可传空字符串");
+        if (value.description() == null) {
+            throw new IllegalArgumentException("关系说明可传空字符串");
+        }
         entity.setDescription(value.description().strip());
         try {
             entity.setColumnMapping(json.writeValueAsString(value.columnMapping()));
@@ -159,8 +195,13 @@ public class QuerySchemaService {
 
     private SchemaRelationSaveReq deserialize(QuerySchemaRelationEntity entity) {
         try {
-            return new SchemaRelationSaveReq(entity.getSourceTable(), entity.getTargetTable(),
-                    entity.getRelationKey(), entity.getDisplayName(), entity.getRelationKind(), entity.getCardinality(),
+            return new SchemaRelationSaveReq(
+                    entity.getSourceTable(),
+                    entity.getTargetTable(),
+                    entity.getRelationKey(),
+                    entity.getDisplayName(),
+                    entity.getRelationKind(),
+                    entity.getCardinality(),
                     json.readValue(entity.getColumnMapping(), new TypeReference<List<SchemaColumnMapping>>() {}),
                     json.readValue(entity.getConditions(), new TypeReference<List<SchemaRelationCondition>>() {}),
                     entity.getDescription());
@@ -170,9 +211,19 @@ public class QuerySchemaService {
     }
 
     private static SchemaRelationVO toVO(long id, SchemaRelationSaveReq value, String invalidReason) {
-        return new SchemaRelationVO(id, value.sourceTable(), value.targetTable(), value.relationKey(),
-                value.displayName(), value.relationKind(), value.cardinality(), value.columnMapping(),
-                value.conditions(), value.description(), invalidReason == null, invalidReason);
+        return new SchemaRelationVO(
+                id,
+                value.sourceTable(),
+                value.targetTable(),
+                value.relationKey(),
+                value.displayName(),
+                value.relationKind(),
+                value.cardinality(),
+                value.columnMapping(),
+                value.conditions(),
+                value.description(),
+                invalidReason == null,
+                invalidReason);
     }
 
     private static ResponseStatusException notFound() {

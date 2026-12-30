@@ -129,11 +129,18 @@ class MediaAchievementSourceTest {
                 (7,1,1,1,'2026-01-01',0,99,0)
                 """);
         for (int day = 0; day < 31; day++) {
-            jdbc.update("""
+            jdbc.update(
+                    """
                     INSERT INTO time_record VALUES
                     (?,1,1,1,?,1259,1264,0), (?,1,2,1,?,1264,1269,0), (?,1,3,1,?,1266,?,0)
-                    """, day * 3 + 10, JAN.plusDays(day), day * 3 + 11, JAN.plusDays(day),
-                    day * 3 + 12, JAN.plusDays(day), day == 0 ? 1273 : 1274);
+                    """,
+                    day * 3 + 10,
+                    JAN.plusDays(day),
+                    day * 3 + 11,
+                    JAN.plusDays(day),
+                    day * 3 + 12,
+                    JAN.plusDays(day),
+                    day == 0 ? 1273 : 1274);
         }
         var result = source.evaluate(1, END);
         assertEquals(new AchievementProgress(31, JAN.plusDays(6)), result.get("06"));
@@ -145,8 +152,8 @@ class MediaAchievementSourceTest {
 
     @Test
     void summarize_当天只计入已经结束的分钟() {
-        var spans = List.of(new ReadingSpan(1, null, null, JAN, 100, 160),
-                new ReadingSpan(1, null, null, JAN, 130, 140));
+        var spans =
+                List.of(new ReadingSpan(1, null, null, JAN, 100, 160), new ReadingSpan(1, null, null, JAN, 130, 140));
         var stats = AchievementMediaReader.summarize(List.of(), spans, LocalDateTime.of(JAN, LocalTime.of(2, 0)));
         assertEquals(20, stats.minutes().get(JAN));
     }
@@ -189,7 +196,9 @@ class MediaAchievementSourceTest {
                 INSERT INTO read_record SELECT x,1,1,'completed','douban',CAST(x AS VARCHAR),NULL,?,0
                 FROM SYSTEM_RANGE(1,251) AS r(x)
                 """, JAN);
-        jdbc.update("INSERT INTO movie SELECT x,1,1,'completed','douban',CAST(x AS VARCHAR),NULL,?,0 FROM SYSTEM_RANGE(1,250) AS r(x)", JAN);
+        jdbc.update(
+                "INSERT INTO movie SELECT x,1,1,'completed','douban',CAST(x AS VARCHAR),NULL,?,0 FROM SYSTEM_RANGE(1,250) AS r(x)",
+                JAN);
         var result = source.evaluate(1, END);
         for (String code : List.of("67", "68", "05", "69", "70", "71")) {
             assertEquals(new AchievementProgress(250, JAN), result.get(code));

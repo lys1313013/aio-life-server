@@ -37,8 +37,10 @@ public class MediaAchievementSource implements AchievementSource {
         monthly(tally, films, "18");
         reading(tally, stats);
         movieDays(tally, films);
-        LocalDate newYear = books.stream().filter(day -> MonthDay.from(day).equals(MonthDay.of(1, 1)))
-                .findFirst().orElse(null);
+        LocalDate newYear = books.stream()
+                .filter(day -> MonthDay.from(day).equals(MonthDay.of(1, 1)))
+                .findFirst()
+                .orElse(null);
         tally.observe(newYear, newYear == null ? 0 : 1, "63");
         tally.observe(stats.longRead(), stats.longRead() == null ? 0 : 1, "65");
         rank(tally, stats, mapper.rankings());
@@ -62,7 +64,9 @@ public class MediaAchievementSource implements AchievementSource {
         tally.observe(null, 0, code);
         for (LocalDate day : dates) {
             YearMonth month = YearMonth.from(day);
-            if (month.equals(last)) continue;
+            if (month.equals(last)) {
+                continue;
+            }
             streak = month.minusMonths(1).equals(last) ? streak + 1 : 1;
             tally.observe(day, streak, code);
             last = month;
@@ -70,8 +74,12 @@ public class MediaAchievementSource implements AchievementSource {
     }
 
     private static void reading(AchievementTally tally, Statistics stats) {
-        tally.streak(stats.minutes().entrySet().stream().filter(day -> day.getValue() >= 15)
-                .map(Map.Entry::getKey).toList(), "06");
+        tally.streak(
+                stats.minutes().entrySet().stream()
+                        .filter(day -> day.getValue() >= 15)
+                        .map(Map.Entry::getKey)
+                        .toList(),
+                "06");
         tally.cumulative(stats.nights(), "07");
         tally.observe(null, 0, "08", "10");
         int total = 0;
@@ -81,7 +89,9 @@ public class MediaAchievementSource implements AchievementSource {
         }
         stats.bookDays().forEach((book, dates) -> {
             LocalDate finish = stats.books().get(book);
-            if (finish == null) return;
+            if (finish == null) {
+                return;
+            }
             for (int i = 0; i < dates.size(); i++) {
                 LocalDate day = dates.get(i);
                 tally.observe(day.isAfter(finish) ? day : finish, i + 1, "10");
@@ -107,13 +117,21 @@ public class MediaAchievementSource implements AchievementSource {
     private static void rank(AchievementTally tally, Statistics stats, List<RankingItem> items) {
         var editions = items.stream().collect(Collectors.groupingBy(RankingItem::listId));
         for (var edition : editions.values()) {
-            if (edition.size() != 250) continue;
+            if (edition.size() != 250) {
+                continue;
+            }
             Set<Work> keys = new HashSet<>();
-            for (RankingItem item : edition) keys.add(new Work("douban", item.externalKey(), null));
-            if (keys.size() != 250) continue;
+            for (RankingItem item : edition) {
+                keys.add(new Work("douban", item.externalKey(), null));
+            }
+            if (keys.size() != 250) {
+                continue;
+            }
             boolean book = "book_top250".equals(edition.getFirst().listKey());
             var works = book ? stats.books() : stats.films();
-            completed(tally, keys.stream().filter(works::containsKey).map(works::get).toList(),
+            completed(
+                    tally,
+                    keys.stream().filter(works::containsKey).map(works::get).toList(),
                     book ? BOOK_RANKING : MOVIE_RANKING);
         }
     }

@@ -22,6 +22,11 @@ import top.aiolife.record.pojo.vo.TimeTrackerCategoryOrderVO;
 @Mapper
 public interface ITimeTrackerCategoryMapper extends BaseMapper<TimeTrackerCategoryEntity> {
 
+    /** 全部有效分类按主键顺序加锁，防止并发调整层级形成环。 */
+    @Select("SELECT id FROM time_tracker_category WHERE is_deleted = 0 ORDER BY id FOR UPDATE")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    List<Long> lockHierarchy();
+
     /** 与分类层级写入按同一主键顺序加锁。 */
     @Select("""
             SELECT id FROM time_tracker_category
@@ -59,8 +64,10 @@ public interface ITimeTrackerCategoryMapper extends BaseMapper<TimeTrackerCatego
             WHERE c.id = v.id AND c.user_id = #{userId} AND c.is_deleted = 0
             </script>
             """)
-    int updateOrders(@Param("userId") long userId, @Param("rows") List<TimeTrackerCategoryOrderVO> rows,
-                     @Param("now") LocalDateTime now);
+    int updateOrders(
+            @Param("userId") long userId,
+            @Param("rows") List<TimeTrackerCategoryOrderVO> rows,
+            @Param("now") LocalDateTime now);
 
     /** 等待模板锁期间另一事务可能刚建好覆盖，冲突时只更新排序，保留其余个性化设置。 */
     @Insert("""
@@ -78,6 +85,8 @@ public interface ITimeTrackerCategoryMapper extends BaseMapper<TimeTrackerCatego
                           update_time = EXCLUDED.update_time
             </script>
             """)
-    int insertOrderOverrides(@Param("userId") long userId, @Param("rows") List<TimeTrackerCategoryEntity> rows,
-                             @Param("now") LocalDateTime now);
+    int insertOrderOverrides(
+            @Param("userId") long userId,
+            @Param("rows") List<TimeTrackerCategoryEntity> rows,
+            @Param("now") LocalDateTime now);
 }

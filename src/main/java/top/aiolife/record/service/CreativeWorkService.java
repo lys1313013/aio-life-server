@@ -48,7 +48,9 @@ public class CreativeWorkService {
     private final DistributedLockExecutor locks;
 
     public List<RankingOptionVO> rankings(String media) {
-        if (!List.of("movie", "book").contains(media)) throw new IllegalArgumentException("榜单类型无效");
+        if (!List.of("movie", "book").contains(media)) {
+            throw new IllegalArgumentException("榜单类型无效");
+        }
         return lists.options(media);
     }
 
@@ -63,8 +65,12 @@ public class CreativeWorkService {
     }
 
     private CreativeWorkEntity findSubject(Subject subject, MediaType expected) {
-        if (subject.mediaType() != expected) throw new IllegalArgumentException("条目与记录类型不一致");
-        if (subject.subjectId().length() > 255) throw new IllegalArgumentException("外部条目ID过长");
+        if (subject.mediaType() != expected) {
+            throw new IllegalArgumentException("条目与记录类型不一致");
+        }
+        if (subject.subjectId().length() > 255) {
+            throw new IllegalArgumentException("外部条目ID过长");
+        }
         return works.findSubject(expected.resourceType(), subject.subjectId());
     }
 
@@ -76,7 +82,10 @@ public class CreativeWorkService {
         String type = subject.mediaType().resourceType();
         var work = works.findSubject(type, subject.subjectId());
         if (work == null) {
-            works.register(IdWorker.getId(), type, subject.subjectId(),
+            works.register(
+                    IdWorker.getId(),
+                    type,
+                    subject.subjectId(),
                     subject.mediaType() == MediaType.BOOK ? "book" : "film");
             work = works.findSubject(type, subject.subjectId());
         }
@@ -84,17 +93,27 @@ public class CreativeWorkService {
     }
 
     /** 首次解析按作品串行。抓取时不占用数据库连接，写回时在行锁内再次确认。 */
-    public <T> CreativeWorkEntity resolve(Subject subject, MediaType expected, long owner,
-                                          Supplier<T> fetch, BiConsumer<CreativeWorkEntity, T> apply) {
+    public <T> CreativeWorkEntity resolve(
+            Subject subject,
+            MediaType expected,
+            long owner,
+            Supplier<T> fetch,
+            BiConsumer<CreativeWorkEntity, T> apply) {
         var cached = findSubject(subject, expected);
-        if (cached != null && cached.getMetadataReadyTime() != null) return cached;
+        if (cached != null && cached.getMetadataReadyTime() != null) {
+            return cached;
+        }
         return locks.inOrder(workKey(subject), () -> {
             var existing = findSubject(subject, expected);
-            if (existing != null && existing.getMetadataReadyTime() != null) return existing;
+            if (existing != null && existing.getMetadataReadyTime() != null) {
+                return existing;
+            }
             T details = fetch.get();
             var work = transactions.execute(tx -> {
                 var current = lockSubject(subject);
-                if (current.getMetadataReadyTime() != null) return current;
+                if (current.getMetadataReadyTime() != null) {
+                    return current;
+                }
                 apply.accept(current, details);
                 if (current.getCoverUrl() != null) {
                     try {
@@ -122,10 +141,14 @@ public class CreativeWorkService {
     /** 补图只写共享封面来源，保留已经解析的作品资料和个人观影字段。 */
     public CreativeWorkEntity movieCoverSource(Subject subject, Supplier<String> fetchCover) {
         var existing = findSubject(subject, MediaType.MOVIE);
-        if (existing != null && existing.getCoverUrl() != null) return existing;
+        if (existing != null && existing.getCoverUrl() != null) {
+            return existing;
+        }
         return locks.inOrder(workKey(subject), () -> {
             var cached = findSubject(subject, MediaType.MOVIE);
-            if (cached != null && cached.getCoverUrl() != null) return cached;
+            if (cached != null && cached.getCoverUrl() != null) {
+                return cached;
+            }
             String url = fetchCover.get();
             images.identity(url, AttachmentBizType.MOVIE);
             return transactions.execute(tx -> {
@@ -154,7 +177,9 @@ public class CreativeWorkService {
     }
 
     private ExternalResourceEntity coverKey(CreativeWorkEntity work) {
-        if (work == null || work.getCoverUrl() == null) return null;
+        if (work == null || work.getCoverUrl() == null) {
+            return null;
+        }
         try {
             return images.identity(work.getCoverUrl(), imageType(work));
         } catch (IllegalArgumentException unsupported) {
@@ -164,7 +189,9 @@ public class CreativeWorkService {
 
     private Long cachedObject(CreativeWorkEntity work) {
         var key = coverKey(work);
-        if (key == null) return null;
+        if (key == null) {
+            return null;
+        }
         var source = sources.identity(key);
         return source == null ? null : source.getStorageObjectId();
     }
@@ -175,7 +202,9 @@ public class CreativeWorkService {
 
     public void retryCover(long id, long owner) {
         var work = works.selectById(id);
-        if (work == null || work.getCoverUrl() == null) throw new IllegalArgumentException("作品缺少封面来源");
+        if (work == null || work.getCoverUrl() == null) {
+            throw new IllegalArgumentException("作品缺少封面来源");
+        }
         images.image(work.getCoverUrl(), imageType(work), owner);
     }
 
@@ -189,7 +218,8 @@ public class CreativeWorkService {
         var work = works.selectById(id);
         var objectId = cachedObject(work);
         if (objectId == null && loadForUser != null && work != null && work.getCoverUrl() != null) {
-            objectId = images.image(work.getCoverUrl(), imageType(work), loadForUser).getStorageObjectId();
+            objectId = images.image(work.getCoverUrl(), imageType(work), loadForUser)
+                    .getStorageObjectId();
         }
         var object = objectId == null ? null : objects.selectById(objectId);
         if (object == null) {
@@ -207,15 +237,19 @@ public class CreativeWorkService {
     public Set<String> cachedMovieSubjects(List<Source> subjects) {
         var matched = works.findSources(MediaType.MOVIE.resourceType(), subjects);
         var ready = readyCoverIds(coverKeys(matched));
-        return matched.stream().filter(work -> ready.contains(work.getId()))
-                .map(CreativeWorkEntity::getExternalKey).collect(Collectors.toSet());
+        return matched.stream()
+                .filter(work -> ready.contains(work.getId()))
+                .map(CreativeWorkEntity::getExternalKey)
+                .collect(Collectors.toSet());
     }
 
     private Map<Long, ExternalResourceEntity> coverKeys(List<CreativeWorkEntity> matched) {
         var keys = new HashMap<Long, ExternalResourceEntity>();
         for (var work : matched) {
             var key = coverKey(work);
-            if (key != null) keys.put(work.getId(), key);
+            if (key != null) {
+                keys.put(work.getId(), key);
+            }
         }
         return keys;
     }
@@ -225,26 +259,37 @@ public class CreativeWorkService {
     }
 
     public void fill(MediaType media, List<? extends RankedWorkView> records) {
-        var identities = records.stream().filter(record -> record.getExternalKey() != null)
+        var identities = records.stream()
+                .filter(record -> record.getExternalKey() != null)
                 .map(record -> new Source(record.getPlatform(), record.getExternalKey()))
                 .collect(Collectors.toSet());
-        if (identities.isEmpty()) return;
+        if (identities.isEmpty()) {
+            return;
+        }
         var matched = works.findSources(media.resourceType(), identities);
-        if (matched.isEmpty()) return;
-        Map<Source, Long> workBySource = matched.stream().collect(Collectors.toMap(
-                work -> new Source(work.getPlatform(), work.getExternalKey()), CreativeWorkEntity::getId));
+        if (matched.isEmpty()) {
+            return;
+        }
+        Map<Source, Long> workBySource = matched.stream()
+                .collect(Collectors.toMap(
+                        work -> new Source(work.getPlatform(), work.getExternalKey()), CreativeWorkEntity::getId));
         var ids = workBySource.values();
         var byWork = items.badges(ids).stream().collect(Collectors.groupingBy(RankingBadgeVO::getCreativeWorkId));
         var keys = coverKeys(matched);
         var ready = readyCoverIds(keys);
         for (var record : records) {
             Long id = workBySource.get(new Source(record.getPlatform(), record.getExternalKey()));
-            if (id == null) continue;
+            if (id == null) {
+                continue;
+            }
             record.setCreativeWorkId(id);
             record.setRankings(byWork.getOrDefault(id, List.of()));
             if (keys.containsKey(id)) {
-                if (ready.contains(id)) record.setCoverImgUrl("/creative-works/" + id + "/cover");
-                else record.setRetryCoverWorkId(id);
+                if (ready.contains(id)) {
+                    record.setCoverImgUrl("/creative-works/" + id + "/cover");
+                } else {
+                    record.setRetryCoverWorkId(id);
+                }
             }
         }
     }

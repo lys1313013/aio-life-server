@@ -1,9 +1,8 @@
 package top.aiolife.wardrobe.pojo.vo;
 
-import lombok.Data;
-
 import java.math.BigDecimal;
 import java.util.Map;
+import lombok.Data;
 
 /**
  * 衣柜统计数据 VO

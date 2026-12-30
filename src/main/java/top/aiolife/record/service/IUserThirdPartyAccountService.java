@@ -1,12 +1,11 @@
 package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import java.util.List;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountUpdateReq;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountVerifyReq;
 import top.aiolife.record.pojo.vo.UserThirdPartyAccountVerifyVO;
-
-import java.util.List;
 
 /**
  * 用户绑定服务接口

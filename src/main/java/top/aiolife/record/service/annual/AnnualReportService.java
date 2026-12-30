@@ -59,7 +59,8 @@ public class AnnualReportService {
         var from = LocalDate.of(year, 1, 1);
         var through = current ? now.toLocalDate() : LocalDate.of(year, 12, 31);
         var until = current ? now : through.plusDays(1).atStartOfDay();
-        var period = new Period(userId, from, through, until, current ? now.getHour() * 60 + now.getMinute() - 1 : 1439);
+        var period =
+                new Period(userId, from, through, until, current ? now.getHour() * 60 + now.getMinute() - 1 : 1439);
         var scope = access.resolve(userId);
         var calendar = new Calendar(period, scope);
         var time = scope.allowed().contains(Source.TIME) ? time(calendar) : null;
@@ -97,22 +98,59 @@ public class AnnualReportService {
                 streakStart = date.minusDays(streak - 1);
             }
             previous = date;
-            boolean most = entry.getValue().size() > (moment == null ? 1 : moment.sources().size());
+            boolean most = entry.getValue().size()
+                    > (moment == null ? 1 : moment.sources().size());
             if (first == null || most) {
-                var day = new Moment(date, entry.getValue().stream().map(s -> s.name().toLowerCase(Locale.ROOT)).toList());
-                if (first == null) first = day;
-                if (most) moment = day;
+                var day = new Moment(
+                        date,
+                        entry.getValue().stream()
+                                .map(s -> s.name().toLowerCase(Locale.ROOT))
+                                .toList());
+                if (first == null) {
+                    first = day;
+                }
+                if (most) {
+                    moment = day;
+                }
             }
         }
-        return new AnnualReportVO(year, now.getYear(), through, days.size(), Arrays.stream(months).boxed().toList(),
-                first, longest, streakStart, moment, time, exercise, books, movies,
-                thoughts, memos, tasks, goals, events, milestones, devices, clothes, outfits, household,
-                memberships, footprints, statusDays, honors, scope.lockedMenuPath(), scope.expiresInMillis());
+        return new AnnualReportVO(
+                year,
+                now.getYear(),
+                through,
+                days.size(),
+                Arrays.stream(months).boxed().toList(),
+                first,
+                longest,
+                streakStart,
+                moment,
+                time,
+                exercise,
+                books,
+                movies,
+                thoughts,
+                memos,
+                tasks,
+                goals,
+                events,
+                milestones,
+                devices,
+                clothes,
+                outfits,
+                household,
+                memberships,
+                footprints,
+                statusDays,
+                honors,
+                scope.lockedMenuPath(),
+                scope.expiresInMillis());
     }
 
     private Footprints footprints(Calendar calendar) {
         var rows = mapper.footprints(calendar.period);
-        if (rows.isEmpty()) return null;
+        if (rows.isEmpty()) {
+            return null;
+        }
         int count = 0;
         int cities = 0;
         for (var row : rows) {
@@ -125,11 +163,15 @@ public class AnnualReportService {
 
     private Time time(Calendar calendar) {
         var rows = mapper.time(calendar.period);
-        if (rows.isEmpty()) return null;
+        if (rows.isEmpty()) {
+            return null;
+        }
         Map<Long, Long> roots = new HashMap<>();
         Map<Long, String> names = new HashMap<>();
         for (var category : categories.listUserCategories(calendar.period.userId())) {
-            if (StringUtils.hasText(category.getName())) names.put(category.getId(), category.getName());
+            if (StringUtils.hasText(category.getName())) {
+                names.put(category.getId(), category.getName());
+            }
             roots.put(category.getId(), category.getParentId() == null ? category.getId() : category.getParentId());
         }
         var dates = new HashSet<LocalDate>();
@@ -146,24 +188,35 @@ public class AnnualReportService {
         var top = totals.entrySet().stream()
                 .map(e -> new Category(names.getOrDefault(e.getKey(), "未分类"), e.getValue()))
                 .sorted(Comparator.comparingInt(Category::minutes).reversed().thenComparing(Category::name))
-                .limit(5).toList();
+                .limit(5)
+                .toList();
         return new Time(dates.size(), minutes, top);
     }
 
     private Exercise exercise(Calendar calendar) {
         var rows = mapper.exercise(calendar.period);
-        if (rows.isEmpty()) return null;
+        if (rows.isEmpty()) {
+            return null;
+        }
         var dates = new HashSet<LocalDate>();
         Map<Long, Integer> types = new HashMap<>();
         for (var row : rows) {
             calendar.add(row.day(), Source.EXERCISE);
             dates.add(row.day());
-            if (row.typeId() != null) types.merge(row.typeId(), 1, Integer::sum);
+            if (row.typeId() != null) {
+                types.merge(row.typeId(), 1, Integer::sum);
+            }
         }
-        var favorite = dictionaries.listUserVisibleDictData(calendar.period.userId(), DictTypeEnum.EXERCISE_TYPE.getValue(), true)
-                .stream().filter(item -> types.containsKey(item.getId()) && StringUtils.hasText(item.getDictLabel()))
-                .max(Comparator.comparingInt(item -> types.get(item.getId()))).orElse(null);
-        return new Exercise(dates.size(), favorite == null ? null : favorite.getDictLabel(),
+        var favorite =
+                dictionaries
+                        .listUserVisibleDictData(calendar.period.userId(), DictTypeEnum.EXERCISE_TYPE.getValue(), true)
+                        .stream()
+                        .filter(item -> types.containsKey(item.getId()) && StringUtils.hasText(item.getDictLabel()))
+                        .max(Comparator.comparingInt(item -> types.get(item.getId())))
+                        .orElse(null);
+        return new Exercise(
+                dates.size(),
+                favorite == null ? null : favorite.getDictLabel(),
                 favorite == null ? 0 : types.get(favorite.getId()));
     }
 
@@ -183,7 +236,9 @@ public class AnnualReportService {
         }
 
         int total(Source source, Function<Period, List<Daily>> query) {
-            if (!scope.allowed().contains(source)) return 0;
+            if (!scope.allowed().contains(source)) {
+                return 0;
+            }
             int total = 0;
             for (var row : query.apply(period)) {
                 add(row.day(), source);
@@ -203,9 +258,13 @@ public class AnnualReportService {
         }
 
         private Completion summarize(Source source, Function<Period, List<Completion>> query) {
-            if (!scope.allowed().contains(source)) return null;
+            if (!scope.allowed().contains(source)) {
+                return null;
+            }
             var rows = query.apply(period);
-            if (rows.isEmpty()) return null;
+            if (rows.isEmpty()) {
+                return null;
+            }
             int count = 0;
             for (var row : rows) {
                 add(row.day(), source);

@@ -3,7 +3,11 @@ package top.aiolife.sso.util;
 import cn.hutool.crypto.digest.BCrypt;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PasswordUtilTest {
     @Test
@@ -20,10 +24,10 @@ class PasswordUtilTest {
 
     @Test
     void 拒绝空值无效哈希及MD5摘要() {
-        for (String invalid : new String[]{null, "", " ", "not-a-hash", "e10adc3949ba59abbe56e057f20f883e"}) {
+        for (String invalid : new String[] {null, "", " ", "not-a-hash", "e10adc3949ba59abbe56e057f20f883e"}) {
             assertFalse(PasswordUtil.matches("123456", invalid));
         }
-        for (String invalid : new String[]{null, "", " "}) {
+        for (String invalid : new String[] {null, "", " "}) {
             assertThrows(IllegalArgumentException.class, () -> PasswordUtil.hashPassword(invalid));
         }
         assertFalse(PasswordUtil.matches(null, PasswordUtil.hashPassword("test-password")));
@@ -37,7 +41,7 @@ class PasswordUtilTest {
 
     @Test
     void 按UTF8字节限制长度且不会截断超长密码() {
-        for (String boundary : new String[]{"a".repeat(72), "中".repeat(24)}) {
+        for (String boundary : new String[] {"a".repeat(72), "中".repeat(24)}) {
             String hash = PasswordUtil.hashPassword(boundary);
             assertTrue(PasswordUtil.matches(boundary, hash));
             assertFalse(PasswordUtil.matches(boundary + "a", hash));

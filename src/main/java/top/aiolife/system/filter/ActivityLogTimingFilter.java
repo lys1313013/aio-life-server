@@ -24,7 +24,8 @@ public class ActivityLogTimingFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         request.setAttribute(START_NANOS, System.nanoTime());
-        request.setAttribute(START_TIME, LocalDateTime.now(ZoneId.of("Asia/Shanghai")).truncatedTo(ChronoUnit.MILLIS));
+        request.setAttribute(
+                START_TIME, LocalDateTime.now(ZoneId.of("Asia/Shanghai")).truncatedTo(ChronoUnit.MILLIS));
         chain.doFilter(request, response);
     }
 }

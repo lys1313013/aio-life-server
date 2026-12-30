@@ -50,7 +50,9 @@ public class ExpenseUpdateReq extends UpdateFields {
     @JsonSetter(nulls = Nulls.FAIL)
     private List<String> tagIds;
 
-    public void setTagIds(List<String> value) { tagIds = provided("tagIds", value); }
+    public void setTagIds(List<String> value) {
+        tagIds = provided("tagIds", value);
+    }
 
     /**
      * 支付方式

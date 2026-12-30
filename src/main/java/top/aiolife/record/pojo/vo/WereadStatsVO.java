@@ -20,5 +20,8 @@ public record WereadStatsVO(
 
     /** 周为每天、月为每天、年为每月；缺失周期补 0。 */
     @Schema(name = "WereadStatsBucket", description = "单个周期的阅读时长")
-    public record Bucket(String key, String label, @Schema(description = "阅读时长，秒") int seconds) {}
+    public record Bucket(
+            String key,
+            String label,
+            @Schema(description = "阅读时长，秒") int seconds) {}
 }

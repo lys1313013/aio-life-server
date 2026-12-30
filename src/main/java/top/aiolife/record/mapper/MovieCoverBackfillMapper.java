@@ -15,6 +15,7 @@ public interface MovieCoverBackfillMapper {
         """;
 
     record Candidate(long id, String externalKey) {}
+
     record Claim(long id, long userId, String url, int attempts, LocalDateTime leaseUntil) {}
 
     @Select("""
@@ -51,7 +52,7 @@ public interface MovieCoverBackfillMapper {
         FROM due WHERE m.id=due.id
         RETURNING m.id, m.user_id, m.url, m.cover_backfill_attempts AS attempts, m.cover_backfill_at AS lease_until
         """, affectData = true)
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     Claim claim();
 
     @Select("""

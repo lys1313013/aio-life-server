@@ -9,11 +9,10 @@ import org.apache.ibatis.annotations.Select;
 /** 仅取作品关联键和日期区间，不读取标题、笔记、封面或附件。 */
 @Mapper
 public interface AchievementMediaMapper {
-    record Completion(String kind, long id, String platform, String externalKey,
-                      LocalDate startDate, LocalDate finishDate) {}
+    record Completion(
+            String kind, long id, String platform, String externalKey, LocalDate startDate, LocalDate finishDate) {}
 
-    record ReadingSpan(long id, String platform, String externalKey, LocalDate date,
-                       int startMinute, int endMinute) {}
+    record ReadingSpan(long id, String platform, String externalKey, LocalDate date, int startMinute, int endMinute) {}
 
     record RankingItem(long listId, String listKey, String externalKey) {}
 

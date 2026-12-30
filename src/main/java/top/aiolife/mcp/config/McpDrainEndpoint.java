@@ -21,7 +21,8 @@ public class McpDrainEndpoint {
 
     @WriteOperation
     public WebEndpointResponse<Integer> drain() {
-        if (!"127.0.0.1".equals(request.getLocalAddr()) || !"127.0.0.1".equals(request.getRemoteAddr())
+        if (!"127.0.0.1".equals(request.getLocalAddr())
+                || !"127.0.0.1".equals(request.getRemoteAddr())
                 || request.getHeader("Origin") != null) {
             return new WebEndpointResponse<>(WebEndpointResponse.STATUS_NOT_FOUND);
         }

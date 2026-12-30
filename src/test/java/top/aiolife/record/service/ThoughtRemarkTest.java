@@ -12,14 +12,16 @@ import top.aiolife.record.pojo.entity.ThoughtEntity;
 import top.aiolife.record.pojo.req.ThoughtSaveReq;
 import top.aiolife.record.service.impl.ThoughtServiceImpl;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ThoughtRemarkTest {
     @Test
     void 创建查询修改与清空备注并保留局部更新语义() throws Exception {
         var ds = new JdbcDataSource();
         ds.setURL("jdbc:h2:mem:thought_remark;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE");
-        try (var connection = ds.getConnection(); var validation = Validation.buildDefaultValidatorFactory()) {
+        try (var connection = ds.getConnection();
+                var validation = Validation.buildDefaultValidatorFactory()) {
             var jdbc = new JdbcTemplate(ds);
             jdbc.execute("""
                     CREATE TABLE thought(id BIGINT PRIMARY KEY, user_id BIGINT, content TEXT NOT NULL,

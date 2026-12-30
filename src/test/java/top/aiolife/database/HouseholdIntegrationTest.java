@@ -31,16 +31,26 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 @ActiveProfiles("test")
-@SpringBootTest(classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
+@SpringBootTest(
+        classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Import({HouseholdService.class, UserDictDataServiceImpl.class, UserDictDataCache.class, RecordImageService.class})
 @Transactional
 class HouseholdIntegrationTest {
-    @Autowired HouseholdService items;
-    @Autowired UserDictDataService dict;
-    @MockitoBean(name = "cacheManager") org.springframework.cache.CacheManager cache;
-    @MockitoBean DistributedLockExecutor locks;
-    @MockitoBean VideoCoverStorage storage;
+    @Autowired
+    HouseholdService items;
+
+    @Autowired
+    UserDictDataService dict;
+
+    @MockitoBean(name = "cacheManager")
+    org.springframework.cache.CacheManager cache;
+
+    @MockitoBean
+    DistributedLockExecutor locks;
+
+    @MockitoBean
+    VideoCoverStorage storage;
 
     private UserDictDataEntity category(String name, Long parent) {
         var row = new UserDictDataEntity();
@@ -51,7 +61,8 @@ class HouseholdIntegrationTest {
         return row;
     }
 
-    @Test void 二级分类校验层级归属与同级排序() {
+    @Test
+    void 二级分类校验层级归属与同级排序() {
         var root = category("测试", null);
         dict.createDictData(root, 91L);
         var child = category("子项", root.getId());
@@ -63,17 +74,25 @@ class HouseholdIntegrationTest {
         device.setDictType("device_type");
         assertThrows(IllegalArgumentException.class, () -> dict.createDictData(device, 91L));
         assertThrows(IllegalArgumentException.class, () -> dict.deleteDictData(root.getId(), 91L));
-        assertEquals(1, dict.pageVisibleDictData(91, "household_type", null, root.getId(), null, 1, 20).getTotal());
+        assertEquals(
+                1,
+                dict.pageVisibleDictData(91, "household_type", null, root.getId(), null, 1, 20)
+                        .getTotal());
         var preset = category("预设", null);
         dict.createBaseDictData(preset);
         var nested = category("子分类", preset.getId());
         dict.createBaseDictData(nested);
-        assertThrows(IllegalArgumentException.class, () -> dict.reSortBaseDictData("household_type",
-                nested.getId(), preset.getId(), "before"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> dict.reSortBaseDictData("household_type", nested.getId(), preset.getId(), "before"));
     }
 
-    @Test void 基础分类清空备注和个人恢复继承时保留未修改字段() {
-        when(locks.tryRun(anyString(), any())).thenAnswer(call -> { call.getArgument(1, Runnable.class).run(); return true; });
+    @Test
+    void 基础分类清空备注和个人恢复继承时保留未修改字段() {
+        when(locks.tryRun(anyString(), any())).thenAnswer(call -> {
+            call.getArgument(1, Runnable.class).run();
+            return true;
+        });
         var root = category("字典更新测试", null);
         root.setIcon("base");
         root.setDictValue("fixture");
@@ -90,7 +109,9 @@ class HouseholdIntegrationTest {
         custom.setIcon("mine");
         dict.updateDictData(custom, 91L);
         var row = dict.listUserVisibleDictData(91L, "household_type", true).stream()
-                .filter(item -> root.getId().equals(item.getId())).findFirst().orElseThrow();
+                .filter(item -> root.getId().equals(item.getId()))
+                .findFirst()
+                .orElseThrow();
         assertEquals("mine", row.getIcon());
         assertEquals("fixture", row.getDictValue());
         assertEquals(50, row.getSortOrder());
@@ -98,16 +119,28 @@ class HouseholdIntegrationTest {
         custom.setIcon(null);
         custom.setIsEnabled(1);
         dict.updateDictData(custom, 91L);
-        assertEquals("base", dict.listUserVisibleDictData(91L, "household_type").stream()
-                .filter(item -> root.getId().equals(item.getId())).findFirst().orElseThrow().getIcon());
+        assertEquals(
+                "base",
+                dict.listUserVisibleDictData(91L, "household_type").stream()
+                        .filter(item -> root.getId().equals(item.getId()))
+                        .findFirst()
+                        .orElseThrow()
+                        .getIcon());
         custom.setIsEnabled(null);
         dict.updateDictData(custom, 91L);
-        assertEquals(0L, dict.listUserVisibleDictData(91L, "household_type").stream()
-                .filter(item -> root.getId().equals(item.getId())).count());
+        assertEquals(
+                0L,
+                dict.listUserVisibleDictData(91L, "household_type").stream()
+                        .filter(item -> root.getId().equals(item.getId()))
+                        .count());
     }
 
-    @Test void 多件独立使用与个人覆盖及停用后的历史展示() {
-        when(locks.tryRun(anyString(), any())).thenAnswer(call -> { call.getArgument(1, Runnable.class).run(); return true; });
+    @Test
+    void 多件独立使用与个人覆盖及停用后的历史展示() {
+        when(locks.tryRun(anyString(), any())).thenAnswer(call -> {
+            call.getArgument(1, Runnable.class).run();
+            return true;
+        });
         var root = category("护理", null);
         dict.createBaseDictData(root);
         var child = category("牙膏", root.getId());

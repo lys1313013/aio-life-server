@@ -1,9 +1,8 @@
 package top.aiolife.sso.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
-import top.aiolife.sso.pojo.entity.ApiKeyEntity;
-
 import java.util.List;
+import top.aiolife.sso.pojo.entity.ApiKeyEntity;
 
 /**
  * API Key Service
@@ -18,7 +17,7 @@ public interface IApiKeyService extends IService<ApiKeyEntity> {
 
     /** 删除当前用户持有且未删除的密钥。 */
     void deleteOwned(Long userId, Long id);
-    
+
     /**
      * 生成 API Key
      *

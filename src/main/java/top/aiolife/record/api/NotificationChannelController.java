@@ -3,6 +3,7 @@ package top.aiolife.record.api;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -15,8 +16,6 @@ import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.notification.NotificationPreferenceService;
 import top.aiolife.record.pojo.req.NotificationPreferenceUpdateReq;
 import top.aiolife.record.pojo.vo.NotificationPreferenceVO;
-
-import java.util.List;
 
 /**
  * 通知渠道控制器。
@@ -40,8 +39,7 @@ public class NotificationChannelController {
     @Operation(summary = "更新业务通知偏好")
     @PutMapping("/preferences")
     public ApiResponse<List<NotificationPreferenceVO>> updatePreferences(
-            @CurrentUserId String userId,
-            @Valid @RequestBody NotificationPreferenceUpdateReq req) {
+            @CurrentUserId String userId, @Valid @RequestBody NotificationPreferenceUpdateReq req) {
         return ApiResponse.success(notificationService.updatePreferences(IdCodec.decode(userId), req));
     }
 }

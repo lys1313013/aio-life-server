@@ -31,8 +31,9 @@ class McpSaTokenScopeTest {
                 var caller = SaHolder.getStorage();
                 // /mcp/tools/call 已在当前请求完成鉴权，调用器不额外传入身份或会话。
                 var failure = new IOException("工具失败");
-                var thrown = assertThrows(IOException.class, () ->
-                        McpSaTokenScope.runWithContext(null, null, null, () -> {
+                var thrown = assertThrows(
+                        IOException.class,
+                        () -> McpSaTokenScope.runWithContext(null, null, null, () -> {
                             assertSame(request, RequestContextHolder.getRequestAttributes());
                             assertSame(caller, SaHolder.getStorage());
                             assertEquals(31L, StpUtil.getLoginIdAsLong());
@@ -61,8 +62,9 @@ class McpSaTokenScopeTest {
                 var outerBox = SaTokenContextForThreadLocalStaff.getModelBox();
                 assertEquals("/mcp", SaHolder.getRequest().getRequestPath());
                 var failure = new IOException("工具失败");
-                var thrown = assertThrows(IOException.class, () ->
-                        McpSaTokenScope.runWithContext(22L, null, inner, () -> {
+                var thrown = assertThrows(
+                        IOException.class,
+                        () -> McpSaTokenScope.runWithContext(22L, null, inner, () -> {
                             assertNotSame(outerBox.getStorage(), SaHolder.getStorage());
                             assertSame(inner, RequestContextHolder.getRequestAttributes());
                             assertEquals(22L, StpUtil.getLoginIdAsLong());
@@ -79,8 +81,11 @@ class McpSaTokenScopeTest {
             assertNull(SaTokenContextForThreadLocalStaff.getModelBoxOrNull());
             assertSame(previousAttributes, RequestContextHolder.getRequestAttributes());
         } finally {
-            if (previousBox == null) SaTokenContextForThreadLocalStaff.clearModelBox();
-            else SaTokenContextForThreadLocalStaff.modelBoxThreadLocal.set(previousBox);
+            if (previousBox == null) {
+                SaTokenContextForThreadLocalStaff.clearModelBox();
+            } else {
+                SaTokenContextForThreadLocalStaff.modelBoxThreadLocal.set(previousBox);
+            }
         }
     }
 

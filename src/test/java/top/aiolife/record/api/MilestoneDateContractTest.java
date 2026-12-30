@@ -1,16 +1,20 @@
 package top.aiolife.record.api;
 
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.core.JacksonException;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.req.MilestoneCreateReq;
 import top.aiolife.record.pojo.req.MilestoneUpdateReq;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MilestoneDateContractTest {
     private final JsonMapper json = JsonConfig.apiMapper();
@@ -34,10 +38,8 @@ class MilestoneDateContractTest {
         for (String value : List.of("2026-02-30", "2026-11-16 08:00:00", "2026-11-16T08:00:00")) {
             for (String field : List.of("date", "endDate")) {
                 String payload = "{\"" + field + "\":\"" + value + "\"}";
-                assertThrows(JacksonException.class,
-                        () -> json.readValue(payload, MilestoneCreateReq.class), payload);
-                assertThrows(JacksonException.class,
-                        () -> json.readValue(payload, MilestoneUpdateReq.class), payload);
+                assertThrows(JacksonException.class, () -> json.readValue(payload, MilestoneCreateReq.class), payload);
+                assertThrows(JacksonException.class, () -> json.readValue(payload, MilestoneUpdateReq.class), payload);
             }
         }
     }

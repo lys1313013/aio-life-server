@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -31,7 +31,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class ShanbayOpenApiClientTest {
     private static final String KEY = "osb_pat_" + "a".repeat(43);
     private static final String CURRENT = "https://openapi.shanbay.com/wordsapp/user_material_books/current";
-    private static final String PROGRESS = "https://openapi.shanbay.com/wordsapp/user_material_books/demo/learning/statuses";
+    private static final String PROGRESS =
+            "https://openapi.shanbay.com/wordsapp/user_material_books/demo/learning/statuses";
 
     private MockRestServiceServer server;
     private ShanbayCardProvider provider;
@@ -52,7 +53,8 @@ class ShanbayOpenApiClientTest {
     void getCard_任务生成后未完成任务显示未打卡和零分钟() {
         binding.setAccessToken(KEY);
         expectCurrentBook();
-        server.expect(requestTo(PROGRESS)).andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + KEY))
+        server.expect(requestTo(PROGRESS))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + KEY))
                 .andRespond(withStatus(HttpStatus.PRECONDITION_FAILED));
         expectCurrentBook();
         server.expect(requestTo(PROGRESS)).andRespond(withSuccess("""
@@ -118,7 +120,9 @@ class ShanbayOpenApiClientTest {
     }
 
     private void expectCurrentBook() {
-        server.expect(requestTo(CURRENT)).andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + KEY))
-                .andRespond(withSuccess("{\"id\":\"ignored\",\"materialbook_id\":\"demo\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(CURRENT))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + KEY))
+                .andRespond(
+                        withSuccess("{\"id\":\"ignored\",\"materialbook_id\":\"demo\"}", MediaType.APPLICATION_JSON));
     }
 }

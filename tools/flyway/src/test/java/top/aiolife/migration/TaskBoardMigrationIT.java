@@ -1,19 +1,21 @@
 package top.aiolife.migration;
 
-import static org.junit.jupiter.api.Assertions.*;
-
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
-
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 从上一个正式版本升级，在独立 PostgreSQL 18 校验任务重建的事务边界和字段约束。 */
 class TaskBoardMigrationIT {
@@ -21,18 +23,22 @@ class TaskBoardMigrationIT {
     void 任务重建失败完整回滚且重试只清除旧任务() throws Exception {
         try (var container = new GenericContainer<>("postgres:18-alpine")
                 .withEnv("POSTGRES_PASSWORD", "isolated-board")
-                .withEnv("POSTGRES_DB", "fixture").withExposedPorts(5432)
+                .withEnv("POSTGRES_DB", "fixture")
+                .withExposedPorts(5432)
                 .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\n", 2))
                 .withStartupTimeout(Duration.ofMinutes(2))) {
             container.start();
             String url = "jdbc:postgresql://" + container.getHost() + ":" + container.getMappedPort(5432) + "/fixture";
-            var config = Flyway.configure().dataSource(url, "postgres", "isolated-board")
+            var config = Flyway.configure()
+                    .dataSource(url, "postgres", "isolated-board")
                     .locations("filesystem:" + MigrationProject.root().resolve("sql/migrations"))
-                    .validateMigrationNaming(true).placeholderReplacement(false).callbacks(new MigrationGuard());
+                    .validateMigrationNaming(true)
+                    .placeholderReplacement(false)
+                    .callbacks(new MigrationGuard());
             config.target("20261218.02").load().migrate();
             var upgrade = config.target("20261219.01").load();
             try (var connection = DriverManager.getConnection(url, "postgres", "isolated-board");
-                 var statement = connection.createStatement()) {
+                    var statement = connection.createStatement()) {
                 statement.execute("INSERT INTO task_column(id,user_id,title,sort_order) VALUES(1,7,'旧列表',0)");
                 statement.execute("INSERT INTO task(id,user_id,column_id,content) VALUES(2,7,1,'旧任务')");
                 statement.execute("INSERT INTO task_detail(id,user_id,task_id,content) VALUES(3,7,2,'旧明细')");
@@ -54,12 +60,20 @@ class TaskBoardMigrationIT {
                 assertEquals(1, upgrade.migrate().migrationsExecuted);
                 assertEquals(0, upgrade.migrate().migrationsExecuted);
                 upgrade.validate();
-                assertEquals("保留目标", SchemaSnapshot.rows(connection, "SELECT title FROM goal WHERE id=4").getFirst().getFirst());
+                assertEquals(
+                        "保留目标",
+                        SchemaSnapshot.rows(connection, "SELECT title FROM goal WHERE id=4")
+                                .getFirst()
+                                .getFirst());
                 assertTrue(SchemaSnapshot.rows(connection, """
                         SELECT id FROM task_step UNION ALL SELECT id FROM task UNION ALL SELECT id FROM task_project
                         """).isEmpty());
-                assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('task_column')").getFirst().getFirst());
-                assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('task_detail')").getFirst().getFirst());
+                assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('task_column')")
+                        .getFirst()
+                        .getFirst());
+                assertNull(SchemaSnapshot.rows(connection, "SELECT to_regclass('task_detail')")
+                        .getFirst()
+                        .getFirst());
                 checkRelations(connection);
                 checkBoard(statement);
             }
@@ -71,12 +85,14 @@ class TaskBoardMigrationIT {
                 SELECT id FROM query_schema_relation WHERE source_table IN ('task_column','task_detail')
                 OR target_table IN ('task_column','task_detail')
                 """).isEmpty());
-        assertEquals(List.of(
-                List.of("task", "sys_user", "user_id", "N:1"),
-                List.of("task", "task_project", "project_id", "N:0..1"),
-                List.of("task_project", "sys_user", "user_id", "N:1"),
-                List.of("task_step", "sys_user", "user_id", "N:1"),
-                List.of("task_step", "task", "task_id", "N:1")), SchemaSnapshot.rows(connection, """
+        assertEquals(
+                List.of(
+                        List.of("task", "sys_user", "user_id", "N:1"),
+                        List.of("task", "task_project", "project_id", "N:0..1"),
+                        List.of("task_project", "sys_user", "user_id", "N:1"),
+                        List.of("task_step", "sys_user", "user_id", "N:1"),
+                        List.of("task_step", "task", "task_id", "N:1")),
+                SchemaSnapshot.rows(connection, """
                 SELECT source_table,target_table,column_mapping->0->>'sourceColumn',cardinality
                 FROM query_schema_relation WHERE source_table IN ('task','task_project','task_step')
                   AND is_deleted=0 ORDER BY source_table,target_table
@@ -113,7 +129,11 @@ class TaskBoardMigrationIT {
                 "UPDATE task SET end_time='2026-12-21 10:00:00' WHERE id=2",
                 "UPDATE task_step SET title=''",
                 "UPDATE task_step SET is_completed=2")) {
-            assertEquals("23514", assertThrows(SQLException.class, () -> statement.execute(sql), sql).getSQLState(), sql);
+            assertEquals(
+                    "23514",
+                    assertThrows(SQLException.class, () -> statement.execute(sql), sql)
+                            .getSQLState(),
+                    sql);
         }
         assertEquals(1, statement.executeUpdate("UPDATE task SET end_time='2026-12-20 10:00:00' WHERE id=2"));
         assertEquals(1, statement.executeUpdate("UPDATE task SET status=2,completed_at=CURRENT_TIMESTAMP WHERE id=2"));

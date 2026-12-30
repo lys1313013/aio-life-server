@@ -63,8 +63,8 @@ public interface WardrobeOutfitMapper extends BaseMapper<WardrobeOutfitEntity> {
     List<String> scenes(@Param("userId") long userId, @Param("query") WardrobeOutfitQuery query);
 
     @Results({
-            @Result(column = "scene", property = "scene", typeHandler = StringListJsonTypeHandler.class),
-            @Result(column = "season", property = "season", typeHandler = StringListJsonTypeHandler.class)
+        @Result(column = "scene", property = "scene", typeHandler = StringListJsonTypeHandler.class),
+        @Result(column = "season", property = "season", typeHandler = StringListJsonTypeHandler.class)
     })
     @Select("<script> SELECT o.* " + SCOPE + SCENE + """
             ORDER BY
@@ -75,6 +75,6 @@ public interface WardrobeOutfitMapper extends BaseMapper<WardrobeOutfitEntity> {
             o.update_time DESC, o.id DESC LIMIT #{query.pageSize} OFFSET #{offset}
             </script>
             """)
-    List<WardrobeOutfitEntity> page(@Param("userId") long userId, @Param("query") WardrobeOutfitQuery query,
-                                    @Param("offset") long offset);
+    List<WardrobeOutfitEntity> page(
+            @Param("userId") long userId, @Param("query") WardrobeOutfitQuery query, @Param("offset") long offset);
 }

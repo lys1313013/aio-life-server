@@ -1,5 +1,8 @@
 package top.aiolife.record.service.impl;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.HttpStatusException;
@@ -13,10 +16,6 @@ import top.aiolife.record.pojo.csdn.CsdnArticleVO;
 import top.aiolife.record.pojo.csdn.CsdnStatsVO;
 import top.aiolife.record.service.ICsdnService;
 
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
-
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -25,6 +24,7 @@ public class CsdnServiceImpl implements ICsdnService {
     private static final String CSDN_BASE_URL = "https://blog.csdn.net/";
 
     private final RedisReadCache cache;
+
     private record Homepage(String name, CsdnStatsVO stats, List<CsdnArticleVO> articles) {}
 
     /** 统计和文章共用同一次抓取，Redis 只保存解析后的展示字段。 */
@@ -32,7 +32,8 @@ public class CsdnServiceImpl implements ICsdnService {
         return cache.read("csdn:homepage:v1:" + username, Homepage.class, ignored -> 30, () -> {
             var doc = Jsoup.connect(CSDN_BASE_URL + username)
                     .timeout(10000)
-                    .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
+                    .userAgent(
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
                     .get();
             var name = doc.selectFirst(".user-profile-head-name");
             return new Homepage(name == null ? null : name.text(), parseStats(doc), parseArticles(doc));
@@ -180,9 +181,9 @@ public class CsdnServiceImpl implements ICsdnService {
                 String timeText = timeElement.text().trim();
                 // Example text: "博文更新于 2025.06.06 ·"
                 timeText = timeText.replaceAll("博文更新于", "")
-                                   .replaceAll("·", "")
-                                   .replaceAll(" ", "") // non-breaking space
-                                   .trim();
+                        .replaceAll("·", "")
+                        .replaceAll(" ", "") // non-breaking space
+                        .trim();
                 article.setPostTime(timeText);
             } else {
                 article.setPostTime("");

@@ -1,6 +1,5 @@
 package top.aiolife.record.api;
 
-import tools.jackson.databind.json.JsonMapper;
 import cn.dev33.satoken.stp.StpUtil;
 import jakarta.validation.Validation;
 import java.time.LocalDate;
@@ -16,14 +15,15 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ExceptionHandle;
 import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.record.pojo.req.ExerciseRecordCreateReq;
+import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
 import top.aiolife.record.pojo.req.TaskCreateReq;
 import top.aiolife.record.pojo.req.TaskProjectCreateReq;
-import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
 import top.aiolife.record.pojo.req.TaskUpdateReq;
 import top.aiolife.record.service.DeviceExpenseService;
 import top.aiolife.record.service.IDeviceService;
@@ -36,7 +36,6 @@ import top.aiolife.record.service.ITimeRecordService;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -74,7 +73,8 @@ class RecordRequestValidationHttpTest {
                         new TaskController(taskService),
                         new ExerciseRecordController(exercises),
                         new TimeRecordController(timeRecords))
-                .setCustomArgumentResolvers(new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
+                .setCustomArgumentResolvers(
+                        new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
                         new top.aiolife.core.web.CurrentTokenArgumentResolver())
                 .setControllerAdvice(new ExceptionHandle())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(json))
@@ -83,7 +83,9 @@ class RecordRequestValidationHttpTest {
 
     @AfterEach
     void tearDown() {
-        if (stpUtil != null) stpUtil.close();
+        if (stpUtil != null) {
+            stpUtil.close();
+        }
     }
 
     @Test
@@ -92,11 +94,15 @@ class RecordRequestValidationHttpTest {
                 "bookkeepingAmount":12.34,"expenseTypeId":"1","payTypeId":"2"
                 """;
         String valid = "{" + fields + ",\"expenseDate\":\"2026-12-21\"}";
-        for (String bad : List.of("", ",\"expenseDate\":null", ",\"expenseDate\":\"2026-02-30\"",
+        for (String bad : List.of(
+                "",
+                ",\"expenseDate\":null",
+                ",\"expenseDate\":\"2026-02-30\"",
                 ",\"expenseDate\":\"2026-12-21\",\"expenseTime\":\"24:00:00\"",
                 ",\"expenseDate\":\"2026-12-21\",\"expenseTime\":\"2026-12-21 08:00:00\"")) {
             String invalid = "{" + fields + bad + "}";
-            for (var request : List.of(post("/expense").content(invalid),
+            for (var request : List.of(
+                    post("/expense").content(invalid),
                     post("/expense/saveBatch").content("[" + valid + "," + invalid + "]"))) {
                 mvc.perform(request.contentType(MediaType.APPLICATION_JSON))
                         .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
@@ -105,7 +111,9 @@ class RecordRequestValidationHttpTest {
         verifyNoInteractions(deviceExpenses);
         mvc.perform(post("/expense").contentType(MediaType.APPLICATION_JSON).content(valid))
                 .andExpect(jsonPath("$.code").value(0));
-        mvc.perform(post("/expense/saveBatch").contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/expense/saveBatch")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
                 [%s,{%s,"expenseDate":"2026-12-21","expenseTime":"00:00:00"}]
                 """.formatted(valid, fields)))
                 .andExpect(jsonPath("$.code").value(0));
@@ -141,12 +149,18 @@ class RecordRequestValidationHttpTest {
 
     @Test
     void 设备排序区分来源和目标错误并允许未固定及长整型字符串() throws Exception {
-        mvc.perform(put("/device/order").locale(Locale.US).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(put("/device/order")
+                        .locale(Locale.US)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
                 {"id":"-1","targetId":"2","after":false,"isPinned":0}
                 """))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL))
                 .andExpect(jsonPath("$.message").value("要移动的记录无效，请刷新列表后重试"));
-        mvc.perform(put("/device/order").locale(Locale.US).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(put("/device/order")
+                        .locale(Locale.US)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
                 {"id":"1","targetId":"-2","after":false,"isPinned":0}
                 """))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL))
@@ -161,12 +175,18 @@ class RecordRequestValidationHttpTest {
 
     @Test
     void 英文环境下默认校验提示保留数值边界且不展示正则表达式() throws Exception {
-        mvc.perform(post("/device").locale(Locale.US).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/device")
+                        .locale(Locale.US)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
                 {"name":"设备","purchasePrice":-1}
                 """))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL))
                 .andExpect(jsonPath("$.message").value("数值必须大于或等于 0"));
-        mvc.perform(post("/device").locale(Locale.US).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/device")
+                        .locale(Locale.US)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
                 {"name":"设备","fileId":"invalid"}
                 """))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL))
@@ -189,10 +209,14 @@ class RecordRequestValidationHttpTest {
 
     @Test
     void testExercise_负数量在新增更新和时迹内嵌请求都被拒绝() throws Exception {
-        mvc.perform(post("/exerciseRecord").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"exerciseTypeId\":\"9007199254740993\",\"exerciseDate\":\"2026-10-22\",\"exerciseCount\":-5}"))
+        mvc.perform(
+                        post("/exerciseRecord")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"exerciseTypeId\":\"9007199254740993\",\"exerciseDate\":\"2026-10-22\",\"exerciseCount\":-5}"))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
-        mvc.perform(put("/exerciseRecord/1").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/exerciseRecord/1")
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"exerciseCount\":-5}"))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         for (var request : List.of(post("/timeRecord"), put("/timeRecord/1"))) {
@@ -206,12 +230,14 @@ class RecordRequestValidationHttpTest {
     @Test
     void 时迹日期起止分钟与运动日期类型次数不能显式置空() throws Exception {
         for (String field : List.of("startMinute", "endMinute", "date")) {
-            mvc.perform(put("/timeRecord/1").contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(put("/timeRecord/1")
+                            .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"" + field + "\":null}"))
                     .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         }
         for (String field : List.of("exerciseTypeId", "exerciseCount", "exerciseDate")) {
-            mvc.perform(put("/exerciseRecord/1").contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(put("/exerciseRecord/1")
+                            .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"" + field + "\":null}"))
                     .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         }
@@ -220,7 +246,9 @@ class RecordRequestValidationHttpTest {
 
     @Test
     void 时迹新增和编辑都拒绝空明细及缺少类型的明细() throws Exception {
-        for (String item : List.of("null", "{\"id\":\"9007199254740993\",\"exerciseCount\":12}",
+        for (String item : List.of(
+                "null",
+                "{\"id\":\"9007199254740993\",\"exerciseCount\":12}",
                 "{\"exerciseTypeId\":\"7\",\"exerciseCount\":null}")) {
             for (var request : List.of(post("/timeRecord"), put("/timeRecord/1"))) {
                 mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content("""
@@ -238,12 +266,20 @@ class RecordRequestValidationHttpTest {
             var validator = factory.getValidator();
             for (var type : List.of(TaskCreateReq.class, TaskProjectCreateReq.class)) {
                 assertTrue(validator.validateValue(type, "coverKey", null).isEmpty());
-                for (String key : List.of("design", "reading", "camping", "cycling", "zen",
-                        "photography", "gradient-polar", "solid-lilac")) {
+                for (String key : List.of(
+                        "design",
+                        "reading",
+                        "camping",
+                        "cycling",
+                        "zen",
+                        "photography",
+                        "gradient-polar",
+                        "solid-lilac")) {
                     assertTrue(validator.validateValue(type, "coverKey", key).isEmpty(), key);
                 }
                 for (String key : List.of("", "unlisted", "solid-red", "https://example.com/a.svg")) {
-                    assertEquals(1, validator.validateValue(type, "coverKey", key).size(), key);
+                    assertEquals(
+                            1, validator.validateValue(type, "coverKey", key).size(), key);
                 }
             }
         }
@@ -251,7 +287,8 @@ class RecordRequestValidationHttpTest {
 
     @Test
     void testTaskDates_区分本地日期和严格空格日期时间() throws Exception {
-        mvc.perform(put("/tasks/9007199254740993").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/tasks/9007199254740993")
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"title":"任务","priority":0,"status":1,"isStarred":1,"version":0,"steps":[],
                                  "dueDate":"2026-10-23","plannedDate":"2026-10-22",
@@ -271,15 +308,20 @@ class RecordRequestValidationHttpTest {
         String task = """
                 {"title":"任务","priority":0,"status":1,"isStarred":1,"version":0,"steps":[],%s}
                 """;
-        for (String field : List.of("{", "\"startTime\":\"2026-02-30 10:30:00\"",
-                "\"startTime\":\"2026-10-22T10:30:00\"", "\"startTime\":\"2026-10-22T10:30:00Z\"",
-                "\"startTime\":123", "\"dueDate\":\"2026-10-22 10:30:00\"")) {
+        for (String field : List.of(
+                "{",
+                "\"startTime\":\"2026-02-30 10:30:00\"",
+                "\"startTime\":\"2026-10-22T10:30:00\"",
+                "\"startTime\":\"2026-10-22T10:30:00Z\"",
+                "\"startTime\":123",
+                "\"dueDate\":\"2026-10-22 10:30:00\"")) {
             mvc.perform(put("/tasks/1").contentType(MediaType.APPLICATION_JSON).content(task.formatted(field)))
                     .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         }
-        mvc.perform(get("/tasks/undefined"))
-                .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
-        mvc.perform(put("/tasks/1/state").contentType(MediaType.APPLICATION_JSON).content("{\"status\":1}"))
+        mvc.perform(get("/tasks/undefined")).andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
+        mvc.perform(put("/tasks/1/state")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":1}"))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         verifyNoInteractions(taskService);
     }
@@ -301,7 +343,8 @@ class RecordRequestValidationHttpTest {
                         {"title":" ","status":1,"priority":0,"isStarred":0,"steps":[],"version":0}
                         """))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
-        mvc.perform(put("/tasks/1/state").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/tasks/1/state")
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"version\":0,\"stepId\":\"1\",\"isCompleted\":2}"))
                 .andExpect(jsonPath("$.code").value(ResponseCodeConst.PARAM_FAIL));
         verifyNoInteractions(taskService);
@@ -311,7 +354,9 @@ class RecordRequestValidationHttpTest {
     void testCreate_合法必填字段和零数量可通过且创建日期采用同一格式() throws Exception {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
-            var exercise = json.readValue("{\"exerciseTypeId\":\"9007199254740993\",\"exerciseDate\":\"2026-10-22\",\"exerciseCount\":0}", ExerciseRecordCreateReq.class);
+            var exercise = json.readValue(
+                    "{\"exerciseTypeId\":\"9007199254740993\",\"exerciseDate\":\"2026-10-22\",\"exerciseCount\":0}",
+                    ExerciseRecordCreateReq.class);
             assertTrue(validator.validate(exercise).isEmpty());
             exercise.setExerciseCount(null);
             assertTrue(validator.validate(exercise).isEmpty());

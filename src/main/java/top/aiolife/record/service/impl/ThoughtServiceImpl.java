@@ -32,10 +32,15 @@ public class ThoughtServiceImpl extends ServiceImpl<IThoughtMapper, ThoughtEntit
         if (condition != null) {
             wrapper.eq(condition.getId() != null, ThoughtEntity::getId, condition.getId());
             wrapper.eq(condition.getIsPinned() != null, ThoughtEntity::getIsPinned, condition.getIsPinned());
-            wrapper.eq(condition.getHiddenContent() != null, ThoughtEntity::getHiddenContent,
+            wrapper.eq(
+                    condition.getHiddenContent() != null,
+                    ThoughtEntity::getHiddenContent,
                     condition.getHiddenContent());
-            IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(condition.getContent()),
-                    condition.getContent(), ThoughtEntity::getContent);
+            IlikeQuery.anyOf(
+                    wrapper,
+                    SysUtil.isNotEmpty(condition.getContent()),
+                    condition.getContent(),
+                    ThoughtEntity::getContent);
         }
         wrapper.orderByDesc(ThoughtEntity::getIsPinned);
         QueryOrder.descNullsLast(wrapper, ThoughtEntity::getUpdateTime, ThoughtEntity::getId);

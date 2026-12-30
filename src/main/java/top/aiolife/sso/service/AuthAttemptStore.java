@@ -1,5 +1,6 @@
 package top.aiolife.sso.service;
 
+import cn.hutool.crypto.SecureUtil;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.ZonedDateTime;
@@ -7,7 +8,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
-import cn.hutool.crypto.SecureUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
@@ -42,20 +42,32 @@ public class AuthAttemptStore {
     public record LoginAttempt(String accountKey, String accountIpKey, String id) {}
 
     public enum EmailPurpose {
-        REGISTER, RESET_PASSWORD, RESET_SECONDARY_PASSWORD, BIND_EMAIL, CURRENT_EMAIL, NEW_EMAIL
+        REGISTER,
+        RESET_PASSWORD,
+        RESET_SECONDARY_PASSWORD,
+        BIND_EMAIL,
+        CURRENT_EMAIL,
+        NEW_EMAIL
     }
 
     public LoginAttempt reserveLogin(String username, String ip) {
         var limits = properties.getLogin();
         String account = subjectKey(username);
         String source = SecureUtil.sha256(ip);
-        var attempt = new LoginAttempt(LOGIN_KEY + "account:" + account,
-                LOGIN_KEY + "account-ip:" + account + ":" + source, UUID.randomUUID().toString());
-        long retryMillis = run(LOGIN_RESERVE,
+        var attempt = new LoginAttempt(
+                LOGIN_KEY + "account:" + account,
+                LOGIN_KEY + "account-ip:" + account + ":" + source,
+                UUID.randomUUID().toString());
+        long retryMillis = run(
+                LOGIN_RESERVE,
                 List.of(LOGIN_KEY + "ip:" + source, attempt.accountKey(), attempt.accountIpKey()),
-                attempt.id(), Integer.toString(limits.getIpLimit()), Integer.toString(limits.getIpWindowSeconds()),
-                Integer.toString(limits.getAccountLimit()), Integer.toString(limits.getAccountWindowSeconds()),
-                Integer.toString(limits.getAccountIpLimit()), Integer.toString(limits.getAccountIpWindowSeconds()));
+                attempt.id(),
+                Integer.toString(limits.getIpLimit()),
+                Integer.toString(limits.getIpWindowSeconds()),
+                Integer.toString(limits.getAccountLimit()),
+                Integer.toString(limits.getAccountWindowSeconds()),
+                Integer.toString(limits.getAccountIpLimit()),
+                Integer.toString(limits.getAccountIpWindowSeconds()));
         if (retryMillis > 0) {
             throw rateLimited("登录尝试过于频繁，请稍后重试", retryMillis);
         }
@@ -95,7 +107,9 @@ public class AuthAttemptStore {
     }
 
     public void requireEmailChange(long userId, String current, String ticket) {
-        if (ticket == null || !addressKey(ticket + ":" + current).equals(redis.opsForValue().get(changeKey(userId)))) {
+        if (ticket == null
+                || !addressKey(ticket + ":" + current)
+                        .equals(redis.opsForValue().get(changeKey(userId)))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "换绑验证已失效，请重新验证身份");
         }
     }
@@ -112,25 +126,40 @@ public class AuthAttemptStore {
     public void revokeEmailCredentials(long userId, String current, String next) {
         String from = subjectKey(current);
         String to = subjectKey(next);
-        redis.delete(List.of(changeKey(userId), emailCodeKey(EmailPurpose.CURRENT_EMAIL, from),
-                emailCodeKey(EmailPurpose.RESET_PASSWORD, from), emailCodeKey(EmailPurpose.RESET_SECONDARY_PASSWORD, from),
-                emailCodeKey(EmailPurpose.RESET_PASSWORD, to), emailCodeKey(EmailPurpose.RESET_SECONDARY_PASSWORD, to)));
+        redis.delete(List.of(
+                changeKey(userId),
+                emailCodeKey(EmailPurpose.CURRENT_EMAIL, from),
+                emailCodeKey(EmailPurpose.RESET_PASSWORD, from),
+                emailCodeKey(EmailPurpose.RESET_SECONDARY_PASSWORD, from),
+                emailCodeKey(EmailPurpose.RESET_PASSWORD, to),
+                emailCodeKey(EmailPurpose.RESET_SECONDARY_PASSWORD, to)));
     }
 
     private String issue(EmailPurpose purpose, String email, String ip, String recipient) {
         var limits = properties.getCode();
         var now = ZonedDateTime.now(limits.getZone());
         var date = now.toLocalDate();
-        long midnightMillis = date.plusDays(1).atStartOfDay(limits.getZone()).toInstant().toEpochMilli();
+        long midnightMillis =
+                date.plusDays(1).atStartOfDay(limits.getZone()).toInstant().toEpochMilli();
         String subject = subjectKey(email);
         String dayKey = CODE_KEY + "daily:" + date + ":";
         String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
-        long retryMillis = run(CODE_ISSUE,
-                List.of(CODE_KEY + "cooldown:" + subject, dayKey + "ip:" + SecureUtil.sha256(ip),
-                        dayKey + "email:" + subject, dayKey + "total", emailCodeKey(purpose, subject)),
-                Integer.toString(limits.getIpLimitDay()), Integer.toString(limits.getEmailLimitDay()),
-                Integer.toString(limits.getTotalLimitDay()), Long.toString(midnightMillis),
-                Integer.toString(limits.getIntervalSeconds()), recipient, code, Integer.toString(CODE_MINUTES * 60));
+        long retryMillis = run(
+                CODE_ISSUE,
+                List.of(
+                        CODE_KEY + "cooldown:" + subject,
+                        dayKey + "ip:" + SecureUtil.sha256(ip),
+                        dayKey + "email:" + subject,
+                        dayKey + "total",
+                        emailCodeKey(purpose, subject)),
+                Integer.toString(limits.getIpLimitDay()),
+                Integer.toString(limits.getEmailLimitDay()),
+                Integer.toString(limits.getTotalLimitDay()),
+                Long.toString(midnightMillis),
+                Integer.toString(limits.getIntervalSeconds()),
+                recipient,
+                code,
+                Integer.toString(CODE_MINUTES * 60));
         if (retryMillis > 0) {
             throw rateLimited("验证码发送过于频繁，请稍后重试", retryMillis);
         }
@@ -147,8 +176,12 @@ public class AuthAttemptStore {
 
     private void consume(EmailPurpose purpose, String email, String input, String recipient) {
         String candidate = input != null && input.length() == 6 ? input : "";
-        long result = run(CODE_CONSUME, List.of(emailCodeKey(purpose, subjectKey(email))),
-                recipient, candidate, Integer.toString(CODE_MAX_FAILURES));
+        long result = run(
+                CODE_CONSUME,
+                List.of(emailCodeKey(purpose, subjectKey(email))),
+                recipient,
+                candidate,
+                Integer.toString(CODE_MAX_FAILURES));
         if (result == -1) {
             throw new IllegalArgumentException("验证码错误次数过多，已失效，请重新获取");
         }
@@ -163,8 +196,11 @@ public class AuthAttemptStore {
 
     private static String subjectKey(String subject) {
         // 逐字符折叠大小写，避免词尾西格玛等上下文规则为同一账号产生不同额度。
-        int[] folded = Objects.toString(subject, "").codePoints()
-                .map(Character::toUpperCase).map(Character::toLowerCase).toArray();
+        int[] folded = Objects.toString(subject, "")
+                .codePoints()
+                .map(Character::toUpperCase)
+                .map(Character::toLowerCase)
+                .toArray();
         return SecureUtil.sha256(new String(folded, 0, folded.length));
     }
 

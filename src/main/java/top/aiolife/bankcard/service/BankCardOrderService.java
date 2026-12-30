@@ -23,8 +23,9 @@ public class BankCardOrderService {
         var original = cards.lockOrder(userId);
         var changes = move(original, req, Comparator.reverseOrder());
         for (var change : changed(original, changes)) {
-            if (cards.updateOrder(userId, change.id(), change.sortOrder()) != 1)
+            if (cards.updateOrder(userId, change.id(), change.sortOrder()) != 1) {
                 throw new IllegalStateException("排序保存失败，请重试");
+            }
         }
         return changes;
     }
@@ -34,27 +35,34 @@ public class BankCardOrderService {
         var original = covers.lockOrder();
         var changes = move(original, req, Comparator.naturalOrder());
         for (var change : changed(original, changes)) {
-            if (covers.updateOrder(userId, change.id(), change.sortOrder()) != 1)
+            if (covers.updateOrder(userId, change.id(), change.sortOrder()) != 1) {
                 throw new IllegalStateException("排序保存失败，请重试");
+            }
         }
         return changes;
     }
 
     private List<BankCardOrderVO> changed(List<BankCardOrderVO> original, List<BankCardOrderVO> ordered) {
         var ranks = original.stream().collect(Collectors.toMap(BankCardOrderVO::id, BankCardOrderVO::sortOrder));
-        return ordered.stream().filter(row -> !row.sortOrder().equals(ranks.get(row.id()))).toList();
+        return ordered.stream()
+                .filter(row -> !row.sortOrder().equals(ranks.get(row.id())))
+                .toList();
     }
 
-    private List<BankCardOrderVO> move(List<BankCardOrderVO> rows, BankCardMoveReq req,
-                                      Comparator<Long> idOrder) {
+    private List<BankCardOrderVO> move(List<BankCardOrderVO> rows, BankCardMoveReq req, Comparator<Long> idOrder) {
         var ordered = new ArrayList<>(rows);
-        ordered.sort(Comparator.comparing(BankCardOrderVO::sortOrder)
-                .thenComparing(BankCardOrderVO::id, idOrder));
-        var moving = ordered.stream().filter(row -> row.id().equals(req.id())).findFirst()
+        ordered.sort(Comparator.comparing(BankCardOrderVO::sortOrder).thenComparing(BankCardOrderVO::id, idOrder));
+        var moving = ordered.stream()
+                .filter(row -> row.id().equals(req.id()))
+                .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("卡片不存在或无权访问"));
-        var target = ordered.stream().filter(row -> row.id().equals(req.targetId())).findFirst()
+        var target = ordered.stream()
+                .filter(row -> row.id().equals(req.targetId()))
+                .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("目标卡片不存在或无权访问"));
-        if (moving.id().equals(target.id())) return ordered;
+        if (moving.id().equals(target.id())) {
+            return ordered;
+        }
         ordered.remove(moving);
         ordered.add(ordered.indexOf(target) + (req.after() ? 1 : 0), moving);
         var changes = new ArrayList<BankCardOrderVO>();

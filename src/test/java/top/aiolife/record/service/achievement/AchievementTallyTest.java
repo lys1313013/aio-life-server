@@ -24,11 +24,14 @@ class AchievementTallyTest {
     @Test
     void testCumulative_同日多条保留_连续日去重并跨闰日() {
         var tally = new AchievementTally();
-        var days = Stream.concat(DAY.minusDays(4).datesUntil(DAY.plusDays(3)),
-                Stream.of(DAY, DAY.minusDays(6), DAY.minusDays(6))).toList();
+        var days = Stream.concat(
+                        DAY.minusDays(4).datesUntil(DAY.plusDays(3)),
+                        Stream.of(DAY, DAY.minusDays(6), DAY.minusDays(6)))
+                .toList();
         tally.cumulative(days, "02");
         tally.streak(days, "24", "25");
-        assertEquals(new AchievementProgress(10, DAY.plusDays(2)), tally.result().get("02"));
+        assertEquals(
+                new AchievementProgress(10, DAY.plusDays(2)), tally.result().get("02"));
         assertEquals(new AchievementProgress(7, DAY.plusDays(2)), tally.result().get("24"));
         assertEquals(new AchievementProgress(7, null), tally.result().get("25"));
         tally.cumulative(Arrays.asList(DAY, null), "01");

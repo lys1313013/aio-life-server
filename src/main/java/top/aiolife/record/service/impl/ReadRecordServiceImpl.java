@@ -1,50 +1,46 @@
 package top.aiolife.record.service.impl;
 
-import top.aiolife.record.service.CreativeWorkService;
-
 import cn.dev33.satoken.stp.StpUtil;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionOperations;
-import top.aiolife.capture.service.DoubanSourceGuard;
-import top.aiolife.core.mybatis.IlikeQuery;
-import top.aiolife.core.pojo.entity.BaseEntity;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-import top.aiolife.record.enums.AttachmentBizType;
-import top.aiolife.record.mapper.ReadRecordMapper;
-import top.aiolife.record.pojo.entity.ReadRecordEntity;
-import top.aiolife.record.pojo.query.ReadRecordQuery;
-import top.aiolife.record.pojo.req.ReadRecordReq;
-import top.aiolife.record.pojo.enums.ProgressStatusEnum;
-import top.aiolife.record.pojo.vo.ReadRecordVO;
-import top.aiolife.record.service.IReadRecordService;
-import top.aiolife.record.service.IAttachmentService;
-import top.aiolife.record.service.RecordImageService;
-import top.aiolife.record.pojo.entity.AttachmentEntity;
-import top.aiolife.record.util.DoubanSubjectUrl;
-
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
-
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import top.aiolife.capture.service.DoubanSourceGuard;
+import top.aiolife.core.mybatis.IlikeQuery;
+import top.aiolife.core.pojo.entity.BaseEntity;
+import top.aiolife.record.enums.AttachmentBizType;
+import top.aiolife.record.mapper.ReadRecordMapper;
+import top.aiolife.record.pojo.entity.ReadRecordEntity;
+import top.aiolife.record.pojo.enums.ProgressStatusEnum;
+import top.aiolife.record.pojo.query.ReadRecordQuery;
+import top.aiolife.record.pojo.req.ReadRecordReq;
+import top.aiolife.record.pojo.vo.ReadRecordVO;
+import top.aiolife.record.service.CreativeWorkService;
+import top.aiolife.record.service.IAttachmentService;
+import top.aiolife.record.service.IReadRecordService;
+import top.aiolife.record.service.RecordImageService;
+import top.aiolife.record.util.DoubanSubjectUrl;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRecordEntity> implements IReadRecordService {
+public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRecordEntity>
+        implements IReadRecordService {
 
     private final IAttachmentService fileService;
     private final RecordImageService images;
@@ -61,7 +57,7 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
         Long userId = StpUtil.getLoginIdAsLong();
         LambdaQueryWrapper<ReadRecordEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ReadRecordEntity::getUserId, userId);
-        
+
         if (query.getType() != null) {
             wrapper.eq(ReadRecordEntity::getType, query.getType());
         }
@@ -69,8 +65,8 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
             wrapper.in(ReadRecordEntity::getStatus, query.getStatuses());
         }
         if (StrUtil.isNotBlank(query.getTitle())) {
-            wrapper.and(condition -> IlikeQuery.anyOf(condition, query.getTitle(),
-                    ReadRecordEntity::getTitle, ReadRecordEntity::getAuthor));
+            wrapper.and(condition -> IlikeQuery.anyOf(
+                    condition, query.getTitle(), ReadRecordEntity::getTitle, ReadRecordEntity::getAuthor));
         }
         ReadRecordMapper.filterRanking(wrapper, query.getRankingListId());
         ReadRecordMapper.applyPageOrder(wrapper, Boolean.TRUE.equals(query.getInProgressFirst()));
@@ -79,16 +75,23 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
         Page<ReadRecordEntity> page = new Page<>(query.getPage(), query.getPageSize());
         Page<ReadRecordEntity> entityPage = this.page(page, wrapper);
 
-        images.fill(userId, AttachmentBizType.READ_RECORD, entityPage.getRecords(), ReadRecordEntity::getId, ReadRecordEntity::setFileId);
+        images.fill(
+                userId,
+                AttachmentBizType.READ_RECORD,
+                entityPage.getRecords(),
+                ReadRecordEntity::getId,
+                ReadRecordEntity::setFileId);
 
         Page<ReadRecordVO> voPage = new Page<>(entityPage.getCurrent(), entityPage.getSize(), entityPage.getTotal());
 
-        List<ReadRecordVO> voList = entityPage.getRecords().stream().map(entity -> {
-            ReadRecordVO vo = new ReadRecordVO();
-            BeanUtil.copyProperties(entity, vo);
-            vo.setId(String.valueOf(entity.getId()));
-            return vo;
-        }).collect(Collectors.toList());
+        List<ReadRecordVO> voList = entityPage.getRecords().stream()
+                .map(entity -> {
+                    ReadRecordVO vo = new ReadRecordVO();
+                    BeanUtil.copyProperties(entity, vo);
+                    vo.setId(String.valueOf(entity.getId()));
+                    return vo;
+                })
+                .collect(Collectors.toList());
         works.fill(DoubanSubjectUrl.MediaType.BOOK, voList);
         voPage.setRecords(voList);
 
@@ -107,23 +110,29 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
     private Long insertRecord(ReadRecordReq req, Long userId, DoubanSubjectUrl.Subject source, Runnable cover) {
         if (source != null) {
             BaseEntity existing = doubanSources.lockExisting(userId, source);
-            if (existing != null) return existing.getId();
+            if (existing != null) {
+                return existing.getId();
+            }
             req.setUrl(source.canonicalUrl());
         }
-        if (cover != null) cover.run();
+        if (cover != null) {
+            cover.run();
+        }
         ReadRecordEntity entity = new ReadRecordEntity();
         BeanUtil.copyProperties(req, entity);
-        if (entity.getType() == null) entity.setType(1);
+        if (entity.getType() == null) {
+            entity.setType(1);
+        }
         entity.setUserId(userId);
         entity.fillCreateCommonField(userId);
-        
+
         if (entity.getStatus() == ProgressStatusEnum.IN_PROGRESS && entity.getStartDate() == null) {
             entity.setStartDate(LocalDate.now());
         }
         if (entity.getStatus() == ProgressStatusEnum.COMPLETED && entity.getFinishDate() == null) {
             entity.setFinishDate(LocalDate.now());
         }
-        
+
         this.save(entity);
         images.replace(userId, AttachmentBizType.READ_RECORD, entity.getId(), req.getFileId());
         return entity.getId();
@@ -137,11 +146,15 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
     }
 
     private Runnable prepareUpdateCover(ReadRecordReq req, Long userId) {
-        if (req.hasFileId() || StrUtil.isBlank(req.getCoverImgUrl())) return null;
+        if (req.hasFileId() || StrUtil.isBlank(req.getCoverImgUrl())) {
+            return null;
+        }
         // 下载前检查归属，下载完成后在写入事务中重新读取最新状态。
         var existing = owned(userId, req.getId());
         String url = req.hasField("url") ? req.getUrl() : existing.getUrl();
-        if (DoubanSourceGuard.optionalSubject(url, DoubanSubjectUrl.MediaType.BOOK) != null) return null;
+        if (DoubanSourceGuard.optionalSubject(url, DoubanSubjectUrl.MediaType.BOOK) != null) {
+            return null;
+        }
         return prepareCover(req, true);
     }
 
@@ -164,17 +177,21 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
             }
             req.setUrl(source.canonicalUrl());
         }
-        if (source == null && cover != null) cover.run();
+        if (source == null && cover != null) {
+            cover.run();
+        }
 
         var entity = new ReadRecordEntity();
         BeanUtil.copyProperties(req, entity);
         entity.fillUpdateCommonField(userId);
         if (req.getStatus() != existing.getStatus()) {
-            if (req.getStatus() == ProgressStatusEnum.IN_PROGRESS && !req.hasField("startDate")
+            if (req.getStatus() == ProgressStatusEnum.IN_PROGRESS
+                    && !req.hasField("startDate")
                     && existing.getStartDate() == null) {
                 entity.setStartDate(LocalDate.now());
             }
-            if (req.getStatus() == ProgressStatusEnum.COMPLETED && !req.hasField("finishDate")
+            if (req.getStatus() == ProgressStatusEnum.COMPLETED
+                    && !req.hasField("finishDate")
                     && existing.getFinishDate() == null) {
                 entity.setFinishDate(LocalDate.now());
             }
@@ -188,7 +205,9 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
                 .set(req.hasField("startDate") && req.getStartDate() == null, ReadRecordEntity::getStartDate, null)
                 .set(req.hasField("finishDate") && req.getFinishDate() == null, ReadRecordEntity::getFinishDate, null)
                 .set(req.hasField("remark") && req.getRemark() == null, ReadRecordEntity::getRemark, null);
-        if (!this.update(entity, wrapper)) throw new IllegalArgumentException("记录不存在或无权限");
+        if (!this.update(entity, wrapper)) {
+            throw new IllegalArgumentException("记录不存在或无权限");
+        }
         if (req.hasFileId()) {
             images.replace(userId, AttachmentBizType.READ_RECORD, entity.getId(), req.getFileId());
         }
@@ -200,7 +219,7 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
         Long userId = StpUtil.getLoginIdAsLong();
         ReadRecordEntity entity = this.getById(id);
         if (entity != null && entity.getUserId().equals(userId)) {
-            images.delete(userId,AttachmentBizType.READ_RECORD,id);
+            images.delete(userId, AttachmentBizType.READ_RECORD, id);
             this.removeById(id);
         }
     }
@@ -220,13 +239,21 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
         if (subject.mediaType() != DoubanSubjectUrl.MediaType.BOOK) {
             throw new IllegalArgumentException("该地址不是豆瓣书籍条目地址");
         }
-        var work = works.resolve(subject, DoubanSubjectUrl.MediaType.BOOK, StpUtil.getLoginIdAsLong(),
-                () -> fetchDetails(subject.canonicalUrl()), (target, details) -> {
+        var work = works.resolve(
+                subject,
+                DoubanSubjectUrl.MediaType.BOOK,
+                StpUtil.getLoginIdAsLong(),
+                () -> fetchDetails(subject.canonicalUrl()),
+                (target, details) -> {
                     target.setTitle(details.getTitle().strip());
                     target.setAuthor(details.getAuthor());
-                    if (details.getCoverImgUrl() != null) target.setCoverUrl(details.getCoverImgUrl());
+                    if (details.getCoverImgUrl() != null) {
+                        target.setCoverUrl(details.getCoverImgUrl());
+                    }
                     Integer total = details.getTotalProgress();
-                    if (total != null && total <= 0) total = null;
+                    if (total != null && total <= 0) {
+                        total = null;
+                    }
                     target.setPageCount(total);
                 });
         var result = new ReadRecordReq();
@@ -248,10 +275,11 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
         res.setType(1); // 默认为书籍
         try {
             Document doc = Jsoup.connect(url)
-                    .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
+                    .userAgent(
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
                     .timeout(5000)
                     .get();
-            
+
             if (doc.selectFirst("#info, meta[property=book:author], meta[property=book:isbn]") == null) {
                 throw new IllegalArgumentException("未取得豆瓣图书详情页");
             }
@@ -265,16 +293,16 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
                     res.setTitle(h1.text());
                 }
             }
-            
+
             // 尝试多种方式获取封面
             String coverUrl = null;
-            
+
             // 方式1: og:image meta标签
             Element imageElement = doc.selectFirst("meta[property=og:image]");
             if (imageElement != null) {
                 coverUrl = imageElement.attr("content");
             }
-            
+
             // 方式2: mainpic区域图片
             if (StrUtil.isBlank(coverUrl)) {
                 Element img = doc.selectFirst("#mainpic a img");
@@ -282,7 +310,7 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
                     coverUrl = img.attr("src");
                 }
             }
-            
+
             // 方式3: article-profile区域图片(网文)
             if (StrUtil.isBlank(coverUrl)) {
                 Element articleImg = doc.selectFirst(".article-profile img");
@@ -290,18 +318,16 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
                     coverUrl = articleImg.attr("src");
                 }
             }
-            
+
             if (StrUtil.isNotBlank(coverUrl)) {
                 // 如果是豆瓣图片，尝试替换为更高清的版本
-                coverUrl = coverUrl.replace("s/public", "l/public")
-                                 .replace("s/pic", "l/pic");
+                coverUrl = coverUrl.replace("s/public", "l/public").replace("s/pic", "l/pic");
                 res.setCoverImgUrl(coverUrl);
             }
 
             if (StrUtil.isBlank(res.getTitle())) {
                 throw new IllegalArgumentException("豆瓣反爬限制或页面结构改变，解析失败，请手动填写");
             }
-
 
             // 获取作者
             Element authorElement = doc.selectFirst("meta[property=book:author]");
@@ -324,7 +350,7 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
                     log.warn("解析豆瓣页数失败: {}", pageText);
                 }
             }
-            
+
         } catch (Exception e) {
             log.error("解析豆瓣链接失败: {}", url, e);
             throw new IllegalArgumentException("解析豆瓣链接失败，请检查链接是否正确或稍后重试");
@@ -338,9 +364,11 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
             throw new IllegalArgumentException("豆瓣 subjectId 格式不正确");
         }
         Long userId = StpUtil.getLoginIdAsLong();
-        ReadRecordEntity entity = (ReadRecordEntity) doubanSources.find(userId,
-                DoubanSubjectUrl.parse("https://book.douban.com/subject/" + subjectId + "/"), false);
-        if (entity != null) entity.setFileId(images.find(userId, AttachmentBizType.READ_RECORD, entity.getId()));
+        ReadRecordEntity entity = (ReadRecordEntity) doubanSources.find(
+                userId, DoubanSubjectUrl.parse("https://book.douban.com/subject/" + subjectId + "/"), false);
+        if (entity != null) {
+            entity.setFileId(images.find(userId, AttachmentBizType.READ_RECORD, entity.getId()));
+        }
         return entity;
     }
 
@@ -391,18 +419,21 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
         Long userId = StpUtil.getLoginIdAsLong();
         LambdaQueryWrapper<ReadRecordEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ReadRecordEntity::getUserId, userId);
-        wrapper.in(ReadRecordEntity::getStatus,
-                ProgressStatusEnum.NOT_STARTED, ProgressStatusEnum.IN_PROGRESS); // 想看, 在看
+        wrapper.in(
+                ReadRecordEntity::getStatus, ProgressStatusEnum.NOT_STARTED, ProgressStatusEnum.IN_PROGRESS); // 想看, 在看
         wrapper.orderByDesc(ReadRecordEntity::getUpdateTime);
-        
+
         List<ReadRecordEntity> entities = this.list(wrapper);
-        images.fill(userId, AttachmentBizType.READ_RECORD, entities, ReadRecordEntity::getId, ReadRecordEntity::setFileId);
-        List<ReadRecordVO> result = entities.stream().map(entity -> {
-            ReadRecordVO vo = new ReadRecordVO();
-            BeanUtil.copyProperties(entity, vo);
-            vo.setId(String.valueOf(entity.getId()));
-            return vo;
-        }).collect(Collectors.toList());
+        images.fill(
+                userId, AttachmentBizType.READ_RECORD, entities, ReadRecordEntity::getId, ReadRecordEntity::setFileId);
+        List<ReadRecordVO> result = entities.stream()
+                .map(entity -> {
+                    ReadRecordVO vo = new ReadRecordVO();
+                    BeanUtil.copyProperties(entity, vo);
+                    vo.setId(String.valueOf(entity.getId()));
+                    return vo;
+                })
+                .collect(Collectors.toList());
         works.fill(DoubanSubjectUrl.MediaType.BOOK, result);
         return result;
     }
@@ -414,7 +445,9 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
                 .eq(ReadRecordEntity::getId, id)
                 .eq(ReadRecordEntity::getUserId, userId)
                 .one();
-        if (entity == null) return null;
+        if (entity == null) {
+            return null;
+        }
         entity.setFileId(images.find(userId, AttachmentBizType.READ_RECORD, id));
         ReadRecordVO vo = new ReadRecordVO();
         BeanUtil.copyProperties(entity, vo);

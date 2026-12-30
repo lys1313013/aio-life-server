@@ -52,13 +52,18 @@ class WechatBillRuleAdminHttpTest {
     private final SaTokenDao previousDao = SaManager.getSaTokenDao();
     private final StpInterface previousRoles = SaManager.getStpInterface();
 
-    @BeforeEach void setup() throws Exception {
+    @BeforeEach
+    void setup() throws Exception {
         SaManager.setSaTokenDao(new SaTokenDaoDefaultImpl());
         StpInterface roles = mock(StpInterface.class);
-        when(roles.getRoleList(any(), any())).thenAnswer(call -> List.of("1".equals(call.getArgument(0).toString()) ? "admin" : "user"));
+        when(roles.getRoleList(any(), any()))
+                .thenAnswer(call -> List.of("1".equals(call.getArgument(0).toString()) ? "admin" : "user"));
         SaManager.setStpInterface(roles);
-        StpUtil.setStpLogic(new StpLogic("login").setConfig(new SaTokenConfig()
-                .setTokenName("Authorization").setTokenPrefix("Bearer").setIsReadCookie(false)));
+        StpUtil.setStpLogic(new StpLogic("login")
+                .setConfig(new SaTokenConfig()
+                        .setTokenName("Authorization")
+                        .setTokenPrefix("Bearer")
+                        .setIsReadCookie(false)));
         keys = mock(ApiKeyInterceptor.class);
         locks = mock(SecondaryLockInterceptor.class);
         activity = mock(UserLastActiveInterceptor.class);
@@ -70,14 +75,17 @@ class WechatBillRuleAdminHttpTest {
         new top.aiolife.config.SaTokenConfig(keys, locks, activity, accounts).addInterceptors(registry);
         service = mock(WechatBillRuleService.class);
 
-        mvc = MockMvcBuilders.standaloneSetup(new WechatBillRuleAdminController(service),
-                        new WechatBillRuleController(service))
+        mvc = MockMvcBuilders.standaloneSetup(
+                        new WechatBillRuleAdminController(service), new WechatBillRuleController(service))
                 .addFilters(servlet.install())
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
-                .setControllerAdvice(new ExceptionHandle()).addInterceptors(registry.interceptors()).build();
+                .setControllerAdvice(new ExceptionHandle())
+                .addInterceptors(registry.interceptors())
+                .build();
     }
 
-    @AfterEach void restore() {
+    @AfterEach
+    void restore() {
         StpUtil.setStpLogic(previousLogic);
         servlet.close();
         SaManager.setSaTokenDao(previousDao);
@@ -85,7 +93,9 @@ class WechatBillRuleAdminHttpTest {
     }
 
     private static class TestRegistry extends InterceptorRegistry {
-        HandlerInterceptor[] interceptors() { return getInterceptors().toArray(HandlerInterceptor[]::new); }
+        HandlerInterceptor[] interceptors() {
+            return getInterceptors().toArray(HandlerInterceptor[]::new);
+        }
     }
 
     @Test
@@ -96,21 +106,31 @@ class WechatBillRuleAdminHttpTest {
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
         mvc.perform(get(read)).andExpect(status().isUnauthorized());
         String user = "Bearer " + StpUtil.getStpLogic().createLoginSession(2L);
-        for (var request : List.of(get(path), get(path + "/expense-types"), post(path),
-                put(path + "/1"), delete(path + "/1"))) {
-            mvc.perform(request.header("Authorization", user).contentType(MediaType.APPLICATION_JSON)
-                    .content(body)).andExpect(jsonPath("$.code").value(not(0)));
+        for (var request :
+                List.of(get(path), get(path + "/expense-types"), post(path), put(path + "/1"), delete(path + "/1"))) {
+            mvc.perform(request.header("Authorization", user)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(jsonPath("$.code").value(not(0)));
         }
         String admin = "Bearer " + StpUtil.getStpLogic().createLoginSession(1L);
-        mvc.perform(post(path).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
-                .content(body.replace("滴滴出行", "   "))).andExpect(jsonPath("$.code").value(not(0)));
+        mvc.perform(post(path)
+                        .header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("滴滴出行", "   ")))
+                .andExpect(jsonPath("$.code").value(not(0)));
         verifyNoInteractions(service);
-        mvc.perform(get(read).header("Authorization", user)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get(read).header("Authorization", user))
+                .andExpect(jsonPath("$.code").value(0));
         verify(service).listRules(false);
-        mvc.perform(get(path).header("Authorization", admin)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get(path).header("Authorization", admin))
+                .andExpect(jsonPath("$.code").value(0));
         verify(service).listRules(true);
-        mvc.perform(put(path + "/9007199254740993").header("Authorization", admin)
-                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(path + "/9007199254740993")
+                        .header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(jsonPath("$.code").value(0));
         var update = new WechatBillRuleUpdateReq();
         update.setKeyword("滴滴出行");
         update.setExpenseTypeId(9007199254740995L);

@@ -2,10 +2,10 @@ package top.aiolife.record.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.util.List;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 
@@ -16,6 +16,15 @@ import top.aiolife.record.pojo.entity.UserDictDataEntity;
  */
 @Mapper
 public interface UserDictDataMapper extends BaseMapper<UserDictDataEntity> {
+    /** 公共字典拖动排序时按原展示顺序加锁，排除用户覆盖和已删除记录。 */
+    @Select("""
+            SELECT id, parent_id, sort_order FROM user_dict_data
+            WHERE user_id IS NULL AND dict_type = #{dictType} AND is_deleted = 0
+            ORDER BY sort_order ASC NULLS LAST, id ASC FOR UPDATE
+            """)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    List<UserDictDataEntity> lockPublicOrder(@Param("dictType") String dictType);
+
     /** 覆盖项中 NULL 代表继承基础值，显式写入以免数据库默认值把未提交的状态和字典键改成 1 和空串。 */
     @Insert("""
             INSERT INTO user_dict_data(id,user_id,template_id,dict_type,sort_order,dict_label,dict_value,
@@ -95,7 +104,7 @@ public interface UserDictDataMapper extends BaseMapper<UserDictDataEntity> {
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     boolean hasExerciseReferences(long id);
 
-    @Select("SELECT CASE WHEN EXISTS (SELECT 1 FROM wechat_bill_rule WHERE expense_type_id=#{id} AND is_deleted=0) THEN 1 ELSE 0 END")
+    @Select(
+            "SELECT CASE WHEN EXISTS (SELECT 1 FROM wechat_bill_rule WHERE expense_type_id=#{id} AND is_deleted=0) THEN 1 ELSE 0 END")
     boolean hasWechatBillRules(long id);
-
 }

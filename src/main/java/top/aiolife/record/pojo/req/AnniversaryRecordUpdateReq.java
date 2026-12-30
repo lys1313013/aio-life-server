@@ -1,9 +1,9 @@
 package top.aiolife.record.pojo.req;
 
-import com.fasterxml.jackson.annotation.JsonSetter;
-import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -22,7 +22,6 @@ public class AnniversaryRecordUpdateReq extends UpdateFields {
     @Max(1)
     @JsonSetter(nulls = Nulls.FAIL)
     private Integer isPinned;
-
 
     @NotNull
     private Long id;

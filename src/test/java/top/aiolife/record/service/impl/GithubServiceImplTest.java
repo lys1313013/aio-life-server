@@ -1,13 +1,13 @@
 package top.aiolife.record.service.impl;
 
-import java.net.http.HttpResponse;
-import top.aiolife.record.client.PlatformHttpClient;
-import top.aiolife.record.client.WeReadClient;
 import com.alibaba.fastjson2.JSONException;
+import java.net.http.HttpResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import top.aiolife.core.exception.ExceptionHandle;
+import top.aiolife.record.client.PlatformHttpClient;
+import top.aiolife.record.client.WeReadClient;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -19,9 +19,12 @@ import static org.mockito.Mockito.when;
 
 class GithubServiceImplTest {
     private final PlatformHttpClient http = mock(PlatformHttpClient.class);
+
     @SuppressWarnings("unchecked")
     private final HttpResponse<String> response = mock(HttpResponse.class);
-    private final GithubServiceImpl service = new GithubServiceImpl(http, mock(top.aiolife.record.service.IUserThirdPartyAccountService.class));
+
+    private final GithubServiceImpl service =
+            new GithubServiceImpl(http, mock(top.aiolife.record.service.IUserThirdPartyAccountService.class));
 
     @Test
     void 微信读书拒绝重定向并保留鉴权失败提示和正常解析() {
@@ -41,8 +44,8 @@ class GithubServiceImplTest {
     void searchRecentCommits_上游失败不能返回成功空列表(int status) {
         when(http.send(any())).thenReturn(response);
         when(response.statusCode()).thenReturn(status);
-        var error = assertThrows(IllegalStateException.class,
-                () -> service.searchRecentCommits("fixture", null, 1, 10));
+        var error =
+                assertThrows(IllegalStateException.class, () -> service.searchRecentCommits("fixture", null, 1, 10));
         var apiResponse = new ExceptionHandle().handleException(error);
         assertNotEquals(0, apiResponse.getCode());
         assertEquals("GitHub 最近提交查询失败，请稍后重试", apiResponse.getMessage());
@@ -51,8 +54,7 @@ class GithubServiceImplTest {
     @Test
     void searchRecentCommits_网络异常继续抛出() {
         when(http.send(any())).thenThrow(new IllegalStateException("timeout"));
-        assertThrows(IllegalStateException.class,
-                () -> service.searchRecentCommits("fixture", null, 1, 10));
+        assertThrows(IllegalStateException.class, () -> service.searchRecentCommits("fixture", null, 1, 10));
     }
 
     @ParameterizedTest
@@ -61,8 +63,7 @@ class GithubServiceImplTest {
         when(http.send(any())).thenReturn(response);
         when(response.statusCode()).thenReturn(200);
         when(response.body()).thenReturn(body);
-        var error = assertThrows(RuntimeException.class,
-                () -> service.searchRecentCommits("fixture", null, 1, 10));
+        var error = assertThrows(RuntimeException.class, () -> service.searchRecentCommits("fixture", null, 1, 10));
         assertTrue(error instanceof IllegalStateException || error instanceof JSONException);
     }
 
@@ -70,8 +71,8 @@ class GithubServiceImplTest {
     void searchRecentCommits_成功时区分空数据与提交记录() {
         when(http.send(any())).thenReturn(response);
         when(response.statusCode()).thenReturn(200);
-        when(response.body()).thenReturn("{\"items\":[]}",
-                "{\"items\":[{\"sha\":\"abc\",\"commit\":{\"message\":\"修复\"}}]}");
+        when(response.body())
+                .thenReturn("{\"items\":[]}", "{\"items\":[{\"sha\":\"abc\",\"commit\":{\"message\":\"修复\"}}]}");
         assertTrue(service.searchRecentCommits("fixture", null, 1, 10).isEmpty());
         var commits = service.searchRecentCommits("fixture", null, 1, 10);
         assertEquals(1, commits.size());

@@ -19,8 +19,11 @@ public final class ExpenseRefund {
     private ExpenseRefund() {}
 
     public static void validate(BigDecimal transaction, BigDecimal refund) {
-        if (refund == null) return;
-        if (refund.signum() < 0 || refund.stripTrailingZeros().scale() > 2
+        if (refund == null) {
+            return;
+        }
+        if (refund.signum() < 0
+                || refund.stripTrailingZeros().scale() > 2
                 || refund.compareTo(new BigDecimal("99999999.99")) > 0) {
             throw new ApiException(ResponseCodeConst.COMMON_FAIL, "请输入有效退款金额，最多两位小数");
         }
@@ -35,8 +38,10 @@ public final class ExpenseRefund {
         for (var row : rows) {
             String transaction = row.getTransactionId();
             List<String> ids = row.getAlipayRefundIds();
-            boolean cumulative = row.getRefundAmount() != null && row.getRefundAmount().signum() > 0;
-            boolean standalone = row.getTransactionAmount() != null && row.getTransactionAmount().signum() < 0;
+            boolean cumulative =
+                    row.getRefundAmount() != null && row.getRefundAmount().signum() > 0;
+            boolean standalone = row.getTransactionAmount() != null
+                    && row.getTransactionAmount().signum() < 0;
             if (ids == null) {
                 if (cumulative && transaction != null && !transaction.isBlank()) {
                     addRefunds(incoming, transaction, List.of());
@@ -45,23 +50,32 @@ public final class ExpenseRefund {
                 }
                 continue;
             }
-            if (ids.isEmpty() || transaction == null || (!standalone && !cumulative)
+            if (ids.isEmpty()
+                    || transaction == null
+                    || (!standalone && !cumulative)
                     || (standalone && (ids.size() != 1 || !transaction.equals(ids.getFirst())))) {
                 throw invalidRefund();
             }
             for (String id : ids) {
-                if (id == null || id.length() > 100 || !REFUND_ID.matcher(id).matches()
-                        || (!standalone && !transaction.equals(original(id)))) throw invalidRefund();
+                if (id == null
+                        || id.length() > 100
+                        || !REFUND_ID.matcher(id).matches()
+                        || (!standalone && !transaction.equals(original(id)))) {
+                    throw invalidRefund();
+                }
             }
             addRefunds(incoming, original(ids.getFirst()), ids);
         }
-        if (incoming.isEmpty()) return;
+        if (incoming.isEmpty()) {
+            return;
+        }
         expenses.lockRefundImport(userId);
         for (var existing : expenses.refundsByOriginal(userId, List.copyOf(incoming.keySet()))) {
             var ids = existing.getAlipayRefundIds();
             if (ids != null) {
                 checkOverlap(incoming.get(original(ids.getFirst())), ids);
-            } else if (existing.getRefundAmount() != null && existing.getRefundAmount().signum() > 0) {
+            } else if (existing.getRefundAmount() != null
+                    && existing.getRefundAmount().signum() > 0) {
                 checkOverlap(incoming.get(existing.getTransactionId()), List.of());
             } else {
                 String id = existing.getTransactionId();
@@ -84,17 +98,23 @@ public final class ExpenseRefund {
             checkOverlap(batches, ids);
         }
         for (String id : ids) {
-            if (!batches.add(id)) throw duplicate(id);
+            if (!batches.add(id)) {
+                throw duplicate(id);
+            }
         }
     }
 
     private static void checkOverlap(Set<String> incoming, List<String> existing) {
-        if (incoming == null) return;
+        if (incoming == null) {
+            return;
+        }
         if (incoming.isEmpty() || existing.isEmpty()) {
             throw new ApiException(ResponseCodeConst.COMMON_FAIL, "同一交易已有退款但缺少批次明细，请核对后再导入");
         }
         for (String id : existing) {
-            if (incoming.contains(id)) throw duplicate(id);
+            if (incoming.contains(id)) {
+                throw duplicate(id);
+            }
         }
     }
 

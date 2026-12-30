@@ -10,10 +10,15 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface AnnualReportMapper {
     record Period(long userId, LocalDate from, LocalDate through, LocalDateTime until, int lastMinute) {}
+
     record Usage(LocalDate day, Long categoryId, int minutes) {}
+
     record Workout(LocalDate day, Long typeId) {}
+
     record Completion(LocalDate day, int total, String firstTitle) {}
+
     record Daily(LocalDate day, int total) {}
+
     record Visit(LocalDate day, int total, int cities) {}
 
     /** 闭区间相交的分钟只归给最先开始的时迹，同起点按 ID 升序。当天仅计已经过去的分钟。 */
@@ -51,6 +56,7 @@ public interface AnnualReportMapper {
                 SELECT DISTINCT ON (platform, external_key, CASE WHEN external_key IS NULL THEN id END)
                        id, title, finish_date
             """;
+
     String FINISHED = """
             user_id = #{userId} AND is_deleted = 0 AND status = 'completed'
               AND finish_date BETWEEN #{from} AND #{through}
@@ -116,6 +122,7 @@ public interface AnnualReportMapper {
             SELECT day, COUNT(*)::int AS total,
                    CASE WHEN day = MIN(day) OVER () THEN (ARRAY_AGG(name ORDER BY id))[1] END AS first_title
             FROM (SELECT id, name, create_time, """;
+
     String ITEM_DATES = """
              WHERE user_id = #{userId} AND is_deleted = 0) items
             WHERE day BETWEEN #{from} AND #{through}

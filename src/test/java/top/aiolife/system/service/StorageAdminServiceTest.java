@@ -22,9 +22,16 @@ import top.aiolife.config.MinioConfig;
 import top.aiolife.core.lock.StorageObjectLock;
 import top.aiolife.system.pojo.query.StorageObjectQuery;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class StorageAdminServiceTest {
     private MinioConfig config() {
@@ -43,9 +50,7 @@ class StorageAdminServiceTest {
         server.createContext("/", exchange -> {
             String query = exchange.getRequestURI().getRawQuery();
             requests.add(query);
-            String xml = query.contains("location")
-                    ? "<LocationConstraint>us-east-1</LocationConstraint>"
-                    : """
+            String xml = query.contains("location") ? "<LocationConstraint>us-east-1</LocationConstraint>" : """
                     <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
                       <Name>business</Name><EncodingType>url</EncodingType><Prefix></Prefix>
                       <MaxKeys>2</MaxKeys><IsTruncated>true</IsTruncated><NextContinuationToken>opaque+/=</NextContinuationToken>
@@ -63,7 +68,12 @@ class StorageAdminServiceTest {
         var config = config();
         config.setEndpoint("http://127.0.0.1:" + server.getAddress().getPort());
         try (var listClient = new StorageListClient(config)) {
-            var service = new StorageAdminService(config, listClient, mock(MinioClient.class), mock(StorageFileReferenceGuard.class), mock(StorageObjectLock.class));
+            var service = new StorageAdminService(
+                    config,
+                    listClient,
+                    mock(MinioClient.class),
+                    mock(StorageFileReferenceGuard.class),
+                    mock(StorageObjectLock.class));
             var query = new StorageObjectQuery();
             query.setPageSize(2);
             var page = service.list(query);
@@ -73,7 +83,8 @@ class StorageAdminServiceTest {
             assertEquals("a +#.jpg", page.items().get(1).key());
             assertTrue(page.items().get(1).previewable());
             assertEquals("opaque+/=", page.nextCursor());
-            assertEquals(1, requests.stream().filter(q -> q.contains("list-type")).count());
+            assertEquals(
+                    1, requests.stream().filter(q -> q.contains("list-type")).count());
             query.setCursor(page.nextCursor());
             query.setPrefix("中文 +#/");
             service.list(query);
@@ -83,7 +94,13 @@ class StorageAdminServiceTest {
             assertTrue(second.contains("delimiter=%2F"));
             assertTrue(second.contains("prefix=%E4%B8%AD%E6%96%87%20%2B%23%2F"));
             var json = JsonConfig.apiMapper();
-            assertEquals("123", json.readTree(json.writeValueAsString(page)).path("items").get(1).path("size").asString());
+            assertEquals(
+                    "123",
+                    json.readTree(json.writeValueAsString(page))
+                            .path("items")
+                            .get(1)
+                            .path("size")
+                            .asString());
         } finally {
             server.stop(0);
         }
@@ -95,16 +112,25 @@ class StorageAdminServiceTest {
         var stat = mock(StatObjectResponse.class);
         when(stat.size()).thenReturn(3L);
         when(client.statObject(any(StatObjectArgs.class))).thenReturn(stat);
-        when(client.getObject(any(GetObjectArgs.class))).thenReturn(new GetObjectResponse(
-                new Headers.Builder().build(), "business", "us-east-1", "中文 +#.JPG",
-                new ByteArrayInputStream(new byte[]{1, 2, 3})));
-        var service = new StorageAdminService(config(), mock(StorageListClient.class), client, mock(StorageFileReferenceGuard.class), mock(StorageObjectLock.class));
+        when(client.getObject(any(GetObjectArgs.class)))
+                .thenReturn(new GetObjectResponse(
+                        new Headers.Builder().build(),
+                        "business",
+                        "us-east-1",
+                        "中文 +#.JPG",
+                        new ByteArrayInputStream(new byte[] {1, 2, 3})));
+        var service = new StorageAdminService(
+                config(),
+                mock(StorageListClient.class),
+                client,
+                mock(StorageFileReferenceGuard.class),
+                mock(StorageObjectLock.class));
         var response = new MockHttpServletResponse();
         service.read("中文 +#.JPG", false, response);
         assertEquals("image/jpeg", response.getContentType());
         assertEquals("no-store", response.getHeader("Cache-Control"));
         assertEquals("nosniff", response.getHeader("X-Content-Type-Options"));
-        assertArrayEquals(new byte[]{1, 2, 3}, response.getContentAsByteArray());
+        assertArrayEquals(new byte[] {1, 2, 3}, response.getContentAsByteArray());
         var args = ArgumentCaptor.forClass(GetObjectArgs.class);
         verify(client).getObject(args.capture());
         assertEquals("中文 +#.JPG", args.getValue().object());
@@ -117,16 +143,25 @@ class StorageAdminServiceTest {
         var stat = mock(StatObjectResponse.class);
         when(stat.size()).thenReturn(21 * 1024 * 1024L);
         when(client.statObject(any(StatObjectArgs.class))).thenReturn(stat);
-        var service = new StorageAdminService(config(), mock(StorageListClient.class), client, mock(StorageFileReferenceGuard.class), mock(StorageObjectLock.class));
+        var service = new StorageAdminService(
+                config(),
+                mock(StorageListClient.class),
+                client,
+                mock(StorageFileReferenceGuard.class),
+                mock(StorageObjectLock.class));
         for (String key : List.of("unsafe.svg", "unsafe.html", "large.jpg")) {
-            var error = assertThrows(ResponseStatusException.class,
-                    () -> service.read(key, false, new MockHttpServletResponse()));
+            var error = assertThrows(
+                    ResponseStatusException.class, () -> service.read(key, false, new MockHttpServletResponse()));
             assertEquals(415, error.getStatusCode().value());
         }
         verify(client, never()).getObject(any());
-        when(client.getObject(any(GetObjectArgs.class))).thenReturn(new GetObjectResponse(
-                new Headers.Builder().build(), "business", "us-east-1", "unsafe.svg",
-                new ByteArrayInputStream(new byte[0])));
+        when(client.getObject(any(GetObjectArgs.class)))
+                .thenReturn(new GetObjectResponse(
+                        new Headers.Builder().build(),
+                        "business",
+                        "us-east-1",
+                        "unsafe.svg",
+                        new ByteArrayInputStream(new byte[0])));
         var response = new MockHttpServletResponse();
         service.read("unsafe.svg", true, response);
         assertEquals("application/octet-stream", response.getContentType());
@@ -163,7 +198,12 @@ class StorageAdminServiceTest {
         var config = config();
         config.setBucketName("");
         var listClient = mock(StorageListClient.class);
-        var service = new StorageAdminService(config, listClient, mock(MinioClient.class), mock(StorageFileReferenceGuard.class), mock(StorageObjectLock.class));
+        var service = new StorageAdminService(
+                config,
+                listClient,
+                mock(MinioClient.class),
+                mock(StorageFileReferenceGuard.class),
+                mock(StorageObjectLock.class));
         assertThrows(ResponseStatusException.class, () -> service.list(new StorageObjectQuery()));
         verifyNoInteractions(listClient);
     }

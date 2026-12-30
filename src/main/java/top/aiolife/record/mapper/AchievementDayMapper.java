@@ -20,16 +20,20 @@ public interface AchievementDayMapper extends BaseMapper<AchievementDayEntity> {
             WHERE user_id = #{userId} AND platform = #{platform} AND account_key = #{accountKey} AND is_deleted = 0
             ORDER BY activity_date
             """)
-    List<AchievementDayEntity> listCounts(@Param("userId") long userId, @Param("platform") String platform,
-                                          @Param("accountKey") String accountKey);
+    List<AchievementDayEntity> listCounts(
+            @Param("userId") long userId, @Param("platform") String platform, @Param("accountKey") String accountKey);
 
     default List<LocalDate> listDays(long userId, String platform, String accountKey) {
-        return listCounts(userId, platform, accountKey).stream().map(AchievementDayEntity::getActivityDate).toList();
+        return listCounts(userId, platform, accountKey).stream()
+                .map(AchievementDayEntity::getActivityDate)
+                .toList();
     }
 
     default int recordDays(long userId, String platform, String accountKey, List<LocalDate> days) {
         var dates = new TreeMap<LocalDate, Integer>();
-        for (LocalDate day : days) dates.put(day, 1);
+        for (LocalDate day : days) {
+            dates.put(day, 1);
+        }
         return recordCounts(userId, platform, accountKey, dates);
     }
 
@@ -38,7 +42,9 @@ public interface AchievementDayMapper extends BaseMapper<AchievementDayEntity> {
         var batch = new ArrayList<AchievementDayEntity>();
         int total = 0;
         for (var entry : counts.entrySet()) {
-            if (entry.getValue() == null || entry.getValue() <= 0) continue;
+            if (entry.getValue() == null || entry.getValue() <= 0) {
+                continue;
+            }
             var row = new AchievementDayEntity();
             row.setId(IdWorker.getId());
             row.setActivityDate(entry.getKey());
@@ -49,7 +55,9 @@ public interface AchievementDayMapper extends BaseMapper<AchievementDayEntity> {
                 batch.clear();
             }
         }
-        if (!batch.isEmpty()) total += insertDays(userId, platform, accountKey, batch);
+        if (!batch.isEmpty()) {
+            total += insertDays(userId, platform, accountKey, batch);
+        }
         return total;
     }
 
@@ -71,6 +79,9 @@ public interface AchievementDayMapper extends BaseMapper<AchievementDayEntity> {
             WHERE d.is_deleted = 0 AND d.activity_count &lt; EXCLUDED.activity_count
             </script>
             """)
-    int insertDays(@Param("userId") long userId, @Param("platform") String platform, @Param("accountKey") String accountKey,
-                   @Param("rows") List<AchievementDayEntity> rows);
+    int insertDays(
+            @Param("userId") long userId,
+            @Param("platform") String platform,
+            @Param("accountKey") String accountKey,
+            @Param("rows") List<AchievementDayEntity> rows);
 }

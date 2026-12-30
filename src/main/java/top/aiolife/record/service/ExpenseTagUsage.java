@@ -12,8 +12,12 @@ public class ExpenseTagUsage implements TagUsage {
     private final IExpenseMapper expenses;
 
     @Override
-    public String business() { return BUSINESS; }
+    public String business() {
+        return BUSINESS;
+    }
 
     @Override
-    public boolean inUse(long userId, long tagId) { return expenses.usesTag(userId, tagId); }
+    public boolean inUse(long userId, long tagId) {
+        return expenses.usesTag(userId, tagId);
+    }
 }

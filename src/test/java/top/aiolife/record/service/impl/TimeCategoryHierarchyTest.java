@@ -1,32 +1,46 @@
 package top.aiolife.record.service.impl;
 
-import top.aiolife.config.JsonConfig;
-import static top.aiolife.support.MockMatchers.anyWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import java.util.List;
+import java.util.function.Supplier;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.record.mapper.ITimeRecordMapper;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 
-import java.util.List;
-import java.util.function.Supplier;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static top.aiolife.support.MockMatchers.anyWrapper;
 
 class TimeCategoryHierarchyTest {
     private TimeTrackerCategoryServiceImpl newService() {
         var cache = mock(TimeTrackerCategoryCache.class);
-        when(cache.list(any(), any())).thenAnswer(invocation ->
-                invocation.<Supplier<List<TimeTrackerCategoryEntity>>>getArgument(1).get());
+        when(cache.list(any(), any()))
+                .thenAnswer(invocation -> invocation
+                        .<Supplier<List<TimeTrackerCategoryEntity>>>getArgument(1)
+                        .get());
         return new TimeTrackerCategoryServiceImpl(cache);
     }
 
@@ -39,9 +53,14 @@ class TimeCategoryHierarchyTest {
 
     private TimeTrackerCategoryEntity category(long id, Long owner, Long parent) {
         var c = new TimeTrackerCategoryEntity();
-        c.setId(id); c.setUserId(owner); c.setParentId(parent);
-        c.setName("分类" + id); c.setIsDeleted(0); c.setIsEnabled(1);
-        c.setSortOrder(0); c.setIsTrackTime(0);
+        c.setId(id);
+        c.setUserId(owner);
+        c.setParentId(parent);
+        c.setName("分类" + id);
+        c.setIsDeleted(0);
+        c.setIsEnabled(1);
+        c.setSortOrder(0);
+        c.setIsTrackTime(0);
         return c;
     }
 
@@ -62,12 +81,15 @@ class TimeCategoryHierarchyTest {
     void 新增二级分类只接在同级排序之后() {
         var service = spy(newService());
         doNothing().when(service).lockHierarchy();
-        var root = category(1, null, null); root.setSortOrder(900);
-        var child = category(2, 8L, 1L); child.setSortOrder(20);
+        var root = category(1, null, null);
+        root.setSortOrder(900);
+        var child = category(2, 8L, 1L);
+        child.setSortOrder(20);
         doReturn(List.of(root, child)).when(service).listUserCategories(8L);
         doReturn(List.of(root, child)).when(service).listUserVisibleCategories(8L);
         doReturn(true).when(service).save(any(TimeTrackerCategoryEntity.class));
-        var created = category(9, 8L, 1L); created.setSortOrder(null);
+        var created = category(9, 8L, 1L);
+        created.setSortOrder(null);
         service.createCategory(created, 8L);
         assertEquals(30, created.getSortOrder());
         assertEquals(1L, created.getParentId());
@@ -78,11 +100,17 @@ class TimeCategoryHierarchyTest {
     void 公共覆盖继承父级并始终使用公共ID() {
         var service = spy(newService());
         doNothing().when(service).lockHierarchy();
-        var override = category(100, 8L, null); override.setTemplateId(2L); override.setName("个人名称");
+        var override = category(100, 8L, null);
+        override.setTemplateId(2L);
+        override.setName("个人名称");
         override.setInheritParent(true);
         doReturn(List.of(category(1, null, null), category(2, null, 1L)), List.of(override))
-                .when(service).list(anyWrapper());
-        var merged = service.listUserCategories(8L).stream().filter(c -> c.getId() == 2L).findFirst().orElseThrow();
+                .when(service)
+                .list(anyWrapper());
+        var merged = service.listUserCategories(8L).stream()
+                .filter(c -> c.getId() == 2L)
+                .findFirst()
+                .orElseThrow();
         assertEquals(1L, merged.getParentId());
         assertEquals(2L, merged.getTemplateId());
         assertEquals("个人名称", merged.getName());
@@ -92,23 +120,46 @@ class TimeCategoryHierarchyTest {
     void 覆盖显式根可以移到一级且隐藏父级保留历史元数据() {
         var service = spy(newService());
         doNothing().when(service).lockHierarchy();
-        var override = category(100, 8L, null); override.setTemplateId(2L); override.setInheritParent(false);
-        var hidden = category(101, 8L, null); hidden.setTemplateId(1L); hidden.setInheritParent(true); hidden.setIsEnabled(0);
-        doReturn(List.of(category(1, null, null), category(2, null, 1L), category(3, null, 1L)), List.of(override, hidden))
-                .when(service).list(anyWrapper());
+        var override = category(100, 8L, null);
+        override.setTemplateId(2L);
+        override.setInheritParent(false);
+        var hidden = category(101, 8L, null);
+        hidden.setTemplateId(1L);
+        hidden.setInheritParent(true);
+        hidden.setIsEnabled(0);
+        doReturn(
+                        List.of(category(1, null, null), category(2, null, 1L), category(3, null, 1L)),
+                        List.of(override, hidden))
+                .when(service)
+                .list(anyWrapper());
         var all = service.listUserCategories(8L);
         assertEquals(3, all.size());
-        assertEquals(0, all.stream().filter(c -> c.getId() == 3L).findFirst().orElseThrow().getIsEnabled());
-        assertEquals(1, all.stream().filter(c -> c.getId() == 2L).findFirst().orElseThrow().getIsEnabled());
+        assertEquals(
+                0,
+                all.stream()
+                        .filter(c -> c.getId() == 3L)
+                        .findFirst()
+                        .orElseThrow()
+                        .getIsEnabled());
+        assertEquals(
+                1,
+                all.stream()
+                        .filter(c -> c.getId() == 2L)
+                        .findFirst()
+                        .orElseThrow()
+                        .getIsEnabled());
     }
 
     @Test
     void 接口区分省略父级和显式空值且不接受标志注入() throws Exception {
         var mapper = JsonConfig.apiMapper();
-        assertFalse(mapper.readValue("{\"name\":\"改名\"}", TimeTrackerCategoryEntity.class).isParentIdSpecified());
+        assertFalse(mapper.readValue("{\"name\":\"改名\"}", TimeTrackerCategoryEntity.class)
+                .isParentIdSpecified());
         var reset = mapper.readValue("{\"parentId\":null}", TimeTrackerCategoryEntity.class);
-        assertTrue(reset.isParentIdSpecified()); assertNull(reset.getParentId());
-        assertFalse(mapper.readValue("{\"parentIdSpecified\":true}", TimeTrackerCategoryEntity.class).isParentIdSpecified());
+        assertTrue(reset.isParentIdSpecified());
+        assertNull(reset.getParentId());
+        assertFalse(mapper.readValue("{\"parentIdSpecified\":true}", TimeTrackerCategoryEntity.class)
+                .isParentIdSpecified());
         assertFalse(mapper.writeValueAsString(reset).contains("parentIdSpecified"));
     }
 
@@ -117,12 +168,16 @@ class TimeCategoryHierarchyTest {
         var service = spy(newService());
         doNothing().when(service).lockHierarchy();
         var template = category(2, null, 1L);
-        var override = category(100, 8L, 2L); override.setTemplateId(2L);
+        var override = category(100, 8L, 2L);
+        override.setTemplateId(2L);
         doReturn(template).when(service).getById(2L);
         doReturn(override).when(service).getOne(any());
-        doReturn(List.of(category(1, null, null), category(2, 8L, null))).when(service).listUserCategories(8L);
+        doReturn(List.of(category(1, null, null), category(2, 8L, null)))
+                .when(service)
+                .listUserCategories(8L);
         doReturn(true).when(service).update(any());
-        var updates = new TimeTrackerCategoryEntity(); updates.setInheritParent(true);
+        var updates = new TimeTrackerCategoryEntity();
+        updates.setInheritParent(true);
         service.updateCategory(2L, updates, 8L);
         ArgumentCaptor<Wrapper<TimeTrackerCategoryEntity>> capture = ArgumentCaptor.captor();
         verify(service).update(capture.capture());
@@ -137,11 +192,15 @@ class TimeCategoryHierarchyTest {
         var service = spy(newService());
         doNothing().when(service).lockHierarchy();
         doReturn(category(1, null, null)).when(service).getById(1L);
-        doReturn(List.of(category(1, null, null), category(2, null, null))).when(service).listAllCategories();
+        doReturn(List.of(category(1, null, null), category(2, null, null)))
+                .when(service)
+                .listAllCategories();
         doReturn(List.of(category(3, 8L, 1L)), List.of()).when(service).list(anyWrapper());
         doReturn(List.of(category(1, null, null), category(2, null, null), category(3, 8L, 1L)))
-                .when(service).listUserCategories(8L);
-        var updates = new TimeTrackerCategoryEntity(); updates.setParentId(2L);
+                .when(service)
+                .listUserCategories(8L);
+        var updates = new TimeTrackerCategoryEntity();
+        updates.setParentId(2L);
         assertThrows(IllegalArgumentException.class, () -> service.adminUpdateCategory(1L, updates));
         verify(service, never()).updateById(any());
     }
@@ -152,7 +211,9 @@ class TimeCategoryHierarchyTest {
         doNothing().when(service).lockHierarchy();
         doReturn(List.of(category(1, null, null))).when(service).listAllCategories();
         doReturn(List.of(category(9, 8L, null))).when(service).list(anyWrapper());
-        doReturn(List.of(category(1, null, 9L), category(9, 8L, null))).when(service).listUserCategories(8L);
+        doReturn(List.of(category(1, null, 9L), category(9, 8L, null)))
+                .when(service)
+                .listUserCategories(8L);
         var child = category(3, null, 1L);
         assertThrows(IllegalArgumentException.class, () -> service.adminCreateCategory(child));
         verify(service, never()).save(any(TimeTrackerCategoryEntity.class));

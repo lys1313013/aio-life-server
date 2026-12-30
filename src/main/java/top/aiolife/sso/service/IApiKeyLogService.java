@@ -10,7 +10,7 @@ import top.aiolife.sso.pojo.entity.ApiKeyLogEntity;
  * @date 2026/03/09
  */
 public interface IApiKeyLogService extends IService<ApiKeyLogEntity> {
-    
+
     /**
      * 记录调用日志
      *

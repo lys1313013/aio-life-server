@@ -1,6 +1,8 @@
 package top.aiolife.record.mapper;
 
-import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import top.aiolife.system.pojo.entity.StorageObjectEntity;
 
 @Mapper

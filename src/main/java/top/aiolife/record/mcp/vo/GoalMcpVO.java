@@ -1,11 +1,10 @@
 package top.aiolife.record.mcp.vo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.Data;
 import java.math.BigDecimal;
-
 import java.time.LocalDateTime;
 import java.util.List;
+import lombok.Data;
 
 /**
  * MCP 目标视图对象（仅向 AI 暴露精简字段，类型与状态返回中文标签）
@@ -53,13 +52,17 @@ public class GoalMcpVO {
 
     /** 周期目标的实际统计起止日和执行状态。 */
     private String periodStart;
+
     private String periodEnd;
     private String cycleState;
     /** 进度来源，周期目标按当前日期计算，GraphQL 取最近成功快照。 */
     private String progressMode;
+
     private String targetOperator;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime progressCheckedAt;
+
     private String progressError;
 
     /**

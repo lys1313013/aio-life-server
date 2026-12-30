@@ -47,9 +47,12 @@ public class LogAspect {
             completed = true;
             return result;
         } finally {
-            log.info("[{} {}] completed={} durationMs={}", httpMethod, route, completed,
+            log.info(
+                    "[{} {}] completed={} durationMs={}",
+                    httpMethod,
+                    route,
+                    completed,
                     (System.nanoTime() - startTime) / 1_000_000);
         }
-
     }
 }

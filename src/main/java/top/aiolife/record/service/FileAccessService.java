@@ -17,22 +17,34 @@ public class FileAccessService {
     private final IAttachmentService fileService;
     private final MinioUtil minio;
     private final FilePreviewGuard guard;
-    public AttachmentVO upload(MultipartFile file,String bizType) {
-        return fileService.upload(file,AttachmentBizType.fromBizType(bizType));
+
+    public AttachmentVO upload(MultipartFile file, String bizType) {
+        return fileService.upload(file, AttachmentBizType.fromBizType(bizType));
     }
-    public void write(String id,boolean download,HttpServletResponse response) {
-        response.setHeader("Cache-Control","private, no-store");
-        var attachment=fileService.getByKey(id);
-        if(attachment==null) { response.setStatus(404); return; }
-        var decision=guard.check(attachment,guard.resolveIdentity());
-        if(decision!=FilePreviewGuard.AccessDecision.ALLOW) {
-            response.setStatus(decision==FilePreviewGuard.AccessDecision.UNAUTHORIZED?401:403); return;
+
+    public void write(String id, boolean download, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "private, no-store");
+        var attachment = fileService.getByKey(id);
+        if (attachment == null) {
+            response.setStatus(404);
+            return;
         }
-        var object=storageObjects.selectById(attachment.getStorageObjectId());
-        if(object==null) { response.setStatus(404); return; }
-        try(var input=minio.getFile(object.getBucket(),object.getObjectKey())) {
+        var decision = guard.check(attachment, guard.resolveIdentity());
+        if (decision != FilePreviewGuard.AccessDecision.ALLOW) {
+            response.setStatus(decision == FilePreviewGuard.AccessDecision.UNAUTHORIZED ? 401 : 403);
+            return;
+        }
+        var object = storageObjects.selectById(attachment.getStorageObjectId());
+        if (object == null) {
+            response.setStatus(404);
+            return;
+        }
+        try (var input = minio.getFile(object.getBucket(), object.getObjectKey())) {
             response.setContentLengthLong(object.getFileSize());
-            FileContentPolicy.writeResponse(input,response,attachment.getFileName(),download,object.getContentType());
-        } catch(Exception e) { response.setStatus(404); }
+            FileContentPolicy.writeResponse(
+                    input, response, attachment.getFileName(), download, object.getContentType());
+        } catch (Exception e) {
+            response.setStatus(404);
+        }
     }
 }

@@ -1,13 +1,12 @@
 package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import java.util.List;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
 import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
 import top.aiolife.record.pojo.vo.UserDictDataSortVO;
-
-import java.util.List;
 
 /**
  * 用户字典数据服务接口
@@ -37,8 +36,8 @@ public interface UserDictDataService extends IService<UserDictDataEntity> {
     /**
      * 分页查询当前用户可见字典数据，包含已停用项，支持标签与启用状态筛选。
      */
-    PageResp<UserDictDataEntity> pageVisibleDictData(long userId, String dictType, String dictLabel, Long parentId,
-                                                     Integer isEnabled, int page, int pageSize);
+    PageResp<UserDictDataEntity> pageVisibleDictData(
+            long userId, String dictType, String dictLabel, Long parentId, Integer isEnabled, int page, int pageSize);
 
     /**
      * 按 ID 查询当前用户或公共模板的原始字典数据，不存在时返回 null。
@@ -48,8 +47,8 @@ public interface UserDictDataService extends IService<UserDictDataEntity> {
     /**
      * 管理员分页查询公共基础字典数据（user_id 为空）。
      */
-    PageResp<UserDictDataEntity> pageBaseDictData(String dictType, String dictLabel, Long parentId,
-                                                  Integer isEnabled, int page, int pageSize);
+    PageResp<UserDictDataEntity> pageBaseDictData(
+            String dictType, String dictLabel, Long parentId, Integer isEnabled, int page, int pageSize);
 
     /**
      * 创建字典数据

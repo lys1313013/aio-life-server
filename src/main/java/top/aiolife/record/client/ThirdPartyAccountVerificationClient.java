@@ -1,5 +1,8 @@
 package top.aiolife.record.client;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -9,13 +12,9 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.databind.JsonNode;
 import top.aiolife.record.service.ICsdnService;
 import top.aiolife.record.weread.WereadClient;
-
-import java.net.http.HttpClient;
-import java.time.Duration;
-import java.util.Map;
-import tools.jackson.databind.JsonNode;
 
 /** 只读查询各平台，确认公开账号或凭证可用。 */
 @Component
@@ -28,27 +27,35 @@ public class ThirdPartyAccountVerificationClient {
     private final ShanbayOpenApiClient shanbay;
 
     @Autowired
-    public ThirdPartyAccountVerificationClient(DoubanAccountClient douban, DuolingoClient duolingo,
-                                               ICsdnService csdn, WereadClient weread, ShanbayOpenApiClient shanbay) {
+    public ThirdPartyAccountVerificationClient(
+            DoubanAccountClient douban,
+            DuolingoClient duolingo,
+            ICsdnService csdn,
+            WereadClient weread,
+            ShanbayOpenApiClient shanbay) {
         this(douban, duolingo, csdn, weread, shanbay, clientBuilder());
     }
 
-    ThirdPartyAccountVerificationClient(DoubanAccountClient douban, DuolingoClient duolingo,
-                                        ICsdnService csdn, WereadClient weread, ShanbayOpenApiClient shanbay,
-                                        RestClient.Builder builder) {
+    ThirdPartyAccountVerificationClient(
+            DoubanAccountClient douban,
+            DuolingoClient duolingo,
+            ICsdnService csdn,
+            WereadClient weread,
+            ShanbayOpenApiClient shanbay,
+            RestClient.Builder builder) {
         this.douban = douban;
         this.duolingo = duolingo;
         this.csdn = csdn;
         this.weread = weread;
         this.shanbay = shanbay;
-        this.client = builder
-                .configureMessageConverters(converters -> converters.withJsonConverter(ThirdPartyJson.converter()))
+        this.client = builder.configureMessageConverters(
+                        converters -> converters.withJsonConverter(ThirdPartyJson.converter()))
                 .build();
     }
 
     private static RestClient.Builder clientBuilder() {
-        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(3)).build());
+        var factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
         factory.setReadTimeout(Duration.ofSeconds(8));
         return RestClient.builder().requestFactory(factory);
     }
@@ -80,12 +87,15 @@ public class ThirdPartyAccountVerificationClient {
         final JsonNode result;
         try {
             var request = authenticated
-                    ? client.get().uri("https://api.github.com/user").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    ? client.get()
+                            .uri("https://api.github.com/user")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     : client.get().uri("https://api.github.com/users/{username}", username);
             result = request.header(HttpHeaders.ACCEPT, "application/vnd.github+json")
                     .header(HttpHeaders.USER_AGENT, "aio-life-server")
                     .header("X-GitHub-Api-Version", "2022-11-28")
-                    .retrieve().body(JsonNode.class);
+                    .retrieve()
+                    .body(JsonNode.class);
         } catch (RestClientResponseException e) {
             if (authenticated && e.getStatusCode().value() == 401) {
                 throw new IllegalArgumentException("GitHub Token 无效或已过期");
@@ -102,8 +112,8 @@ public class ThirdPartyAccountVerificationClient {
             throw unavailable("GitHub");
         }
         if (!login.equalsIgnoreCase(username)) {
-            throw new IllegalArgumentException(authenticated
-                    ? "GitHub Token 所属账号与填写的用户名不一致" : "GitHub 返回的用户名与填写的用户名不一致");
+            throw new IllegalArgumentException(
+                    authenticated ? "GitHub Token 所属账号与填写的用户名不一致" : "GitHub 返回的用户名与填写的用户名不一致");
         }
         return login;
     }
@@ -111,7 +121,8 @@ public class ThirdPartyAccountVerificationClient {
     private String verifyLeetcode(String username) {
         JsonNode result;
         try {
-            result = client.post().uri(LeetcodeClient.url)
+            result = client.post()
+                    .uri(LeetcodeClient.url)
                     .header(HttpHeaders.REFERER, "https://leetcode.cn/")
                     .header(HttpHeaders.ORIGIN, "https://leetcode.cn")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -120,7 +131,8 @@ public class ThirdPartyAccountVerificationClient {
                               userProfilePublicProfile(userSlug: $userSlug) { siteRanking }
                             }
                             """, "variables", Map.of("userSlug", username)))
-                    .retrieve().body(JsonNode.class);
+                    .retrieve()
+                    .body(JsonNode.class);
         } catch (RestClientException e) {
             throw unavailable("LeetCode");
         }

@@ -1,10 +1,9 @@
 package top.aiolife.record.pojo.req;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import top.aiolife.mcp.annotation.McpDescription;
-import lombok.Data;
-
 import java.time.LocalDate;
+import lombok.Data;
+import top.aiolife.mcp.annotation.McpDescription;
 
 /**
  * 练习记录请求类

@@ -28,8 +28,8 @@ import top.aiolife.record.notification.HomeCardReminderService;
 import top.aiolife.record.service.FilePreviewGuard;
 import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.sso.interceptor.UserLastActiveInterceptor;
-import top.aiolife.sso.service.SecondaryLockPolicy;
 import top.aiolife.sso.service.SecondaryLockGuard;
+import top.aiolife.sso.service.SecondaryLockPolicy;
 import top.aiolife.sso.util.SecondaryLockSession;
 
 /** 在独立 MVC 请求中执行已登记的操作，不发网络请求，不接受任何外部地址或身份字段。 */
@@ -44,9 +44,12 @@ final class ApiDispatcher implements WebMvcConfigurer {
     private final ObjectProvider<HomeCardReminderService> homeCards;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    ApiDispatcher(ObjectProvider<DispatcherServlet> servlet, ObjectProvider<SecondaryLockGuard> guards,
-                  ObjectProvider<IAttachmentService> attachments, ObjectProvider<FilePreviewGuard> fileGuards,
-                  ObjectProvider<HomeCardReminderService> homeCards) {
+    ApiDispatcher(
+            ObjectProvider<DispatcherServlet> servlet,
+            ObjectProvider<SecondaryLockGuard> guards,
+            ObjectProvider<IAttachmentService> attachments,
+            ObjectProvider<FilePreviewGuard> fileGuards,
+            ObjectProvider<HomeCardReminderService> homeCards) {
         this.servlet = servlet;
         this.guards = guards;
         this.attachments = attachments;
@@ -57,31 +60,40 @@ final class ApiDispatcher implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new HandlerInterceptor() {
-            @Override
-            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-                if (!(request.getAttribute(TARGET) instanceof ApiOperationRegistry.Route route)) return true;
-                // 模板变量可能恰好是另一条静态路由。必须验证 MVC 最终匹配的方法和模板。
-                if (!(handler instanceof HandlerMethod target)
-                        || !target.getMethod().equals(route.handler().getMethod())
-                        || !target.getBeanType().equals(route.handler().getBeanType())
-                        || !route.pattern().equals(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE))) {
-                    response.setStatus(400);
-                    return false;
-                }
-                return true;
-            }
-        }).order(Ordered.HIGHEST_PRECEDENCE);
+                    @Override
+                    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+                        if (!(request.getAttribute(TARGET) instanceof ApiOperationRegistry.Route route)) {
+                            return true;
+                        }
+                        // 模板变量可能恰好是另一条静态路由。必须验证 MVC 最终匹配的方法和模板。
+                        if (!(handler instanceof HandlerMethod target)
+                                || !target.getMethod().equals(route.handler().getMethod())
+                                || !target.getBeanType().equals(route.handler().getBeanType())
+                                || !route.pattern()
+                                        .equals(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE))) {
+                            response.setStatus(400);
+                            return false;
+                        }
+                        return true;
+                    }
+                })
+                .order(Ordered.HIGHEST_PRECEDENCE);
     }
 
-    Object invoke(ApiOperationRegistry.Operation operation, HttpServletRequest source, ApiTools.Call input) throws Exception {
+    Object invoke(ApiOperationRegistry.Operation operation, HttpServletRequest source, ApiTools.Call input)
+            throws Exception {
         var detail = operation.detail();
         var route = operation.route();
         var parameters = new ApiParameters(detail);
         String path = parameters.expand(detail.path(), input.path());
         var query = parameters.query(input.query());
         parameters.checkBody(input.body());
-        if (route.upload() != (input.file() != null)) throw new IllegalArgumentException("文件参数与接口不匹配");
-        if (route.admin()) StpUtil.checkRole("admin");
+        if (route.upload() != (input.file() != null)) {
+            throw new IllegalArgumentException("文件参数与接口不匹配");
+        }
+        if (route.admin()) {
+            StpUtil.checkRole("admin");
+        }
         var guard = guards.getObject();
         guard.checkRequest(path);
         checkRelatedMenus(guard, path, input);
@@ -100,7 +112,9 @@ final class ApiDispatcher implements WebMvcConfigurer {
             var types = homeCards.getObject().visibleTypes(StpUtil.getLoginIdAsLong());
             var cards = (JsonNode) dispatch(target, false);
             var byType = new HashMap<String, JsonNode>();
-            for (var card : cards) byType.put(card.path("type").asString(), card);
+            for (var card : cards) {
+                byType.put(card.path("type").asString(), card);
+            }
             return types.stream().map(byType::get).filter(Objects::nonNull).toList();
         }
         return dispatch(target, route.binary());
@@ -109,26 +123,34 @@ final class ApiDispatcher implements WebMvcConfigurer {
     private void checkRelatedMenus(SecondaryLockGuard guard, String path, ApiTools.Call input) {
         long user = StpUtil.getLoginIdAsLong();
         var related = SecondaryLockPolicy.relatedApiMenus(path);
-        if (!related.isEmpty()) guard.checkMenus(user, related.toArray(String[]::new));
+        if (!related.isEmpty()) {
+            guard.checkMenus(user, related.toArray(String[]::new));
+        }
         if (path.startsWith("/dashboard/card/")
                 && !homeCards.getObject().isVisible(user, (String) input.path().get("type"))) {
             throw new IllegalArgumentException("首页卡片未开启或不可用");
         }
-        if (!path.startsWith("/file/")) return;
+        if (!path.startsWith("/file/")) {
+            return;
+        }
         String type;
         if (path.equals("/file/upload")) {
             type = (String) input.query().get("bizType");
         } else {
-            var attachment = attachments.getObject().getByKey((String) input.path().get("id"));
+            var attachment =
+                    attachments.getObject().getByKey((String) input.path().get("id"));
             // 先核验归属，再根据文件类型返回菜单锁提示，避免暴露其他用户的附件信息。
             var access = fileGuards.getObject();
-            if (attachment == null || access.check(attachment, access.resolveIdentity()) != FilePreviewGuard.AccessDecision.ALLOW) {
+            if (attachment == null
+                    || access.check(attachment, access.resolveIdentity()) != FilePreviewGuard.AccessDecision.ALLOW) {
                 throw new IllegalArgumentException("文件不可用");
             }
             type = attachment.getBizType();
         }
         String menu = SecondaryLockPolicy.attachmentMenu(type);
-        if (menu != null) guard.checkMenus(user, menu);
+        if (menu != null) {
+            guard.checkMenus(user, menu);
+        }
     }
 
     private Object dispatch(HttpServletRequest target, boolean binary) throws Exception {
@@ -140,13 +162,17 @@ final class ApiDispatcher implements WebMvcConfigurer {
         });
         byte[] content = response.content();
         int status = response.getStatus();
-        if (status < 200 || status >= 300) throw new IllegalArgumentException("业务接口返回 HTTP " + status);
+        if (status < 200 || status >= 300) {
+            throw new IllegalArgumentException("业务接口返回 HTTP " + status);
+        }
         String type = response.getContentType();
         if (binary && type != null && !MediaType.APPLICATION_JSON.isCompatibleWith(MediaType.parseMediaType(type))) {
             return Map.of("contentType", type, "base64", Base64.getEncoder().encodeToString(content));
         }
         JsonNode result = json.readTree(content);
-        if (result == null || !result.path("code").isIntegralNumber() || !result.path("code").canConvertToInt()) {
+        if (result == null
+                || !result.path("code").isIntegralNumber()
+                || !result.path("code").canConvertToInt()) {
             throw new IllegalStateException("未收到有效业务响应。写入结果请先核对，勿重复提交");
         }
         if (result.path("code").asInt() != 0) {

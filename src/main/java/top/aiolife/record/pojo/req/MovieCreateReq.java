@@ -1,15 +1,15 @@
 package top.aiolife.record.pojo.req;
 
-import jakarta.validation.constraints.Pattern;
-import top.aiolife.core.id.AttachmentKey;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonSetter;
+import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
 import lombok.Setter;
+import top.aiolife.core.id.AttachmentKey;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 
 @Data
@@ -19,8 +19,10 @@ public class MovieCreateReq {
     private Integer type;
     private String director;
     private String url;
+
     @Pattern(regexp = AttachmentKey.PATTERN)
     private String fileId;
+
     private String coverImgUrl;
     private ProgressStatusEnum status;
     private Integer totalProgress;
@@ -46,7 +48,9 @@ public class MovieCreateReq {
     }
 
     @JsonIgnore
-    public boolean isRatingProvided() { return ratingProvided; }
+    public boolean isRatingProvided() {
+        return ratingProvided;
+    }
 
     private String remark;
 }

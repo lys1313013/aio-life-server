@@ -5,9 +5,12 @@ public interface PaginationRequest {
     int MAX_PAGE_SIZE = 200;
 
     Integer getPage();
+
     Integer getPageSize();
 
-    default int maximumPageSize() { return MAX_PAGE_SIZE; }
+    default int maximumPageSize() {
+        return MAX_PAGE_SIZE;
+    }
 
     default void validatePagination() {
         if (getPage() == null || getPageSize() == null) {
@@ -17,7 +20,9 @@ public interface PaginationRequest {
     }
 
     static void validate(long page, long pageSize, long maximum) {
-        if (page < 1) throw new IllegalArgumentException("page 必须大于等于 1");
+        if (page < 1) {
+            throw new IllegalArgumentException("page 必须大于等于 1");
+        }
         if (pageSize < 1 || pageSize > maximum) {
             throw new IllegalArgumentException("pageSize 必须在 1 到 " + maximum + " 之间");
         }

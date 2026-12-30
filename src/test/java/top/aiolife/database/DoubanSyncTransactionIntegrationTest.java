@@ -1,9 +1,5 @@
 package top.aiolife.database;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
-import static top.aiolife.support.ImageFixtures.image;
-
 import cn.dev33.satoken.stp.StpUtil;
 import com.alibaba.druid.pool.DruidDataSource;
 import java.util.List;
@@ -61,16 +57,49 @@ import top.aiolife.record.service.impl.MovieServiceImpl;
 import top.aiolife.record.service.impl.ReadRecordServiceImpl;
 import top.aiolife.support.PostgresFixture;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static top.aiolife.support.ImageFixtures.image;
+
 /** 单连接池验证完整采集链路，外部 HTTP 和 MinIO 用替身，数据库与 Redis 使用隔离实例。 */
 @ActiveProfiles("test")
-@SpringBootTest(classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
+@SpringBootTest(
+        classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = {"spring.datasource.druid.max-active=1", "spring.datasource.druid.max-wait=1500"})
-@Import({CaptureRequests.class, CaptureSecurity.class, DoubanCaptureService.class, DoubanSourceGuard.class,
-        DoubanSyncCoverService.class, JsonConfig.class, RedissonConfig.class, DistributedLockExecutor.class,
-        StorageObjectLock.class, RecordImageService.class, CreativeWorkService.class, DoubanCoverUrlPolicy.class,
-        ExternalResourceService.class, VideoCoverStorage.class, AttachmentServiceImpl.class,
-        MovieServiceImpl.class, ReadRecordServiceImpl.class})
+@Import({
+    CaptureRequests.class,
+    CaptureSecurity.class,
+    DoubanCaptureService.class,
+    DoubanSourceGuard.class,
+    DoubanSyncCoverService.class,
+    JsonConfig.class,
+    RedissonConfig.class,
+    DistributedLockExecutor.class,
+    StorageObjectLock.class,
+    RecordImageService.class,
+    CreativeWorkService.class,
+    DoubanCoverUrlPolicy.class,
+    ExternalResourceService.class,
+    VideoCoverStorage.class,
+    AttachmentServiceImpl.class,
+    MovieServiceImpl.class,
+    ReadRecordServiceImpl.class
+})
 class DoubanSyncTransactionIntegrationTest {
     private static final long USER = 922008L;
     private static final String URL = "https://movie.douban.com/subject/92200801/";
@@ -92,17 +121,39 @@ class DoubanSyncTransactionIntegrationTest {
         REDIS.stop();
     }
 
-    @Autowired DoubanCaptureService capture;
-    @Autowired IMovieService movies;
-    @Autowired IReadRecordService books;
-    @Autowired JdbcTemplate jdbc;
-    @Autowired DataSource dataSource;
-    @Autowired ObjectMapper json;
-    @Autowired StringRedisTemplate redis;
-    @MockitoBean VideoCoverDownloader downloader;
-    @MockitoBean MinioUtil minio;
-    @MockitoBean MinioConfig config;
-    @MockitoBean UserDictDataService dictionaries;
+    @Autowired
+    DoubanCaptureService capture;
+
+    @Autowired
+    IMovieService movies;
+
+    @Autowired
+    IReadRecordService books;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    DataSource dataSource;
+
+    @Autowired
+    ObjectMapper json;
+
+    @Autowired
+    StringRedisTemplate redis;
+
+    @MockitoBean
+    VideoCoverDownloader downloader;
+
+    @MockitoBean
+    MinioUtil minio;
+
+    @MockitoBean
+    MinioConfig config;
+
+    @MockitoBean
+    UserDictDataService dictionaries;
+
     private DruidDataSource pool;
 
     @BeforeEach
@@ -116,9 +167,11 @@ class DoubanSyncTransactionIntegrationTest {
             return false;
         });
         doAnswer(call -> {
-            assertIdle();
-            return null;
-        }).when(minio).putObject(anyString(), anyString(), any(), anyLong(), anyString());
+                    assertIdle();
+                    return null;
+                })
+                .when(minio)
+                .putObject(anyString(), anyString(), any(), anyLong(), anyString());
         when(downloader.downloadDouban(anyString())).thenAnswer(call -> {
             assertIdle();
             return image("png");
@@ -132,18 +185,24 @@ class DoubanSyncTransactionIntegrationTest {
 
     @AfterEach
     void cleanup() {
-        for (String table : List.of("movie", "read_record", "attachment"))
+        for (String table : List.of("movie", "read_record", "attachment")) {
             jdbc.update("DELETE FROM " + table + " WHERE user_id=?", USER);
+        }
         jdbc.update("DELETE FROM external_resource WHERE create_user=?", USER);
         jdbc.update("DELETE FROM storage_object WHERE bucket='cover-transaction-fixture' AND create_user=?", USER);
-        jdbc.update("DELETE FROM creative_work WHERE platform='douban' AND resource_type='movie_subject' AND external_key='92200801'");
+        jdbc.update(
+                "DELETE FROM creative_work WHERE platform='douban' AND resource_type='movie_subject' AND external_key='92200801'");
         jdbc.update("DELETE FROM sys_user WHERE id=?", USER);
         var keys = redis.keys("aio:capture:request:v2:" + USER + ":*");
-        if (keys != null && !keys.isEmpty()) redis.delete(keys);
+        if (keys != null && !keys.isEmpty()) {
+            redis.delete(keys);
+        }
     }
 
     private ObjectNode request(String status) {
-        return json.createObjectNode().put("url", URL).put("status", status)
+        return json.createObjectNode()
+                .put("url", URL)
+                .put("status", status)
                 .put("idempotencyKey", UUID.randomUUID().toString());
     }
 
@@ -157,9 +216,11 @@ class DoubanSyncTransactionIntegrationTest {
             return response;
         });
         when(response.body()).thenReturn("{\"title\":\"共享作品\",\"cover_url\":\"" + COVER + "\"}");
-        try (var login = mockStatic(StpUtil.class); var network = mockStatic(Jsoup.class)) {
+        try (var login = mockStatic(StpUtil.class);
+                var network = mockStatic(Jsoup.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(USER);
-            network.when(() -> Jsoup.connect("https://m.douban.com/rexxar/api/v2/movie/92200801")).thenReturn(connection);
+            network.when(() -> Jsoup.connect("https://m.douban.com/rexxar/api/v2/movie/92200801"))
+                    .thenReturn(connection);
             var result = capture.sync(USER, request);
             assertEquals("created", result.path("operation").asString());
             assertEquals(result, capture.sync(USER, request));
@@ -177,11 +238,13 @@ class DoubanSyncTransactionIntegrationTest {
         var entered = new CountDownLatch(1);
         var resume = new CountDownLatch(1);
         doAnswer(call -> {
-            assertIdle();
-            entered.countDown();
-            assertTrue(resume.await(10, TimeUnit.SECONDS));
-            return image("png");
-        }).when(downloader).downloadDouban(COVER);
+                    assertIdle();
+                    entered.countDown();
+                    assertTrue(resume.await(10, TimeUnit.SECONDS));
+                    return image("png");
+                })
+                .when(downloader)
+                .downloadDouban(COVER);
         try (var executor = Executors.newFixedThreadPool(2)) {
             var create = executor.submit(() -> {
                 try (var login = mockStatic(StpUtil.class)) {
@@ -202,9 +265,17 @@ class DoubanSyncTransactionIntegrationTest {
                 var removed = cancel.get(5, TimeUnit.SECONDS);
                 assertEquals("deleted", removed.path("operation").asString());
                 assertEquals(created.path("id"), removed.path("id"));
-                assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM attachment WHERE user_id=? AND biz_id IS NOT NULL", Integer.class, USER));
+                assertEquals(
+                        1,
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM attachment WHERE user_id=? AND biz_id IS NOT NULL",
+                                Integer.class,
+                                USER));
                 assertEquals(created, capture.sync(USER, request));
-                assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM movie WHERE user_id=? AND is_deleted=0", Integer.class, USER));
+                assertEquals(
+                        0,
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM movie WHERE user_id=? AND is_deleted=0", Integer.class, USER));
             } finally {
                 resume.countDown();
             }
@@ -234,16 +305,21 @@ class DoubanSyncTransactionIntegrationTest {
         var request = request("completed");
         request.putObject("metadata").put("title", "页面标题").put("coverImgUrl", COVER);
         doAnswer(call -> {
-            assertIdle();
-            jdbc.update("INSERT INTO movie(id,user_id,url,title,type) VALUES(?,?,?,'个人片名',1)", USER, USER, URL);
-            return image("png");
-        }).when(downloader).downloadDouban(COVER);
+                    assertIdle();
+                    jdbc.update("INSERT INTO movie(id,user_id,url,title,type) VALUES(?,?,?,'个人片名',1)", USER, USER, URL);
+                    return image("png");
+                })
+                .when(downloader)
+                .downloadDouban(COVER);
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(USER);
             var result = capture.sync(USER, request);
             assertEquals("updated", result.path("operation").asString());
             assertEquals("个人片名", jdbc.queryForObject("SELECT title FROM movie WHERE user_id=?", String.class, USER));
-            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM attachment WHERE user_id=? AND is_deleted=0", Integer.class, USER));
+            assertEquals(
+                    0,
+                    jdbc.queryForObject(
+                            "SELECT count(*) FROM attachment WHERE user_id=? AND is_deleted=0", Integer.class, USER));
         }
     }
 
@@ -252,18 +328,24 @@ class DoubanSyncTransactionIntegrationTest {
         var request = request("completed");
         request.putObject("metadata").put("title", "测试影片").put("coverImgUrl", COVER);
         doAnswer(call -> {
-            assertIdle();
-            throw new IllegalStateException("模拟存储不可用");
-        }).when(minio).putObject(anyString(), anyString(), any(), anyLong(), anyString());
+                    assertIdle();
+                    throw new IllegalStateException("模拟存储不可用");
+                })
+                .when(minio)
+                .putObject(anyString(), anyString(), any(), anyLong(), anyString());
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(USER);
             var result = capture.sync(USER, request);
             assertEquals("created", result.path("operation").asString());
             assertFalse(result.path("warnings").isEmpty());
             assertEquals(result, capture.sync(USER, request));
-            assertEquals("completed", jdbc.queryForObject("SELECT status FROM movie WHERE user_id=?", String.class, USER));
-            assertEquals("FAILED", jdbc.queryForObject("SELECT state FROM external_resource WHERE create_user=?", String.class, USER));
-            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM attachment WHERE user_id=?", Integer.class, USER));
+            assertEquals(
+                    "completed", jdbc.queryForObject("SELECT status FROM movie WHERE user_id=?", String.class, USER));
+            assertEquals(
+                    "FAILED",
+                    jdbc.queryForObject("SELECT state FROM external_resource WHERE create_user=?", String.class, USER));
+            assertEquals(
+                    0, jdbc.queryForObject("SELECT count(*) FROM attachment WHERE user_id=?", Integer.class, USER));
             verify(downloader).downloadDouban(COVER);
         }
     }
@@ -276,8 +358,14 @@ class DoubanSyncTransactionIntegrationTest {
             movie.setType(1);
             movie.setCoverImgUrl(COVER);
             assertThrows(DataIntegrityViolationException.class, () -> movies.saveRecord(movie));
-            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM attachment WHERE user_id=?", Integer.class, USER));
-            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM external_resource WHERE create_user=? AND state='READY'", Integer.class, USER));
+            assertEquals(
+                    0, jdbc.queryForObject("SELECT count(*) FROM attachment WHERE user_id=?", Integer.class, USER));
+            assertEquals(
+                    1,
+                    jdbc.queryForObject(
+                            "SELECT count(*) FROM external_resource WHERE create_user=? AND state='READY'",
+                            Integer.class,
+                            USER));
         }
     }
 
@@ -294,8 +382,14 @@ class DoubanSyncTransactionIntegrationTest {
             movie.setCoverImgUrl(COVER);
             var bookId = books.saveRecord(book);
             var movieId = movies.saveRecord(movie);
-            assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM attachment WHERE user_id=? AND biz_id IN (?,?)",
-                    Integer.class, USER, bookId, movieId));
+            assertEquals(
+                    2,
+                    jdbc.queryForObject(
+                            "SELECT count(*) FROM attachment WHERE user_id=? AND biz_id IN (?,?)",
+                            Integer.class,
+                            USER,
+                            bookId,
+                            movieId));
             var bookUpdate = new ReadRecordReq();
             bookUpdate.setId(bookId);
             bookUpdate.setCoverImgUrl("https://img1.doubanio.com/view/subject/l/public/s92200802.jpg");
@@ -304,8 +398,14 @@ class DoubanSyncTransactionIntegrationTest {
             movieUpdate.setId(movieId);
             movieUpdate.setCoverImgUrl("https://img1.doubanio.com/view/photo/l/public/p92200802.jpg");
             movies.updateRecord(movieUpdate);
-            assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM attachment WHERE user_id=? AND biz_id IN (?,?)",
-                    Integer.class, USER, bookId, movieId));
+            assertEquals(
+                    2,
+                    jdbc.queryForObject(
+                            "SELECT count(*) FROM attachment WHERE user_id=? AND biz_id IN (?,?)",
+                            Integer.class,
+                            USER,
+                            bookId,
+                            movieId));
             assertNotEquals(book.getFileId(), bookUpdate.getFileId());
             assertNotEquals(movie.getFileId(), movieUpdate.getFileId());
             verify(downloader, times(4)).downloadDouban(anyString());

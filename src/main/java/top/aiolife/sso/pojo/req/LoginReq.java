@@ -11,9 +11,9 @@ import lombok.Data;
 @Data
 public class LoginReq {
 
-  /**
-   * 用户名
-   */
+    /**
+     * 用户名
+     */
     private String username;
 
     /**

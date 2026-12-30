@@ -2,14 +2,13 @@ package top.aiolife.membership.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
-import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,13 +48,15 @@ public class MembershipProviderController {
 
     @Operation(summary = "读取会员平台图标")
     @GetMapping("/provider-icons/{key}")
-    public ResponseEntity<Resource> icon(@PathVariable String key,
-                                         @RequestParam(defaultValue = "false") boolean dark) {
+    public ResponseEntity<Resource> icon(@PathVariable String key, @RequestParam(defaultValue = "false") boolean dark) {
         var icon = icons.find(key, dark).orElse(null);
         if (icon == null) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).cacheControl(CacheControl.noStore()).build();
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .cacheControl(CacheControl.noStore())
+                    .build();
         }
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType(icon.contentType()))
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(icon.contentType()))
                 .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS).cachePublic())
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Content-Security-Policy", "default-src 'none'; sandbox")

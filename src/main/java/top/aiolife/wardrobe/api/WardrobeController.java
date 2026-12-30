@@ -50,22 +50,20 @@ public class WardrobeController {
 
     @Operation(summary = "分页查询衣物列表", description = "多季取并集，件数和总价统计所有匹配衣物，各季件数只应用关键词和分类。第一页另返回不受筛选限制的已用分类 ID。")
     @GetMapping("/items")
-    public ApiResponse<WardrobeItemPageVO> listItems(@CurrentUserId String userId,
-                                                      @Valid @QueryParams WardrobeItemQuery query) {
+    public ApiResponse<WardrobeItemPageVO> listItems(
+            @CurrentUserId String userId, @Valid @QueryParams WardrobeItemQuery query) {
         return ApiResponse.success(wardrobeItemService.listItems(IdCodec.decode(userId), query));
     }
 
     @Operation(summary = "查询衣物详情")
     @GetMapping("/items/{id}")
     public ApiResponse<WardrobeItemVO> getItem(@CurrentUserId String userId, @PathVariable String id) {
-        return ApiResponse.success(wardrobeItemService.getItem(
-                IdCodec.decode(id), IdCodec.decode(userId)));
+        return ApiResponse.success(wardrobeItemService.getItem(IdCodec.decode(id), IdCodec.decode(userId)));
     }
 
     @Operation(summary = "新增衣物")
     @PostMapping("/items")
-    public ApiResponse<Void> saveItem(@CurrentUserId String userId,
-                                      @Valid @RequestBody WardrobeItemSaveReq request) {
+    public ApiResponse<Void> saveItem(@CurrentUserId String userId, @Valid @RequestBody WardrobeItemSaveReq request) {
         WardrobeItemReq req = WardrobeApiConvertor.INSTANCE.fromWardrobeItemSaveReq(request);
         wardrobeItemService.saveItem(IdCodec.decode(userId), req);
         return ApiResponse.success();
@@ -73,8 +71,8 @@ public class WardrobeController {
 
     @Operation(summary = "更新衣物", description = "省略字段保留，显式 null 清空可选字段，季节传 [] 也可清空。名称、状态、固定和喜爱度不可传 null。")
     @PutMapping("/items/{id}")
-    public ApiResponse<Void> updateItem(@CurrentUserId String userId, @PathVariable String id,
-                                        @Valid @RequestBody WardrobeItemSaveReq request) {
+    public ApiResponse<Void> updateItem(
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody WardrobeItemSaveReq request) {
         WardrobeItemReq req = WardrobeApiConvertor.INSTANCE.fromWardrobeItemSaveReq(request);
         req.setId(IdCodec.decode(id));
         wardrobeItemService.updateItem(IdCodec.decode(userId), req);
@@ -109,8 +107,8 @@ public class WardrobeController {
 
     @Operation(summary = "新增衣物分类")
     @PostMapping("/categories")
-    public ApiResponse<Void> saveCategory(@CurrentUserId String userId,
-                                          @Valid @RequestBody WardrobeCategorySaveReq request) {
+    public ApiResponse<Void> saveCategory(
+            @CurrentUserId String userId, @Valid @RequestBody WardrobeCategorySaveReq request) {
         CategoryReq req = WardrobeApiConvertor.INSTANCE.fromWardrobeCategorySaveReq(request);
         wardrobeCategoryService.saveCategory(IdCodec.decode(userId), req);
         return ApiResponse.success();
@@ -118,8 +116,10 @@ public class WardrobeController {
 
     @Operation(summary = "更新衣物分类", description = "名称必填，其他字段省略保留。父分类或图标传 null 清空，排序传 0 重置。")
     @PutMapping("/categories/{id}")
-    public ApiResponse<Void> updateCategory(@CurrentUserId String userId, @PathVariable String id,
-                                            @Valid @RequestBody WardrobeCategorySaveReq request) {
+    public ApiResponse<Void> updateCategory(
+            @CurrentUserId String userId,
+            @PathVariable String id,
+            @Valid @RequestBody WardrobeCategorySaveReq request) {
         CategoryReq req = WardrobeApiConvertor.INSTANCE.fromWardrobeCategorySaveReq(request);
         req.setId(IdCodec.decode(id));
         wardrobeCategoryService.updateCategory(IdCodec.decode(userId), req);
@@ -133,7 +133,9 @@ public class WardrobeController {
         return ApiResponse.success();
     }
 
-    @Operation(summary = "调整衣物顺序", description = "跨组移动时同步固定到首页或取消固定。无目标记录时按 isPinned 指定组，after 为 true 放组尾，否则放组首。返回本人全部有效记录的有序 ID。")
+    @Operation(
+            summary = "调整衣物顺序",
+            description = "跨组移动时同步固定到首页或取消固定。无目标记录时按 isPinned 指定组，after 为 true 放组尾，否则放组首。返回本人全部有效记录的有序 ID。")
     @PutMapping("/items/order")
     public ApiResponse<List<String>> move(@CurrentUserId String userId, @Valid @RequestBody ItemMoveReq request) {
         return ApiResponse.success(wardrobeItemService.move(IdCodec.decode(userId), request));

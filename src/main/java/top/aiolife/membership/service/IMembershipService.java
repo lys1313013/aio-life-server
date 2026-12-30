@@ -9,5 +9,4 @@ import top.aiolife.membership.pojo.entity.MembershipRecordEntity;
  * @author Lys
  * @date 2026/08/06
  */
-public interface IMembershipService extends IService<MembershipRecordEntity> {
-}
+public interface IMembershipService extends IService<MembershipRecordEntity> {}

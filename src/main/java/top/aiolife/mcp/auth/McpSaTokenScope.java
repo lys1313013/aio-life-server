@@ -6,14 +6,13 @@ import cn.dev33.satoken.context.model.SaResponse;
 import cn.dev33.satoken.context.model.SaStorage;
 import cn.dev33.satoken.context.model.SaTokenContextModelBox;
 import cn.dev33.satoken.stp.StpUtil;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import top.aiolife.sso.util.SecondaryLockSession;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import top.aiolife.sso.util.SecondaryLockSession;
 
 /**
  * 为 MCP 工具调用补充 Sa-Token 线程上下文。
@@ -23,11 +22,10 @@ import java.util.Map;
  */
 public final class McpSaTokenScope {
 
-    private McpSaTokenScope() {
-    }
+    private McpSaTokenScope() {}
 
-    private static <T> T runWithRequestAttributes(RequestAttributes requestAttributes,
-                                                 ThrowingSupplier<T> supplier) throws Exception {
+    private static <T> T runWithRequestAttributes(RequestAttributes requestAttributes, ThrowingSupplier<T> supplier)
+            throws Exception {
         RequestAttributes originalAttributes = RequestContextHolder.getRequestAttributes();
         if (requestAttributes != null) {
             RequestContextHolder.setRequestAttributes(requestAttributes);
@@ -43,14 +41,15 @@ public final class McpSaTokenScope {
         }
     }
 
-    public static <T> T runWithContext(Object loginId,
-                                       String sessionHash,
-                                       RequestAttributes requestAttributes,
-                                       ThrowingSupplier<T> supplier) throws Exception {
-        return runWithRequestAttributes(requestAttributes, () -> runWithLoginIdInternal(loginId, sessionHash, supplier));
+    public static <T> T runWithContext(
+            Object loginId, String sessionHash, RequestAttributes requestAttributes, ThrowingSupplier<T> supplier)
+            throws Exception {
+        return runWithRequestAttributes(
+                requestAttributes, () -> runWithLoginIdInternal(loginId, sessionHash, supplier));
     }
 
-    private static <T> T runWithLoginIdInternal(Object loginId, String sessionHash, ThrowingSupplier<T> supplier) throws Exception {
+    private static <T> T runWithLoginIdInternal(Object loginId, String sessionHash, ThrowingSupplier<T> supplier)
+            throws Exception {
         if (loginId == null) {
             return supplier.get();
         }
@@ -60,7 +59,9 @@ public final class McpSaTokenScope {
         var storage = new SimpleSaStorage();
         SaTokenContextForThreadLocalStaff.setModelBox(SimpleSaRequest.INSTANCE, SimpleSaResponse.INSTANCE, storage);
         try {
-            if (sessionHash != null) storage.set(SecondaryLockSession.MCP_SESSION_HASH, sessionHash);
+            if (sessionHash != null) {
+                storage.set(SecondaryLockSession.MCP_SESSION_HASH, sessionHash);
+            }
             StpUtil.switchTo(loginId);
             try {
                 return supplier.get();

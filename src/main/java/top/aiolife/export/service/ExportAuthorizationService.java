@@ -2,14 +2,14 @@ package top.aiolife.export.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
-
 import top.aiolife.export.dataset.ExportDataset;
 import top.aiolife.export.dataset.ExportDatasetRegistry;
 import top.aiolife.export.mapper.ExportGrantMapper;
@@ -19,10 +19,6 @@ import top.aiolife.export.pojo.req.ExportAuthorizeReq;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.util.PasswordUtil;
 import top.aiolife.sso.util.SecondaryPasswordPolicy;
-
-import java.util.List;
-import java.util.Objects;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -40,26 +36,35 @@ public class ExportAuthorizationService {
     public String authorize(long userId, ExportAuthorizeReq req) {
         rate.check("verify", String.valueOf(userId), 5, 600);
         var user = users.selectForAuthUpdate(userId);
-        if (user == null) throw ExportException.denied();
+        if (user == null) {
+            throw ExportException.denied();
+        }
         boolean secondary = StringUtils.hasText(user.getSecondaryPassword());
         String stored = secondary ? user.getSecondaryPassword() : user.getPassword();
-        if (!StringUtils.hasText(stored))
+        if (!StringUtils.hasText(stored)) {
+            throw new ExportException(HttpStatus.CONFLICT, "EXPORT_PASSWORD_REQUIRED", "请先在账户安全中设置登录密码或二级密码");
+        }
+        if (secondary) {
+            SecondaryPasswordPolicy.validate(req.getPassword());
+        }
+        if (!PasswordUtil.matches(req.getPassword(), stored)) {
             throw new ExportException(
-                    HttpStatus.CONFLICT, "EXPORT_PASSWORD_REQUIRED", "请先在账户安全中设置登录密码或二级密码");
-        if (secondary) SecondaryPasswordPolicy.validate(req.getPassword());
-        if (!PasswordUtil.matches(req.getPassword(), stored))
-            throw new ExportException(
-                    HttpStatus.FORBIDDEN,
-                    "EXPORT_VERIFICATION_FAILED",
-                    secondary ? "二级密码错误" : "登录密码错误");
+                    HttpStatus.FORBIDDEN, "EXPORT_VERIFICATION_FAILED", secondary ? "二级密码错误" : "登录密码错误");
+        }
         List<ExportDataset> datasets;
         if ("DOWNLOAD".equals(req.getPurpose())) {
-            if (req.getJobId() == null) throw new IllegalArgumentException("下载核验需要任务ID");
+            if (req.getJobId() == null) {
+                throw new IllegalArgumentException("下载核验需要任务ID");
+            }
             var job = jobs.current(req.getJobId());
-            if (job == null || !job.getUserId().equals(userId)) throw ExportException.missing();
+            if (job == null || !job.getUserId().equals(userId)) {
+                throw ExportException.missing();
+            }
             datasets = scope.decode(job.getScopeJson());
         } else {
-            if (!"CREATE".equals(req.getPurpose())) throw new IllegalArgumentException("核验用途无效");
+            if (!"CREATE".equals(req.getPurpose())) {
+                throw new IllegalArgumentException("核验用途无效");
+            }
             datasets = registry.resolve(req.getDatasetKeys());
         }
         access.check(userId, datasets);
@@ -84,29 +89,31 @@ public class ExportAuthorizationService {
     /** 调用方事务内原子消费；建单失败随事务回滚，幂等回放不再次消费。 */
     public ExportGrantEntity consume(
             long userId, String token, String purpose, Long jobId, List<ExportDataset> datasets) {
-        if (token == null || token.length() > 100) throw reauth();
-        ExportGrantEntity grant =
-                grants.selectOne(
-                        new LambdaQueryWrapper<ExportGrantEntity>()
-                                .eq(ExportGrantEntity::getTokenHash, ExportHash.of(token))
-                                .eq(ExportGrantEntity::getUserId, userId));
+        if (token == null || token.length() > 100) {
+            throw reauth();
+        }
+        ExportGrantEntity grant = grants.selectOne(new LambdaQueryWrapper<ExportGrantEntity>()
+                .eq(ExportGrantEntity::getTokenHash, ExportHash.of(token))
+                .eq(ExportGrantEntity::getUserId, userId));
         if (grant == null
                 || !purpose.equals(grant.getPurpose())
                 || !Objects.equals(jobId, grant.getJobId())
                 || !grant.getSessionHash().equals(access.sessionHash())
                 || !grant.getScopeHash().equals(scope.hash(datasets))
-                || !grant.getSecurityHash()
-                        .equals(ExportAccessGuard.securityHash(access.user(userId)))
-                || !grant.getExpiresAt().isAfter(ExportTime.now())) throw reauth();
-        int changed =
-                grants.update(
-                        null,
-                        new LambdaUpdateWrapper<ExportGrantEntity>()
-                                .eq(ExportGrantEntity::getId, grant.getId())
-                                .eq(ExportGrantEntity::getConsumed, 0)
-                                .set(ExportGrantEntity::getUpdateTime, ExportTime.now())
-                                .set(ExportGrantEntity::getConsumed, 1));
-        if (changed != 1) throw reauth();
+                || !grant.getSecurityHash().equals(ExportAccessGuard.securityHash(access.user(userId)))
+                || !grant.getExpiresAt().isAfter(ExportTime.now())) {
+            throw reauth();
+        }
+        int changed = grants.update(
+                null,
+                new LambdaUpdateWrapper<ExportGrantEntity>()
+                        .eq(ExportGrantEntity::getId, grant.getId())
+                        .eq(ExportGrantEntity::getConsumed, 0)
+                        .set(ExportGrantEntity::getUpdateTime, ExportTime.now())
+                        .set(ExportGrantEntity::getConsumed, 1));
+        if (changed != 1) {
+            throw reauth();
+        }
         return grant;
     }
 

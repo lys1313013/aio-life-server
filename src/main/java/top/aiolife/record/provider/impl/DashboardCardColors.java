@@ -4,6 +4,5 @@ final class DashboardCardColors {
     static final String POSITIVE = "#3fb27f";
     static final String NEGATIVE = "#ff4d4f";
 
-    private DashboardCardColors() {
-    }
+    private DashboardCardColors() {}
 }

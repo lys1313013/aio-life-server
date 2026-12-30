@@ -1,13 +1,12 @@
 package top.aiolife.system.service;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import top.aiolife.system.pojo.req.MenuSaveReq;
 import top.aiolife.system.pojo.vo.MenuAdminVO;
 import top.aiolife.system.pojo.vo.MenuRouteVO;
 import top.aiolife.system.pojo.vo.MenuSearchKeywordsVO;
-
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 /**
  * 菜单服务接口
@@ -17,8 +16,8 @@ import java.util.Set;
  */
 public interface IMenuService {
 
-    record MenuVisualNavigation(List<MenuRouteVO> roleRoutes, List<String> bindingRequiredPaths,
-                                List<MenuRouteVO> cardOnlyRoutes) {
+    record MenuVisualNavigation(
+            List<MenuRouteVO> roleRoutes, List<String> bindingRequiredPaths, List<MenuRouteVO> cardOnlyRoutes) {
         public MenuVisualNavigation(List<MenuRouteVO> roleRoutes, List<String> bindingRequiredPaths) {
             this(roleRoutes, bindingRequiredPaths, List.of());
         }
@@ -85,5 +84,4 @@ public interface IMenuService {
      * @param userId 操作人ID
      */
     void delete(long id, long userId);
-
 }

@@ -27,8 +27,11 @@ class ItemPreferencesTest extends AttachmentDatabaseFixture {
     @Test
     void 固定和喜爱度写入后列表详情与首页一致且支持独立清空() {
         var config = session.getConfiguration();
-        for (var type : List.of(HomeSectionMapper.class, IDeviceMapper.class, WardrobeItemMapper.class, WardrobeCategoryMapper.class)) {
-            if (!config.hasMapper(type)) config.addMapper(type);
+        for (var type : List.of(
+                HomeSectionMapper.class, IDeviceMapper.class, WardrobeItemMapper.class, WardrobeCategoryMapper.class)) {
+            if (!config.hasMapper(type)) {
+                config.addMapper(type);
+            }
         }
         long userId = 8123L;
         var images = mock(RecordImageService.class);
@@ -70,7 +73,11 @@ class ItemPreferencesTest extends AttachmentDatabaseFixture {
         assertEquals(0, home.pinnedDevices(userId).getFirst().getRating());
         update.setIsPinned(0);
         assertFalse(devices.updateForUser(userId + 1, device.getId(), update));
-        assertEquals(1, converter.toDeviceVO(devices.getOwnedOrNull(userId, device.getId())).getIsPinned());
+        assertEquals(
+                1,
+                converter
+                        .toDeviceVO(devices.getOwnedOrNull(userId, device.getId()))
+                        .getIsPinned());
         assertTrue(devices.updateForUser(userId, device.getId(), update));
         assertTrue(home.pinnedDevices(userId).isEmpty());
     }
@@ -80,10 +87,14 @@ class ItemPreferencesTest extends AttachmentDatabaseFixture {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
             for (String status : List.of("1", "2", "3", "4")) {
-                assertTrue(validator.validateValue(WardrobeItemSaveReq.class, "status", status).isEmpty());
+                assertTrue(validator
+                        .validateValue(WardrobeItemSaveReq.class, "status", status)
+                        .isEmpty());
             }
             for (String status : List.of("", "0", "5", "11")) {
-                assertFalse(validator.validateValue(WardrobeItemSaveReq.class, "status", status).isEmpty());
+                assertFalse(validator
+                        .validateValue(WardrobeItemSaveReq.class, "status", status)
+                        .isEmpty());
             }
             for (var type : List.of(DeviceCreateReq.class, DeviceUpdateReq.class, WardrobeItemSaveReq.class)) {
                 assertFalse(validator.validateValue(type, "isPinned", 2).isEmpty());

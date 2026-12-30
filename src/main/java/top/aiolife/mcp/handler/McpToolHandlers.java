@@ -33,17 +33,19 @@ public class McpToolHandlers {
         return toolRegistry.getAllTools().stream()
                 .map(tool -> McpServerFeatures.SyncToolSpecification.builder()
                         .tool(tool.mcpTool())
-                        .callHandler((exchange, request) -> invoke(tool, request.arguments(), exchange.transportContext()))
+                        .callHandler(
+                                (exchange, request) -> invoke(tool, request.arguments(), exchange.transportContext()))
                         .build())
                 .toList();
     }
 
-    public McpSchema.CallToolResult invoke(McpToolRegistry.RegisteredMcpTool tool, Map<String, Object> arguments,
-                                           McpTransportContext context) {
+    public McpSchema.CallToolResult invoke(
+            McpToolRegistry.RegisteredMcpTool tool, Map<String, Object> arguments, McpTransportContext context) {
         Object loginId = currentLoginId(context);
         String sessionHash = (String) context.get(McpServerConfig.SESSION_HASH_CONTEXT_KEY);
         RequestAttributes requestAttributes = RequestContextHolder.getRequestAttributes();
-        if (requestAttributes == null && context.get(McpServerConfig.REQUEST_CONTEXT_KEY) instanceof RequestAttributes source) {
+        if (requestAttributes == null
+                && context.get(McpServerConfig.REQUEST_CONTEXT_KEY) instanceof RequestAttributes source) {
             requestAttributes = source;
         }
         log.info("[MCP] 用户 {} 调用工具 {}", loginId == null ? "unknown" : loginId, tool.name());

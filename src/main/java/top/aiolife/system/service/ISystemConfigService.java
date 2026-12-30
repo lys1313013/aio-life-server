@@ -1,9 +1,8 @@
 package top.aiolife.system.service;
 
+import java.util.List;
 import top.aiolife.system.pojo.req.SystemConfigUpdateReq;
 import top.aiolife.system.pojo.vo.SystemConfigVO;
-
-import java.util.List;
 
 /**
  * 系统配置服务接口

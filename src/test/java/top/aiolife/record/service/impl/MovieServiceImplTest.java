@@ -25,7 +25,7 @@ public class MovieServiceImplTest {
         MovieReq resMovie = movieService.parseDouban(urlMovie);
         log.info("解析结果(电影): {}", resMovie);
         assertNotNull(resMovie.getTitle(), "电影标题不应为空");
-        
+
         // 电视剧测试 (狂飙)
         String urlTv = "https://movie.douban.com/subject/35465232/";
         try {

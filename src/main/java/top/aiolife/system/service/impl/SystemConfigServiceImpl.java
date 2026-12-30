@@ -2,6 +2,10 @@ package top.aiolife.system.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -13,16 +17,11 @@ import top.aiolife.system.mapper.ISystemConfigMapper;
 import top.aiolife.system.pojo.entity.SystemConfigEntity;
 import top.aiolife.system.pojo.req.SystemConfigUpdateReq;
 import top.aiolife.system.pojo.vo.SystemConfigVO;
+import top.aiolife.system.service.FootprintMapConfigService;
+import top.aiolife.system.service.FootprintTencentConfigService;
 import top.aiolife.system.service.ISystemConfigService;
 import top.aiolife.system.service.IntegrationSystemConfigService;
 import top.aiolife.system.service.WechatSystemConfigService;
-import top.aiolife.system.service.FootprintMapConfigService;
-import top.aiolife.system.service.FootprintTencentConfigService;
-
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * 系统配置服务实现
@@ -57,7 +56,8 @@ public class SystemConfigServiceImpl implements ISystemConfigService {
                 .filter(e -> !FootprintMapConfigService.KEY.equals(e.getConfigKey()))
                 .filter(e -> !FootprintTencentConfigService.KEY.equals(e.getConfigKey()))
                 .filter(e -> !IntegrationSystemConfigService.KEYS.contains(e.getConfigKey()))
-                .map(this::toVO).collect(Collectors.toList());
+                .map(this::toVO)
+                .collect(Collectors.toList());
         if (!StringUtils.hasText(keyPrefix) || WechatSystemConfigService.KEY.startsWith(keyPrefix)) {
             result.add(wechatConfig.getAdminConfig());
         }
@@ -68,17 +68,27 @@ public class SystemConfigServiceImpl implements ISystemConfigService {
             result.add(footprintTencentConfig.getAdminConfig());
         }
         for (String key : IntegrationSystemConfigService.KEYS) {
-            if (!StringUtils.hasText(keyPrefix) || key.startsWith(keyPrefix)) result.add(integrations.getAdminConfig(key));
+            if (!StringUtils.hasText(keyPrefix) || key.startsWith(keyPrefix)) {
+                result.add(integrations.getAdminConfig(key));
+            }
         }
         return result;
     }
 
     @Override
     public SystemConfigVO getByKey(String key) {
-        if (key != null && IntegrationSystemConfigService.KEYS.contains(key)) return integrations.getAdminConfig(key);
-        if (FootprintTencentConfigService.KEY.equals(key)) return footprintTencentConfig.getAdminConfig();
-        if (FootprintMapConfigService.KEY.equals(key)) return footprintMapConfig.getAdminConfig();
-        if (WechatSystemConfigService.KEY.equals(key)) return wechatConfig.getAdminConfig();
+        if (key != null && IntegrationSystemConfigService.KEYS.contains(key)) {
+            return integrations.getAdminConfig(key);
+        }
+        if (FootprintTencentConfigService.KEY.equals(key)) {
+            return footprintTencentConfig.getAdminConfig();
+        }
+        if (FootprintMapConfigService.KEY.equals(key)) {
+            return footprintMapConfig.getAdminConfig();
+        }
+        if (WechatSystemConfigService.KEY.equals(key)) {
+            return wechatConfig.getAdminConfig();
+        }
         SystemConfigEntity entity = loadByKey(key);
         return entity == null ? null : toVO(entity);
     }
@@ -94,33 +104,54 @@ public class SystemConfigServiceImpl implements ISystemConfigService {
 
     @Override
     public String getValueByKey(String key) {
-        if (key != null && IntegrationSystemConfigService.KEYS.contains(key)) return integrations.getAdminConfig(key).getConfigValue();
-        if (FootprintTencentConfigService.KEY.equals(key)) return footprintTencentConfig.getAdminConfig().getConfigValue();
-        if (FootprintMapConfigService.KEY.equals(key)) return footprintMapConfig.getAdminConfig().getConfigValue();
+        if (key != null && IntegrationSystemConfigService.KEYS.contains(key)) {
+            return integrations.getAdminConfig(key).getConfigValue();
+        }
+        if (FootprintTencentConfigService.KEY.equals(key)) {
+            return footprintTencentConfig.getAdminConfig().getConfigValue();
+        }
+        if (FootprintMapConfigService.KEY.equals(key)) {
+            return footprintMapConfig.getAdminConfig().getConfigValue();
+        }
         SystemConfigEntity entity = loadByKey(key);
         return entity == null ? null : entity.getConfigValue();
     }
 
     @Override
     public SystemConfigVO update(String key, SystemConfigUpdateReq req, long operatorId) {
-        if (req == null || !req.hasField("configValue")) throw new IllegalArgumentException("请提交配置值");
-        if (req.getConfigValue() == null && (IntegrationSystemConfigService.KEYS.contains(key)
-                || FootprintTencentConfigService.KEY.equals(key) || FootprintMapConfigService.KEY.equals(key)
-                || WechatSystemConfigService.KEY.equals(key))) {
+        if (req == null || !req.hasField("configValue")) {
+            throw new IllegalArgumentException("请提交配置值");
+        }
+        if (req.getConfigValue() == null
+                && (IntegrationSystemConfigService.KEYS.contains(key)
+                        || FootprintTencentConfigService.KEY.equals(key)
+                        || FootprintMapConfigService.KEY.equals(key)
+                        || WechatSystemConfigService.KEY.equals(key))) {
             throw new IllegalArgumentException("请提交完整的配置 JSON");
         }
-        if (key != null && IntegrationSystemConfigService.KEYS.contains(key)) return integrations.save(key, req.getConfigValue(), operatorId);
-        if (FootprintTencentConfigService.KEY.equals(key)) return footprintTencentConfig.save(req.getConfigValue(), operatorId);
-        if (FootprintMapConfigService.KEY.equals(key)) return footprintMapConfig.save(req.getConfigValue(), operatorId);
-        if (WechatSystemConfigService.KEY.equals(key)) return wechatConfig.save(req.getConfigValue(), operatorId);
+        if (key != null && IntegrationSystemConfigService.KEYS.contains(key)) {
+            return integrations.save(key, req.getConfigValue(), operatorId);
+        }
+        if (FootprintTencentConfigService.KEY.equals(key)) {
+            return footprintTencentConfig.save(req.getConfigValue(), operatorId);
+        }
+        if (FootprintMapConfigService.KEY.equals(key)) {
+            return footprintMapConfig.save(req.getConfigValue(), operatorId);
+        }
+        if (WechatSystemConfigService.KEY.equals(key)) {
+            return wechatConfig.save(req.getConfigValue(), operatorId);
+        }
         SystemConfigEntity entity = loadByKey(key);
         if (entity == null) {
             throw new IllegalArgumentException("配置项不存在：" + key);
         }
 
-        if (FeedbackRecipients.KEY.equals(key)) feedbackRecipients.validate(req.getConfigValue());
+        if (FeedbackRecipients.KEY.equals(key)) {
+            feedbackRecipients.validate(req.getConfigValue());
+        }
         LambdaUpdateWrapper<SystemConfigEntity> updateWrapper = new LambdaUpdateWrapper<>();
-        updateWrapper.eq(SystemConfigEntity::getId, entity.getId())
+        updateWrapper
+                .eq(SystemConfigEntity::getId, entity.getId())
                 .set(SystemConfigEntity::getConfigValue, req.getConfigValue())
                 .set(SystemConfigEntity::getUpdateUser, operatorId)
                 .set(SystemConfigEntity::getUpdateTime, LocalDateTime.now());
@@ -144,11 +175,14 @@ public class SystemConfigServiceImpl implements ISystemConfigService {
     private SystemConfigVO toVO(SystemConfigEntity entity) {
         SystemConfigVO vo = new SystemConfigVO();
         vo.setConfigKey(entity.getConfigKey());
-        vo.setConfigValue(FeedbackRecipients.KEY.equals(entity.getConfigKey())
-                ? feedbackRecipients.visibleValue(entity.getConfigValue()) : entity.getConfigValue());
+        vo.setConfigValue(
+                FeedbackRecipients.KEY.equals(entity.getConfigKey())
+                        ? feedbackRecipients.visibleValue(entity.getConfigValue())
+                        : entity.getConfigValue());
         vo.setConfigType(entity.getConfigType());
         vo.setDescription(entity.getDescription());
-        vo.setUpdateTime(entity.getUpdateTime() == null ? null : entity.getUpdateTime().format(FORMATTER));
+        vo.setUpdateTime(
+                entity.getUpdateTime() == null ? null : entity.getUpdateTime().format(FORMATTER));
         return vo;
     }
 }

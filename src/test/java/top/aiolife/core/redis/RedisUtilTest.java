@@ -1,10 +1,5 @@
 package top.aiolife.core.redis;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,10 +10,18 @@ import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.types.Expiration;
 import top.aiolife.config.JsonConfig;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 @ExtendWith(MockitoExtension.class)
 class RedisUtilTest {
-    @Mock private StringRedisTemplate template;
-    @Mock private ValueOperations<String, String> values;
+    @Mock
+    private StringRedisTemplate template;
+
+    @Mock
+    private ValueOperations<String, String> values;
 
     record Entry(Long id) {}
 

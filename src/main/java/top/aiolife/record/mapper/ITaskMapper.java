@@ -24,8 +24,8 @@ public interface ITaskMapper extends BaseMapper<TaskEntity> {
                 update_user = #{userId}, update_time = #{now}
             WHERE user_id = #{userId} AND project_id = #{projectId} AND is_deleted = 0
             """)
-    int detachProject(@Param("userId") Long userId, @Param("projectId") Long projectId,
-                      @Param("now") LocalDateTime now);
+    int detachProject(
+            @Param("userId") Long userId, @Param("projectId") Long projectId, @Param("now") LocalDateTime now);
 
     record Progress(Long projectId, Long total, Long completed) {}
 

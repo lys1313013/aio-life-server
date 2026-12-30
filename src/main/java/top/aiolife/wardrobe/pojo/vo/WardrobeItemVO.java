@@ -1,11 +1,10 @@
 package top.aiolife.wardrobe.pojo.vo;
 
-import lombok.Data;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import lombok.Data;
 
 /**
  * 衣物 VO

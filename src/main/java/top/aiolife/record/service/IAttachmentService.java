@@ -1,14 +1,13 @@
 package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 import org.springframework.web.multipart.MultipartFile;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.pojo.vo.AttachmentVO;
-
-import java.util.List;
-import java.util.Map;
-import java.util.function.Supplier;
 
 public interface IAttachmentService extends IService<AttachmentEntity> {
 
@@ -44,7 +43,7 @@ public interface IAttachmentService extends IService<AttachmentEntity> {
 
     /** 按当前页的业务 ID 分组读取用户附件，各组按展示顺序排列。 */
     Map<Long, List<AttachmentVO>> getByBizIds(long userId, String bizType, List<Long> bizIds);
-    
+
     /**
      * 从白名单豆瓣 CDN 的 HTTPS URL 下载阅读/观影封面，不跟随重定向。
      * 自定义封面使用 upload，保存业务记录时将返回的 fileId 绑定至 file.biz_type/biz_id。

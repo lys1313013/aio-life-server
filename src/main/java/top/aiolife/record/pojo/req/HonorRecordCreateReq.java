@@ -1,12 +1,12 @@
 package top.aiolife.record.pojo.req;
 
-import jakarta.validation.constraints.Pattern;
-import top.aiolife.core.id.AttachmentKey;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.Data;
+import top.aiolife.core.id.AttachmentKey;
 
 /** HonorRecordCreateReq：仅包含接口允许写入的字段。 */
 @Data

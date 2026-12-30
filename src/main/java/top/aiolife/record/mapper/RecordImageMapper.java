@@ -22,6 +22,5 @@ public interface RecordImageMapper {
         </script>
         """)
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    Long lockOwned(@Param("userId") long userId, @Param("bizType") String bizType,
-                   @Param("bizId") long bizId);
+    Long lockOwned(@Param("userId") long userId, @Param("bizType") String bizType, @Param("bizId") long bizId);
 }

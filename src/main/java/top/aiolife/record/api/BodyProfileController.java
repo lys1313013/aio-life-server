@@ -37,8 +37,8 @@ public class BodyProfileController {
 
     @PutMapping
     @Operation(summary = "更新当前身体数据", description = "省略字段保留，传 null 清空。version 必须与读取结果相同。BMI 自动计算。")
-    public ApiResponse<BodyProfileVO> save(@CurrentUserId String userId,
-                                           @Valid @RequestBody BodyProfileSaveReq request) {
+    public ApiResponse<BodyProfileVO> save(
+            @CurrentUserId String userId, @Valid @RequestBody BodyProfileSaveReq request) {
         return ApiResponse.success(service.save(IdCodec.decode(userId), request));
     }
 }

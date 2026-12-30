@@ -19,27 +19,43 @@ public class MovieCoverBackfillService {
 
     /** subjects 为空列表时没有工作；null 表示用户主动选择整个观影库。 */
     public int enqueue(long userId, List<String> subjects) {
-        if (subjects != null && subjects.isEmpty()) return 0;
+        if (subjects != null && subjects.isEmpty()) {
+            return 0;
+        }
         long afterId = 0;
         int queued = 0;
         while (true) {
             var page = jobs.candidates(userId, afterId, subjects);
-            if (page.isEmpty()) return queued;
-            var sources = page.stream().map(row -> new Source("douban", row.externalKey())).distinct().toList();
+            if (page.isEmpty()) {
+                return queued;
+            }
+            var sources = page.stream()
+                    .map(row -> new Source("douban", row.externalKey()))
+                    .distinct()
+                    .toList();
             var cached = works.cachedMovieSubjects(sources);
-            var missing = page.stream().filter(row -> !cached.contains(row.externalKey())).map(Candidate::id).toList();
-            if (!missing.isEmpty()) queued += jobs.enqueue(userId, missing);
+            var missing = page.stream()
+                    .filter(row -> !cached.contains(row.externalKey()))
+                    .map(Candidate::id)
+                    .toList();
+            if (!missing.isEmpty()) {
+                queued += jobs.enqueue(userId, missing);
+            }
             afterId = page.getLast().id();
         }
     }
 
     public void processNext() {
         var job = jobs.claim();
-        if (job == null) return;
+        if (job == null) {
+            return;
+        }
         int failures = 0;
         Integer retryMinutes = null;
         try {
-            if (jobs.needsCover(job)) movies.ensureDoubanCover(job.url(), job.userId());
+            if (jobs.needsCover(job)) {
+                movies.ensureDoubanCover(job.url(), job.userId());
+            }
         } catch (RuntimeException failure) {
             failures = job.attempts() + 1;
             if (failures < MAX_ATTEMPTS) {

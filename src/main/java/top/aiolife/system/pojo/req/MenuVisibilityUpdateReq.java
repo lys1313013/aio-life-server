@@ -8,6 +8,8 @@ import lombok.Data;
 /** 菜单展示端配置：1=Web，2=移动端，按位组合；0=均不展示。 */
 @Data
 public class MenuVisibilityUpdateReq {
-    @NotNull @Min(0) @Max(3)
+    @NotNull
+    @Min(0)
+    @Max(3)
     private Integer visibleClients;
 }

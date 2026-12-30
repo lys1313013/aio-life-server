@@ -18,9 +18,13 @@ class ExceptionHandleTest {
         var status = handler.handleResponseStatus(new ResponseStatusException(HttpStatus.CONFLICT, "conflict"));
         assertEquals(HttpStatus.CONFLICT, status.getStatusCode());
         assertEquals("请求未完成，请检查后重试", status.getBody().getMessage());
-        assertEquals("系统异常，请稍后重试", handler.handleException(new IllegalStateException()).getMessage());
-        assertEquals("系统异常，请稍后重试",
-                handler.handleException(new RuntimeException("unexpected failure")).getMessage());
+        assertEquals(
+                "系统异常，请稍后重试",
+                handler.handleException(new IllegalStateException()).getMessage());
+        assertEquals(
+                "系统异常，请稍后重试",
+                handler.handleException(new RuntimeException("unexpected failure"))
+                        .getMessage());
     }
 
     @Test

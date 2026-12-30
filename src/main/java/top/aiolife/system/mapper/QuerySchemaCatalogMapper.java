@@ -7,8 +7,15 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface QuerySchemaCatalogMapper {
 
-    record CatalogColumn(String tableName, String tableComment, String columnName, String formattedType,
-                         String typeName, String columnComment, boolean nullable, boolean primaryKey) {}
+    record CatalogColumn(
+            String tableName,
+            String tableComment,
+            String columnName,
+            String formattedType,
+            String typeName,
+            String columnComment,
+            boolean nullable,
+            boolean primaryKey) {}
 
     // 计算列返回 0/1，以便使用项目统一的 NumericBooleanTypeHandler。
     @Select("""

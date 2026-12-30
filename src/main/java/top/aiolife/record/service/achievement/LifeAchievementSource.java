@@ -56,7 +56,9 @@ public class LifeAchievementSource implements AchievementSource {
             total = Math.addExact(total, row.total());
             tally.observe(row.day(), total, "40", "41", "42");
             LocalDate monday = row.day().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-            if (monday.equals(previous)) continue;
+            if (monday.equals(previous)) {
+                continue;
+            }
             weeks = monday.minusWeeks(1).equals(previous) ? weeks + 1 : 1;
             tally.observe(row.day(), weeks, "43");
             previous = monday;
@@ -80,7 +82,9 @@ public class LifeAchievementSource implements AchievementSource {
         int total = 0;
         for (CompletedGoal row : rows) {
             tally.observe(row.day(), ++total, "48", "49");
-            if (row.allChildrenDone() != 1) continue;
+            if (row.allChildrenDone() != 1) {
+                continue;
+            }
             // 父子可能以任意顺序完成；有完成状态但日期缺失时，不虚构达成日。
             LocalDate day = null;
             if (row.day() != null && row.lastChildDay() != null) {
@@ -98,13 +102,19 @@ public class LifeAchievementSource implements AchievementSource {
         int reviews = 0;
         for (Event row : rows) {
             tally.observe(row.day(), ++total, "51", "52");
-            if (row.city() != null && !row.city().isBlank() && cities.add(row.city().strip())) {
+            if (row.city() != null
+                    && !row.city().isBlank()
+                    && cities.add(row.city().strip())) {
                 tally.observe(row.day(), cities.size(), "53");
             }
-            if (row.eventType() != null && !row.eventType().isBlank() && types.add(row.eventType().strip())) {
+            if (row.eventType() != null
+                    && !row.eventType().isBlank()
+                    && types.add(row.eventType().strip())) {
                 tally.observe(row.day(), types.size(), "54");
             }
-            if (row.reviewed() == 1) tally.observe(row.day(), ++reviews, "55");
+            if (row.reviewed() == 1) {
+                tally.observe(row.day(), ++reviews, "55");
+            }
         }
     }
 
@@ -113,7 +123,9 @@ public class LifeAchievementSource implements AchievementSource {
         tally.observe(null, 0, "57");
         Set<Integer> years = new HashSet<>();
         for (LocalDate day : days) {
-            if (years.add(day.getYear())) tally.observe(day, years.size(), "57");
+            if (years.add(day.getYear())) {
+                tally.observe(day, years.size(), "57");
+            }
         }
     }
 }

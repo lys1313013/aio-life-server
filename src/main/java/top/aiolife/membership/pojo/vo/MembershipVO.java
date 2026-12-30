@@ -1,9 +1,8 @@
 package top.aiolife.membership.pojo.vo;
 
-import lombok.Data;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import lombok.Data;
 
 /**
  * 会员视图对象

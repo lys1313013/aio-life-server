@@ -31,23 +31,32 @@ class ThirdPartyAccountVerificationClientTest {
     void setUp() {
         var builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        verifier = new ThirdPartyAccountVerificationClient(mock(DoubanAccountClient.class),
-                mock(DuolingoClient.class), mock(ICsdnService.class), mock(WereadClient.class),
-                new ShanbayOpenApiClient(builder.clone()), builder);
+        verifier = new ThirdPartyAccountVerificationClient(
+                mock(DoubanAccountClient.class),
+                mock(DuolingoClient.class),
+                mock(ICsdnService.class),
+                mock(WereadClient.class),
+                new ShanbayOpenApiClient(builder.clone()),
+                builder);
     }
 
     @Test
     void verifyGithub_可查询公开账号并校验凭证归属() {
         server.expect(requestTo("https://api.github.com/users/demo-user"))
                 .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
-                .andRespond(withSuccess("{\"login\":\"Demo-User\"}", MediaType.parseMediaType("application/vnd.github+json")));
+                .andRespond(withSuccess(
+                        "{\"login\":\"Demo-User\"}", MediaType.parseMediaType("application/vnd.github+json")));
         server.expect(requestTo("https://api.github.com/user"))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer ghp_fixture"))
                 .andRespond(withSuccess("{\"login\":\"another-user\"}", MediaType.APPLICATION_JSON));
 
         assertEquals("Demo-User", verifier.verify("github", "demo-user", null));
-        assertEquals("GitHub Token 所属账号与填写的用户名不一致", assertThrows(IllegalArgumentException.class,
-                () -> verifier.verify("github", "demo-user", "ghp_fixture")).getMessage());
+        assertEquals(
+                "GitHub Token 所属账号与填写的用户名不一致",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> verifier.verify("github", "demo-user", "ghp_fixture"))
+                        .getMessage());
         server.verify();
     }
 
@@ -55,8 +64,12 @@ class ThirdPartyAccountVerificationClientTest {
     void verifyGithub_失效凭证不返回上游正文() {
         server.expect(requestTo("https://api.github.com/user"))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED).body("ghp_fixture"));
-        assertEquals("GitHub Token 无效或已过期", assertThrows(IllegalArgumentException.class,
-                () -> verifier.verify("github", "demo-user", "ghp_fixture")).getMessage());
+        assertEquals(
+                "GitHub Token 无效或已过期",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> verifier.verify("github", "demo-user", "ghp_fixture"))
+                        .getMessage());
         server.verify();
     }
 
@@ -79,8 +92,10 @@ class ThirdPartyAccountVerificationClientTest {
 
         assertThrows(IllegalArgumentException.class, () -> verifier.verify("shanbay", "legacy-id", null));
         assertEquals("learner", verifier.verify("shanbay", "ignored", SHANBAY_KEY));
-        assertEquals("扇贝 API Key 无效或已过期", assertThrows(IllegalArgumentException.class,
-                () -> verifier.verify("shanbay", null, SHANBAY_KEY)).getMessage());
+        assertEquals(
+                "扇贝 API Key 无效或已过期",
+                assertThrows(IllegalArgumentException.class, () -> verifier.verify("shanbay", null, SHANBAY_KEY))
+                        .getMessage());
         server.verify();
     }
 

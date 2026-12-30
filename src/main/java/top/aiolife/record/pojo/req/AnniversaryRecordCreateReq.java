@@ -1,9 +1,9 @@
 package top.aiolife.record.pojo.req;
 
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.time.LocalDate;
 import lombok.Data;
 
@@ -15,7 +15,6 @@ public class AnniversaryRecordCreateReq {
     @Min(0)
     @Max(1)
     private Integer isPinned;
-
 
     private String title;
 

@@ -12,10 +12,14 @@ import lombok.Setter;
 public class DailyStatusBatchReq {
     @NotNull
     private LocalDate startDate;
+
     @NotNull
     private LocalDate endDate;
-    @NotBlank @Size(max = 100)
+
+    @NotBlank
+    @Size(max = 100)
     private String statusText;
+
     @Size(max = 64)
     private String stickerKey;
 }

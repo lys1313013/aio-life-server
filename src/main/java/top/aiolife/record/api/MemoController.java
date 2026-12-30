@@ -4,7 +4,14 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
@@ -35,8 +42,8 @@ public class MemoController {
 
     @Operation(summary = "分页查询备忘")
     @GetMapping("/query")
-    public ApiResponse<PageResp<MemoVO>> query(@CurrentUserId String userId,
-                                               @QueryParams CommonQuery<MemoQuery> requestQuery) {
+    public ApiResponse<PageResp<MemoVO>> query(
+            @CurrentUserId String userId, @QueryParams CommonQuery<MemoQuery> requestQuery) {
         MemoQuery condition = requestQuery.getCondition();
         PageResp<MemoEntity> page = memoService.pageForUser(
                 IdCodec.decode(userId),
@@ -49,14 +56,13 @@ public class MemoController {
     @Operation(summary = "查询备忘详情")
     @GetMapping("/{id}")
     public ApiResponse<MemoVO> detail(@CurrentUserId String userId, @PathVariable String id) {
-        return ApiResponse.success(RecordApiConvertor.INSTANCE.toMemoVO(
-                memoService.getOwned(IdCodec.decode(userId), IdCodec.decode(id))));
+        return ApiResponse.success(
+                RecordApiConvertor.INSTANCE.toMemoVO(memoService.getOwned(IdCodec.decode(userId), IdCodec.decode(id))));
     }
 
     @Operation(summary = "新增备忘")
     @PostMapping
-    public ApiResponse<Boolean> save(@CurrentUserId String userId,
-                                     @Valid @RequestBody MemoCreateReq entityReq) {
+    public ApiResponse<Boolean> save(@CurrentUserId String userId, @Valid @RequestBody MemoCreateReq entityReq) {
         MemoEntity entity = RecordApiConvertor.INSTANCE.fromMemoCreateReq(entityReq);
         memoService.createForUser(IdCodec.decode(userId), entity);
         return ApiResponse.success(true);
@@ -64,8 +70,8 @@ public class MemoController {
 
     @Operation(summary = "更新备忘")
     @PutMapping("/{id}")
-    public ApiResponse<Boolean> update(@CurrentUserId String userId, @PathVariable String id,
-                                       @Valid @RequestBody MemoUpdateReq entityReq) {
+    public ApiResponse<Boolean> update(
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody MemoUpdateReq entityReq) {
         memoService.updateForUser(IdCodec.decode(userId), IdCodec.decode(id), entityReq);
         return ApiResponse.success(true);
     }

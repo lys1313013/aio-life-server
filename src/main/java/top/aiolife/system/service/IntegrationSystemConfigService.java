@@ -1,22 +1,21 @@
 package top.aiolife.system.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
+import java.net.URI;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.record.notification.NotificationCryptoService;
 import top.aiolife.system.mapper.ISystemConfigMapper;
 import top.aiolife.system.pojo.entity.SystemConfigEntity;
 import top.aiolife.system.pojo.vo.SystemConfigVO;
-
-import java.net.URI;
-import java.time.format.DateTimeFormatter;
-import java.util.List;
 
 /** 第三方接口配置实时读取；密钥仅由服务端加密，所有管理读取均脱敏。 */
 @Service
@@ -60,30 +59,45 @@ public class IntegrationSystemConfigService {
     public SystemConfigVO save(String key, String input, long operatorId) {
         requireKey(key);
         ObjectNode submitted = read(input);
-        if (submitted.has("apiKeyCiphertext")) throw new IllegalArgumentException("不能直接提交接口密文");
+        if (submitted.has("apiKeyCiphertext")) {
+            throw new IllegalArgumentException("不能直接提交接口密文");
+        }
         boolean acquired = locks.tryRun("system-config:" + key + ":save", () -> {
             SystemConfigEntity row = load(key);
             ObjectNode previous = current(row);
             ObjectNode stored = previous.deepCopy();
             List<String> fields = List.of("baseUrl");
             for (String field : fields) {
-                if (submitted.has(field)) stored.set(field, submitted.get(field));
+                if (submitted.has(field)) {
+                    stored.set(field, submitted.get(field));
+                }
             }
             validate(stored);
-            String replacement = submitted.has("apiKey") ? text(submitted, "apiKey").trim() : "";
+            String replacement =
+                    submitted.has("apiKey") ? text(submitted, "apiKey").trim() : "";
             boolean clear = submitted.has("clearApiKey") && bool(submitted, "clearApiKey");
-            if (replacement.length() > 2048 || replacement.chars().anyMatch(Character::isWhitespace)
+            if (replacement.length() > 2048
+                    || replacement.chars().anyMatch(Character::isWhitespace)
                     || replacement.chars().anyMatch(Character::isISOControl)) {
                 throw new IllegalArgumentException("API Key 格式无效");
             }
-            if (clear && !replacement.isEmpty()) throw new IllegalArgumentException("清除密钥时不能同时填写新密钥");
-            if (MBTI_KEY.equals(key) && !stored.path("baseUrl").asString().equals(previous.path("baseUrl").asString())
-                    && replacement.isEmpty() && !clear && !secret(previous).isEmpty()) {
+            if (clear && !replacement.isEmpty()) {
+                throw new IllegalArgumentException("清除密钥时不能同时填写新密钥");
+            }
+            if (MBTI_KEY.equals(key)
+                    && !stored.path("baseUrl")
+                            .asString()
+                            .equals(previous.path("baseUrl").asString())
+                    && replacement.isEmpty()
+                    && !clear
+                    && !secret(previous).isEmpty()) {
                 throw new IllegalArgumentException("修改接口地址时请重新填写 API Key 或明确清除，避免将原密钥发送至新地址");
             }
             String apiKey = clear ? "" : replacement.isEmpty() ? secret(previous) : replacement;
             stored.remove(List.of("apiKey", "apiKeyCiphertext"));
-            if (!apiKey.isEmpty()) stored.put("apiKeyCiphertext", crypto.encrypt(apiKey));
+            if (!apiKey.isEmpty()) {
+                stored.put("apiKeyCiphertext", crypto.encrypt(apiKey));
+            }
             if (row == null) {
                 row = new SystemConfigEntity();
                 row.setConfigKey(key);
@@ -98,7 +112,9 @@ public class IntegrationSystemConfigService {
                 mapper.updateById(row);
             }
         });
-        if (!acquired) throw new IllegalStateException("配置正在保存，请稍后重试");
+        if (!acquired) {
+            throw new IllegalStateException("配置正在保存，请稍后重试");
+        }
         return getAdminConfig(key);
     }
 
@@ -106,7 +122,9 @@ public class IntegrationSystemConfigService {
         ObjectNode value;
         if (row != null) {
             value = read(row.getConfigValue());
-            if (value.has("apiKey")) throw new IllegalStateException("接口配置包含未加密密钥，请通过后台重新保存");
+            if (value.has("apiKey")) {
+                throw new IllegalStateException("接口配置包含未加密密钥，请通过后台重新保存");
+            }
         } else {
             var source = defaults.getMbti();
             value = json.createObjectNode().put("apiKey", source.getApiKey()).put("baseUrl", source.getBaseUrl());
@@ -119,9 +137,16 @@ public class IntegrationSystemConfigService {
         String url = text(value, "baseUrl").trim();
         try {
             URI uri = URI.create(url);
-            if (url.length() > 2048 || !"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                    || uri.getUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
-                    || uri.getPort() == 0 || uri.getPort() > 65535) throw new IllegalArgumentException();
+            if (url.length() > 2048
+                    || !"https".equalsIgnoreCase(uri.getScheme())
+                    || uri.getHost() == null
+                    || uri.getUserInfo() != null
+                    || uri.getRawQuery() != null
+                    || uri.getRawFragment() != null
+                    || uri.getPort() == 0
+                    || uri.getPort() > 65535) {
+                throw new IllegalArgumentException();
+            }
         } catch (IllegalArgumentException error) {
             throw new IllegalArgumentException("接口地址须为不含账号、查询参数或片段的 HTTPS 地址");
         }
@@ -130,16 +155,22 @@ public class IntegrationSystemConfigService {
 
     private String secret(ObjectNode value) {
         String ciphertext = value.path("apiKeyCiphertext").asString("");
-        return StringUtils.hasText(ciphertext) ? crypto.decrypt(ciphertext) : value.path("apiKey").asString("").trim();
+        return StringUtils.hasText(ciphertext)
+                ? crypto.decrypt(ciphertext)
+                : value.path("apiKey").asString("").trim();
     }
 
     private String text(ObjectNode value, String name) {
-        if (!value.path(name).isString()) throw new IllegalArgumentException(name + " 必须是字符串");
+        if (!value.path(name).isString()) {
+            throw new IllegalArgumentException(name + " 必须是字符串");
+        }
         return value.path(name).asString();
     }
 
     private boolean bool(ObjectNode value, String name) {
-        if (!value.path(name).isBoolean()) throw new IllegalArgumentException(name + " 必须是布尔值");
+        if (!value.path(name).isBoolean()) {
+            throw new IllegalArgumentException(name + " 必须是布尔值");
+        }
         return value.path(name).asBoolean();
     }
 
@@ -150,7 +181,9 @@ public class IntegrationSystemConfigService {
     private ObjectNode read(String input) {
         try {
             JsonNode value = json.readTree(input);
-            if (!(value instanceof ObjectNode object)) throw new IllegalArgumentException();
+            if (!(value instanceof ObjectNode object)) {
+                throw new IllegalArgumentException();
+            }
             return object;
         } catch (Exception error) {
             throw new IllegalArgumentException("接口配置必须是有效的 JSON 对象");
@@ -158,12 +191,17 @@ public class IntegrationSystemConfigService {
     }
 
     private String write(ObjectNode value) {
-        try { return json.writeValueAsString(value); }
-        catch (Exception error) { throw new IllegalStateException("接口配置保存失败"); }
+        try {
+            return json.writeValueAsString(value);
+        } catch (Exception error) {
+            throw new IllegalStateException("接口配置保存失败");
+        }
     }
 
     private void requireKey(String key) {
-        if (!KEYS.contains(key)) throw new IllegalArgumentException("不支持的接口配置项");
+        if (!KEYS.contains(key)) {
+            throw new IllegalArgumentException("不支持的接口配置项");
+        }
     }
 
     private String description() {

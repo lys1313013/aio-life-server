@@ -8,5 +8,4 @@ public record SchemaRelationCondition(
         @NotBlank @Pattern(regexp = "source|target") String side,
         @NotBlank @Size(max = 63) String column,
         @NotBlank @Pattern(regexp = "eq|isNull|isNotNull") String operator,
-        @Size(max = 300) String value
-) {}
+        @Size(max = 300) String value) {}

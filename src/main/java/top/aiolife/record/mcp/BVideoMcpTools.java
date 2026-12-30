@@ -2,12 +2,17 @@ package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import top.aiolife.core.mybatis.IlikeQuery;
-import top.aiolife.core.query.QueryOrder;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import top.aiolife.mcp.annotation.McpTool;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.util.StringUtils;
+import top.aiolife.core.mybatis.IlikeQuery;
+import top.aiolife.core.query.QueryOrder;
+import top.aiolife.mcp.annotation.McpTool;
 import top.aiolife.mcp.annotation.McpToolProvider;
 import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.mcp.req.BVideoQueryMcpReq;
@@ -17,12 +22,6 @@ import top.aiolife.record.mcp.vo.BVideoStatisticsMcpVO;
 import top.aiolife.record.pojo.entity.BVideoEntity;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.pojo.vo.StatusCount;
-
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * B站学习视频 MCP 工具（只读）
@@ -54,13 +53,9 @@ public class BVideoMcpTools {
         int size = req.getPageSize() == null ? 10 : Math.min(req.getPageSize(), 100);
         Page<BVideoEntity> page = bVideoMapper.selectPage(new Page<>(pageNo, size), queryWrapper);
 
-        List<BVideoMcpVO> records = page.getRecords().stream()
-                .map(this::toMcpVO)
-                .toList();
-        return BVideoPageMcpVO.builder()
-                .records(records)
-                .total(page.getTotal())
-                .build();
+        List<BVideoMcpVO> records =
+                page.getRecords().stream().map(this::toMcpVO).toList();
+        return BVideoPageMcpVO.builder().records(records).total(page.getTotal()).build();
     }
 
     @McpTool("B站学习统计：返回已学习/未学习/总时长、整体学习进度百分比及各状态数量，供 AI 了解整体学习投入")
@@ -73,11 +68,11 @@ public class BVideoMcpTools {
         int totalSeconds = totalTime == null ? 0 : totalTime;
 
         List<StatusCount> statusCounts = bVideoMapper.getStatusCount(userId);
-        Map<String, Integer> statusCountMap = statusCounts == null ? Map.of() : statusCounts.stream()
-                .collect(Collectors.toMap(
-                        sc -> statusLabel(sc.getStatus()),
-                        StatusCount::getCount,
-                        Integer::sum));
+        Map<String, Integer> statusCountMap = statusCounts == null
+                ? Map.of()
+                : statusCounts.stream()
+                        .collect(Collectors.toMap(
+                                sc -> statusLabel(sc.getStatus()), StatusCount::getCount, Integer::sum));
 
         BVideoStatisticsMcpVO vo = new BVideoStatisticsMcpVO();
         vo.setStudiedSeconds(studiedSeconds);

@@ -26,7 +26,9 @@ public class DuolingoAchievementSource implements ExternalAchievementSource {
     public Map<String, AchievementProgress> evaluate(long userId, LocalDate today) {
         var binding = accounts.getBindByUserIdAndPlatform(userId, platform());
         String key = AchievementAccount.key(binding);
-        if (key == null) return Map.of();
+        if (key == null) {
+            return Map.of();
+        }
         var streak = client.getStreak(binding.getPlatformUsername())
                 .orElseThrow(() -> new IllegalStateException("多邻国公开账号不可用"));
         if (streak.endDate() != null && streak.endDate().isAfter(today)) {
@@ -36,10 +38,13 @@ public class DuolingoAchievementSource implements ExternalAchievementSource {
             evidence.recordCounts(userId, platform(), key, Map.of(streak.endDate(), streak.days()));
         }
         var history = evidence.listCounts(userId, platform(), key).stream()
-                .filter(row -> !row.getActivityDate().isAfter(today)).toList();
+                .filter(row -> !row.getActivityDate().isAfter(today))
+                .toList();
         var result = new LinkedHashMap<String, AchievementProgress>();
         int best = streak.days();
-        for (var row : history) best = Math.max(best, row.getActivityCount());
+        for (var row : history) {
+            best = Math.max(best, row.getActivityCount());
+        }
         for (int i = 123; i <= 129; i++) {
             String code = Integer.toString(i);
             int target = AchievementCatalog.get(code).target();
@@ -47,7 +52,9 @@ public class DuolingoAchievementSource implements ExternalAchievementSource {
             for (var row : history) {
                 // 首次看到的快照已经超过门槛时，无法确定具体日期。
                 if (row.getActivityCount() >= target) {
-                    if (row.getActivityCount() == target) reachedOn = row.getActivityDate();
+                    if (row.getActivityCount() == target) {
+                        reachedOn = row.getActivityDate();
+                    }
                     break;
                 }
             }
@@ -57,8 +64,12 @@ public class DuolingoAchievementSource implements ExternalAchievementSource {
             for (int i = 130; i <= 136; i++) {
                 String code = Integer.toString(i);
                 int target = AchievementCatalog.get(code).target();
-                LocalDate reachedOn = history.size() >= target ? history.get(target - 1).getActivityDate() : null;
-                result.put(code, new AchievementProgress(history.size(), reachedOn, history.getFirst().getActivityDate()));
+                LocalDate reachedOn =
+                        history.size() >= target ? history.get(target - 1).getActivityDate() : null;
+                result.put(
+                        code,
+                        new AchievementProgress(
+                                history.size(), reachedOn, history.getFirst().getActivityDate()));
             }
         }
         return result;

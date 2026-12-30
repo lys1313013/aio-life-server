@@ -7,7 +7,11 @@ import tools.jackson.databind.node.ObjectNode;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.docs.api.DocumentationController;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OpenApiOperationExtractorTest {
     private final JsonMapper mapper = JsonConfig.apiMapper();
@@ -52,7 +56,9 @@ class OpenApiOperationExtractorTest {
         assertEquals(before, source);
         ((ObjectNode) result.at("/components/schemas/Pet")).put("description", "mutated");
         assertEquals(before, source);
-        assertFalse(OpenApiOperationExtractor.extract(source, "/pets/{id}", "get").at("/components/schemas/Pet").has("description"));
+        assertFalse(OpenApiOperationExtractor.extract(source, "/pets/{id}", "get")
+                .at("/components/schemas/Pet")
+                .has("description"));
     }
 
     @Test
@@ -77,12 +83,18 @@ class OpenApiOperationExtractorTest {
 
     @Test
     void 关闭Springdoc同时关闭渐进文档接口() {
-        new ApplicationContextRunner().withPropertyValues("springdoc.api-docs.enabled=false")
+        new ApplicationContextRunner()
+                .withPropertyValues("springdoc.api-docs.enabled=false")
                 .withUserConfiguration(DocumentationController.class, DocumentationService.class)
                 .run(context -> {
                     assertNull(context.getStartupFailure());
-                    assertEquals(0, context.getBeansOfType(DocumentationController.class).size());
-                    assertEquals(0, context.getBeansOfType(DocumentationService.class).size());
+                    assertEquals(
+                            0,
+                            context.getBeansOfType(DocumentationController.class)
+                                    .size());
+                    assertEquals(
+                            0,
+                            context.getBeansOfType(DocumentationService.class).size());
                 });
     }
 }

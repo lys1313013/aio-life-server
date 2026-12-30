@@ -1,28 +1,29 @@
 package top.aiolife.support;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 class CurrentSchemaTest {
     @Test
     void table_采集表包含完整来源定位且不重复已有列() throws IOException {
         for (String table : List.of("device", "wardrobe_item")) {
             String sql = CurrentSchema.table(table);
-            for (String column : List.of("source_platform", "source_order_id", "source_product_id",
-                    "source_item_id", "source_unit_index")) {
+            for (String column : List.of(
+                    "source_platform", "source_order_id", "source_product_id", "source_item_id", "source_unit_index")) {
                 long definitions = Pattern.compile("(?m)^\\s*\"" + column + "\"\\s")
-                        .matcher(sql).results().count();
+                        .matcher(sql)
+                        .results()
+                        .count();
                 assertEquals(1, definitions, table + "." + column);
             }
-            assertTrue(sql.toLowerCase(Locale.ROOT).contains(
-                    "\"source_item_id\" varchar(128)"));
+            assertTrue(sql.toLowerCase(Locale.ROOT).contains("\"source_item_id\" varchar(128)"));
             assertTrue(sql.toLowerCase(Locale.ROOT).contains("\"source_unit_index\" integer"));
             assertTrue(sql.indexOf("\"source_product_id\"") < sql.indexOf("\"source_item_id\""));
             assertTrue(sql.indexOf("\"source_item_id\"") < sql.indexOf("\"source_unit_index\""));
@@ -48,7 +49,8 @@ class CurrentSchemaTest {
 
         String dictionaryType = CurrentSchema.table("sys_dict_type");
         assertTrue(Pattern.compile("(?m)^  \"id\" BIGINT(?: CONSTRAINT \"[^\"]+\")? NOT NULL,")
-                .matcher(dictionaryType).find());
+                .matcher(dictionaryType)
+                .find());
         assertFalse(dictionaryType.contains("\"dict_id\""));
     }
 

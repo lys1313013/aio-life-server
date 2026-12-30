@@ -48,5 +48,6 @@ public interface IMailService {
      * @param bizType     业务类型
      * @param clientIp    客户端IP
      */
-    void sendHtmlEmail(String sendTo, String title, String htmlContent, String bizType, String clientIp) throws MessagingException;
+    void sendHtmlEmail(String sendTo, String title, String htmlContent, String bizType, String clientIp)
+            throws MessagingException;
 }

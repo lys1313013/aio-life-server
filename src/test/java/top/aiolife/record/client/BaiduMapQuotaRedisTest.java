@@ -1,6 +1,5 @@
 package top.aiolife.record.client;
 
-import tools.jackson.databind.json.JsonMapper;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -21,12 +20,24 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.record.pojo.vo.FootprintLocationVO;
 import top.aiolife.system.service.FootprintMapConfigService;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyDouble;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.matches;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** 仅连接显式提供的临时本机 Redis；所有 AK 都是随机测试值，不访问地图厂商。 */
 @EnabledIfSystemProperty(named = "aio.test.redis.port", matches = "[0-9]+")
@@ -34,19 +45,34 @@ class BaiduMapQuotaRedisTest {
     private static LettuceConnectionFactory connection;
     private static StringRedisTemplate redis;
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-22T15:59:00Z"), ZoneOffset.UTC);
-    private static final FootprintLocationVO LOCATION = new FootprintLocationVO("腾讯结果", "测试地址", "杭州",
-            120.1, 30.2, "GCJ02", null, true, "POI");
+    private static final FootprintLocationVO LOCATION =
+            new FootprintLocationVO("腾讯结果", "测试地址", "杭州", 120.1, 30.2, "GCJ02", null, true, "POI");
 
-    @BeforeAll static void connect() {
-        connection = new LettuceConnectionFactory("127.0.0.1", Integer.parseInt(System.getProperty("aio.test.redis.port")));
+    @BeforeAll
+    static void connect() {
+        connection =
+                new LettuceConnectionFactory("127.0.0.1", Integer.parseInt(System.getProperty("aio.test.redis.port")));
         connection.afterPropertiesSet();
         redis = new StringRedisTemplate(connection);
     }
-    @AfterAll static void close() { connection.destroy(); }
+
+    @AfterAll
+    static void close() {
+        connection.destroy();
+    }
 
     @ParameterizedTest
-    @CsvSource({"4,search", "301,search", "302,search", "4,geocode", "301,geocode", "302,geocode",
-            "4,reverse", "301,reverse", "302,reverse"})
+    @CsvSource({
+        "4,search",
+        "301,search",
+        "302,search",
+        "4,geocode",
+        "301,geocode",
+        "302,geocode",
+        "4,reverse",
+        "301,reverse",
+        "302,reverse"
+    })
     void testFallback_三类查询缓存耗尽跨实例跳过百度(int status, String operation) throws Exception {
         var h = harness(status);
         query(h.client(), operation);
@@ -70,7 +96,8 @@ class BaiduMapQuotaRedisTest {
         assertTrue(ttl > 0 && ttl <= (status == 301 ? 86400 : 60));
     }
 
-    @ParameterizedTest @CsvSource({"401,200", "402,200", "0,429"})
+    @ParameterizedTest
+    @CsvSource({"401,200", "402,200", "0,429"})
     void testConcurrency_短暂限流不缓存且下一次成功回百度(int status, int httpStatus) throws Exception {
         var h = harness(status);
         when(h.response.statusCode()).thenReturn(httpStatus);
@@ -81,10 +108,12 @@ class BaiduMapQuotaRedisTest {
         verify(h.http, times(2)).send(any(), any());
         verify(h.tencent, times(1)).search(anyString(), anyString());
         var ticket = h.ticket("/place/v2/search");
-        assertFalse(redis.hasKey(ticket.dailyKey())); assertFalse(redis.hasKey(ticket.permanentKey()));
+        assertFalse(redis.hasKey(ticket.dailyKey()));
+        assertFalse(redis.hasKey(ticket.permanentKey()));
     }
 
-    @Test void testExpiry_额度状态过期后重新尝试百度() throws Exception {
+    @Test
+    void testExpiry_额度状态过期后重新尝试百度() throws Exception {
         var h = harness(302);
         h.client().search(1, "测试", "全国");
         var marker = h.ticket("/place/v2/search").dailyKey();
@@ -96,7 +125,8 @@ class BaiduMapQuotaRedisTest {
         verify(h.tencent, times(1)).search(anyString(), anyString());
     }
 
-    @Test void testRotation_在途旧AK耗尽不得污染新AK或其他API() throws Exception {
+    @Test
+    void testRotation_在途旧AK耗尽不得污染新AK或其他API() throws Exception {
         var h = harness(302);
         var oldTicket = h.ticket("/place/v2/search");
         when(h.http.<String>send(any(HttpRequest.class), any())).thenAnswer(invocation -> {
@@ -112,7 +142,8 @@ class BaiduMapQuotaRedisTest {
         verify(h.http, times(2)).send(any(), any());
     }
 
-    @Test void testBackupFailure_腾讯失败仍记录百度额度且下次跳过百度() throws Exception {
+    @Test
+    void testBackupFailure_腾讯失败仍记录百度额度且下次跳过百度() throws Exception {
         var h = harness(302);
         when(h.tencent.search(anyString(), anyString())).thenThrow(new MapQuotaExceededException());
         assertThrows(MapQuotaExceededException.class, () -> h.client().search(1, "测试", "全国"));
@@ -120,7 +151,8 @@ class BaiduMapQuotaRedisTest {
         verify(h.http, times(1)).send(any(), any());
     }
 
-    @Test void testNoBackup_未配置腾讯也记录百度额度() throws Exception {
+    @Test
+    void testNoBackup_未配置腾讯也记录百度额度() throws Exception {
         var h = harness(302);
         when(h.tencent.available()).thenReturn(false);
         assertThrows(ResponseStatusException.class, () -> h.client().search(1, "测试", "全国"));
@@ -139,12 +171,23 @@ class BaiduMapQuotaRedisTest {
         assertEquals("GCJ02", result.coordinateSystem());
     }
 
-    private record Harness(String key, FootprintMapConfigService config, HttpClient http,
-                           HttpResponse<String> response, FootprintMapProvider tencent) {
+    private record Harness(
+            String key,
+            FootprintMapConfigService config,
+            HttpClient http,
+            HttpResponse<String> response,
+            FootprintMapProvider tencent) {
         FootprintMapClient client() {
-            return new FootprintMapClient(new BaiduFootprintMapProvider(config, JsonMapper.builderWithJackson2Defaults().build(), http,
-                    new BaiduMapQuotaStore(redis, CLOCK)), tencent, config);
+            return new FootprintMapClient(
+                    new BaiduFootprintMapProvider(
+                            config,
+                            JsonMapper.builderWithJackson2Defaults().build(),
+                            http,
+                            new BaiduMapQuotaStore(redis, CLOCK)),
+                    tencent,
+                    config);
         }
+
         BaiduMapQuotaStore.Ticket ticket(String path) {
             // 独立的空存储只计算相同状态标识；真实读写与断言仍使用 Redis。
             var emptyRedis = mock(StringRedisTemplate.class, RETURNS_DEEP_STUBS);
@@ -157,12 +200,14 @@ class BaiduMapQuotaRedisTest {
     private Harness harness(int status) throws Exception {
         var config = mock(FootprintMapConfigService.class);
         String key = "synthetic-" + UUID.randomUUID();
-        when(config.serviceKey()).thenReturn(key); when(config.searchEnabled()).thenReturn(true);
+        when(config.serviceKey()).thenReturn(key);
+        when(config.searchEnabled()).thenReturn(true);
         when(config.timeoutMs()).thenReturn(1000);
         var http = mock(HttpClient.class);
         HttpResponse<String> response = mock(HttpResponse.class);
         when(http.<String>send(any(HttpRequest.class), any())).thenReturn(response);
-        when(response.statusCode()).thenReturn(200); when(response.body()).thenReturn("{\"status\":" + status + "}");
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn("{\"status\":" + status + "}");
         var tencent = mock(FootprintMapProvider.class);
         when(tencent.available()).thenReturn(true);
         when(tencent.search(anyString(), anyString())).thenReturn(List.of(LOCATION));

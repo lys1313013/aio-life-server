@@ -11,12 +11,14 @@ public final class LoginAuditContext {
 
     public static void markResultReplayed() {
         var attributes = RequestContextHolder.getRequestAttributes();
-        if (attributes != null) attributes.setAttribute(RESULT_REPLAYED, true, RequestAttributes.SCOPE_REQUEST);
+        if (attributes != null) {
+            attributes.setAttribute(RESULT_REPLAYED, true, RequestAttributes.SCOPE_REQUEST);
+        }
     }
 
     public static boolean isResultReplayed() {
         var attributes = RequestContextHolder.getRequestAttributes();
-        return attributes != null && Boolean.TRUE.equals(
-                attributes.getAttribute(RESULT_REPLAYED, RequestAttributes.SCOPE_REQUEST));
+        return attributes != null
+                && Boolean.TRUE.equals(attributes.getAttribute(RESULT_REPLAYED, RequestAttributes.SCOPE_REQUEST));
     }
 }

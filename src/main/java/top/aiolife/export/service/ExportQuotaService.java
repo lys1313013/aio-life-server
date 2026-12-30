@@ -1,15 +1,12 @@
 package top.aiolife.export.service;
 
-import lombok.RequiredArgsConstructor;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-
-import top.aiolife.export.config.ExportProperties;
-import top.aiolife.export.mapper.ExportJobMapper;
-
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import top.aiolife.export.config.ExportProperties;
+import top.aiolife.export.mapper.ExportJobMapper;
 
 /** 额度以任务的月桶和结算标记为账本，退款不会删除任务或审计。 */
 @Service
@@ -43,9 +40,9 @@ public class ExportQuotaService {
     }
 
     public void requireRemaining(long userId, String month) {
-        if (forMonth(userId, month).remaining() <= 0)
-            throw new ExportException(
-                    HttpStatus.TOO_MANY_REQUESTS, "EXPORT_QUOTA_EXCEEDED", "本月导出次数已用完，每月最多5次");
+        if (forMonth(userId, month).remaining() <= 0) {
+            throw new ExportException(HttpStatus.TOO_MANY_REQUESTS, "EXPORT_QUOTA_EXCEEDED", "本月导出次数已用完，每月最多5次");
+        }
     }
 
     public record Quota(String month, int limit, int used, int remaining, String resetsAt) {}

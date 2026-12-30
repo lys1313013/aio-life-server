@@ -2,34 +2,8 @@ package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import top.aiolife.record.convertor.RecordApiConvertor;
-import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import org.springframework.stereotype.Service;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-import org.springframework.transaction.annotation.Transactional;
-import top.aiolife.core.mybatis.IlikeQuery;
-import top.aiolife.core.resq.PageResp;
-import top.aiolife.core.util.SysUtil;
-import top.aiolife.record.enums.DictTypeEnum;
-import top.aiolife.record.mapper.IExerciseRecordMapper;
-import top.aiolife.record.pojo.dto.ExerciseStatisticsDTO;
-import top.aiolife.record.pojo.dto.ExerciseTypeUsageDTO;
-import top.aiolife.record.pojo.entity.ExerciseRecordEntity;
-import top.aiolife.record.pojo.entity.UserDictDataEntity;
-import top.aiolife.record.pojo.query.ExerciseRecordQuery;
-import top.aiolife.record.pojo.query.ExerciseStatisticsQuery;
-import top.aiolife.record.pojo.vo.ExerciseDashboardDayVO;
-import top.aiolife.record.pojo.vo.ExerciseDashboardItemVO;
-import top.aiolife.record.pojo.vo.ExerciseDashboardSummaryVO;
-import top.aiolife.record.pojo.vo.ExerciseDashboardTrendPointVO;
-import top.aiolife.record.pojo.vo.ExerciseStatisticsPointVO;
-import top.aiolife.record.pojo.vo.ExerciseTypeVO;
-import top.aiolife.record.service.IExerciseRecordService;
-import top.aiolife.record.service.UserDictDataService;
-
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -42,6 +16,32 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import top.aiolife.core.mybatis.IlikeQuery;
+import top.aiolife.core.mybatis.QueryLimit;
+import top.aiolife.core.resq.PageResp;
+import top.aiolife.core.util.SysUtil;
+import top.aiolife.record.convertor.RecordApiConvertor;
+import top.aiolife.record.enums.DictTypeEnum;
+import top.aiolife.record.mapper.IExerciseRecordMapper;
+import top.aiolife.record.pojo.dto.ExerciseStatisticsDTO;
+import top.aiolife.record.pojo.dto.ExerciseTypeUsageDTO;
+import top.aiolife.record.pojo.entity.ExerciseRecordEntity;
+import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.pojo.query.ExerciseRecordQuery;
+import top.aiolife.record.pojo.query.ExerciseStatisticsQuery;
+import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
+import top.aiolife.record.pojo.vo.ExerciseDashboardDayVO;
+import top.aiolife.record.pojo.vo.ExerciseDashboardItemVO;
+import top.aiolife.record.pojo.vo.ExerciseDashboardSummaryVO;
+import top.aiolife.record.pojo.vo.ExerciseDashboardTrendPointVO;
+import top.aiolife.record.pojo.vo.ExerciseStatisticsPointVO;
+import top.aiolife.record.pojo.vo.ExerciseTypeVO;
+import top.aiolife.record.service.IExerciseRecordService;
+import top.aiolife.record.service.UserDictDataService;
 
 /**
  * 运动记录Service实现类
@@ -50,7 +50,8 @@ import java.util.stream.Collectors;
  * @date 2025-11-29 18:40
  */
 @Service
-public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper, ExerciseRecordEntity> implements IExerciseRecordService {
+public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper, ExerciseRecordEntity>
+        implements IExerciseRecordService {
 
     private static final ZoneId EXERCISE_ZONE = ZoneId.of("Asia/Shanghai");
     private final UserDictDataService userDictDataService;
@@ -77,7 +78,9 @@ public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper
     public int getConsecutiveExerciseDays(Long userId) {
         LocalDate today = LocalDate.now(EXERCISE_ZONE);
         List<LocalDate> dates = baseMapper.selectExerciseDaysThrough(userId, today);
-        if (dates.isEmpty()) return 0;
+        if (dates.isEmpty()) {
+            return 0;
+        }
         LocalDate lastDate = dates.get(0);
 
         // 如果最后一次运动不是今天也不是昨天，则连续天数为0
@@ -112,7 +115,8 @@ public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper
         Map<LocalDate, Map<Long, Integer>> groupedByDate = new LinkedHashMap<>();
         if (!dates.isEmpty()) {
             for (ExerciseStatisticsDTO record : baseMapper.selectDashboardTotals(userId, dates)) {
-                groupedByDate.computeIfAbsent(record.getExerciseDate(), k -> new LinkedHashMap<>())
+                groupedByDate
+                        .computeIfAbsent(record.getExerciseDate(), k -> new LinkedHashMap<>())
                         .put(record.getExerciseTypeId(), record.getExerciseCount());
             }
         }
@@ -125,8 +129,8 @@ public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper
         Map<Long, UserDictDataEntity> dictMap = lookupDictMap(userId, typeIds);
 
         // 构建同类型运动日历史，用于增减对比和最近五次趋势
-        Map<Long, NavigableMap<LocalDate, Integer>> prevHistoryByType = buildPrevHistory(
-                userId, typeIds, dates, groupedByDate);
+        Map<Long, NavigableMap<LocalDate, Integer>> prevHistoryByType =
+                buildPrevHistory(userId, typeIds, dates, groupedByDate);
 
         ExerciseDashboardSummaryVO result = new ExerciseDashboardSummaryVO();
         List<ExerciseDashboardDayVO> dayList = new ArrayList<>(dates.size());
@@ -151,14 +155,17 @@ public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper
                 }
                 attachPrevDelta(item, date, count, prevHistoryByType.get(typeId));
                 List<ExerciseDashboardTrendPointVO> trend = new ArrayList<>(5);
-                prevHistoryByType.get(typeId).tailMap(date, true).entrySet().stream().limit(5)
-                        .forEach(point -> trend.add(new ExerciseDashboardTrendPointVO(point.getKey(), point.getValue())));
+                prevHistoryByType.get(typeId).tailMap(date, true).entrySet().stream()
+                        .limit(5)
+                        .forEach(point ->
+                                trend.add(new ExerciseDashboardTrendPointVO(point.getKey(), point.getValue())));
                 Collections.reverse(trend);
                 item.setTrend(trend);
                 items.add(item);
             }
             // 子项按 count 降序展示
-            items.sort(Comparator.comparingInt(ExerciseDashboardItemVO::getCount).reversed());
+            items.sort(
+                    Comparator.comparingInt(ExerciseDashboardItemVO::getCount).reversed());
             dayVO.setItems(items);
             dayVO.setTotalCount(items.size() == 1 ? items.getFirst().getCount() : null);
             dayList.add(dayVO);
@@ -176,41 +183,58 @@ public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper
     @Override
     public List<ExerciseTypeVO> listTypes(long userId) {
         var types = allTypes(userId);
-        var roots = types.stream().filter(row -> row.getParentId() == null && !Integer.valueOf(0).equals(row.getIsEnabled()))
-                .map(UserDictDataEntity::getId).collect(Collectors.toSet());
+        var roots = types.stream()
+                .filter(row -> row.getParentId() == null && !Integer.valueOf(0).equals(row.getIsEnabled()))
+                .map(UserDictDataEntity::getId)
+                .collect(Collectors.toSet());
         var usage = baseMapper.selectTypeUsage(userId).stream()
                 .collect(Collectors.toMap(ExerciseTypeUsageDTO::getExerciseTypeId, item -> item));
-        return types.stream().map(row -> {
-            boolean enabled = !Integer.valueOf(0).equals(row.getIsEnabled())
-                    && (row.getParentId() == null || roots.contains(row.getParentId()));
-            var rank = usage.get(row.getId());
-            return new ExerciseTypeVO(row.getId(), row.getParentId(), row.getDictLabel(), row.getIcon(),
-                    row.getColor(), enabled ? 1 : 0, row.getExtraData(),
-                    rank == null ? null : rank.getRecentRank(), rank == null ? null : rank.getFrequentRank());
-        }).toList();
+        return types.stream()
+                .map(row -> {
+                    boolean enabled = !Integer.valueOf(0).equals(row.getIsEnabled())
+                            && (row.getParentId() == null || roots.contains(row.getParentId()));
+                    var rank = usage.get(row.getId());
+                    return new ExerciseTypeVO(
+                            row.getId(),
+                            row.getParentId(),
+                            row.getDictLabel(),
+                            row.getIcon(),
+                            row.getColor(),
+                            enabled ? 1 : 0,
+                            row.getExtraData(),
+                            rank == null ? null : rank.getRecentRank(),
+                            rank == null ? null : rank.getFrequentRank());
+                })
+                .toList();
     }
 
     /** 一级筛选包含其下的启用及停用项目，具体项目仍按原 ID 精确查询。 */
     private List<Long> filterTypeIds(long userId, Long typeId) {
-        if (typeId == null) return null;
-        List<Long> children = allTypes(userId).stream().filter(row -> typeId.equals(row.getParentId()))
-                .map(UserDictDataEntity::getId).toList();
+        if (typeId == null) {
+            return null;
+        }
+        List<Long> children = allTypes(userId).stream()
+                .filter(row -> typeId.equals(row.getParentId()))
+                .map(UserDictDataEntity::getId)
+                .toList();
         return children.isEmpty() ? List.of(typeId) : children;
     }
 
     @Override
-    public PageResp<ExerciseRecordEntity> pageForUser(long userId, ExerciseRecordQuery filters,
-                                                      int page, int pageSize) {
+    public PageResp<ExerciseRecordEntity> pageForUser(
+            long userId, ExerciseRecordQuery filters, int page, int pageSize) {
         LambdaQueryWrapper<ExerciseRecordEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ExerciseRecordEntity::getUserId, userId);
         if (filters != null) {
             if (filters.getExerciseTypeId() != null) {
                 wrapper.in(ExerciseRecordEntity::getExerciseTypeId, filterTypeIds(userId, filters.getExerciseTypeId()));
             }
-            wrapper.ge(filters.getStartDate() != null, ExerciseRecordEntity::getExerciseDate,
-                    filters.getStartDate());
+            wrapper.ge(filters.getStartDate() != null, ExerciseRecordEntity::getExerciseDate, filters.getStartDate());
             wrapper.le(filters.getEndDate() != null, ExerciseRecordEntity::getExerciseDate, filters.getEndDate());
-            IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(filters.getDescription()), filters.getDescription(),
+            IlikeQuery.anyOf(
+                    wrapper,
+                    SysUtil.isNotEmpty(filters.getDescription()),
+                    filters.getDescription(),
                     ExerciseRecordEntity::getDescription);
         }
         wrapper.orderByDesc(ExerciseRecordEntity::getExerciseDate, ExerciseRecordEntity::getId);
@@ -237,8 +261,10 @@ public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper
         var entity = RecordApiConvertor.INSTANCE.fromExerciseRecordUpdateReq(request);
         entity.fillUpdateCommonField(userId);
         var wrapper = new LambdaUpdateWrapper<ExerciseRecordEntity>();
-        wrapper.set(request.hasField("description") && request.getDescription() == null,
-                ExerciseRecordEntity::getDescription, null);
+        wrapper.set(
+                request.hasField("description") && request.getDescription() == null,
+                ExerciseRecordEntity::getDescription,
+                null);
         wrapper.eq(ExerciseRecordEntity::getId, id);
         wrapper.eq(ExerciseRecordEntity::getUserId, userId);
         if (baseMapper.update(entity, wrapper) != 1) {
@@ -278,14 +304,16 @@ public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper
 
     @Override
     public List<ExerciseStatisticsDTO> lightStatistics(long userId, ExerciseStatisticsQuery filters) {
-        return baseMapper.selectList(statisticsWrapper(userId, filters)).stream().map(entity -> {
-            ExerciseStatisticsDTO dto = new ExerciseStatisticsDTO();
-            dto.setExerciseTypeId(entity.getExerciseTypeId());
-            dto.setExerciseDate(entity.getExerciseDate());
-            dto.setExerciseCount(entity.getExerciseCount());
-            dto.setDescription(entity.getDescription());
-            return dto;
-        }).collect(Collectors.toList());
+        return baseMapper.selectList(statisticsWrapper(userId, filters)).stream()
+                .map(entity -> {
+                    ExerciseStatisticsDTO dto = new ExerciseStatisticsDTO();
+                    dto.setExerciseTypeId(entity.getExerciseTypeId());
+                    dto.setExerciseDate(entity.getExerciseDate());
+                    dto.setExerciseCount(entity.getExerciseCount());
+                    dto.setDescription(entity.getDescription());
+                    return dto;
+                })
+                .collect(Collectors.toList());
     }
 
     /** 统计明细与轻量明细共用筛选：无筛选时取最近一年，最多返回 1000 条。 */
@@ -296,7 +324,10 @@ public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper
             if (filters.getExerciseTypeId() != null) {
                 wrapper.in(ExerciseRecordEntity::getExerciseTypeId, filterTypeIds(userId, filters.getExerciseTypeId()));
             }
-            IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(filters.getDescription()), filters.getDescription(),
+            IlikeQuery.anyOf(
+                    wrapper,
+                    SysUtil.isNotEmpty(filters.getDescription()),
+                    filters.getDescription(),
                     ExerciseRecordEntity::getDescription);
             if (SysUtil.isNotEmpty(filters.getStartDate())) {
                 wrapper.ge(ExerciseRecordEntity::getExerciseDate, LocalDate.parse(filters.getStartDate()));
@@ -308,8 +339,7 @@ public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper
             wrapper.ge(ExerciseRecordEntity::getExerciseDate, LocalDate.now().minusYears(1));
         }
         wrapper.orderByDesc(ExerciseRecordEntity::getExerciseDate, ExerciseRecordEntity::getId);
-        wrapper.last("LIMIT 1000");
-        return wrapper;
+        return QueryLimit.rows(wrapper, 1000);
     }
 
     /**
@@ -354,10 +384,7 @@ public class ExerciseRecordServiceImpl extends ServiceImpl<IExerciseRecordMapper
      * 填写上一次运动的次数、差值和差值百分比
      */
     private void attachPrevDelta(
-            ExerciseDashboardItemVO item,
-            LocalDate date,
-            int count,
-            NavigableMap<LocalDate, Integer> history) {
+            ExerciseDashboardItemVO item, LocalDate date, int count, NavigableMap<LocalDate, Integer> history) {
         if (history == null) {
             return;
         }

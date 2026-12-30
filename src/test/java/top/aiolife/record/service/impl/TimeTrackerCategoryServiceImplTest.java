@@ -1,10 +1,11 @@
 package top.aiolife.record.service.impl;
 
-import static top.aiolife.support.MockMatchers.anyWrapper;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import java.util.List;
+import java.util.function.Supplier;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -18,9 +19,6 @@ import top.aiolife.record.pojo.req.TimeTrackerCategoryAdminUpdateReq;
 import top.aiolife.record.pojo.req.TimeTrackerCategoryUpdateReq;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 
-import java.util.List;
-import java.util.function.Supplier;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -28,17 +26,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static top.aiolife.support.MockMatchers.anyWrapper;
 
 class TimeTrackerCategoryServiceImplTest {
 
     private TimeTrackerCategoryServiceImpl newService() {
         var cache = mock(TimeTrackerCategoryCache.class);
-        when(cache.list(any(), any())).thenAnswer(invocation ->
-                invocation.<Supplier<List<TimeTrackerCategoryEntity>>>getArgument(1).get());
+        when(cache.list(any(), any()))
+                .thenAnswer(invocation -> invocation
+                        .<Supplier<List<TimeTrackerCategoryEntity>>>getArgument(1)
+                        .get());
         var service = new TimeTrackerCategoryServiceImpl(cache);
         ReflectionTestUtils.setField(service, "baseMapper", mock(ITimeTrackerCategoryMapper.class));
         return service;
@@ -46,8 +47,8 @@ class TimeTrackerCategoryServiceImplTest {
 
     @BeforeAll
     static void initTableInfo() {
-        MapperBuilderAssistant builderAssistant = new MapperBuilderAssistant(
-                new MybatisConfiguration(), "TimeTrackerCategoryServiceImplTest");
+        MapperBuilderAssistant builderAssistant =
+                new MapperBuilderAssistant(new MybatisConfiguration(), "TimeTrackerCategoryServiceImplTest");
         TableInfoHelper.initTableInfo(builderAssistant, TimeTrackerCategoryEntity.class);
     }
 

@@ -47,11 +47,31 @@ public class CbtiPersonalitySaveReq extends UpdateFields {
     @JsonSetter(nulls = Nulls.FAIL)
     private Boolean isSpecial;
 
-    public void setMotto(String value) { this.motto = provided("motto", value); }
-    public void setColor(String value) { this.color = provided("color", value); }
-    public void setDescription(String value) { this.description = provided("description", value); }
-    public void setStrengths(List<String> value) { this.strengths = provided("strengths", value); }
-    public void setWeaknesses(List<String> value) { this.weaknesses = provided("weaknesses", value); }
-    public void setTechStack(String value) { this.techStack = provided("techStack", value); }
-    public void setSpirit(String value) { this.spirit = provided("spirit", value); }
+    public void setMotto(String value) {
+        this.motto = provided("motto", value);
+    }
+
+    public void setColor(String value) {
+        this.color = provided("color", value);
+    }
+
+    public void setDescription(String value) {
+        this.description = provided("description", value);
+    }
+
+    public void setStrengths(List<String> value) {
+        this.strengths = provided("strengths", value);
+    }
+
+    public void setWeaknesses(List<String> value) {
+        this.weaknesses = provided("weaknesses", value);
+    }
+
+    public void setTechStack(String value) {
+        this.techStack = provided("techStack", value);
+    }
+
+    public void setSpirit(String value) {
+        this.spirit = provided("spirit", value);
+    }
 }

@@ -17,16 +17,27 @@ import top.aiolife.record.client.ThirdPartyAccountVerificationClient;
 import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
 import top.aiolife.record.notification.NotificationCryptoService;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
-import top.aiolife.record.pojo.req.UserThirdPartyAccountVerifyReq;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountUpdateReq;
+import top.aiolife.record.pojo.req.UserThirdPartyAccountVerifyReq;
 import top.aiolife.record.service.IWereadService;
 import top.aiolife.record.service.impl.UserThirdPartyAccountServiceImpl;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class WereadUserThirdPartyAccountTest {
 
@@ -57,8 +68,8 @@ class WereadUserThirdPartyAccountTest {
 
     @Test
     void list_仅返回绑定信息且不解密平台凭证() throws Exception {
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""),
-                UserThirdPartyAccountEntity.class);
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""), UserThirdPartyAccountEntity.class);
         var wereadBinding = binding();
         wereadBinding.setAccessTokenCiphertext("unreadable-fixture-ciphertext");
         var githubBinding = binding();
@@ -70,11 +81,13 @@ class WereadUserThirdPartyAccountTest {
         when(mapper.selectList(any())).thenReturn(List.of(githubBinding, wereadBinding));
 
         var mvc = MockMvcBuilders.standaloneSetup(new UserThirdPartyAccountController(service))
-                .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver()).build();
+                .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
+                .build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsString).thenReturn("42");
             mvc.perform(get("/userbinds/list"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(0))
                     .andExpect(jsonPath("$.data[0].platformUsername").value("fixture-user"))
                     .andExpect(jsonPath("$.data[1].platform").value("weread"))
                     .andExpect(jsonPath("$.data[*].accessToken").doesNotExist())
@@ -84,7 +97,7 @@ class WereadUserThirdPartyAccountTest {
 
     @Test
     void request_绑定请求日志不含Key() {
-        assertFalse(JSON.toJSONString(new Object[]{binding()}).contains("wrk-test"));
+        assertFalse(JSON.toJSONString(new Object[] {binding()}).contains("wrk-test"));
         assertFalse(binding().toString().contains("wrk-test"));
     }
 
@@ -154,7 +167,9 @@ class WereadUserThirdPartyAccountTest {
         when(mapper.selectById(11L)).thenReturn(binding());
         var request = binding();
         request.setPlatform("github");
-        assertThrows(IllegalArgumentException.class, () -> service.updateForUser(42L, request, new UserThirdPartyAccountUpdateReq()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.updateForUser(42L, request, new UserThirdPartyAccountUpdateReq()));
         verifyNoInteractions(weread);
         verify(mapper, never()).updateById(any(UserThirdPartyAccountEntity.class));
     }

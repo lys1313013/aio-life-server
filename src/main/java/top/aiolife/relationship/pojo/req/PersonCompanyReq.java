@@ -5,15 +5,19 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 
 /** 人物的一段公司经历。 */
 public record PersonCompanyReq(
         @NotBlank(message = "请输入公司名称") String name,
-        @Pattern(regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}", message = "开始日期格式应为 yyyy-MM-dd") String startDate,
-        @Pattern(regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}", message = "结束日期格式应为 yyyy-MM-dd") String endDate,
+
+        @Pattern(regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}", message = "开始日期格式应为 yyyy-MM-dd")
+        String startDate,
+
+        @Pattern(regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}", message = "结束日期格式应为 yyyy-MM-dd")
+        String endDate,
+
         @NotNull(message = "请选择是否至今") Boolean ongoing) {
 
     @AssertTrue(message = "至今的公司经历不能填写结束日期")

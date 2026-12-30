@@ -2,12 +2,20 @@ package top.aiolife.wardrobe.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import top.aiolife.core.query.QueryOrder;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import top.aiolife.core.query.QueryOrder;
 import top.aiolife.wardrobe.convertor.WardrobeApiConvertor;
 import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
 import top.aiolife.wardrobe.mapper.WardrobeItemMapper;
@@ -19,22 +27,14 @@ import top.aiolife.wardrobe.pojo.vo.WardrobePresetVO;
 import top.aiolife.wardrobe.service.IWardrobeCategoryService;
 import top.aiolife.wardrobe.service.WardrobeCategoryCache;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
-
 /**
  * 衣柜分类 Service 实现
  */
 @Slf4j
 @Service
 @AllArgsConstructor
-public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMapper, WardrobeCategoryEntity> implements IWardrobeCategoryService {
+public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMapper, WardrobeCategoryEntity>
+        implements IWardrobeCategoryService {
 
     private final WardrobeItemMapper itemMapper;
     private final WardrobeCategoryCache categoryCache;
@@ -65,7 +65,9 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
         if (!userId.equals(existing.getUserId())) {
             throw new IllegalArgumentException("无权修改此分类");
         }
-        if (req.hasField("parentId")) validateParent(req.getId(), req.getParentId(), userId);
+        if (req.hasField("parentId")) {
+            validateParent(req.getId(), req.getParentId(), userId);
+        }
         applyChanges(existing, req);
         updateCategoryRow(existing, userId);
         categoryCache.evictUserAfterCommit(userId);
@@ -94,9 +96,11 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
     @Override
     public List<WardrobePresetVO> listPresets() {
         return list(new LambdaQueryWrapper<WardrobeCategoryEntity>()
-                .isNull(WardrobeCategoryEntity::getUserId)
-                .orderByAsc(WardrobeCategoryEntity::getSortOrder, WardrobeCategoryEntity::getId))
-                .stream().map(WardrobeApiConvertor.INSTANCE::toPreset).toList();
+                        .isNull(WardrobeCategoryEntity::getUserId)
+                        .orderByAsc(WardrobeCategoryEntity::getSortOrder, WardrobeCategoryEntity::getId))
+                .stream()
+                .map(WardrobeApiConvertor.INSTANCE::toPreset)
+                .toList();
     }
 
     @Override
@@ -104,16 +108,21 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
     public WardrobePresetVO savePreset(Long operatorId, Long id, CategoryReq req) {
         lockHierarchy();
         var entity = id == null ? reqToEntity(req) : requirePreset(id);
-        if (id != null) applyChanges(entity, req);
+        if (id != null) {
+            applyChanges(entity, req);
+        }
         Long parentId = entity.getParentId();
-        if (id == null || req.hasField("parentId")) validateParent(id, parentId, null);
+        if (id == null || req.hasField("parentId")) {
+            validateParent(id, parentId, null);
+        }
         String name = req.getName().strip();
         if (count(new LambdaQueryWrapper<WardrobeCategoryEntity>()
-                .isNull(WardrobeCategoryEntity::getUserId)
-                .eq(WardrobeCategoryEntity::getName, name)
-                .isNull(parentId == null, WardrobeCategoryEntity::getParentId)
-                .eq(parentId != null, WardrobeCategoryEntity::getParentId, parentId)
-                .ne(id != null, WardrobeCategoryEntity::getId, id)) > 0) {
+                        .isNull(WardrobeCategoryEntity::getUserId)
+                        .eq(WardrobeCategoryEntity::getName, name)
+                        .isNull(parentId == null, WardrobeCategoryEntity::getParentId)
+                        .eq(parentId != null, WardrobeCategoryEntity::getParentId, parentId)
+                        .ne(id != null, WardrobeCategoryEntity::getId, id))
+                > 0) {
             throw new IllegalArgumentException("同级公共分类名称已存在");
         }
         entity.setName(name);
@@ -136,10 +145,12 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
         ensureNoItems(id);
         WardrobeCategoryEntity audit = new WardrobeCategoryEntity();
         audit.fillUpdateCommonField(operatorId);
-        update(audit, new LambdaUpdateWrapper<WardrobeCategoryEntity>()
-                .eq(WardrobeCategoryEntity::getId, id)
-                .isNull(WardrobeCategoryEntity::getUserId)
-                .set(WardrobeCategoryEntity::getIsDeleted, 1));
+        update(
+                audit,
+                new LambdaUpdateWrapper<WardrobeCategoryEntity>()
+                        .eq(WardrobeCategoryEntity::getId, id)
+                        .isNull(WardrobeCategoryEntity::getUserId)
+                        .set(WardrobeCategoryEntity::getIsDeleted, 1));
         categoryCache.evictAllAfterCommit();
     }
 
@@ -162,8 +173,7 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
         var allowed = userId == null
                 ? new LambdaQueryWrapper<WardrobeCategoryEntity>().isNull(WardrobeCategoryEntity::getUserId)
                 : visibleCategories(userId);
-        List<WardrobeCategoryEntity> parents = this.list(allowed
-                .eq(WardrobeCategoryEntity::getId, parentId));
+        List<WardrobeCategoryEntity> parents = this.list(allowed.eq(WardrobeCategoryEntity::getId, parentId));
         if (parents.isEmpty()) {
             throw new IllegalArgumentException("上级分类不存在或无权使用");
         }
@@ -171,22 +181,25 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
         if (parent.getParentId() != null) {
             throw new IllegalArgumentException("分类最多支持两级，请选择一级分类作为上级");
         }
-        if (id != null && this.count(new LambdaQueryWrapper<WardrobeCategoryEntity>()
-                .eq(WardrobeCategoryEntity::getParentId, id)) > 0) {
+        if (id != null
+                && this.count(new LambdaQueryWrapper<WardrobeCategoryEntity>()
+                                .eq(WardrobeCategoryEntity::getParentId, id))
+                        > 0) {
             throw new IllegalArgumentException("该分类已有子分类，不能移动到其他分类下");
         }
     }
 
     private void ensureNoChildren(Long id) {
-        if (this.count(new LambdaQueryWrapper<WardrobeCategoryEntity>()
-                .eq(WardrobeCategoryEntity::getParentId, id)) > 0) {
+        if (this.count(new LambdaQueryWrapper<WardrobeCategoryEntity>().eq(WardrobeCategoryEntity::getParentId, id))
+                > 0) {
             throw new IllegalArgumentException("请先移动或删除子分类");
         }
     }
 
     private void ensureNoItems(Long id) {
-        if (itemMapper.selectCount(new LambdaQueryWrapper<WardrobeItemEntity>()
-                .eq(WardrobeItemEntity::getCategoryId, id)) > 0) {
+        if (itemMapper.selectCount(
+                        new LambdaQueryWrapper<WardrobeItemEntity>().eq(WardrobeItemEntity::getCategoryId, id))
+                > 0) {
             throw new IllegalArgumentException("该分类仍有关联衣物，请先转移衣物");
         }
     }
@@ -197,8 +210,8 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
 
     private LambdaQueryWrapper<WardrobeCategoryEntity> visibleCategories(Long userId) {
         return new LambdaQueryWrapper<WardrobeCategoryEntity>()
-                .and(w -> w.isNull(WardrobeCategoryEntity::getUserId)
-                        .or().eq(WardrobeCategoryEntity::getUserId, userId));
+                .and(w ->
+                        w.isNull(WardrobeCategoryEntity::getUserId).or().eq(WardrobeCategoryEntity::getUserId, userId));
     }
 
     @Override
@@ -224,21 +237,30 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
     private void applyChanges(WardrobeCategoryEntity entity, CategoryReq req) {
         entity.setName(req.getName());
         if (req.hasField("icon")) {
-            entity.setIcon(req.getIcon() == null || req.getIcon().isBlank() ? null : req.getIcon().strip());
+            entity.setIcon(
+                    req.getIcon() == null || req.getIcon().isBlank()
+                            ? null
+                            : req.getIcon().strip());
         }
-        if (req.hasField("parentId")) entity.setParentId(req.getParentId());
-        if (req.getSortOrder() != null) entity.setSortOrder(req.getSortOrder());
+        if (req.hasField("parentId")) {
+            entity.setParentId(req.getParentId());
+        }
+        if (req.getSortOrder() != null) {
+            entity.setSortOrder(req.getSortOrder());
+        }
     }
 
     /** 层级锁内读取后合并，显式清空和普通修改使用同一条更新。 */
     private void updateCategoryRow(WardrobeCategoryEntity entity, Long operatorId) {
         entity.fillUpdateCommonField(operatorId);
-        update(entity, new LambdaUpdateWrapper<WardrobeCategoryEntity>()
-                .eq(WardrobeCategoryEntity::getId, entity.getId())
-                .isNull(entity.getUserId() == null, WardrobeCategoryEntity::getUserId)
-                .eq(entity.getUserId() != null, WardrobeCategoryEntity::getUserId, operatorId)
-                .set(entity.getParentId() == null, WardrobeCategoryEntity::getParentId, null)
-                .set(entity.getIcon() == null, WardrobeCategoryEntity::getIcon, null));
+        update(
+                entity,
+                new LambdaUpdateWrapper<WardrobeCategoryEntity>()
+                        .eq(WardrobeCategoryEntity::getId, entity.getId())
+                        .isNull(entity.getUserId() == null, WardrobeCategoryEntity::getUserId)
+                        .eq(entity.getUserId() != null, WardrobeCategoryEntity::getUserId, operatorId)
+                        .set(entity.getParentId() == null, WardrobeCategoryEntity::getParentId, null)
+                        .set(entity.getIcon() == null, WardrobeCategoryEntity::getIcon, null));
     }
 
     private List<CategoryVO> buildTree(List<WardrobeCategoryEntity> list) {
@@ -273,9 +295,8 @@ public class WardrobeCategoryServiceImpl extends ServiceImpl<WardrobeCategoryMap
         return result;
     }
 
-    private CategoryVO toTree(WardrobeCategoryEntity entity,
-                              Map<Long, List<WardrobeCategoryEntity>> childrenMap,
-                              Set<Long> visited) {
+    private CategoryVO toTree(
+            WardrobeCategoryEntity entity, Map<Long, List<WardrobeCategoryEntity>> childrenMap, Set<Long> visited) {
         CategoryVO vo = toVO(entity);
         if (!visited.add(entity.getId())) {
             return vo;

@@ -16,7 +16,14 @@ import top.aiolife.core.id.AttachmentKey;
 @Setter
 public class BankCardUpdateReq extends BankCardFields {
     @JsonSetter(nulls = Nulls.FAIL)
-    @Min(0) private Integer sortOrder;
-    @NotNull @Size(max = 20) private List<@NotNull Long> tagIds;
-    @NotNull @Size(max = 1) private List<@NotNull @Pattern(regexp = AttachmentKey.PATTERN) String> coverFileIds;
+    @Min(0)
+    private Integer sortOrder;
+
+    @NotNull
+    @Size(max = 20)
+    private List<@NotNull Long> tagIds;
+
+    @NotNull
+    @Size(max = 1)
+    private List<@NotNull @Pattern(regexp = AttachmentKey.PATTERN) String> coverFileIds;
 }

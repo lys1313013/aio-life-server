@@ -1,5 +1,14 @@
 package top.aiolife.record.notification;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.Provider;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Base64;
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 import org.bouncycastle.crypto.digests.SM3Digest;
 import org.bouncycastle.crypto.generators.HKDFBytesGenerator;
 import org.bouncycastle.crypto.params.HKDFParameters;
@@ -7,16 +16,6 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-
-import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.Provider;
-import java.security.SecureRandom;
-import java.util.Arrays;
-import java.util.Base64;
 
 /** 服务端第三方凭据统一使用 SM4-GCM，主密钥由同一环境变量派生。 */
 @Component
@@ -31,8 +30,7 @@ public class NotificationCryptoService {
 
     private final String encryptionKey;
 
-    public NotificationCryptoService(
-            @Value("${AIO_LIFE_NOTIFICATION_ENCRYPTION_KEY:}") String encryptionKey) {
+    public NotificationCryptoService(@Value("${AIO_LIFE_NOTIFICATION_ENCRYPTION_KEY:}") String encryptionKey) {
         this.encryptionKey = encryptionKey;
     }
 
@@ -94,12 +92,11 @@ public class NotificationCryptoService {
     }
 
     private SecretKeySpec keySpec(String purpose) throws Exception {
-        byte[] root = MessageDigest.getInstance("SHA-256")
-                .digest(encryptionKey.getBytes(StandardCharsets.UTF_8));
+        byte[] root = MessageDigest.getInstance("SHA-256").digest(encryptionKey.getBytes(StandardCharsets.UTF_8));
         try {
             var hkdf = new HKDFBytesGenerator(new SM3Digest());
-            hkdf.init(new HKDFParameters(root, null,
-                    ("aio-life/" + purpose + "/v1/sm4-gcm").getBytes(StandardCharsets.UTF_8)));
+            hkdf.init(new HKDFParameters(
+                    root, null, ("aio-life/" + purpose + "/v1/sm4-gcm").getBytes(StandardCharsets.UTF_8)));
             byte[] key = new byte[16];
             hkdf.generateBytes(key, 0, key.length);
             return new SecretKeySpec(key, "SM4");
@@ -110,8 +107,7 @@ public class NotificationCryptoService {
 
     private void ensureConfigured() {
         if (!StringUtils.hasText(encryptionKey) || encryptionKey.length() < 16) {
-            throw new IllegalStateException(
-                    "请配置长度不少于 16 位的 AIO_LIFE_NOTIFICATION_ENCRYPTION_KEY");
+            throw new IllegalStateException("请配置长度不少于 16 位的 AIO_LIFE_NOTIFICATION_ENCRYPTION_KEY");
         }
     }
 }

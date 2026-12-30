@@ -1,16 +1,14 @@
 package top.aiolife.record.pojo.entity;
 
-import top.aiolife.core.pojo.entity.BaseEntity;
-
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.Getter;
-import lombok.Setter;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import lombok.Getter;
+import lombok.Setter;
+import top.aiolife.core.pojo.entity.BaseEntity;
 
 /**
  * 电子产品
@@ -105,5 +103,4 @@ public class DeviceEntity extends BaseEntity {
 
     /** 来源商品行内件序号，从1开始。 */
     private Integer sourceUnitIndex;
-
 }

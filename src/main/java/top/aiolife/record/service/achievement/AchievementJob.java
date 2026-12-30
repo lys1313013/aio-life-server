@@ -19,12 +19,18 @@ public class AchievementJob {
         int failures = 0;
         while (true) {
             var ids = mapper.scanUserIds(after, 100);
-            if (ids.isEmpty()) break;
+            if (ids.isEmpty()) {
+                break;
+            }
             for (long userId : ids) {
-                if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("成就回算中断");
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new IllegalStateException("成就回算中断");
+                }
                 try {
                     var scope = access.resolve(userId, false);
-                    if (scope != null && !refresh.start(scope).join()) failures++;
+                    if (scope != null && !refresh.start(scope).join()) {
+                        failures++;
+                    }
                 } catch (RuntimeException ex) {
                     failures++;
                     log.warn("成就回算异常，账号 {}，异常类型 {}", userId, ex.getClass().getSimpleName());
@@ -32,6 +38,8 @@ public class AchievementJob {
             }
             after = ids.getLast();
         }
-        if (failures > 0) throw new IllegalStateException("部分成就回算失败，账号数 " + failures);
+        if (failures > 0) {
+            throw new IllegalStateException("部分成就回算失败，账号数 " + failures);
+        }
     }
 }

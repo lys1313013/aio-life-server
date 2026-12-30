@@ -1,10 +1,9 @@
 package top.aiolife.record.pojo.entity;
 
-import top.aiolife.core.pojo.entity.BaseEntity;
-
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import top.aiolife.core.pojo.entity.BaseEntity;
 
 /**
  * CBTI 测试历史实体
@@ -29,4 +28,3 @@ public class CbtiResultEntity extends BaseEntity {
 
     private String hiddenAnswers;
 }
-

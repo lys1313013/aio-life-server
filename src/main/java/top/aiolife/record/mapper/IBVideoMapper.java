@@ -1,18 +1,17 @@
 package top.aiolife.record.mapper;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import top.aiolife.record.pojo.entity.BVideoEntity;
 import top.aiolife.record.pojo.vo.StatusCount;
-
-import java.util.List;
 
 /**
  * 类功能描述
@@ -56,9 +55,8 @@ public interface IBVideoMapper extends BaseMapper<BVideoEntity> {
     int insertIgnoreActive(BVideoEntity entity);
 
     @Select("SELECT * FROM b_video WHERE id=#{id} AND user_id=#{userId} AND is_deleted=0 FOR UPDATE")
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     BVideoEntity lockOwned(long id, long userId);
-
 
     @Select("SELECT COUNT(*) FROM b_video WHERE id=#{videoId} AND user_id=#{userId} AND is_deleted=0")
     long countOwnedVideo(long videoId, long userId);
@@ -85,8 +83,7 @@ public interface IBVideoMapper extends BaseMapper<BVideoEntity> {
     /**
      * 获取已学习时长
      */
-    Integer getWatchTime(@Param("userId") Long userId,
-                         @Param("completedStatus") String completedStatus);
+    Integer getWatchTime(@Param("userId") Long userId, @Param("completedStatus") String completedStatus);
 
     /**
      * 获取总时长

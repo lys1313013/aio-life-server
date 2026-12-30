@@ -24,9 +24,14 @@ class FeedbackRecipientsIntegrationTest extends BaseIntegrationTest {
     private static final long FIRST = 880042L;
     private static final long SECOND = 9007199254741111L;
 
-    @Autowired JdbcTemplate jdbc;
-    @Autowired IFeedbackService feedback;
-    @Autowired ISystemConfigService configs;
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    IFeedbackService feedback;
+
+    @Autowired
+    ISystemConfigService configs;
 
     @BeforeEach
     void prepare() {
@@ -66,7 +71,9 @@ class FeedbackRecipientsIntegrationTest extends BaseIntegrationTest {
         assertFalse(ids.contains("880043"));
         assertFalse(ids.contains("880044"));
         demote();
-        assertEquals("[\"9007199254741111\"]", configs.getByKey(FeedbackRecipients.KEY).getConfigValue());
+        assertEquals(
+                "[\"9007199254741111\"]",
+                configs.getByKey(FeedbackRecipients.KEY).getConfigValue());
         for (String value : List.of("[\"880042\"]", "[\"880043\"]", "[\"880044\"]", "[880021]", "{}")) {
             assertThrows(IllegalArgumentException.class, () -> save(value));
         }
@@ -88,8 +95,11 @@ class FeedbackRecipientsIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Long> receivers() {
-        return jdbc.queryForList("SELECT receiver_id FROM message WHERE title='新反馈通知：模拟反馈' AND receiver_id IN (?,?)",
-                Long.class, FIRST, SECOND);
+        return jdbc.queryForList(
+                "SELECT receiver_id FROM message WHERE title='新反馈通知：模拟反馈' AND receiver_id IN (?,?)",
+                Long.class,
+                FIRST,
+                SECOND);
     }
 
     @Test
@@ -100,8 +110,11 @@ class FeedbackRecipientsIntegrationTest extends BaseIntegrationTest {
         var reply = new FeedbackCommentCreateReq();
         reply.setContent("模拟回复");
         feedback.adminReply(SECOND, id, reply);
-        assertEquals(1, jdbc.queryForObject(
-                "SELECT count(*) FROM message WHERE receiver_id=? AND title='反馈回复通知：模拟反馈'",
-                Integer.class, FIRST));
+        assertEquals(
+                1,
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM message WHERE receiver_id=? AND title='反馈回复通知：模拟反馈'",
+                        Integer.class,
+                        FIRST));
     }
 }

@@ -18,10 +18,11 @@ class DoubanAccountClientTest {
 
     @Test
     void normalizeAccountId_拒绝完整网址和路径字符() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> DoubanAccountClient.normalizeAccountId("https://www.douban.com/people/1234567/"));
-        assertThrows(IllegalArgumentException.class,
-                () -> DoubanAccountClient.normalizeAccountId("1234567?from=profile"));
+        assertThrows(
+                IllegalArgumentException.class, () -> DoubanAccountClient.normalizeAccountId("1234567?from=profile"));
     }
 
     @Test
@@ -30,8 +31,8 @@ class DoubanAccountClientTest {
                 <html><head><title>豆瓣电影的个人主页 - 豆瓣</title></head><body></body></html>
                 """);
 
-        DoubanAccountVO result = DoubanAccountClient.parseProfile(
-                "doubanfilm", "https://www.douban.com/people/doubanfilm/", document);
+        DoubanAccountVO result =
+                DoubanAccountClient.parseProfile("doubanfilm", "https://www.douban.com/people/doubanfilm/", document);
 
         assertEquals("doubanfilm", result.getAccountId());
         assertEquals("豆瓣电影", result.getNickname());
@@ -46,8 +47,8 @@ class DoubanAccountClientTest {
                 </body></html>
                 """);
 
-        DoubanAccountVO result = DoubanAccountClient.parseProfile(
-                "1234567", "https://www.douban.com/people/1234567/", document);
+        DoubanAccountVO result =
+                DoubanAccountClient.parseProfile("1234567", "https://www.douban.com/people/1234567/", document);
 
         assertEquals("测试豆友", result.getNickname());
     }
@@ -56,7 +57,8 @@ class DoubanAccountClientTest {
     void parseProfile_识别不存在页面() {
         Document document = Jsoup.parse("<html><head><title>页面不存在 - 豆瓣</title></head></html>");
 
-        assertThrows(IllegalArgumentException.class, () -> DoubanAccountClient.parseProfile(
-                "missing", "https://www.douban.com/people/missing/", document));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> DoubanAccountClient.parseProfile("missing", "https://www.douban.com/people/missing/", document));
     }
 }

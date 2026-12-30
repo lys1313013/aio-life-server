@@ -41,11 +41,15 @@ public class VideoCoverStorage {
     record Upload(String bucket, String key, String hash, long size, FileContentPolicy.ImageType type) {}
 
     private Upload describe(byte[] bytes, FileContentPolicy.ImageType type) {
-        if (bytes.length == 0 || bytes.length > FileContentPolicy.MAX_IMAGE_BYTES)
+        if (bytes.length == 0 || bytes.length > FileContentPolicy.MAX_IMAGE_BYTES) {
             throw new IllegalArgumentException("文件必须为1字节至10MB");
+        }
         String hash;
-        try { hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
-        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        try {
+            hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
         String bucket = StringUtils.hasText(config.getBucketName()) ? config.getBucketName() : "aiolife";
         String key = "objects/" + hash.substring(0, 2) + "/" + hash + "." + (type == null ? "bin" : type.extension());
         return new Upload(bucket, key, hash, bytes.length, type);
@@ -66,9 +70,16 @@ public class VideoCoverStorage {
         var type = upload.type();
         // 先写入字节再发布数据库引用。事务回滚时保留字节，避免误删共享内容。
         if (!minio.objectExists(bucket, key)) {
-            try { minio.putObject(bucket, key, new ByteArrayInputStream(bytes), bytes.length,
-                    type == null ? "application/octet-stream" : type.contentType()); }
-            catch (Exception e) { throw new IllegalStateException("IMAGE_STORAGE_FAILED", e); }
+            try {
+                minio.putObject(
+                        bucket,
+                        key,
+                        new ByteArrayInputStream(bytes),
+                        bytes.length,
+                        type == null ? "application/octet-stream" : type.contentType());
+            } catch (Exception e) {
+                throw new IllegalStateException("IMAGE_STORAGE_FAILED", e);
+            }
         }
     }
 
@@ -82,8 +93,9 @@ public class VideoCoverStorage {
         var object = objects.selectOne(new LambdaQueryWrapper<StorageObjectEntity>()
                 .eq(StorageObjectEntity::getBucket, upload.bucket())
                 .eq(StorageObjectEntity::getContentHash, upload.hash()));
-        if (object != null && object.getFileSize() != upload.size())
+        if (object != null && object.getFileSize() != upload.size()) {
             throw new IllegalStateException("文件摘要记录不一致");
+        }
         return object;
     }
 
@@ -114,10 +126,14 @@ public class VideoCoverStorage {
     @Transactional(propagation = Propagation.MANDATORY)
     public StorageObjectEntity hold(long id) {
         var object = objects.selectById(id);
-        if (object == null) throw new IllegalArgumentException("文件对象不存在");
+        if (object == null) {
+            throw new IllegalArgumentException("文件对象不存在");
+        }
         objectLock.holdUntilTransactionCompletion(object.getBucket(), object.getObjectKey());
         object = objects.lockPresent(id);
-        if (object == null) throw new IllegalArgumentException("文件对象已回收");
+        if (object == null) {
+            throw new IllegalArgumentException("文件对象已回收");
+        }
         return object;
     }
 }

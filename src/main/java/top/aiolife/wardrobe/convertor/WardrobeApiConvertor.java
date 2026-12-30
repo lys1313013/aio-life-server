@@ -20,8 +20,10 @@ public interface WardrobeApiConvertor {
     WardrobePresetVO toPreset(WardrobeCategoryEntity entity);
 
     WardrobeApiConvertor INSTANCE = Mappers.getMapper(WardrobeApiConvertor.class);
+
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     WardrobeItemReq fromWardrobeItemSaveReq(WardrobeItemSaveReq request);
+
     @BeanMapping(unmappedTargetPolicy = ReportingPolicy.IGNORE)
     CategoryReq fromWardrobeCategorySaveReq(WardrobeCategorySaveReq request);
 

@@ -40,21 +40,29 @@ public class WechatBillRuleService {
     @Transactional(rollbackFor = Exception.class)
     public WechatBillRuleVO update(long id, WechatBillRuleUpdateReq patch, long userId) {
         var old = rules.lockById(id);
-        if (old == null) throw new IllegalArgumentException("规则不存在或已删除");
+        if (old == null) {
+            throw new IllegalArgumentException("规则不存在或已删除");
+        }
         var request = new WechatBillRuleSaveReq();
         request.setKeyword(patch.hasField("keyword") ? patch.getKeyword() : old.getKeyword());
         request.setGoodsKeyword(patch.hasField("goodsKeyword") ? patch.getGoodsKeyword() : old.getGoodsKeyword());
-        request.setTransactionTypeKeyword(patch.hasField("transactionTypeKeyword")
-                ? patch.getTransactionTypeKeyword() : old.getTransactionTypeKeyword());
+        request.setTransactionTypeKeyword(
+                patch.hasField("transactionTypeKeyword")
+                        ? patch.getTransactionTypeKeyword()
+                        : old.getTransactionTypeKeyword());
         request.setExpenseTypeId(patch.getExpenseTypeId() == null ? old.getExpenseTypeId() : patch.getExpenseTypeId());
         return save(id, request, userId);
     }
 
     @Transactional(rollbackFor = Exception.class)
     public WechatBillRuleVO save(Long id, WechatBillRuleSaveReq request, long userId) {
-        if (!request.isConditionPresent()) throw new IllegalArgumentException("请至少填写一个匹配条件");
+        if (!request.isConditionPresent()) {
+            throw new IllegalArgumentException("请至少填写一个匹配条件");
+        }
         var type = dictionaries.lockCategory(request.getExpenseTypeId());
-        if (type == null || type.getUserId() != null || type.getTemplateId() != null
+        if (type == null
+                || type.getUserId() != null
+                || type.getTemplateId() != null
                 || !DictTypeEnum.EXP_TYPE.getValue().equals(type.getDictType())
                 || Integer.valueOf(0).equals(type.getIsEnabled())) {
             throw new IllegalArgumentException("请选择已启用的公共支出类型");
@@ -71,13 +79,19 @@ public class WechatBillRuleService {
             } else {
                 rule.setId(id);
                 rule.fillUpdateCommonField(userId);
-                if (rules.updateById(rule) == 0) throw new IllegalArgumentException("规则不存在或已删除");
+                if (rules.updateById(rule) == 0) {
+                    throw new IllegalArgumentException("规则不存在或已删除");
+                }
             }
         } catch (DuplicateKeyException exception) {
             throw new IllegalArgumentException("相同条件的规则已存在，请编辑原规则", exception);
         }
-        return new WechatBillRuleVO(rule.getId(), rule.getKeyword(), rule.getGoodsKeyword(),
-                rule.getTransactionTypeKeyword(), rule.getExpenseTypeId());
+        return new WechatBillRuleVO(
+                rule.getId(),
+                rule.getKeyword(),
+                rule.getGoodsKeyword(),
+                rule.getTransactionTypeKeyword(),
+                rule.getExpenseTypeId());
     }
 
     private static String normalize(String value) {
@@ -85,6 +99,8 @@ public class WechatBillRuleService {
     }
 
     public void delete(long id, long userId) {
-        if (rules.softDelete(id, userId) == 0) throw new IllegalArgumentException("规则不存在或已删除");
+        if (rules.softDelete(id, userId) == 0) {
+            throw new IllegalArgumentException("规则不存在或已删除");
+        }
     }
 }

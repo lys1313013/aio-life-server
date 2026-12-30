@@ -88,23 +88,32 @@ public class GithubCardProvider implements DashboardCardProvider {
 
     private UserThirdPartyAccountEntity githubBinding(long userId) {
         var bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, "github");
-        return bind != null && StringUtils.hasText(bind.getPlatformUsername())
-                && StringUtils.hasText(bind.getAccessToken()) ? bind : null;
+        return bind != null
+                        && StringUtils.hasText(bind.getPlatformUsername())
+                        && StringUtils.hasText(bind.getAccessToken())
+                ? bind
+                : null;
     }
 
     @Override
     public boolean isPendingToday(long userId) {
         var bind = githubBinding(userId);
-        if (bind == null) return false;
+        if (bind == null) {
+            return false;
+        }
         var status = contributions(bind);
         return status != null && Integer.valueOf(0).equals(status.todayCount());
     }
 
     @Override
     public DashboardCardVO getCard(long userId) {
-        if (!isCardVisible(userId)) return null;
+        if (!isCardVisible(userId)) {
+            return null;
+        }
         var bind = githubBinding(userId);
-        if (bind == null) return null;
+        if (bind == null) {
+            return null;
+        }
 
         var card = new DashboardCardVO();
         card.setType(getType());
@@ -113,7 +122,9 @@ public class GithubCardProvider implements DashboardCardProvider {
         card.setTotalTitle(getTotalTitle());
 
         var status = contributions(bind);
-        if (status == null) throw new CardUnavailableException();
+        if (status == null) {
+            throw new CardUnavailableException();
+        }
         card.setTitleClickUrl(card.getIconClickUrl());
         card.setTotalValue(status.streak() + " 天");
         if (status.todayCount() == null) {
@@ -131,18 +142,23 @@ public class GithubCardProvider implements DashboardCardProvider {
     private Contributions contributions(UserThirdPartyAccountEntity bind) {
         JsonNode weeks;
         try {
-            weeks = codingPlatform.githubCalendarForBinding(bind)
+            weeks = codingPlatform
+                    .githubCalendarForBinding(bind)
                     .at("/data/user/contributionsCollection/contributionCalendar/weeks");
         } catch (IllegalStateException ex) {
             log.warn("GitHub 贡献日历查询失败，跳过本次状态判断");
             return null;
         }
-        if (!weeks.isArray()) return null;
+        if (!weeks.isArray()) {
+            return null;
+        }
 
         Map<String, Integer> counts = new HashMap<>();
         for (var week : weeks) {
             var days = week.path("contributionDays");
-            if (!days.isArray()) return null;
+            if (!days.isArray()) {
+                return null;
+            }
             for (var day : days) {
                 var count = day.path("contributionCount");
                 String date = day.path("date").stringValue(null);

@@ -20,7 +20,9 @@ public class SystemConfigUpdateReq extends UpdateFields {
     /**
      * 新值（JSON 或纯文本）
      */
-    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true,
+    @Schema(
+            requiredMode = Schema.RequiredMode.REQUIRED,
+            nullable = true,
             description = "普通配置传 null 清空，专用配置按各自约定传完整 JSON")
     private String configValue;
 

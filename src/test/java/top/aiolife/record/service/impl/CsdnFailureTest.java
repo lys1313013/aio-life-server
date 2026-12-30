@@ -1,15 +1,17 @@
 package top.aiolife.record.service.impl;
 
-import top.aiolife.support.RedisReadFixture;
+import java.io.IOException;
 import org.jsoup.Connection;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
+import top.aiolife.support.RedisReadFixture;
 
-import java.io.IOException;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 class CsdnFailureTest {
     @Test
@@ -21,10 +23,14 @@ class CsdnFailureTest {
         try (var jsoup = mockStatic(Jsoup.class)) {
             jsoup.when(() -> Jsoup.connect("https://blog.csdn.net/fixture")).thenReturn(connection);
             var service = new CsdnServiceImpl(RedisReadFixture.cache());
-            assertEquals("CSDN 统计请求失败，请稍后重试", assertThrows(IllegalStateException.class,
-                    () -> service.getCsdnStats("fixture")).getMessage());
-            assertEquals("CSDN 文章请求失败，请稍后重试", assertThrows(IllegalStateException.class,
-                    () -> service.getCsdnArticles("fixture", 20)).getMessage());
+            assertEquals(
+                    "CSDN 统计请求失败，请稍后重试",
+                    assertThrows(IllegalStateException.class, () -> service.getCsdnStats("fixture"))
+                            .getMessage());
+            assertEquals(
+                    "CSDN 文章请求失败，请稍后重试",
+                    assertThrows(IllegalStateException.class, () -> service.getCsdnArticles("fixture", 20))
+                            .getMessage());
         }
     }
 }

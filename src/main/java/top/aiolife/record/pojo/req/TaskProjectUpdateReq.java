@@ -9,6 +9,7 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class TaskProjectUpdateReq extends TaskProjectCreateReq {
-    @NotNull @Min(0)
+    @NotNull
+    @Min(0)
     private Integer version;
 }

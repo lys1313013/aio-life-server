@@ -1,9 +1,7 @@
 package top.aiolife.capture.service;
 
 import lombok.RequiredArgsConstructor;
-
 import org.springframework.stereotype.Service;
-
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.service.IAttachmentService;
 

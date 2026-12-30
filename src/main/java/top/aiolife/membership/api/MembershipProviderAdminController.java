@@ -1,9 +1,8 @@
 package top.aiolife.membership.api;
 
+import cn.dev33.satoken.annotation.SaCheckRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
-import cn.dev33.satoken.annotation.SaCheckRole;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -44,15 +43,15 @@ public class MembershipProviderAdminController {
 
     @Operation(summary = "管理员新增会员平台")
     @PostMapping
-    public ApiResponse<MembershipProviderVO> create(@CurrentUserId String userId,
-                                                    @Valid @RequestBody MembershipProviderReq req) {
+    public ApiResponse<MembershipProviderVO> create(
+            @CurrentUserId String userId, @Valid @RequestBody MembershipProviderReq req) {
         return ApiResponse.success(service.save(IdCodec.decode(userId), null, req));
     }
 
     @Operation(summary = "管理员更新会员平台")
     @PutMapping("/{id}")
-    public ApiResponse<MembershipProviderVO> update(@CurrentUserId String userId, @PathVariable String id,
-                                                    @Valid @RequestBody MembershipProviderReq req) {
+    public ApiResponse<MembershipProviderVO> update(
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody MembershipProviderReq req) {
         return ApiResponse.success(service.save(IdCodec.decode(userId), IdCodec.decode(id), req));
     }
 

@@ -5,11 +5,11 @@ import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
-import top.aiolife.record.pojo.vo.Top250ItemVO;
-import top.aiolife.record.util.DoubanCoverPath;
 import org.apache.ibatis.annotations.Select;
 import top.aiolife.record.pojo.entity.RankingListItemEntity;
 import top.aiolife.record.pojo.vo.RankingBadgeVO;
+import top.aiolife.record.pojo.vo.Top250ItemVO;
+import top.aiolife.record.util.DoubanCoverPath;
 
 @Mapper
 public interface RankingListItemMapper extends BaseMapper<RankingListItemEntity> {
@@ -26,7 +26,8 @@ public interface RankingListItemMapper extends BaseMapper<RankingListItemEntity>
     List<RankingBadgeVO> badges(Collection<Long> ids);
 
     /** 榜单返回公开地址与匿名读图资格共同使用当前入榜关系和已就绪的来源对象。 */
-    String TOP250_WORK_COVERS = """
+    String TOP250_WORK_COVERS =
+            """
         FROM ranking_list l
         JOIN ranking_list_item i ON i.ranking_list_id = l.id AND i.is_deleted = 0
           AND l.is_deleted = 0 AND l.publisher_code = 'douban' AND l.edition_key = 'current'

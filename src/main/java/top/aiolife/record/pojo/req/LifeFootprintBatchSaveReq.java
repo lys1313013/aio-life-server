@@ -12,8 +12,11 @@ import lombok.Setter;
 @Getter
 @Setter
 public class LifeFootprintBatchSaveReq {
-    @NotNull @Size(max = 200)
+    @NotNull
+    @Size(max = 200)
     private List<@NotNull @Valid LifeFootprintBatchItemReq> items;
-    @NotNull @Size(max = 200)
+
+    @NotNull
+    @Size(max = 200)
     private List<@NotNull @Min(1) Long> deletedIds = List.of();
 }

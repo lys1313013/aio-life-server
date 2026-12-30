@@ -1,11 +1,10 @@
 package top.aiolife.record.pojo.query;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.Data;
-import top.aiolife.record.enums.LedgerSort;
-
 import java.time.LocalDateTime;
 import java.util.List;
+import lombok.Data;
+import top.aiolife.record.enums.LedgerSort;
 
 /**
  * 类功能描述
@@ -31,7 +30,7 @@ public class ExpenseQuery {
      */
     private String payTypeId;
 
-     /**
+    /**
      * 年份
      */
     private String year;
@@ -41,7 +40,7 @@ public class ExpenseQuery {
      */
     private String remark;
 
-     /**
+    /**
      * 交易对方
      */
     private String counterparty;
@@ -51,16 +50,16 @@ public class ExpenseQuery {
      */
     private String expenseDesc;
 
-     /**
+    /**
      * 支出开始时间
      */
-     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime startTime;
 
-     /**
+    /**
      * 支出结束时间
      */
-     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime endTime;
 
     /** 日历明细范围的结束时间，不包含该时刻；旧 endTime 仍保持包含语义。 */

@@ -19,12 +19,14 @@ import top.aiolife.system.service.WechatSystemConfigService;
 public class WechatWebLoginService {
     private final WechatMiniClient client;
     private final WechatMiniProperties properties;
+
     @Autowired(required = false)
     private WechatSystemConfigService configuration;
 
     private WechatMiniProperties settings() {
         return configuration == null ? properties : configuration.snapshot().mini();
     }
+
     private final WechatTicketStore rate;
     private final WechatWebTicketStore tickets;
     private final UserMapper users;
@@ -44,7 +46,9 @@ public class WechatWebLoginService {
     /** 只探测入口可用性，不创建登录票据，也不影响已发出的二维码。 */
     public boolean available() {
         WechatMiniProperties current = settings();
-        if (!enabled(current)) return false;
+        if (!enabled(current)) {
+            return false;
+        }
         return availability.read(scanTarget(current), Boolean.class, ignored -> PROBE_SECONDS, () -> {
             try {
                 client.webLoginQrCode(current, WechatWebTicketStore.random(16));
@@ -57,7 +61,9 @@ public class WechatWebLoginService {
 
     private WechatMiniProperties requireEnabled() {
         WechatMiniProperties current = settings();
-        if (!enabled(current)) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "网页微信扫码登录暂未开放");
+        if (!enabled(current)) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "网页微信扫码登录暂未开放");
+        }
         return current;
     }
 
@@ -119,7 +125,9 @@ public class WechatWebLoginService {
         requireEnabled();
         activeUser(userId);
         String result = tickets.mobile(scene, userId, "scan");
-        if ("EXPIRED".equals(result)) return new ScanResult("EXPIRED", null);
+        if ("EXPIRED".equals(result)) {
+            return new ScanResult("EXPIRED", null);
+        }
         String[] parts = result.split(":", 2);
         return new ScanResult(parts[1], parts[0]);
     }
@@ -187,10 +195,13 @@ public class WechatWebLoginService {
 
     private UserEntity activeUser(long userId) {
         UserEntity user = users.selectById(userId);
-        if (user == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "账号不存在或已删除");
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "账号不存在或已删除");
+        }
         return user;
     }
 
     public record ScanResult(String status, String purpose) {}
+
     public record Challenge(String scene, String browserSecret, String qrCode, int expiresIn) {}
 }

@@ -2,18 +2,21 @@ package top.aiolife.record.service.impl;
 
 import java.time.LocalDate;
 import java.util.List;
-import org.springframework.jdbc.core.JdbcTemplate;
-import top.aiolife.record.pojo.query.MovieQuery;
-import top.aiolife.record.pojo.vo.MovieVO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import top.aiolife.record.api.BaseIntegrationTest;
 import top.aiolife.record.pojo.entity.MovieEntity;
-import top.aiolife.record.pojo.req.MovieReq;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
+import top.aiolife.record.pojo.query.MovieQuery;
+import top.aiolife.record.pojo.req.MovieReq;
+import top.aiolife.record.pojo.vo.MovieVO;
 import top.aiolife.record.service.IMovieService;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * MovieServiceImpl 集成测试
@@ -56,13 +59,20 @@ class MovieServiceImplIntegrationTest extends BaseIntegrationTest {
         var query = new MovieQuery();
         query.setTitle("模拟片单");
         query.setInProgressFirst(true);
-        query.setStatuses(List.of(ProgressStatusEnum.IN_PROGRESS, ProgressStatusEnum.NOT_STARTED, ProgressStatusEnum.COMPLETED));
+        query.setStatuses(
+                List.of(ProgressStatusEnum.IN_PROGRESS, ProgressStatusEnum.NOT_STARTED, ProgressStatusEnum.COMPLETED));
         query.setPageSize(4);
         var first = movieService.pageList(query);
         assertEquals(7, first.getTotal());
-        assertEquals(List.of("802", "801", "803", "804"), first.getRecords().stream().map(MovieVO::getId).toList());
+        assertEquals(
+                List.of("802", "801", "803", "804"),
+                first.getRecords().stream().map(MovieVO::getId).toList());
         query.setPage(2);
-        assertEquals(List.of("805", "806", "807"), movieService.pageList(query).getRecords().stream().map(MovieVO::getId).toList());
+        assertEquals(
+                List.of("805", "806", "807"),
+                movieService.pageList(query).getRecords().stream()
+                        .map(MovieVO::getId)
+                        .toList());
         query.setPage(1);
         query.setInProgressFirst(false);
         assertEquals("805", movieService.pageList(query).getRecords().getFirst().getId());
@@ -77,7 +87,8 @@ class MovieServiceImplIntegrationTest extends BaseIntegrationTest {
 
         movieService.saveRecord(req);
 
-        MovieEntity saved = movieService.lambdaQuery()
+        MovieEntity saved = movieService
+                .lambdaQuery()
                 .eq(MovieEntity::getUserId, TEST_USER_ID)
                 .eq(MovieEntity::getTitle, "测试电影")
                 .one();
@@ -97,7 +108,8 @@ class MovieServiceImplIntegrationTest extends BaseIntegrationTest {
         saveReq.setStatus(ProgressStatusEnum.NOT_STARTED);
         movieService.saveRecord(saveReq);
 
-        MovieEntity saved = movieService.lambdaQuery()
+        MovieEntity saved = movieService
+                .lambdaQuery()
                 .eq(MovieEntity::getUserId, TEST_USER_ID)
                 .eq(MovieEntity::getTitle, "待更新电影")
                 .one();
@@ -114,8 +126,7 @@ class MovieServiceImplIntegrationTest extends BaseIntegrationTest {
         assertEquals("已更新电影", updated.getTitle());
         assertEquals(TEST_USER_ID, updated.getUpdateUser(), "updateUser 应为当前登录用户");
         assertNotNull(updated.getUpdateTime(), "updateTime 不应为空");
-        assertFalse(updated.getUpdateTime().isBefore(updated.getCreateTime()),
-                "updateTime 不应早于 createTime");
+        assertFalse(updated.getUpdateTime().isBefore(updated.getCreateTime()), "updateTime 不应早于 createTime");
     }
 
     @Test

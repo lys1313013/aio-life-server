@@ -1,13 +1,12 @@
 package top.aiolife.config;
 
-import tools.jackson.databind.ObjectMapper;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.core.query.QueryParamsArgumentResolver;
-
-import java.util.List;
 
 @Configuration
 @RequiredArgsConstructor

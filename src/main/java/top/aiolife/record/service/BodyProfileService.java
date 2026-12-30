@@ -40,8 +40,12 @@ public class BodyProfileService {
         }
         var entity = BodyProfileConvertor.INSTANCE.toEntity(request);
         entity.setUserId(userId);
-        if (request.hasField("topSize")) entity.setTopSize(trim(entity.getTopSize()));
-        if (request.hasField("trousersSize")) entity.setTrousersSize(trim(entity.getTrousersSize()));
+        if (request.hasField("topSize")) {
+            entity.setTopSize(trim(entity.getTopSize()));
+        }
+        if (request.hasField("trousersSize")) {
+            entity.setTrousersSize(trim(entity.getTrousersSize()));
+        }
         boolean writeShoeSystem = request.hasField("shoeSystem");
         if (request.hasField("shoeSize")) {
             if (entity.getShoeSize() == null) {
@@ -68,8 +72,14 @@ public class BodyProfileService {
                     .eq(BodyProfileEntity::getVersion, request.getVersion())
                     .set(request.hasField("heightCm"), BodyProfileEntity::getHeightCm, entity.getHeightCm())
                     .set(request.hasField("weightKg"), BodyProfileEntity::getWeightKg, entity.getWeightKg())
-                    .set(request.hasField("bodyFatPercent"), BodyProfileEntity::getBodyFatPercent, entity.getBodyFatPercent())
-                    .set(request.hasField("shoulderWidthCm"), BodyProfileEntity::getShoulderWidthCm, entity.getShoulderWidthCm())
+                    .set(
+                            request.hasField("bodyFatPercent"),
+                            BodyProfileEntity::getBodyFatPercent,
+                            entity.getBodyFatPercent())
+                    .set(
+                            request.hasField("shoulderWidthCm"),
+                            BodyProfileEntity::getShoulderWidthCm,
+                            entity.getShoulderWidthCm())
                     .set(request.hasField("chestCm"), BodyProfileEntity::getChestCm, entity.getChestCm())
                     .set(request.hasField("upperArmCm"), BodyProfileEntity::getUpperArmCm, entity.getUpperArmCm())
                     .set(request.hasField("forearmCm"), BodyProfileEntity::getForearmCm, entity.getForearmCm())
@@ -79,7 +89,10 @@ public class BodyProfileService {
                     .set(request.hasField("calfCm"), BodyProfileEntity::getCalfCm, entity.getCalfCm())
                     .set(request.hasField("inseamCm"), BodyProfileEntity::getInseamCm, entity.getInseamCm())
                     .set(request.hasField("gender"), BodyProfileEntity::getGender, entity.getGender())
-                    .set(request.hasField("measurementSide"), BodyProfileEntity::getMeasurementSide, entity.getMeasurementSide())
+                    .set(
+                            request.hasField("measurementSide"),
+                            BodyProfileEntity::getMeasurementSide,
+                            entity.getMeasurementSide())
                     .set(request.hasField("armState"), BodyProfileEntity::getArmState, entity.getArmState())
                     .set(writeShoeSystem, BodyProfileEntity::getShoeSystem, entity.getShoeSystem())
                     .set(request.hasField("topSize"), BodyProfileEntity::getTopSize, entity.getTopSize())
@@ -88,7 +101,9 @@ public class BodyProfileService {
                     .set(BodyProfileEntity::getVersion, entity.getVersion())
                     .set(BodyProfileEntity::getUpdateTime, entity.getUpdateTime())
                     .set(BodyProfileEntity::getUpdateUser, userId);
-            if (mapper.update(null, wrapper) != 1) throw conflict();
+            if (mapper.update(null, wrapper) != 1) {
+                throw conflict();
+            }
             return get(userId);
         }
         return view(entity);

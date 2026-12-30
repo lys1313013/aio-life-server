@@ -1,10 +1,9 @@
 package top.aiolife.record.pojo.vo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.Data;
-
 import java.time.LocalDate;
 import java.util.List;
+import lombok.Data;
 
 /**
  * 首页运动汇总 - 游标分页结果

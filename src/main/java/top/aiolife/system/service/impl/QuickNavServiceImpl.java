@@ -1,12 +1,21 @@
 package top.aiolife.system.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.system.mapper.ISysMenuMapper;
 import top.aiolife.system.mapper.IUserQuickNavMapper;
 import top.aiolife.system.pojo.entity.SysMenuEntity;
@@ -17,16 +26,6 @@ import top.aiolife.system.pojo.vo.QuickNavItemVO;
 import top.aiolife.system.service.IMenuService;
 import top.aiolife.system.service.IQuickNavService;
 import top.aiolife.system.service.MenuClient;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * 快捷导航服务实现
@@ -64,7 +63,9 @@ public class QuickNavServiceImpl implements IQuickNavService {
     @Override
     public List<QuickNavItemVO> listMy(long userId, List<String> roles, MenuClient client) {
         Set<Long> allowed = menuService.getAccessibleMenuIds(userId, roles, client);
-        return savedItems(userId).stream().filter(item -> allowed.contains(item.getMenuId())).toList();
+        return savedItems(userId).stream()
+                .filter(item -> allowed.contains(item.getMenuId()))
+                .toList();
     }
 
     @Override
@@ -96,7 +97,9 @@ public class QuickNavServiceImpl implements IQuickNavService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public List<QuickNavItemVO> saveMy(long userId, List<String> roles, QuickNavSaveReq req, MenuClient client) {
-        if (req == null || req.getItems() == null) throw new IllegalArgumentException("请提交快捷导航列表");
+        if (req == null || req.getItems() == null) {
+            throw new IllegalArgumentException("请提交快捷导航列表");
+        }
         List<QuickNavSaveReq.Item> items = req.getItems();
 
         Set<Long> accessible = menuService.getAccessibleMenuIds(userId, roles, client);
@@ -105,7 +108,9 @@ public class QuickNavServiceImpl implements IQuickNavService {
         List<QuickNavSaveReq.Item> merged = new ArrayList<>();
         Set<Integer> retainedOrder = new HashSet<>();
         for (UserQuickNavEntity row : listByUserId(userId)) {
-            if (accessible.contains(row.getMenuId())) continue;
+            if (accessible.contains(row.getMenuId())) {
+                continue;
+            }
             merged.add(item(row.getMenuId(), row.getSortOrder(), row.getIsEnabled()));
             retainedOrder.add(row.getSortOrder());
         }
@@ -113,12 +118,18 @@ public class QuickNavServiceImpl implements IQuickNavService {
             merged.addAll(items);
         } else {
             int order = 0;
-            for (var item : items.stream().sorted(Comparator.comparing(QuickNavSaveReq.Item::getSortOrder)).toList()) {
-                while (retainedOrder.contains(order)) order++;
+            for (var item : items.stream()
+                    .sorted(Comparator.comparing(QuickNavSaveReq.Item::getSortOrder))
+                    .toList()) {
+                while (retainedOrder.contains(order)) {
+                    order++;
+                }
                 merged.add(item(item.getMenuId(), order++, item.getIsEnabled()));
             }
         }
-        if (merged.size() > MAX_ITEMS) throw new IllegalArgumentException("快捷导航两端合计最多 " + MAX_ITEMS + " 项");
+        if (merged.size() > MAX_ITEMS) {
+            throw new IllegalArgumentException("快捷导航两端合计最多 " + MAX_ITEMS + " 项");
+        }
 
         // 先物理删除旧布局：配置表不保留历史，逻辑删除只会让行随保存次数累积。
         // 请求内 menuId 去重校验保证新布局不存在重复有效记录。
@@ -198,7 +209,10 @@ public class QuickNavServiceImpl implements IQuickNavService {
         Set<Long> seenMenu = new HashSet<>();
         Set<Integer> seenOrder = new HashSet<>();
         for (QuickNavSaveReq.Item item : items) {
-            if (item == null || item.getMenuId() == null || item.getSortOrder() == null || item.getIsEnabled() == null) {
+            if (item == null
+                    || item.getMenuId() == null
+                    || item.getSortOrder() == null
+                    || item.getIsEnabled() == null) {
                 throw new IllegalArgumentException("快捷导航项字段不完整");
             }
             if (item.getIsEnabled() != 0 && item.getIsEnabled() != 1) {
@@ -227,8 +241,7 @@ public class QuickNavServiceImpl implements IQuickNavService {
             return Collections.emptyMap();
         }
         try {
-            return objectMapper.readValue(metaJson, new TypeReference<Map<String, Object>>() {
-            });
+            return objectMapper.readValue(metaJson, new TypeReference<Map<String, Object>>() {});
         } catch (Exception e) {
             return Collections.emptyMap();
         }

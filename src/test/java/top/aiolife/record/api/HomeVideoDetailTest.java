@@ -25,7 +25,8 @@ class HomeVideoDetailTest {
     void setUp() throws Exception {
         database = new HomeDetailTestSupport();
         var videoService = new top.aiolife.record.service.impl.BVideoServiceImpl(mock(VideoCoverService.class));
-        org.springframework.test.util.ReflectionTestUtils.setField(videoService, "baseMapper", database.session.getMapper(IBVideoMapper.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                videoService, "baseMapper", database.session.getMapper(IBVideoMapper.class));
         mvc = database.mvc(new BVideoController(videoService));
         insert(OWN_ID, 7, 0);
         insert(20, 8, 0);
@@ -33,7 +34,12 @@ class HomeVideoDetailTest {
     }
 
     private void insert(long id, long user, int deleted) {
-        database.jdbc.update("INSERT INTO b_video(id,user_id,title,url,duration_seconds,watched_duration_seconds,episodes,current_episode,status,notes,bvid,description,is_deleted) VALUES (?,?,'完整视频','https://www.bilibili.com/video/BV123',600,120,5,2,'in_progress',?,'BV123','保留原始视频简介',?)", id, user, FULL_NOTES, deleted);
+        database.jdbc.update(
+                "INSERT INTO b_video(id,user_id,title,url,duration_seconds,watched_duration_seconds,episodes,current_episode,status,notes,bvid,description,is_deleted) VALUES (?,?,'完整视频','https://www.bilibili.com/video/BV123',600,120,5,2,'in_progress',?,'BV123','保留原始视频简介',?)",
+                id,
+                user,
+                FULL_NOTES,
+                deleted);
     }
 
     @AfterEach
@@ -80,7 +86,7 @@ class HomeVideoDetailTest {
         try (var identity = mockStatic(StpUtil.class)) {
             identity.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             identity.when(StpUtil::getLoginIdAsString).thenReturn("7");
-            for (long id : new long[]{30, 99}) {
+            for (long id : new long[] {30, 99}) {
                 mvc.perform(get("/b-video/{id}", id))
                         .andExpect(jsonPath("$.code").value(ResponseCodeConst.COMMON_FAIL))
                         .andExpect(jsonPath("$.message").value("视频不存在或无权访问"))

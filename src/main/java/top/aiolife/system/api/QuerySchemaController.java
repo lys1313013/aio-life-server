@@ -46,15 +46,15 @@ public class QuerySchemaController {
 
     @Operation(summary = "创建逻辑关系")
     @PostMapping("/relations")
-    public ApiResponse<SchemaRelationVO> create(@CurrentUserId String userId,
-                                                @Valid @RequestBody SchemaRelationSaveReq request) {
+    public ApiResponse<SchemaRelationVO> create(
+            @CurrentUserId String userId, @Valid @RequestBody SchemaRelationSaveReq request) {
         return ApiResponse.success(schemaService.create(request, IdCodec.decode(userId)));
     }
 
     @Operation(summary = "更新逻辑关系")
     @PutMapping("/relations/{id}")
-    public ApiResponse<SchemaRelationVO> update(@CurrentUserId String userId, @PathVariable String id,
-                                                @Valid @RequestBody SchemaRelationSaveReq request) {
+    public ApiResponse<SchemaRelationVO> update(
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody SchemaRelationSaveReq request) {
         return ApiResponse.success(schemaService.update(IdCodec.decode(id), request, IdCodec.decode(userId)));
     }
 

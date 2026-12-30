@@ -1,15 +1,14 @@
 package top.aiolife.sso.service;
 
 import cn.dev33.satoken.stp.StpUtil;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import top.aiolife.core.exception.SecondaryLockRequiredException;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.util.SecondaryLockSession;
-
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Set;
 
 /** 检查首页展示与现有业务 MCP 的解锁状态。 */
 @Component
@@ -25,14 +24,17 @@ public class SecondaryLockGuard {
     /** 聚合页一次加载整棵锁树，每个锁只校验一次。后台任务无交互会话，不复用用户解锁。 */
     public Map<String, String> blockedMenus(long userId, Set<String> menus, boolean interactive) {
         var locks = menuResolver.loadLockedPaths(userId);
-        if (locks.isEmpty()) return Map.of();
+        if (locks.isEmpty()) {
+            return Map.of();
+        }
         String session = interactive ? SecondaryLockSession.currentHash() : null;
         Map<String, Boolean> unlocked = new HashMap<>();
         Map<String, String> blocked = new HashMap<>();
         for (String path : menus) {
             for (String lock : menuResolver.findLockedMenus(locks, Set.of(path))) {
-                if (!interactive || !unlocked.computeIfAbsent(lock,
-                        key -> SecondaryLockSession.isUnlocked(redisUtil, userId, session, key))) {
+                if (!interactive
+                        || !unlocked.computeIfAbsent(
+                                lock, key -> SecondaryLockSession.isUnlocked(redisUtil, userId, session, key))) {
                     blocked.put(path, lock);
                     break;
                 }
@@ -53,7 +55,9 @@ public class SecondaryLockGuard {
     }
 
     private void checkCurrentSession(long userId, Set<String> locks) {
-        if (!locks.isEmpty()) checkLocks(userId, SecondaryLockSession.currentHash(), locks);
+        if (!locks.isEmpty()) {
+            checkLocks(userId, SecondaryLockSession.currentHash(), locks);
+        }
     }
 
     private void checkLocks(long userId, String sessionHash, Set<String> locks) {

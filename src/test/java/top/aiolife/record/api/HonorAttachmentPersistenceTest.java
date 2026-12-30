@@ -17,21 +17,20 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
-import top.aiolife.config.MinioConfig;
 import top.aiolife.core.ApiRequestFixtures;
-import top.aiolife.core.lock.StorageObjectLock;
 import top.aiolife.core.util.MinioUtil;
 import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.record.mapper.IHonorRecordMapper;
 import top.aiolife.record.pojo.entity.HonorRecordEntity;
 import top.aiolife.record.pojo.req.HonorRecordUpdateReq;
-import top.aiolife.record.pojo.vo.AttachmentVO;
-import top.aiolife.record.service.DoubanCoverUrlPolicy;
 import top.aiolife.record.service.impl.AttachmentServiceImpl;
 import top.aiolife.record.service.impl.HonorRecordServiceImpl;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 /** 在独立 H2 中执行真实 Mapper SQL 和事务，不连接用户数据库或 MinIO。 */
 class HonorAttachmentPersistenceTest {
@@ -42,7 +41,8 @@ class HonorAttachmentPersistenceTest {
     @BeforeEach
     void setUp() throws Exception {
         JdbcDataSource source = new JdbcDataSource();
-        source.setURL("jdbc:h2:mem:honor_" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
+        source.setURL(
+                "jdbc:h2:mem:honor_" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
         jdbc = new JdbcTemplate(source);
         jdbc.execute("""
                 CREATE TABLE honor_record (
@@ -63,7 +63,11 @@ class HonorAttachmentPersistenceTest {
         factory.setConfiguration(configuration);
         var session = new SqlSessionTemplate(factory.getObject());
         var honorMapper = session.getMapper(IHonorRecordMapper.class);
-        var files = new AttachmentServiceImpl(mock(MinioUtil.class),org.mockito.Mockito.mock(top.aiolife.record.service.VideoCoverStorage.class),session.getMapper(top.aiolife.system.mapper.StorageObjectMapper.class),org.mockito.Mockito.mock(top.aiolife.record.service.ExternalResourceService.class));
+        var files = new AttachmentServiceImpl(
+                mock(MinioUtil.class),
+                org.mockito.Mockito.mock(top.aiolife.record.service.VideoCoverStorage.class),
+                session.getMapper(top.aiolife.system.mapper.StorageObjectMapper.class),
+                org.mockito.Mockito.mock(top.aiolife.record.service.ExternalResourceService.class));
         ReflectionTestUtils.setField(files, "baseMapper", session.getMapper(IAttachmentMapper.class));
         var honors = new HonorRecordServiceImpl(files);
         ReflectionTestUtils.setField(honors, "baseMapper", honorMapper);
@@ -82,8 +86,12 @@ class HonorAttachmentPersistenceTest {
 
     @AfterEach
     void tearDown() {
-        if (stpUtil != null) stpUtil.close();
-        if (jdbc != null) jdbc.execute("DROP ALL OBJECTS");
+        if (stpUtil != null) {
+            stpUtil.close();
+        }
+        if (jdbc != null) {
+            jdbc.execute("DROP ALL OBJECTS");
+        }
     }
 
     @Test
@@ -167,13 +175,25 @@ class HonorAttachmentPersistenceTest {
         var request = new HonorRecordEntity();
         request.setId(100L);
         request.setTitle("更新后的荣誉");
-        request.setFileIds(fileIds == null ? null : fileIds.stream().map(top.aiolife.support.AttachmentTestFixtures::key).toList());
-        assertEquals(0, controller.updateHonorRecord("1", ApiRequestFixtures.request(request, HonorRecordUpdateReq.class)).getCode());
+        request.setFileIds(
+                fileIds == null
+                        ? null
+                        : fileIds.stream()
+                                .map(top.aiolife.support.AttachmentTestFixtures::key)
+                                .toList());
+        assertEquals(
+                0,
+                controller
+                        .updateHonorRecord("1", ApiRequestFixtures.request(request, HonorRecordUpdateReq.class))
+                        .getCode());
     }
 
     private List<String> attachmentIds() {
         return controller.getHonorRecord("1", "100").getData().getFiles().stream()
-                .map(file -> jdbc.queryForObject("SELECT id FROM attachment WHERE file_key=?", String.class, file.getId())).sorted().toList();
+                .map(file ->
+                        jdbc.queryForObject("SELECT id FROM attachment WHERE file_key=?", String.class, file.getId()))
+                .sorted()
+                .toList();
     }
 
     private Long bizId(String fileId) {
@@ -181,7 +201,13 @@ class HonorAttachmentPersistenceTest {
     }
 
     private void addFile(String id, Long userId, String bizType, Long bizId) {
-        jdbc.update("INSERT INTO attachment (id, file_key, create_user, user_id, biz_type, biz_id) VALUES (?, ?, ?, ?, ?, ?)",
-                id, top.aiolife.support.AttachmentTestFixtures.key(id), userId, userId, bizType, bizId);
+        jdbc.update(
+                "INSERT INTO attachment (id, file_key, create_user, user_id, biz_type, biz_id) VALUES (?, ?, ?, ?, ?, ?)",
+                id,
+                top.aiolife.support.AttachmentTestFixtures.key(id),
+                userId,
+                userId,
+                bizType,
+                bizId);
     }
 }

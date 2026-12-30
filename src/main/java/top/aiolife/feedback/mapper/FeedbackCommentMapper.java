@@ -9,5 +9,4 @@ import top.aiolife.feedback.pojo.entity.FeedbackCommentEntity;
  * @author Ethan
  * @date 2026/07/19
  */
-public interface FeedbackCommentMapper extends BaseMapper<FeedbackCommentEntity> {
-}
+public interface FeedbackCommentMapper extends BaseMapper<FeedbackCommentEntity> {}

@@ -1,13 +1,13 @@
 package top.aiolife.record.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import java.time.LocalDateTime;
+import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
-import org.apache.ibatis.annotations.Options;
-import java.time.LocalDateTime;
-import java.util.List;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 
 @Mapper
@@ -45,7 +45,10 @@ public interface UserThirdPartyAccountMapper extends BaseMapper<UserThirdPartyAc
         WHERE id=#{id} AND user_id=#{userId} AND platform='weread' AND is_deleted=0
           AND meta_fields ->> 'connectionVersion' = #{version}
         """)
-    int recordWereadSync(@Param("id") long id, @Param("userId") long userId,
-                         @Param("version") String version, @Param("syncTime") String syncTime,
-                         @Param("now") LocalDateTime now);
+    int recordWereadSync(
+            @Param("id") long id,
+            @Param("userId") long userId,
+            @Param("version") String version,
+            @Param("syncTime") String syncTime,
+            @Param("now") LocalDateTime now);
 }

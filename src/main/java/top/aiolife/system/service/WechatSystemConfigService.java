@@ -2,28 +2,27 @@ package top.aiolife.system.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import tools.jackson.databind.ObjectMapper;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.core.lock.DistributedLockExecutor;
+import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.record.notification.NotificationCryptoService;
 import top.aiolife.record.notification.WechatSubscriptionProperties;
-import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.wechat.WechatMiniProperties;
 import top.aiolife.system.mapper.ISystemConfigMapper;
 import top.aiolife.system.pojo.entity.SystemConfigEntity;
 import top.aiolife.system.pojo.vo.SystemConfigVO;
-
-import java.time.format.DateTimeFormatter;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
 
 /** 复用系统配置表保存微信配置；环境变量只提供尚未保存后台配置时的初始值。 */
 @Service
@@ -61,10 +60,16 @@ public class WechatSystemConfigService {
 
     public Snapshot snapshot() {
         SystemConfigEntity row = load();
-        if (row == null) return new Snapshot(defaults, subscriptionDefaults);
+        if (row == null) {
+            return new Snapshot(defaults, subscriptionDefaults);
+        }
         Value value = read(row.getConfigValue());
-        if (StringUtils.hasText(value.getAppSecret())) throw new IllegalStateException("微信配置包含未加密密钥，请通过后台重新保存");
-        String secret = StringUtils.hasText(value.getAppSecretCiphertext()) ? crypto.decrypt(value.getAppSecretCiphertext()) : "";
+        if (StringUtils.hasText(value.getAppSecret())) {
+            throw new IllegalStateException("微信配置包含未加密密钥，请通过后台重新保存");
+        }
+        String secret = StringUtils.hasText(value.getAppSecretCiphertext())
+                ? crypto.decrypt(value.getAppSecretCiphertext())
+                : "";
         return snapshot(value, secret);
     }
 
@@ -99,15 +104,20 @@ public class WechatSystemConfigService {
         boolean acquired = locks.tryRun("system-config:wechat-mini:save", () -> {
             Value value = read(input);
             // 密文只能由服务端生成；不能通过通用 KV 接口写入任意密文。
-            if (value.getAppSecretCiphertext() != null) throw new IllegalArgumentException("不能直接提交微信密文");
+            if (value.getAppSecretCiphertext() != null) {
+                throw new IllegalArgumentException("不能直接提交微信密文");
+            }
             Snapshot previous = snapshot();
             value.setAppId(trim(value.getAppId()));
             value.setTemplateId(trim(value.getTemplateId()));
             value.setTitleField(trim(value.getTitleField()));
             value.setContentField(trim(value.getContentField()));
             value.setTimeField(trim(value.getTimeField()));
-            String secret = StringUtils.hasText(value.getAppSecret()) ? value.getAppSecret().trim()
-                    : value.getAppId().equals(previous.mini().getAppId()) ? previous.mini().getAppSecret() : "";
+            String secret = StringUtils.hasText(value.getAppSecret())
+                    ? value.getAppSecret().trim()
+                    : value.getAppId().equals(previous.mini().getAppId())
+                            ? previous.mini().getAppSecret()
+                            : "";
             if (!value.getAppId().isEmpty() && !value.getAppId().matches("wx[0-9a-fA-F]{16}")) {
                 throw new IllegalArgumentException("请输入有效的小程序 AppID");
             }
@@ -118,8 +128,11 @@ public class WechatSystemConfigService {
             if ((value.isSubscribeEnabled() || value.isWebScanEnabled()) && !value.isEnabled()) {
                 throw new IllegalArgumentException("请先启用微信登录");
             }
-            if (secret.length() > 256) throw new IllegalArgumentException("AppSecret 长度无效");
-            if (value.getEnvironment() == null || value.getWebScanEnvVersion() == null
+            if (secret.length() > 256) {
+                throw new IllegalArgumentException("AppSecret 长度无效");
+            }
+            if (value.getEnvironment() == null
+                    || value.getWebScanEnvVersion() == null
                     || !Set.of("formal", "trial", "developer").contains(value.getEnvironment())
                     || !Set.of("release", "trial", "develop").contains(value.getWebScanEnvVersion())) {
                 throw new IllegalArgumentException("微信版本配置无效");
@@ -128,9 +141,12 @@ public class WechatSystemConfigService {
             if (value.isSubscribeEnabled() && !candidate.subscription().configured()) {
                 throw new IllegalArgumentException("请填写模板 ID，并检查字段类型、编号及字段名是否重复");
             }
-            if (!value.getAppId().equals(previous.mini().getAppId()) && StringUtils.hasText(previous.mini().getAppId())
-                    && users.selectCount(new LambdaQueryWrapper<UserEntity>().isNotNull(UserEntity::getWechatOpenid)
-                            .ne(UserEntity::getWechatOpenid, "")) > 0) {
+            if (!value.getAppId().equals(previous.mini().getAppId())
+                    && StringUtils.hasText(previous.mini().getAppId())
+                    && users.selectCount(new LambdaQueryWrapper<UserEntity>()
+                                    .isNotNull(UserEntity::getWechatOpenid)
+                                    .ne(UserEntity::getWechatOpenid, ""))
+                            > 0) {
                 throw new IllegalArgumentException("已有微信绑定账号，不能直接更换 AppID，请先安排账号迁移");
             }
             value.setAppSecret(null);
@@ -149,12 +165,15 @@ public class WechatSystemConfigService {
                 row.fillUpdateCommonField(operatorId);
                 mapper.updateById(row);
             }
-            if (!secret.equals(previous.mini().getAppSecret()) || !value.getAppId().equals(previous.mini().getAppId())) {
+            if (!secret.equals(previous.mini().getAppSecret())
+                    || !value.getAppId().equals(previous.mini().getAppId())) {
                 redis.delete("auth:wechat:token:" + previous.mini().getAppId());
                 redis.delete("auth:wechat:token:" + value.getAppId());
             }
         });
-        if (!acquired) throw new IllegalStateException("配置正在保存，请稍后重试");
+        if (!acquired) {
+            throw new IllegalStateException("配置正在保存，请稍后重试");
+        }
         return getAdminConfig();
     }
 
@@ -182,7 +201,9 @@ public class WechatSystemConfigService {
     private Value read(String value) {
         try {
             Value parsed = json.readValue(value, Value.class);
-            if (parsed == null) throw new IllegalArgumentException();
+            if (parsed == null) {
+                throw new IllegalArgumentException();
+            }
             return parsed;
         } catch (Exception e) {
             throw new IllegalArgumentException("微信配置必须是有效的配置对象");
@@ -190,9 +211,14 @@ public class WechatSystemConfigService {
     }
 
     private String write(Object value) {
-        try { return json.writeValueAsString(value); }
-        catch (Exception e) { throw new IllegalStateException("微信配置保存失败"); }
+        try {
+            return json.writeValueAsString(value);
+        } catch (Exception e) {
+            throw new IllegalStateException("微信配置保存失败");
+        }
     }
 
-    private String trim(String value) { return value == null ? "" : value.trim(); }
+    private String trim(String value) {
+        return value == null ? "" : value.trim();
+    }
 }

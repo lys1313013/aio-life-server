@@ -17,10 +17,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WechatBillRuleIntegrationTest extends BaseIntegrationTest {
-    @Autowired private WechatBillRuleAdminController admin;
-    @Autowired private WechatBillRuleController importer;
-    @Autowired private JdbcTemplate db;
-    @Autowired private UserDictDataService dictionaries;
+    @Autowired
+    private WechatBillRuleAdminController admin;
+
+    @Autowired
+    private WechatBillRuleController importer;
+
+    @Autowired
+    private JdbcTemplate db;
+
+    @Autowired
+    private UserDictDataService dictionaries;
 
     private WechatBillRuleSaveReq request(String keyword, long type) {
         var request = new WechatBillRuleSaveReq();
@@ -41,8 +48,8 @@ class WechatBillRuleIntegrationTest extends BaseIntegrationTest {
     @Test
     void 管理和导入使用各自的菜单锁() {
         assertEquals(Set.of("/finance/import"), SecondaryLockPolicy.requestMenus("/bill-import/wechat-rules"));
-        assertEquals(Set.of("/system/wechat-bill-rules"),
-                SecondaryLockPolicy.requestMenus("/system/wechat-bill-rules/123"));
+        assertEquals(
+                Set.of("/system/wechat-bill-rules"), SecondaryLockPolicy.requestMenus("/system/wechat-bill-rules/123"));
     }
 
     @Test
@@ -60,8 +67,12 @@ class WechatBillRuleIntegrationTest extends BaseIntegrationTest {
         assertEquals(updated, assertSuccessWithData(admin.list()).getFirst());
         assertSuccess(admin.delete(first.getId().toString(), "2"));
         assertFalse(assertSuccessWithData(importer.rules()).contains(first));
-        assertEquals(2L, db.queryForObject("SELECT update_user FROM wechat_bill_rule WHERE id=? AND is_deleted=1",
-                Long.class, first.getId()));
+        assertEquals(
+                2L,
+                db.queryForObject(
+                        "SELECT update_user FROM wechat_bill_rule WHERE id=? AND is_deleted=1",
+                        Long.class,
+                        first.getId()));
         assertSuccess(admin.create(request("滴滴", 50101), "1"));
     }
 
@@ -88,7 +99,9 @@ class WechatBillRuleIntegrationTest extends BaseIntegrationTest {
         assertEquals("消费", updated.getTransactionTypeKeyword());
         assertEquals(50101L, updated.getExpenseTypeId());
         edit.setTransactionTypeKeyword(null);
-        assertThrows(IllegalArgumentException.class, () -> admin.update(triple.getId().toString(), edit, "1"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> admin.update(triple.getId().toString(), edit, "1"));
         assertEquals(List.of(pair, single, updated), assertSuccessWithData(importer.rules()));
         assertThrows(IllegalArgumentException.class, () -> admin.create(request("  ", 50101), "1"));
         assertThrows(IllegalArgumentException.class, () -> admin.create(req, "1"));

@@ -30,7 +30,8 @@ public class UserLastActiveStore {
     private final StringRedisTemplate redis;
 
     public void record(String id, long timestamp, long thresholdMillis) {
-        redis.execute(RECORD, List.of(PREFIX + id, DIRTY), id, Long.toString(timestamp), Long.toString(thresholdMillis));
+        redis.execute(
+                RECORD, List.of(PREFIX + id, DIRTY), id, Long.toString(timestamp), Long.toString(thresholdMillis));
     }
 
     public List<String> pending(long count) {

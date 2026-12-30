@@ -1,9 +1,5 @@
 package top.aiolife.record.service;
 
-import tools.jackson.databind.exc.InvalidNullException;
-import top.aiolife.config.JsonConfig;
-import top.aiolife.core.exception.ApiException;
-import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,8 +8,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.exc.InvalidNullException;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.config.CbtiConfig;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.config.MinioConfig;
+import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.lock.StorageObjectLock;
 import top.aiolife.core.util.MinioUtil;
 import top.aiolife.record.api.CbtiAdminController;
@@ -28,7 +28,13 @@ import top.aiolife.record.service.impl.CbtiServiceImpl;
 import top.aiolife.support.AttachmentDatabaseFixture;
 import top.aiolife.system.mapper.StorageObjectMapper;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static top.aiolife.support.ImageFixtures.image;
 
@@ -43,14 +49,23 @@ class CbtiPersonalityImageIntegrationTest extends AttachmentDatabaseFixture {
     @BeforeEach
     void 设置人格夹具() {
         jdbc.execute("TRUNCATE cbti_personality");
-        jdbc.update("INSERT INTO cbti_personality(id,code,name) VALUES (?,'SUDO','SUDO'), (?,'JAVA','JAVA')",
-                SUDO, JAVA);
+        jdbc.update(
+                "INSERT INTO cbti_personality(id,code,name) VALUES (?,'SUDO','SUDO'), (?,'JAVA','JAVA')", SUDO, JAVA);
         var minio = new MinioUtil();
         ReflectionTestUtils.setField(minio, "serveBaseUrl", "http://fixture.test/api");
-        var storage = proxy(new VideoCoverStorage(mapper(StorageObjectMapper.class), mock(StorageObjectLock.class),
-                mock(MinioUtil.class), new MinioConfig()));
-        var service = proxy(new CbtiServiceImpl(mapper(ICbtiPersonalityMapper.class), mapper(ICbtiResultMapper.class),
-                mapper(IAttachmentMapper.class), storage, JsonMapper.builderWithJackson2Defaults().build(), minio, new CbtiConfig()));
+        var storage = proxy(new VideoCoverStorage(
+                mapper(StorageObjectMapper.class),
+                mock(StorageObjectLock.class),
+                mock(MinioUtil.class),
+                new MinioConfig()));
+        var service = proxy(new CbtiServiceImpl(
+                mapper(ICbtiPersonalityMapper.class),
+                mapper(ICbtiResultMapper.class),
+                mapper(IAttachmentMapper.class),
+                storage,
+                JsonMapper.builderWithJackson2Defaults().build(),
+                minio,
+                new CbtiConfig()));
         controller = new CbtiAdminController(service);
     }
 
@@ -83,8 +98,8 @@ class CbtiPersonalityImageIntegrationTest extends AttachmentDatabaseFixture {
         assertFalse(cleared.getIsSpecial());
         assertEquals(List.of(), cleared.getStrengths());
         assertNull(cleared.getWeaknesses());
-        assertThrows(InvalidNullException.class,
-                () -> json.readValue("{\"isSpecial\":null}", CbtiPersonalitySaveReq.class));
+        assertThrows(
+                InvalidNullException.class, () -> json.readValue("{\"isSpecial\":null}", CbtiPersonalitySaveReq.class));
     }
 
     @Test
@@ -94,13 +109,20 @@ class CbtiPersonalityImageIntegrationTest extends AttachmentDatabaseFixture {
         assertTrue(controller.delete("42", "1").getData());
         assertNull(mapper(ICbtiPersonalityMapper.class).selectById(SUDO));
         assertNotNull(mapper(ICbtiPersonalityMapper.class).selectById(JAVA));
-        assertEquals(1, jdbc.queryForObject(
-                "SELECT count(*) FROM cbti_personality WHERE id=? AND is_deleted=1 AND update_user=?",
-                Integer.class, SUDO, ADMIN));
+        assertEquals(
+                1,
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM cbti_personality WHERE id=? AND is_deleted=1 AND update_user=?",
+                        Integer.class,
+                        SUDO,
+                        ADMIN));
         assertNull(mapper(PublicImageMapper.class).selectPublished(old.getHashValue()));
-        assertEquals(1, jdbc.queryForObject(
-                "SELECT count(*) FROM attachment WHERE file_key=?::uuid AND is_deleted=1 AND is_public=0",
-                Integer.class, old.getFileKey()));
+        assertEquals(
+                1,
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM attachment WHERE file_key=?::uuid AND is_deleted=1 AND is_public=0",
+                        Integer.class,
+                        old.getFileKey()));
         assertThrows(ApiException.class, () -> controller.delete("42", "1"));
     }
 
@@ -138,9 +160,12 @@ class CbtiPersonalityImageIntegrationTest extends AttachmentDatabaseFixture {
         assertNotEquals(old.getFileKey(), replacement.getFileKey());
         assertEquals("http://fixture.test/api/f/" + replacement.getHashValue() + ".jpg", replacementUrl);
         assertNull(mapper(PublicImageMapper.class).selectPublished(old.getHashValue()));
-        assertEquals(1, jdbc.queryForObject(
-                "SELECT count(*) FROM attachment WHERE file_key=?::uuid AND is_deleted=1 AND is_public=0",
-                Integer.class, old.getFileKey()));
+        assertEquals(
+                1,
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM attachment WHERE file_key=?::uuid AND is_deleted=1 AND is_public=0",
+                        Integer.class,
+                        old.getFileKey()));
     }
 
     @Test
@@ -148,18 +173,24 @@ class CbtiPersonalityImageIntegrationTest extends AttachmentDatabaseFixture {
         upload("png", "image/png");
         var uploaded = onlyImage(SUDO);
 
-        assertThrows(DuplicateKeyException.class,
+        assertThrows(
+                DuplicateKeyException.class,
                 () -> insertAttachment(IMAGE_TYPE, SUDO, null, uploaded.getStorageObjectId()));
-        assertThrows(DataIntegrityViolationException.class,
+        assertThrows(
+                DataIntegrityViolationException.class,
                 () -> insertAttachment(IMAGE_TYPE, JAVA, ADMIN, uploaded.getStorageObjectId()));
-        assertThrows(DataIntegrityViolationException.class,
+        assertThrows(
+                DataIntegrityViolationException.class,
                 () -> insertAttachment("movie_cover", SUDO, null, uploaded.getStorageObjectId()));
         insertAttachment("bank_card_template_face", SUDO, null, uploaded.getStorageObjectId());
     }
 
     private String upload(String format, String contentType) {
         var file = new MockMultipartFile("file", "fixture." + format, contentType, image(format));
-        return (String) controller.uploadImage(Long.toString(ADMIN), "SUDO", file).getData().get("imageUrl");
+        return (String) controller
+                .uploadImage(Long.toString(ADMIN), "SUDO", file)
+                .getData()
+                .get("imageUrl");
     }
 
     private AttachmentEntity onlyImage(long personalityId) {

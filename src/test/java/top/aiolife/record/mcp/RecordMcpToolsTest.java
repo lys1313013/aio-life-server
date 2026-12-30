@@ -21,9 +21,18 @@ import top.aiolife.record.service.ITimeTrackerCategoryService;
 import top.aiolife.record.service.ThoughtCreationService;
 import top.aiolife.sso.service.SecondaryLockGuard;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
 
 /**
  * RecordMcpTools 单元测试
@@ -74,9 +83,11 @@ class RecordMcpToolsTest {
 
         var thoughtCreationService = mock(ThoughtCreationService.class);
         doAnswer(call -> {
-            thoughtSaved = true;
-            return null;
-        }).when(thoughtCreationService).create(anyLong(), any(ThoughtSaveReq.class));
+                    thoughtSaved = true;
+                    return null;
+                })
+                .when(thoughtCreationService)
+                .create(anyLong(), any(ThoughtSaveReq.class));
 
         var timeTrackerCategoryService = mock(ITimeTrackerCategoryService.class);
         when(timeTrackerCategoryService.listUserVisibleCategories(anyLong())).thenAnswer(call -> {
@@ -87,11 +98,7 @@ class RecordMcpToolsTest {
         });
 
         recordMcpTools = new RecordMcpTools(
-                thoughtCreationService,
-                timeRecordService,
-                timeTrackerCategoryService,
-                mock(SecondaryLockGuard.class)
-        );
+                thoughtCreationService, timeRecordService, timeTrackerCategoryService, mock(SecondaryLockGuard.class));
     }
 
     @AfterEach
@@ -118,7 +125,7 @@ class RecordMcpToolsTest {
         req.setDate(today);
 
         try (var dates = mockStatic(LocalDate.class, CALLS_REAL_METHODS);
-             var times = mockStatic(LocalTime.class, CALLS_REAL_METHODS)) {
+                var times = mockStatic(LocalTime.class, CALLS_REAL_METHODS)) {
             dates.when(LocalDate::now).thenReturn(today);
             times.when(LocalTime::now).thenReturn(now);
             String result = recordMcpTools.time_record_save(req);

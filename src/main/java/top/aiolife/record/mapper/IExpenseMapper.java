@@ -35,10 +35,15 @@ public interface IExpenseMapper extends BaseMapper<ExpenseEntity> {
 
     @Select("SELECT * FROM expense WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0 FOR UPDATE")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    @Results(id = "expenseRow", value = {
-            @Result(column = "tag_ids", property = "tagIds", typeHandler = StringListJsonTypeHandler.class),
-            @Result(column = "alipay_refund_ids", property = "alipayRefundIds", typeHandler = StringListJsonTypeHandler.class)
-    })
+    @Results(
+            id = "expenseRow",
+            value = {
+                @Result(column = "tag_ids", property = "tagIds", typeHandler = StringListJsonTypeHandler.class),
+                @Result(
+                        column = "alipay_refund_ids",
+                        property = "alipayRefundIds",
+                        typeHandler = StringListJsonTypeHandler.class)
+            })
     ExpenseEntity lockOwned(@Param("userId") long userId, @Param("id") long id);
 
     /** 退款可能先以负支出入库，空账本也要在查重前串行化同一用户的退款导入。 */
@@ -72,7 +77,7 @@ public interface IExpenseMapper extends BaseMapper<ExpenseEntity> {
     @Select("""
             SELECT TO_CHAR(expense_date, 'YYYY') AS year, TO_CHAR(expense_date, 'MM') AS month ,sum(bookkeeping_amount) as bookkeeping_amount,expense_type_id AS type_id
             FROM expense
-            WHERE user_id = #{userId} and is_deleted = 0  
+            WHERE user_id = #{userId} and is_deleted = 0
             GROUP BY TO_CHAR(expense_date, 'YYYY'), TO_CHAR(expense_date, 'MM'), expense_type_id
             """)
     List<ExpStaByYearVO> statisticsByMonth(long userId);
@@ -107,8 +112,8 @@ public interface IExpenseMapper extends BaseMapper<ExpenseEntity> {
             GROUP BY t.id ORDER BY total_amount DESC, t.id
             </script>
             """)
-    List<ExpenseTagSummaryVO> tagSummary(@Param("uid") long uid, @Param("start") LocalDate start,
-                                         @Param("end") LocalDate end);
+    List<ExpenseTagSummaryVO> tagSummary(
+            @Param("uid") long uid, @Param("start") LocalDate start, @Param("end") LocalDate end);
 
     /** 只对原始支出行筛选，分页和合计共用，不展开数组。 */
     static void filterTags(LambdaQueryWrapper<ExpenseEntity> filter, long userId, List<String> ids, String mode) {
@@ -122,10 +127,11 @@ public interface IExpenseMapper extends BaseMapper<ExpenseEntity> {
             case "TAGGED" -> filter.apply(hasVisibleTag, userId);
             case "UNTAGGED" -> filter.apply("NOT " + hasVisibleTag, userId);
             case "ALL" -> filter.apply("tag_ids @> CAST({0} AS jsonb)", JSON.toJSONString(ids));
-            case "ANY" -> filter.and(group -> ids.forEach(id ->
-                    group.or().apply("tag_ids @> CAST({0} AS jsonb)", JSON.toJSONString(List.of(id)))));
-            case "EXCLUDE" -> ids.forEach(id ->
-                    filter.apply("NOT (tag_ids @> CAST({0} AS jsonb))", JSON.toJSONString(List.of(id))));
+            case "ANY" ->
+                filter.and(group -> ids.forEach(
+                        id -> group.or().apply("tag_ids @> CAST({0} AS jsonb)", JSON.toJSONString(List.of(id)))));
+            case "EXCLUDE" ->
+                ids.forEach(id -> filter.apply("NOT (tag_ids @> CAST({0} AS jsonb))", JSON.toJSONString(List.of(id))));
             default -> throw new IllegalArgumentException("不支持的标签筛选方式");
         }
     }

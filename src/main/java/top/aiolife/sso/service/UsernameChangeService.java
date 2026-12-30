@@ -31,7 +31,9 @@ public class UsernameChangeService {
 
     private UsernameChangeVO status(long userId, int year) {
         var state = users.usernameState(userId, year);
-        if (state == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "账号不存在或已删除");
+        if (state == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "账号不存在或已删除");
+        }
         return new UsernameChangeVO(state.username(), year, Math.max(0, ANNUAL_LIMIT - state.changeCount()));
     }
 
@@ -83,6 +85,8 @@ public class UsernameChangeService {
         log.setCreateUser(operatorId);
         log.setChangeYear(now.getYear());
         log.setChangeTime(now);
-        if (logs.insert(log) != 1) throw new IllegalStateException("账号变更记录保存失败，请重试");
+        if (logs.insert(log) != 1) {
+            throw new IllegalStateException("账号变更记录保存失败，请重试");
+        }
     }
 }

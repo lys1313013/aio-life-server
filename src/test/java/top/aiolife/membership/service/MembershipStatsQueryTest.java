@@ -33,7 +33,8 @@ class MembershipStatsQueryTest {
     @BeforeEach
     void setup() {
         var source = new JdbcDataSource();
-        source.setURL("jdbc:h2:mem:membership_stats_" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
+        source.setURL("jdbc:h2:mem:membership_stats_" + UUID.randomUUID()
+                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
         jdbc = new JdbcTemplate(source);
         jdbc.execute("""
                 CREATE TABLE membership_record (
@@ -47,7 +48,8 @@ class MembershipStatsQueryTest {
         var configuration = new Configuration(new Environment("test", new JdbcTransactionFactory(), source));
         configuration.addMapper(IMembershipMapper.class);
         session = new SqlSessionFactoryBuilder().build(configuration).openSession();
-        service = new MembershipRecordWriteService(session.getMapper(IMembershipMapper.class), mock(MembershipProviderService.class));
+        service = new MembershipRecordWriteService(
+                session.getMapper(IMembershipMapper.class), mock(MembershipProviderService.class));
     }
 
     @AfterEach
@@ -123,7 +125,8 @@ class MembershipStatsQueryTest {
         var mapper = mock(IMembershipMapper.class);
         var overflow = new MembershipStatsAggregate();
         overflow.setActiveCount((long) Integer.MAX_VALUE + 1);
-        when(mapper.aggregateStats(7, TODAY, TODAY.plusDays(7), TODAY.withDayOfMonth(31))).thenReturn(overflow);
+        when(mapper.aggregateStats(7, TODAY, TODAY.plusDays(7), TODAY.withDayOfMonth(31)))
+                .thenReturn(overflow);
         var overflowService = new MembershipRecordWriteService(mapper, mock(MembershipProviderService.class));
         assertThrows(ArithmeticException.class, () -> overflowService.stats(7, TODAY));
     }

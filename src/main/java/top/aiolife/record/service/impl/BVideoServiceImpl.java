@@ -1,8 +1,5 @@
 package top.aiolife.record.service.impl;
 
-import top.aiolife.record.convertor.RecordApiConvertor;
-import top.aiolife.record.pojo.req.BVideoUpdateReq;
-import top.aiolife.record.pojo.req.BVideoProgressReq;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -22,10 +19,13 @@ import top.aiolife.core.constant.StatusConst;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.resq.PageResp;
+import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.pojo.entity.BVideoEntity;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.pojo.query.BVideoQuery;
+import top.aiolife.record.pojo.req.BVideoProgressReq;
+import top.aiolife.record.pojo.req.BVideoUpdateReq;
 import top.aiolife.record.pojo.vo.BVideoCoverVO;
 import top.aiolife.record.pojo.vo.BVideoStatisticsVO;
 import top.aiolife.record.pojo.vo.StatusCount;
@@ -58,12 +58,15 @@ public class BVideoServiceImpl extends ServiceImpl<IBVideoMapper, BVideoEntity> 
         wrapper.eq(BVideoEntity::getIsDeleted, StatusConst.NO_DELETE);
         if (condition != null) {
             wrapper.eq(condition.getStatus() != null, BVideoEntity::getStatus, condition.getStatus());
-            IlikeQuery.anyOfLiteral(wrapper, condition.getKeyword(),
-                    BVideoEntity::getTitle, BVideoEntity::getOwnerName, BVideoEntity::getNotes);
+            IlikeQuery.anyOfLiteral(
+                    wrapper,
+                    condition.getKeyword(),
+                    BVideoEntity::getTitle,
+                    BVideoEntity::getOwnerName,
+                    BVideoEntity::getNotes);
         }
         Page<BVideoEntity> pageRequest = new Page<>(page, pageSize);
-        IPage<BVideoEntity> result = baseMapper.selectPageWithStatusOrder(
-                pageRequest, wrapper, STATUS_ORDER_CODES);
+        IPage<BVideoEntity> result = baseMapper.selectPageWithStatusOrder(pageRequest, wrapper, STATUS_ORDER_CODES);
         videoCovers.fillCoverFiles(userId, result.getRecords());
         return PageResp.of(result.getRecords(), result.getTotal());
     }
@@ -131,11 +134,17 @@ public class BVideoServiceImpl extends ServiceImpl<IBVideoMapper, BVideoEntity> 
                 .eq(BVideoEntity::getId, id)
                 .eq(BVideoEntity::getUserId, userId)
                 .set(request.hasField("episodes") && request.getEpisodes() == null, BVideoEntity::getEpisodes, null)
-                .set(request.hasField("currentEpisode") && request.getCurrentEpisode() == null, BVideoEntity::getCurrentEpisode, null)
+                .set(
+                        request.hasField("currentEpisode") && request.getCurrentEpisode() == null,
+                        BVideoEntity::getCurrentEpisode,
+                        null)
                 .set(request.hasField("notes") && request.getNotes() == null, BVideoEntity::getNotes, null)
                 .set(request.hasField("bvid") && request.getBvid() == null, BVideoEntity::getBvid, null)
                 .set(request.hasField("aid") && request.getAid() == null, BVideoEntity::getAid, null)
-                .set(request.hasField("description") && request.getDescription() == null, BVideoEntity::getDescription, null)
+                .set(
+                        request.hasField("description") && request.getDescription() == null,
+                        BVideoEntity::getDescription,
+                        null)
                 .set(request.hasField("ownerName") && request.getOwnerName() == null, BVideoEntity::getOwnerName, null)
                 .set(request.hasField("pagesInfo") && request.getPagesInfo() == null, BVideoEntity::getPagesInfo, null);
 
@@ -144,15 +153,19 @@ public class BVideoServiceImpl extends ServiceImpl<IBVideoMapper, BVideoEntity> 
             throw new IllegalArgumentException("无权限更新该数据或数据不存在");
         }
 
-        if (request.hasField("cover")) updateCover(id, userId, request.getCover());
+        if (request.hasField("cover")) {
+            updateCover(id, userId, request.getCover());
+        }
         entity.setEpisodes(request.getEpisodes());
         entity.setCurrentEpisode(request.getCurrentEpisode());
         entity.fillUpdateCommonField(userId);
         if (entity.getStatus() == ProgressStatusEnum.COMPLETED
                 && existEntity.getStatus() != ProgressStatusEnum.COMPLETED
                 && request.getWatchedDurationSeconds() == null) {
-            entity.setWatchedDurationSeconds(entity.getDurationSeconds() == null
-                    ? existEntity.getDurationSeconds() : entity.getDurationSeconds());
+            entity.setWatchedDurationSeconds(
+                    entity.getDurationSeconds() == null
+                            ? existEntity.getDurationSeconds()
+                            : entity.getDurationSeconds());
         }
         return baseMapper.update(entity, wrapper) > 0;
     }
@@ -177,8 +190,11 @@ public class BVideoServiceImpl extends ServiceImpl<IBVideoMapper, BVideoEntity> 
     public void syncProgress(long userId, BVideoProgressReq request) {
         var entity = RecordApiConvertor.INSTANCE.fromBVideoProgressReq(request);
         entity.setUserId(userId);
-        log.info("bvid: {}, currentEpisode: {}, watchedDuration: {}", entity.getBvid(),
-                entity.getCurrentEpisode(), entity.getWatchedDurationSeconds());
+        log.info(
+                "bvid: {}, currentEpisode: {}, watchedDuration: {}",
+                entity.getBvid(),
+                entity.getCurrentEpisode(),
+                entity.getWatchedDurationSeconds());
 
         BVideoEntity exist = baseMapper.findOwnedByBvid(userId, entity.getBvid());
         Long videoId;
@@ -212,19 +228,27 @@ public class BVideoServiceImpl extends ServiceImpl<IBVideoMapper, BVideoEntity> 
                 log.info("syncProgress updated after concurrent insert, id: {}", videoId);
             }
         }
-        if (request.hasField("cover")) updateCover(videoId, userId, request.getCover());
+        if (request.hasField("cover")) {
+            updateCover(videoId, userId, request.getCover());
+        }
     }
 
     private void updateCover(long id, long userId, String source) {
-        if (source == null) videoCovers.delete(id, userId);
-        else videoCovers.enqueue(id, userId, source, false);
+        if (source == null) {
+            videoCovers.delete(id, userId);
+        } else {
+            videoCovers.enqueue(id, userId, source, false);
+        }
     }
 
     private void updateProgress(Long id, long userId, BVideoProgressReq request) {
         LambdaUpdateWrapper<BVideoEntity> updateWrapper = new LambdaUpdateWrapper<>();
-        updateWrapper.set(request.hasField("currentEpisode"), BVideoEntity::getCurrentEpisode, request.getCurrentEpisode());
-        updateWrapper.set(request.getWatchedDurationSeconds() != null,
-                BVideoEntity::getWatchedDurationSeconds, request.getWatchedDurationSeconds());
+        updateWrapper.set(
+                request.hasField("currentEpisode"), BVideoEntity::getCurrentEpisode, request.getCurrentEpisode());
+        updateWrapper.set(
+                request.getWatchedDurationSeconds() != null,
+                BVideoEntity::getWatchedDurationSeconds,
+                request.getWatchedDurationSeconds());
         updateWrapper.set(BVideoEntity::getLastWatched, LocalDateTime.now());
         updateWrapper.set(BVideoEntity::getUpdateTime, LocalDateTime.now());
         updateWrapper.set(BVideoEntity::getUpdateUser, userId);
@@ -239,10 +263,12 @@ public class BVideoServiceImpl extends ServiceImpl<IBVideoMapper, BVideoEntity> 
             throw new IllegalArgumentException("每次最多查询100张封面");
         }
         var rows = baseMapper.selectList(new LambdaQueryWrapper<BVideoEntity>()
-                .eq(BVideoEntity::getUserId, userId).in(BVideoEntity::getId, ids));
+                .eq(BVideoEntity::getUserId, userId)
+                .in(BVideoEntity::getId, ids));
         videoCovers.fillCoverFiles(userId, rows);
-        return rows.stream().map(v -> new BVideoCoverVO(
-                v.getId(), v.getCoverFileId(), v.getCoverState())).toList();
+        return rows.stream()
+                .map(v -> new BVideoCoverVO(v.getId(), v.getCoverFileId(), v.getCoverState()))
+                .toList();
     }
 
     @Override
@@ -253,8 +279,8 @@ public class BVideoServiceImpl extends ServiceImpl<IBVideoMapper, BVideoEntity> 
     @Override
     public Map<String, Integer> statusCount(long userId) {
         List<StatusCount> statusCount = baseMapper.getStatusCount(userId);
-        return statusCount.stream().collect(
-                Collectors.toMap(item -> item.getStatus().getCode(), StatusCount::getCount));
+        return statusCount.stream()
+                .collect(Collectors.toMap(item -> item.getStatus().getCode(), StatusCount::getCount));
     }
 
     @Override

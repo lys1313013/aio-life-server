@@ -2,13 +2,13 @@ package top.aiolife.record.mcp;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.bean.BeanUtil;
-import top.aiolife.mcp.annotation.McpTool;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.util.CollectionUtils;
 import top.aiolife.core.id.IdCodec;
+import top.aiolife.mcp.annotation.McpTool;
 import top.aiolife.mcp.annotation.McpToolProvider;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.mcp.req.TimeRecordDateRangeMcpReq;
@@ -86,14 +86,17 @@ public class RecordMcpTools {
         // 格式化时间并返回给大模型
         String startTimeStr = String.format("%02d:%02d", startMinute / 60, startMinute % 60);
         String endTimeStr = String.format("%02d:%02d", endMinute / 60, endMinute % 60);
-        return String.format("保存成功！开始时间：%s，结束时间：%s，持续时长：%d分钟",
-                startTimeStr, endTimeStr, endMinute - startMinute + 1);
+        return String.format("保存成功！开始时间：%s，结束时间：%s，持续时长：%d分钟", startTimeStr, endTimeStr, endMinute - startMinute + 1);
     }
 
     @McpTool("修改当前用户已有时迹。id 必填，至少提供一个修改字段。省略保留，不接受 null，标题和描述用空字符串清空。已有运动明细随日期迁移，阅读／观影关联保持原值")
     public boolean time_record_update(TimeRecordUpdateMcpReq req) {
-        if (req.getCategoryId() == null && req.getDate() == null && req.getStartMinute() == null
-                && req.getEndMinute() == null && req.getTitle() == null && req.getDescription() == null) {
+        if (req.getCategoryId() == null
+                && req.getDate() == null
+                && req.getStartMinute() == null
+                && req.getEndMinute() == null
+                && req.getTitle() == null
+                && req.getDescription() == null) {
             throw new IllegalArgumentException("至少提供一个要修改的时迹字段");
         }
         if (req.getCategoryId() != null) {
@@ -121,10 +124,13 @@ public class RecordMcpTools {
             return List.of();
         }
         return items.stream()
-                .map(c -> new TimeTrackerCategoryMcpVO(c.getId(), items.stream()
-                        .filter(parent -> parent.getId().equals(c.getParentId()))
-                        .map(parent -> parent.getName() + " / " + c.getName())
-                        .findFirst().orElse(c.getName())))
+                .map(c -> new TimeTrackerCategoryMcpVO(
+                        c.getId(),
+                        items.stream()
+                                .filter(parent -> parent.getId().equals(c.getParentId()))
+                                .map(parent -> parent.getName() + " / " + c.getName())
+                                .findFirst()
+                                .orElse(c.getName())))
                 .toList();
     }
 }

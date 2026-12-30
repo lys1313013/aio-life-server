@@ -1,7 +1,6 @@
 package top.aiolife.sso.service;
 
 import cn.dev33.satoken.SaManager;
-import top.aiolife.support.SaTokenServletFixture;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import cn.dev33.satoken.stp.StpLogic;
@@ -11,6 +10,8 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.Cookie;
+import java.time.LocalDateTime;
+import java.util.UUID;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,30 +32,41 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import top.aiolife.bankcard.mapper.BankCardFileMapper;
 import top.aiolife.config.SaTokenConfig;
 import top.aiolife.core.exception.ExceptionHandle;
+import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.service.FilePreviewGuard;
 import top.aiolife.record.service.IMailService;
-import top.aiolife.core.redis.RedisUtil;
+import top.aiolife.sso.api.UserCenterController;
 import top.aiolife.sso.interceptor.ApiKeyInterceptor;
 import top.aiolife.sso.interceptor.SecondaryLockInterceptor;
 import top.aiolife.sso.interceptor.UserLastActiveInterceptor;
-import top.aiolife.sso.api.UserCenterController;
-import top.aiolife.sso.mapper.*;
+import top.aiolife.sso.mapper.ApiKeyMapper;
+import top.aiolife.sso.mapper.LoginLogMapper;
+import top.aiolife.sso.mapper.UserMapper;
+import top.aiolife.sso.mapper.UserSecondaryLockMenuMapper;
 import top.aiolife.sso.pojo.req.ResetPasswordReq;
 import top.aiolife.sso.pojo.req.UserUpdateReq;
+import top.aiolife.sso.service.AuthAttemptStore.EmailPurpose;
 import top.aiolife.sso.service.impl.ApiKeyServiceImpl;
 import top.aiolife.sso.service.impl.UserServiceImpl;
-import top.aiolife.sso.service.AuthAttemptStore.EmailPurpose;
 import top.aiolife.sso.util.PasswordUtil;
+import top.aiolife.support.SaTokenServletFixture;
 
-import java.time.LocalDateTime;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 真实 Mapper、事务、Sa-Token 和生产拦截器；H2 与内存会话隔离外部服务。 */
 class CredentialRevocationTest {
@@ -89,10 +101,14 @@ class CredentialRevocationTest {
                     expired_at TIMESTAMP, create_user BIGINT, update_user BIGINT, create_time TIMESTAMP,
                     update_time TIMESTAMP, is_deleted INT DEFAULT 0)
                 """);
-        jdbc.update("INSERT INTO sys_user (id, email, password) VALUES (1, 'one@example.com', ?), (2, 'two@example.com', ?)",
-                PasswordUtil.hashPassword("old-password"), PasswordUtil.hashPassword("old-password"));
-        jdbc.update("INSERT INTO api_key (id, user_id, api_key_hash, key_prefix) VALUES (11, 1, ?, 'ak-one'), (12, 1, ?, 'ak-one-extra'), (21, 2, ?, 'ak-two')",
-                DigestUtil.sha256Hex("api-key:v1:ak-one"), DigestUtil.sha256Hex("api-key:v1:ak-one-extra"),
+        jdbc.update(
+                "INSERT INTO sys_user (id, email, password) VALUES (1, 'one@example.com', ?), (2, 'two@example.com', ?)",
+                PasswordUtil.hashPassword("old-password"),
+                PasswordUtil.hashPassword("old-password"));
+        jdbc.update(
+                "INSERT INTO api_key (id, user_id, api_key_hash, key_prefix) VALUES (11, 1, ?, 'ak-one'), (12, 1, ?, 'ak-one-extra'), (21, 2, ?, 'ak-two')",
+                DigestUtil.sha256Hex("api-key:v1:ak-one"),
+                DigestUtil.sha256Hex("api-key:v1:ak-one-extra"),
                 DigestUtil.sha256Hex("api-key:v1:ak-two"));
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
@@ -105,10 +121,19 @@ class CredentialRevocationTest {
         userMapper = session.getMapper(UserMapper.class);
         var apiKeyMapper = session.getMapper(ApiKeyMapper.class);
         authAttempts = mock(AuthAttemptStore.class);
-        var implementation = new UserServiceImpl(userMapper, apiKeyMapper, mock(LoginSessionService.class),
-                mock(LoginLogMapper.class), mock(IMailService.class), mock(RedisUtil.class),
-                mock(UserSecondaryLockMenuMapper.class), mock(SecondaryLockMenuResolver.class),
-                mock(UserAvatarFileService.class), authAttempts, mock(UsernameChangeService.class), mock(UserProfileCache.class));
+        var implementation = new UserServiceImpl(
+                userMapper,
+                apiKeyMapper,
+                mock(LoginSessionService.class),
+                mock(LoginLogMapper.class),
+                mock(IMailService.class),
+                mock(RedisUtil.class),
+                mock(UserSecondaryLockMenuMapper.class),
+                mock(SecondaryLockMenuResolver.class),
+                mock(UserAvatarFileService.class),
+                authAttempts,
+                mock(UsernameChangeService.class),
+                mock(UserProfileCache.class));
         var proxy = new ProxyFactory(implementation);
         proxy.setProxyTargetClass(true);
         var interceptor = new TransactionInterceptor();
@@ -119,8 +144,12 @@ class CredentialRevocationTest {
 
         sessionDao = new SaTokenDaoDefaultImpl();
         SaManager.setSaTokenDao(sessionDao);
-        StpUtil.setStpLogic(new StpLogic("login").setConfig(new cn.dev33.satoken.config.SaTokenConfig()
-                .setTokenName("Authorization").setTokenPrefix("Bearer").setIsShare(false).setIsConcurrent(true)));
+        StpUtil.setStpLogic(new StpLogic("login")
+                .setConfig(new cn.dev33.satoken.config.SaTokenConfig()
+                        .setTokenName("Authorization")
+                        .setTokenPrefix("Bearer")
+                        .setIsShare(false)
+                        .setIsConcurrent(true)));
         var accountGuard = new AccountStatusGuard(userMapper);
         var keys = new ApiKeyServiceImpl();
         ReflectionTestUtils.setField(keys, "baseMapper", apiKeyMapper);
@@ -131,10 +160,16 @@ class CredentialRevocationTest {
         when(lastActive.preHandle(any(), any(), any())).thenReturn(true);
         var registry = new TestRegistry();
         new SaTokenConfig(apiKeyInterceptor, locks, lastActive, accountGuard).addInterceptors(registry);
-        var files = new FilePreviewGuard(mock(BankCardFileMapper.class), accountGuard, mock(IBVideoMapper.class), org.mockito.Mockito.mock(top.aiolife.record.mapper.AttachmentBusinessMapper.class));
+        var files = new FilePreviewGuard(
+                mock(BankCardFileMapper.class),
+                accountGuard,
+                mock(IBVideoMapper.class),
+                org.mockito.Mockito.mock(top.aiolife.record.mapper.AttachmentBusinessMapper.class));
         mvc = MockMvcBuilders.standaloneSetup(new ProbeController(files))
                 .addFilters(servlet.install())
-                .setControllerAdvice(new ExceptionHandle()).addInterceptors(registry.interceptors()).build();
+                .setControllerAdvice(new ExceptionHandle())
+                .addInterceptors(registry.interceptors())
+                .build();
     }
 
     @AfterEach
@@ -142,8 +177,12 @@ class CredentialRevocationTest {
         StpUtil.setStpLogic(previousLogic);
         servlet.close();
         SaManager.setSaTokenDao(previousDao);
-        if (sessionDao != null) sessionDao.destroy();
-        if (jdbc != null) jdbc.execute("DROP ALL OBJECTS");
+        if (sessionDao != null) {
+            sessionDao.destroy();
+        }
+        if (jdbc != null) {
+            jdbc.execute("DROP ALL OBJECTS");
+        }
     }
 
     @Test
@@ -160,7 +199,8 @@ class CredentialRevocationTest {
         assertRejected(mobile);
         assertRejected("ak-one");
         assertRejected("ak-one-extra");
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM api_key WHERE user_id=1 AND is_deleted=1", Integer.class));
+        assertEquals(
+                2, jdbc.queryForObject("SELECT COUNT(*) FROM api_key WHERE user_id=1 AND is_deleted=1", Integer.class));
         assertAccess(other, 2);
         assertAccess("ak-two", 2);
         assertFileRejected(web);
@@ -226,7 +266,8 @@ class CredentialRevocationTest {
         String web = token(1, "web");
         String password = userMapper.selectById(1L).getPassword();
         doThrow(new IllegalArgumentException("验证码错误或已过期"))
-                .when(authAttempts).consumeEmailCode(EmailPurpose.RESET_PASSWORD, "one@example.com", "wrong");
+                .when(authAttempts)
+                .consumeEmailCode(EmailPurpose.RESET_PASSWORD, "one@example.com", "wrong");
         assertThrows(RuntimeException.class, () -> users.resetPassword(resetRequest("wrong")));
         assertEquals(password, userMapper.selectById(1L).getPassword());
         assertAccess(web, 1);
@@ -245,7 +286,8 @@ class CredentialRevocationTest {
         // 重复删除仍可清理修复前遗留的凭据。
         users.deleteUser(1L);
         assertNull(StpUtil.getLoginIdByToken(web));
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM api_key WHERE user_id=1 AND is_deleted=0", Integer.class));
+        assertEquals(
+                0, jdbc.queryForObject("SELECT COUNT(*) FROM api_key WHERE user_id=1 AND is_deleted=0", Integer.class));
     }
 
     @Test
@@ -255,7 +297,8 @@ class CredentialRevocationTest {
             assertThrows(IllegalStateException.class, () -> users.deleteUser(1L));
         }
         assertNotNull(userMapper.selectById(1L));
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM api_key WHERE user_id=1 AND is_deleted=0", Integer.class));
+        assertEquals(
+                2, jdbc.queryForObject("SELECT COUNT(*) FROM api_key WHERE user_id=1 AND is_deleted=0", Integer.class));
     }
 
     @Test
@@ -283,7 +326,8 @@ class CredentialRevocationTest {
 
     private void assertAccess(String credential, long id) throws Exception {
         mvc.perform(get("/credential-probe").header("Authorization", "Bearer " + credential))
-                .andExpect(status().isOk()).andExpect(content().string(Long.toString(id)));
+                .andExpect(status().isOk())
+                .andExpect(content().string(Long.toString(id)));
     }
 
     private void assertRejected(String credential) throws Exception {
@@ -297,11 +341,14 @@ class CredentialRevocationTest {
 
     private void assertFileIdentity(String token, String expected) throws Exception {
         mvc.perform(get("/file/preview/probe").param("Authorization", token))
-                .andExpect(status().isOk()).andExpect(content().string(expected));
+                .andExpect(status().isOk())
+                .andExpect(content().string(expected));
         mvc.perform(get("/file/preview/probe").cookie(new Cookie("Authorization", "Bearer " + token)))
-                .andExpect(status().isOk()).andExpect(content().string(expected));
+                .andExpect(status().isOk())
+                .andExpect(content().string(expected));
         mvc.perform(get("/file/preview/probe").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk()).andExpect(content().string(expected));
+                .andExpect(status().isOk())
+                .andExpect(content().string(expected));
     }
 
     private static class TestRegistry extends InterceptorRegistry {
@@ -314,10 +361,15 @@ class CredentialRevocationTest {
     @RestController
     private static class ProbeController {
         private final FilePreviewGuard files;
-        ProbeController(FilePreviewGuard files) { this.files = files; }
+
+        ProbeController(FilePreviewGuard files) {
+            this.files = files;
+        }
 
         @GetMapping("/credential-probe")
-        String user() { return Long.toString(StpUtil.getLoginIdAsLong()); }
+        String user() {
+            return Long.toString(StpUtil.getLoginIdAsLong());
+        }
 
         @GetMapping("/file/preview/probe")
         String fileUser() {

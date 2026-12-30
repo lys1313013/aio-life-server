@@ -9,6 +9,4 @@ import top.aiolife.record.pojo.entity.MilestoneEntity;
  * @author Lys
  * @date 2026-02-07 16:35
  */
-public interface IMilestoneMapper extends BaseMapper<MilestoneEntity> {
-    
-}
+public interface IMilestoneMapper extends BaseMapper<MilestoneEntity> {}

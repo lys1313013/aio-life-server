@@ -9,13 +9,19 @@ import top.aiolife.core.query.PaginationRequest;
 
 @Data
 public class GithubCommitQuery implements PaginationRequest {
-    @NotNull @Min(1)
+    @NotNull
+    @Min(1)
     @Schema(description = "页码，从 1 开始", defaultValue = "1")
     private Integer page = 1;
-    @NotNull @Min(1) @Max(100)
+
+    @NotNull
+    @Min(1)
+    @Max(100)
     @Schema(description = "每页条数，最多 100", defaultValue = "20")
     private Integer pageSize = 20;
 
     @Override
-    public int maximumPageSize() { return 100; }
+    public int maximumPageSize() {
+        return 100;
+    }
 }

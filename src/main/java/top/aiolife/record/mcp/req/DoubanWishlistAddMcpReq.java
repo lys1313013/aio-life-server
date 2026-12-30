@@ -1,9 +1,8 @@
 package top.aiolife.record.mcp.req;
 
-import top.aiolife.mcp.annotation.McpDescription;
-import lombok.Data;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
+import lombok.Data;
+import top.aiolife.mcp.annotation.McpDescription;
 
 @Data
 public class DoubanWishlistAddMcpReq {

@@ -59,7 +59,6 @@ public class GoalEntity extends IdentityEntity {
     /** 首页固定顺序，越小越靠前。 */
     private Integer pinnedSortOrder;
 
-
     /**
      * 目标ID
      */

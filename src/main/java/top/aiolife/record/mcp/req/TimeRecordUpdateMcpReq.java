@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.OptBoolean;
-import top.aiolife.mcp.annotation.McpDescription;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -17,6 +16,7 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.annotation.JsonDeserialize;
+import top.aiolife.mcp.annotation.McpDescription;
 
 /** MCP 时迹部分更新请求。 */
 @Data
@@ -39,13 +39,15 @@ public class TimeRecordUpdateMcpReq {
 
     @McpDescription("开始分钟（0–1439，包含该分钟）。省略则使用原开始分钟")
     @JsonDeserialize(using = MinuteDeserializer.class)
-    @Min(0) @Max(1439)
+    @Min(0)
+    @Max(1439)
     @JsonSetter(nulls = Nulls.FAIL)
     private Integer startMinute;
 
     @McpDescription("结束分钟（0–1439，包含该分钟）。省略则使用原结束分钟，合并后不得早于开始分钟")
     @JsonDeserialize(using = MinuteDeserializer.class)
-    @Min(0) @Max(1439)
+    @Min(0)
+    @Max(1439)
     @JsonSetter(nulls = Nulls.FAIL)
     private Integer endMinute;
 

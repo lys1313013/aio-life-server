@@ -87,7 +87,9 @@ public class NotificationPreferenceService {
 
     public boolean isChannelEnabled(long userId, String bizType, String channel) {
         NotificationBizType.fromName(bizType);
-        if (!NotificationChannel.ALL.contains(channel)) return false;
+        if (!NotificationChannel.ALL.contains(channel)) {
+            return false;
+        }
         var preference = preferenceMapper.selectOne(new LambdaQueryWrapper<NotificationPreferenceEntity>()
                 .eq(NotificationPreferenceEntity::getUserId, userId)
                 .eq(NotificationPreferenceEntity::getBizType, bizType)
@@ -96,12 +98,14 @@ public class NotificationPreferenceService {
     }
 
     private static boolean enabled(NotificationPreferenceEntity preference, String channel) {
-        return preference == null ? !NotificationChannel.WECHAT_MINI.equals(channel)
+        return preference == null
+                ? !NotificationChannel.WECHAT_MINI.equals(channel)
                 : Integer.valueOf(1).equals(preference.getIsEnabled());
     }
 
     private Map<String, NotificationPreferenceEntity> savedPreferences(long userId) {
-        return preferenceMapper.selectList(new LambdaQueryWrapper<NotificationPreferenceEntity>()
+        return preferenceMapper
+                .selectList(new LambdaQueryWrapper<NotificationPreferenceEntity>()
                         .eq(NotificationPreferenceEntity::getUserId, userId))
                 .stream()
                 .collect(Collectors.toMap(e -> e.getBizType() + ":" + e.getChannel(), Function.identity()));

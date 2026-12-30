@@ -25,7 +25,6 @@ public class AnniversaryRecordEntity extends BaseEntity {
     /** 首页固定顺序，越小越靠前。 */
     private Integer pinnedSortOrder;
 
-
     private Long userId;
 
     private String title;

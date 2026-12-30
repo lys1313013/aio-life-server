@@ -5,5 +5,4 @@ import org.apache.ibatis.annotations.Mapper;
 import top.aiolife.system.pojo.entity.QuerySchemaRelationEntity;
 
 @Mapper
-public interface QuerySchemaRelationMapper extends BaseMapper<QuerySchemaRelationEntity> {
-}
+public interface QuerySchemaRelationMapper extends BaseMapper<QuerySchemaRelationEntity> {}

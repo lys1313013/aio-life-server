@@ -5,11 +5,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import top.aiolife.record.api.BaseIntegrationTest;
 import top.aiolife.record.pojo.entity.ReadRecordEntity;
-import top.aiolife.record.pojo.req.ReadRecordReq;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
+import top.aiolife.record.pojo.req.ReadRecordReq;
 import top.aiolife.record.service.IReadRecordService;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * ReadRecordServiceImpl 集成测试
@@ -30,7 +33,8 @@ class ReadRecordServiceImplIntegrationTest extends BaseIntegrationTest {
 
         readRecordService.saveRecord(req);
 
-        ReadRecordEntity saved = readRecordService.lambdaQuery()
+        ReadRecordEntity saved = readRecordService
+                .lambdaQuery()
                 .eq(ReadRecordEntity::getUserId, TEST_USER_ID)
                 .eq(ReadRecordEntity::getTitle, "测试书籍")
                 .one();
@@ -51,7 +55,8 @@ class ReadRecordServiceImplIntegrationTest extends BaseIntegrationTest {
         saveReq.setStatus(ProgressStatusEnum.NOT_STARTED);
         readRecordService.saveRecord(saveReq);
 
-        ReadRecordEntity saved = readRecordService.lambdaQuery()
+        ReadRecordEntity saved = readRecordService
+                .lambdaQuery()
                 .eq(ReadRecordEntity::getUserId, TEST_USER_ID)
                 .eq(ReadRecordEntity::getTitle, "待更新书籍")
                 .one();
@@ -68,8 +73,7 @@ class ReadRecordServiceImplIntegrationTest extends BaseIntegrationTest {
         assertEquals(2, updated.getType());
         assertEquals(TEST_USER_ID, updated.getUpdateUser(), "updateUser 应为当前登录用户");
         assertNotNull(updated.getUpdateTime(), "updateTime 不应为空");
-        assertFalse(updated.getUpdateTime().isBefore(updated.getCreateTime()),
-                "updateTime 不应早于 createTime");
+        assertFalse(updated.getUpdateTime().isBefore(updated.getCreateTime()), "updateTime 不应早于 createTime");
     }
 
     @Test

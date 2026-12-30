@@ -3,11 +3,11 @@ package top.aiolife.system.api;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
@@ -15,12 +15,10 @@ import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.sso.service.IUserService;
 import top.aiolife.system.pojo.vo.MenuRouteVO;
 import top.aiolife.system.pojo.vo.MenuSearchKeywordsVO;
+import top.aiolife.system.pojo.vo.MenuVisualsVO;
 import top.aiolife.system.service.IMenuService;
 import top.aiolife.system.service.MenuClient;
 import top.aiolife.system.service.MenuVisualService;
-import top.aiolife.system.pojo.vo.MenuVisualsVO;
-
-import java.util.List;
 
 /**
  * 菜单控制器

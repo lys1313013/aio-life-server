@@ -1,10 +1,5 @@
 package top.aiolife.record.weread;
 
-import top.aiolife.config.JsonConfig;
-import top.aiolife.support.RedisReadFixture;
-import tools.jackson.databind.node.JsonNodeFactory;
-import org.junit.jupiter.api.Test;
-
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -13,10 +8,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
+import top.aiolife.config.JsonConfig;
+import top.aiolife.support.RedisReadFixture;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WereadReadCacheTest {
     @Test
@@ -26,20 +27,31 @@ class WereadReadCacheTest {
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         Supplier<JsonNode> fetch = () -> {
-            calls.incrementAndGet(); started.countDown();
-            try { if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timeout"); }
-            catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException("interrupted"); }
+            calls.incrementAndGet();
+            started.countDown();
+            try {
+                if (!release.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("timeout");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted");
+            }
             return JsonNodeFactory.instance.objectNode().put("progress", 42);
         };
         try (var workers = Executors.newFixedThreadPool(2)) {
-            var first = workers.submit(() -> cache.read("user1:version1", "/book/getprogress", Map.of("bookId", "1"), fetch));
+            var first = workers.submit(
+                    () -> cache.read("user1:version1", "/book/getprogress", Map.of("bookId", "1"), fetch));
             assertTrue(started.await(5, TimeUnit.SECONDS));
-            var second = workers.submit(() -> cache.read("user1:version1", "/book/getprogress", Map.of("bookId", "1"), fetch));
+            var second = workers.submit(
+                    () -> cache.read("user1:version1", "/book/getprogress", Map.of("bookId", "1"), fetch));
             release.countDown();
             ((ObjectNode) first.get(5, TimeUnit.SECONDS)).put("progress", 100);
             assertEquals(42, second.get(5, TimeUnit.SECONDS).path("progress").asInt());
             assertEquals(1, calls.get());
-        } finally { release.countDown(); }
+        } finally {
+            release.countDown();
+        }
     }
 
     @Test
@@ -48,7 +60,9 @@ class WereadReadCacheTest {
         var calls = new AtomicInteger();
         var cache = new WereadReadCache(RedisReadFixture.cache(nanos::get), JsonConfig.apiMapper());
         Supplier<JsonNode> fetch = () -> {
-            if (calls.incrementAndGet() == 1) throw new IllegalStateException("暂时不可用");
+            if (calls.incrementAndGet() == 1) {
+                throw new IllegalStateException("暂时不可用");
+            }
             return JsonNodeFactory.instance.objectNode();
         };
         assertThrows(IllegalStateException.class, () -> cache.read("user1", "/shelf/sync", Map.of(), fetch));

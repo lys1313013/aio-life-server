@@ -1,25 +1,31 @@
 package top.aiolife.export;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
-
 import io.minio.BucketExistsArgs;
 import io.minio.GetBucketPolicyArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.errors.ErrorResponseException;
 import io.minio.messages.ErrorResponse;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-
 import top.aiolife.config.MinioConfig;
 import top.aiolife.export.config.ExportProperties;
 import top.aiolife.export.service.ExportException;
 import top.aiolife.export.storage.MinioExportArtifactStore;
+
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.argThat;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class MinioExportArtifactStoreTest {
     private final MinioClient minio = mock(MinioClient.class);
@@ -61,8 +67,7 @@ class MinioExportArtifactStoreTest {
 
     @Test
     void 并发建桶已属于当前身份时仍校验策略() throws Exception {
-        doThrow(storageError("BucketAlreadyOwnedByYou"))
-                .when(minio).makeBucket(any(MakeBucketArgs.class));
+        doThrow(storageError("BucketAlreadyOwnedByYou")).when(minio).makeBucket(any(MakeBucketArgs.class));
         when(minio.getBucketPolicy(any(GetBucketPolicyArgs.class))).thenReturn("policy");
         assertThrows(ExportException.class, store::verifyPrivateStorage);
         verify(minio).getBucketPolicy(any(GetBucketPolicyArgs.class));
@@ -70,8 +75,7 @@ class MinioExportArtifactStoreTest {
 
     @Test
     void 并发建桶已属于当前身份且私有时可继续() throws Exception {
-        doThrow(storageError("BucketAlreadyOwnedByYou"))
-                .when(minio).makeBucket(any(MakeBucketArgs.class));
+        doThrow(storageError("BucketAlreadyOwnedByYou")).when(minio).makeBucket(any(MakeBucketArgs.class));
         var noPolicy = storageError("NoSuchBucketPolicy");
         when(minio.getBucketPolicy(any(GetBucketPolicyArgs.class))).thenThrow(noPolicy);
         store.verifyPrivateStorage();

@@ -2,42 +2,57 @@ package top.aiolife.sso.mapper;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 import top.aiolife.sso.pojo.entity.UserEntity;
 
 /** 注销只物理清理明确归属的个人记录；系统预设与共享资源保留。 */
 @Mapper
 public interface AccountErasureMapper {
-    @Update("UPDATE sys_user SET is_deleted=1, erasure_requested_at=#{now}, erasure_retry_at=#{retryAt} WHERE id=#{userId} AND is_deleted=0")
+    @Update(
+            "UPDATE sys_user SET is_deleted=1, erasure_requested_at=#{now}, erasure_retry_at=#{retryAt} WHERE id=#{userId} AND is_deleted=0")
     int request(@Param("userId") long userId, @Param("now") LocalDateTime now, @Param("retryAt") LocalDateTime retryAt);
 
     @Update("UPDATE data_export_job SET cancel_requested=1 WHERE user_id=#{userId}")
     int cancelExports(@Param("userId") long userId);
 
-    @Update("UPDATE notification_delivery SET status='FAILED', payload_ciphertext='' WHERE user_id=#{userId} AND status IN ('PENDING','RETRY')")
+    @Update(
+            "UPDATE notification_delivery SET status='FAILED', payload_ciphertext='' WHERE user_id=#{userId} AND status IN ('PENDING','RETRY')")
     int cancelNotifications(@Param("userId") long userId);
 
-    @Select("SELECT id FROM sys_user WHERE is_deleted=1 AND erasure_requested_at IS NOT NULL AND erasure_retry_at <= #{now} ORDER BY erasure_retry_at LIMIT 10")
+    @Select(
+            "SELECT id FROM sys_user WHERE is_deleted=1 AND erasure_requested_at IS NOT NULL AND erasure_retry_at <= #{now} ORDER BY erasure_retry_at LIMIT 10")
     List<Long> pending(@Param("now") LocalDateTime now);
 
-    @Select("SELECT * FROM sys_user WHERE id=#{userId} AND is_deleted=1 AND erasure_requested_at IS NOT NULL FOR UPDATE")
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Select(
+            "SELECT * FROM sys_user WHERE id=#{userId} AND is_deleted=1 AND erasure_requested_at IS NOT NULL FOR UPDATE")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     UserEntity lockPending(@Param("userId") long userId);
 
     @Update("UPDATE sys_user SET erasure_retry_at=#{retryAt} WHERE id=#{userId} AND erasure_requested_at IS NOT NULL")
     int retry(@Param("userId") long userId, @Param("retryAt") LocalDateTime retryAt);
 
-    @Select("SELECT COUNT(*) FROM data_export_job WHERE user_id=#{userId} AND status='RUNNING' AND lease_until > #{now}")
+    @Select(
+            "SELECT COUNT(*) FROM data_export_job WHERE user_id=#{userId} AND status='RUNNING' AND lease_until > #{now}")
     long runningExports(@Param("userId") long userId, @Param("now") LocalDateTime now);
 
     @Select("SELECT object_key FROM data_export_job WHERE user_id=#{userId} AND object_key IS NOT NULL")
     List<String> exportObjects(@Param("userId") long userId);
 
-    @Update("UPDATE storage_object SET create_user=CASE WHEN create_user=#{userId} THEN NULL ELSE create_user END,update_user=CASE WHEN update_user=#{userId} THEN NULL ELSE update_user END WHERE create_user=#{userId} OR update_user=#{userId}")
+    @Update(
+            "UPDATE storage_object SET create_user=CASE WHEN create_user=#{userId} THEN NULL ELSE create_user END,update_user=CASE WHEN update_user=#{userId} THEN NULL ELSE update_user END WHERE create_user=#{userId} OR update_user=#{userId}")
     int scrubObjectAudit(long userId);
-    @Update("UPDATE external_resource SET create_user=CASE WHEN create_user=#{userId} THEN NULL ELSE create_user END,update_user=CASE WHEN update_user=#{userId} THEN NULL ELSE update_user END WHERE create_user=#{userId} OR update_user=#{userId}")
+
+    @Update(
+            "UPDATE external_resource SET create_user=CASE WHEN create_user=#{userId} THEN NULL ELSE create_user END,update_user=CASE WHEN update_user=#{userId} THEN NULL ELSE update_user END WHERE create_user=#{userId} OR update_user=#{userId}")
     int scrubSourceAudit(long userId);
-    @Update("UPDATE attachment SET create_user=CASE WHEN create_user=#{userId} THEN NULL ELSE create_user END,update_user=CASE WHEN update_user=#{userId} THEN NULL ELSE update_user END WHERE create_user=#{userId} OR update_user=#{userId}")
+
+    @Update(
+            "UPDATE attachment SET create_user=CASE WHEN create_user=#{userId} THEN NULL ELSE create_user END,update_user=CASE WHEN update_user=#{userId} THEN NULL ELSE update_user END WHERE create_user=#{userId} OR update_user=#{userId}")
     int scrubAttachmentAudit(long userId);
 
     @Delete("DELETE FROM sys_user WHERE id=#{userId} AND is_deleted=1 AND erasure_requested_at IS NOT NULL")
@@ -45,13 +60,15 @@ public interface AccountErasureMapper {
 
     record StoredObject(Long id, String bucket, String objectKey) {}
 
-    @Delete("DELETE FROM feedback_comment WHERE user_id = #{userId} OR feedback_id IN (SELECT id FROM feedback WHERE user_id = #{userId})")
+    @Delete(
+            "DELETE FROM feedback_comment WHERE user_id = #{userId} OR feedback_id IN (SELECT id FROM feedback WHERE user_id = #{userId})")
     int purgeFeedbackReplies(@Param("userId") long userId, @Param("email") String email);
 
     @Delete("DELETE FROM api_key_log WHERE api_key_id IN (SELECT id FROM api_key WHERE user_id = #{userId})")
     int purgeApiLogs(@Param("userId") long userId, @Param("email") String email);
 
-    @Delete("DELETE FROM import_job WHERE create_user=#{userId} OR (biz_type='b_video_cover' AND biz_id IN (SELECT id FROM b_video WHERE user_id=#{userId}))")
+    @Delete(
+            "DELETE FROM import_job WHERE create_user=#{userId} OR (biz_type='b_video_cover' AND biz_id IN (SELECT id FROM b_video WHERE user_id=#{userId}))")
     int purgeImageTasks(@Param("userId") long userId, @Param("email") String email);
 
     @Delete("DELETE FROM message WHERE receiver_id = #{userId} OR sender_id = #{userId}")
@@ -68,7 +85,8 @@ public interface AccountErasureMapper {
             """)
     int purgeLoginLogs(@Param("userId") long userId, @Param("email") String email);
 
-    @Delete("DELETE FROM mail_log WHERE send_to = #{email} AND create_time <= (SELECT erasure_requested_at FROM sys_user WHERE id = #{userId})")
+    @Delete(
+            "DELETE FROM mail_log WHERE send_to = #{email} AND create_time <= (SELECT erasure_requested_at FROM sys_user WHERE id = #{userId})")
     int purgeMailLogs(@Param("userId") long userId, @Param("email") String email);
 
     @Delete("DELETE FROM attachment WHERE user_id=#{userId}")

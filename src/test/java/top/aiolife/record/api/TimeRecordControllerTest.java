@@ -1,32 +1,21 @@
 package top.aiolife.record.api;
 
-import top.aiolife.config.JsonConfig;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
-import tools.jackson.databind.JsonNode;
 import java.lang.reflect.Proxy;
 import java.time.LocalDate;
 import java.util.List;
-import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
+import tools.jackson.databind.JsonNode;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.mcp.req.TimeRecordDateRangeMcpReq;
-import top.aiolife.record.pojo.entity.ExerciseRecordEntity;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
-import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.vo.RecommendNextVO;
 import top.aiolife.record.pojo.vo.TimeRecordDateRangeVO;
 import top.aiolife.record.pojo.vo.TimeRecordRecommendationVO;
-import top.aiolife.record.service.IExerciseRecordService;
 import top.aiolife.record.service.ITimeRecordService;
-import top.aiolife.record.service.ITimeTrackerCategoryService;
-import top.aiolife.record.service.UserDictDataService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -51,7 +40,9 @@ class TimeRecordControllerTest {
 
         assertEquals(0, response.getCode());
         assertNull(response.getData().getRecommend());
-        assertEquals(RecordApiConvertor.INSTANCE.toTimeRecordListVOList(records), response.getData().getRecords());
+        assertEquals(
+                RecordApiConvertor.INSTANCE.toTimeRecordListVOList(records),
+                response.getData().getRecords());
     }
 
     @Test
@@ -75,7 +66,9 @@ class TimeRecordControllerTest {
         var response = recommendNextAsUser(timeRecordService);
 
         assertEquals(0, response.getCode());
-        assertEquals(RecordApiConvertor.INSTANCE.toTimeRecordListVO(recommend), response.getData().getRecommend());
+        assertEquals(
+                RecordApiConvertor.INSTANCE.toTimeRecordListVO(recommend),
+                response.getData().getRecommend());
         assertEquals(20L, recommend.getCategoryId());
     }
 
@@ -121,15 +114,16 @@ class TimeRecordControllerTest {
         req.setStartDate(LocalDate.of(2026, 8, 9));
         req.setEndDate(LocalDate.of(2026, 8, 9));
 
-        List<TimeRecordDateRangeVO> result = controller.queryByDateRangeForAI("1", req).getData();
+        List<TimeRecordDateRangeVO> result =
+                controller.queryByDateRangeForAI("1", req).getData();
 
         assertEquals(2, result.size());
         assertEquals("俯卧撑", result.getFirst().getExercises().getFirst().getExerciseName());
         assertEquals(30, result.getFirst().getExercises().getFirst().getExerciseCount());
 
         var json = JsonConfig.apiMapper();
-        JsonNode exerciseJson = json.valueToTree(
-                result.getFirst().getExercises().getFirst());
+        JsonNode exerciseJson =
+                json.valueToTree(result.getFirst().getExercises().getFirst());
         assertEquals(2, exerciseJson.size());
         assertTrue(exerciseJson.has("exerciseName"));
         assertTrue(exerciseJson.has("exerciseCount"));
@@ -142,7 +136,9 @@ class TimeRecordControllerTest {
 
     @SuppressWarnings("unchecked")
     private static <T> T proxy(Class<T> type, Invocation invocation) {
-        return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class[]{type},
+        return (T) Proxy.newProxyInstance(
+                type.getClassLoader(),
+                new Class[] {type},
                 (proxy, method, args) -> invocation.invoke(method.getName(), args));
     }
 

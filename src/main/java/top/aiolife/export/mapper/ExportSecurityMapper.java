@@ -1,13 +1,11 @@
 package top.aiolife.export.mapper;
 
+import java.util.List;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
-
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.system.pojo.entity.SysMenuEntity;
-
-import java.util.List;
 
 /** 权限不使用业务快照及 MyBatis 查询缓存，撤权实时生效。 */
 public interface ExportSecurityMapper {

@@ -12,7 +12,6 @@ public class BVideoVO {
     private String coverFileId;
     private String coverState;
 
-
     private Long id;
 
     private String title;

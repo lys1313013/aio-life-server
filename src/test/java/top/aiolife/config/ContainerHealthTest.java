@@ -35,18 +35,31 @@ import static org.mockito.Mockito.verify;
 class ContainerHealthTest {
     @Configuration(proxyBeanMethods = false)
     @Import(MailHealthConfig.class)
-    @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class, DataSourceTransactionManagerAutoConfiguration.class})
+    @EnableAutoConfiguration(
+            exclude = {DataSourceAutoConfiguration.class, DataSourceTransactionManagerAutoConfiguration.class})
     static class App {
         volatile Health database = Health.up().build();
         volatile Health cache = Health.up().build();
 
-        @Bean HealthIndicator dbHealthIndicator() { return () -> database; }
-        @Bean HealthIndicator redisHealthIndicator() { return () -> cache; }
+        @Bean
+        HealthIndicator dbHealthIndicator() {
+            return () -> database;
+        }
+
+        @Bean
+        HealthIndicator redisHealthIndicator() {
+            return () -> cache;
+        }
     }
 
-    @LocalManagementPort int port;
-    @MockitoBean JavaMailSenderImpl mailSender;
-    @Autowired App app;
+    @LocalManagementPort
+    int port;
+
+    @MockitoBean
+    JavaMailSenderImpl mailSender;
+
+    @Autowired
+    App app;
 
     private static void assertStatus(int port, String path, int expected) throws Exception {
         var uri = URI.create("http://127.0.0.1:" + port + "/actuator/health" + path);
@@ -87,7 +100,8 @@ class ContainerHealthTest {
     @Nested
     @TestPropertySource(properties = "management.health.mail.enabled=false")
     class MailDisabled {
-        @LocalManagementPort int managementPort;
+        @LocalManagementPort
+        int managementPort;
 
         @Test
         void 关闭邮件检查时容器仍可启动且不注册邮件分组() throws Exception {

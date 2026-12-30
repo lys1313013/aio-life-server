@@ -46,18 +46,41 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class McpSkillAuthTest {
     /** 仅由本测试显式加载，避免被其他 MCP 夹具的组件扫描注册。 */
     @ComponentScan("top.aiolife.mcp")
-    @Import({ApiSkill.class, SaTokenConfig.class, SaTokenContextRegister.class, ExceptionHandle.class,
-            ApiKeyInterceptor.class, SecondaryLockInterceptor.class, UserLastActiveInterceptor.class})
+    @Import({
+        ApiSkill.class,
+        SaTokenConfig.class,
+        SaTokenContextRegister.class,
+        ExceptionHandle.class,
+        ApiKeyInterceptor.class,
+        SecondaryLockInterceptor.class,
+        UserLastActiveInterceptor.class
+    })
     static class App {}
 
-    @Autowired MockMvc mvc;
-    @MockitoBean IApiKeyService keys;
-    @MockitoBean IApiKeyLogService logs;
-    @MockitoBean AccountStatusGuard accounts;
-    @MockitoBean SecondaryLockMenuResolver menus;
-    @MockitoBean SecondaryLockGuard locks;
-    @MockitoBean UserLastActiveStore active;
-    @MockitoBean RedisUtil redis;
+    @Autowired
+    MockMvc mvc;
+
+    @MockitoBean
+    IApiKeyService keys;
+
+    @MockitoBean
+    IApiKeyLogService logs;
+
+    @MockitoBean
+    AccountStatusGuard accounts;
+
+    @MockitoBean
+    SecondaryLockMenuResolver menus;
+
+    @MockitoBean
+    SecondaryLockGuard locks;
+
+    @MockitoBean
+    UserLastActiveStore active;
+
+    @MockitoBean
+    RedisUtil redis;
+
     private SaTokenContext originalContext;
 
     @BeforeEach
@@ -72,9 +95,13 @@ class McpSkillAuthTest {
     }
 
     private MockHttpServletRequestBuilder request(String method) {
-        return post("/api/mcp").contextPath("/api").servletPath("/mcp")
-                .contentType("application/json").accept("application/json", "text/event-stream")
-                .header("MCP-Protocol-Version", "2026-07-28").header("Mcp-Method", method)
+        return post("/api/mcp")
+                .contextPath("/api")
+                .servletPath("/mcp")
+                .contentType("application/json")
+                .accept("application/json", "text/event-stream")
+                .header("MCP-Protocol-Version", "2026-07-28")
+                .header("Mcp-Method", method)
                 .content("""
                     {"jsonrpc":"2.0","id":2,"method":"%s","params":{"_meta":{
                     "io.modelcontextprotocol/protocolVersion":"2026-07-28",
@@ -94,15 +121,20 @@ class McpSkillAuthTest {
         key.setUserId(42L);
         when(keys.getByApiKey("ak-skill-test")).thenReturn(key);
         mvc.perform(request("skills/list").header("Authorization", "Bearer ak-skill-test"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.result.skills[0].uri").value(ApiSkill.URI));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.skills[0].uri").value(ApiSkill.URI));
         doAnswer(call -> {
-            assertEquals(42L, StpUtil.getLoginIdAsLong());
-            assertNull(SecondaryLockSession.currentHash());
-            return null;
-        }).when(locks).checkTool("aio_life_skill");
-        mvc.perform(request("tools/call").header("Mcp-Name", "aio_life_skill")
+                    assertEquals(42L, StpUtil.getLoginIdAsLong());
+                    assertNull(SecondaryLockSession.currentHash());
+                    return null;
+                })
+                .when(locks)
+                .checkTool("aio_life_skill");
+        mvc.perform(request("tools/call")
+                        .header("Mcp-Name", "aio_life_skill")
                         .header("Authorization", "Bearer ak-skill-test"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.result.isError").value(false));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.isError").value(false));
         mvc.perform(request("skills/get")).andExpect(status().isUnauthorized());
     }
 }

@@ -24,18 +24,26 @@ public final class SkillResourceRepository implements McpSyncResourceRepository 
             throw McpException.invalidParams("无效的资源分页游标");
         }
         var resource = McpSchema.Resource.builder(ApiSkill.URI, ApiSkill.NAME)
-                .description(skill.description()).mimeType(ApiSkill.MIME_TYPE).size(skill.size()).build();
+                .description(skill.description())
+                .mimeType(ApiSkill.MIME_TYPE)
+                .size(skill.size())
+                .build();
         return ResourcesPage.of(List.of(resource));
     }
 
     @Override
     public McpSyncResource find(McpRequestContext ctx, String uri) {
-        if (!ApiSkill.URI.equals(uri)) return null;
+        if (!ApiSkill.URI.equals(uri)) {
+            return null;
+        }
         return McpSyncResource.of((context, request) -> {
             var file = McpSchema.TextResourceContents.builder(ApiSkill.URI, skill.text())
-                    .mimeType(ApiSkill.MIME_TYPE).build();
+                    .mimeType(ApiSkill.MIME_TYPE)
+                    .build();
             return McpSyncResponse.result(McpSchema.ReadResourceResult.builder(List.of(file))
-                    .ttlMs(SkillsFeature.TTL_MS).cacheScope(McpSchema.CacheScope.PRIVATE).build());
+                    .ttlMs(SkillsFeature.TTL_MS)
+                    .cacheScope(McpSchema.CacheScope.PRIVATE)
+                    .build());
         });
     }
 }

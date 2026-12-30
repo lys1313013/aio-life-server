@@ -11,7 +11,8 @@ import org.springframework.beans.BeanWrapperImpl;
 import top.aiolife.capture.pojo.dto.CaptureSchemas.DoubanDraft;
 import top.aiolife.capture.pojo.dto.CaptureSchemas.DoubanMetadata;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 class CaptureSchemasEqualityTest {
 

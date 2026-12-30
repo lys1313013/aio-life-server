@@ -9,11 +9,18 @@ public record WeeklyAnalysisVO(String period, String previousPeriod, Time time, 
     public record Metric(String label, String value, String change, String comparison, String insight) {}
 
     @Schema(name = "WeeklyTime")
-    public record Time(Metric metric, int minutes, int previousMinutes, String previousValue, List<Category> categories) {}
+    public record Time(
+            Metric metric, int minutes, int previousMinutes, String previousValue, List<Category> categories) {}
 
     @Schema(name = "WeeklyCategory")
-    public record Category(String name, int minutes, int previousMinutes, String value, String previousValue,
-                           String share, String change) {}
+    public record Category(
+            String name,
+            int minutes,
+            int previousMinutes,
+            String value,
+            String previousValue,
+            String share,
+            String change) {}
 
     @Schema(name = "WeeklyExercise")
     public record Exercise(Metric metric, List<Workout> workouts) {}

@@ -3,8 +3,8 @@ package top.aiolife.record.pojo.req;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -73,7 +73,15 @@ public class SysDictDataUpdateReq extends UpdateFields {
      */
     private String remark;
 
-    public void setCssClass(String cssClass) { this.cssClass = provided("cssClass", cssClass); }
-    public void setListClass(String listClass) { this.listClass = provided("listClass", listClass); }
-    public void setRemark(String remark) { this.remark = provided("remark", remark); }
+    public void setCssClass(String cssClass) {
+        this.cssClass = provided("cssClass", cssClass);
+    }
+
+    public void setListClass(String listClass) {
+        this.listClass = provided("listClass", listClass);
+    }
+
+    public void setRemark(String remark) {
+        this.remark = provided("remark", remark);
+    }
 }

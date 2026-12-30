@@ -1,8 +1,8 @@
 package top.aiolife.sso.pojo.req;
 
-import lombok.Data;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import lombok.Data;
 
 /**
  * API Key 生成请求参数

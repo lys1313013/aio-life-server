@@ -1,13 +1,14 @@
 package top.aiolife.record.api;
 
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import top.aiolife.record.mapper.IAnniversaryRecordMapper;
 import top.aiolife.record.pojo.entity.AnniversaryRecordEntity;
 
-import java.time.LocalDate;
-
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * AnniversaryRecordController 集成测试
@@ -40,7 +41,8 @@ class AnniversaryRecordControllerIntegrationTest extends BaseIntegrationTest {
         Long anniversaryId = System.currentTimeMillis() % 1000000 + 900000L;
         anniversaryRecordMapper.insert(createAnniversaryRecord(anniversaryId));
 
-        var response = anniversaryRecordController.getAnniversaryRecord(String.valueOf(TEST_USER_ID), String.valueOf(anniversaryId));
+        var response = anniversaryRecordController.getAnniversaryRecord(
+                String.valueOf(TEST_USER_ID), String.valueOf(anniversaryId));
         assertSuccess(response);
         assertNotNull(response.getData());
         assertEquals(anniversaryId, response.getData().getId());

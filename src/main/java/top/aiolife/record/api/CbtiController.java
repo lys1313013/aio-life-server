@@ -55,8 +55,7 @@ public class CbtiController {
 
     @Operation(summary = "计算并保存 CBTI 测试结果")
     @PostMapping("/test")
-    public ApiResponse<Map<String, Object>> test(@CurrentUserId String userId,
-                                                 @Valid @RequestBody CbtiTestReq body) {
+    public ApiResponse<Map<String, Object>> test(@CurrentUserId String userId, @Valid @RequestBody CbtiTestReq body) {
         Map<Integer, Integer> answers = body.getAnswers();
         return ApiResponse.success(cbtiService.testAndSave(
                 IdCodec.decode(userId), answers == null ? Map.of() : answers, body.getHiddenAnswers()));
@@ -71,8 +70,7 @@ public class CbtiController {
     @Operation(summary = "查询 CBTI 测试结果详情")
     @GetMapping("/result/{id}")
     public ApiResponse<Map<String, Object>> resultDetail(@CurrentUserId String userId, @PathVariable String id) {
-        return ApiResponse.success(cbtiService.getHistoryDetailView(
-                IdCodec.decode(id), IdCodec.decode(userId)));
+        return ApiResponse.success(cbtiService.getHistoryDetailView(IdCodec.decode(id), IdCodec.decode(userId)));
     }
 
     @Operation(summary = "删除 CBTI 测试结果")

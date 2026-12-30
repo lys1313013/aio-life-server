@@ -9,5 +9,4 @@ import top.aiolife.record.pojo.entity.EventRecordEntity;
  * @author Lys
  * @date 2025/04/07 22:30
  */
-public interface IEventRecordMapper extends BaseMapper<EventRecordEntity> {
-}
+public interface IEventRecordMapper extends BaseMapper<EventRecordEntity> {}

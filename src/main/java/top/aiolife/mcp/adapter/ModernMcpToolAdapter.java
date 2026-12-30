@@ -31,7 +31,9 @@ public final class ModernMcpToolAdapter implements McpSyncToolRepository {
 
     @Override
     public ToolsPage list(McpRequestContext ctx, String cursor) {
-        if (cursor != null) throw McpException.invalidParams("无效的工具分页游标");
+        if (cursor != null) {
+            throw McpException.invalidParams("无效的工具分页游标");
+        }
         return ToolsPage.of(tools.values().stream().map(McpSyncTool::definition).toList());
     }
 

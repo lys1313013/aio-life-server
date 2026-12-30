@@ -1,6 +1,8 @@
 package top.aiolife.system.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.mapping.SqlCommandType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,12 +13,17 @@ import top.aiolife.system.mapper.UserMenuHiddenMapper;
 import top.aiolife.system.pojo.entity.UserMenuHiddenEntity;
 import top.aiolife.system.pojo.vo.MenuRouteVO;
 
-import java.util.List;
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class UserMenuPreferenceServiceTest {
     private final IMenuService menuService = mock(IMenuService.class);
@@ -32,13 +39,18 @@ class UserMenuPreferenceServiceTest {
         when(users.selectById(7L)).thenReturn(user);
         when(hidden.lockUser(7L)).thenReturn(7L);
         when(hidden.selectHiddenMenuIds(7L)).thenReturn(List.of());
-        when(menuService.getAccessibleMenuTree(7L, List.of("user"), MenuClient.WEB)).thenReturn(List.of(
-                route(10, "/group", "BasicLayout", Map.of(),
-                        route(11, "/one", "one/index", Map.of()),
-                        route(12, "/two", "two/index", Map.of())),
-                route(20, "/profile", "_core/profile/index", Map.of()),
-                route(30, "/system-hidden", "hidden/index", Map.of("hideInMenu", true)),
-                route(40, "/empty", "BasicLayout", Map.of())));
+        when(menuService.getAccessibleMenuTree(7L, List.of("user"), MenuClient.WEB))
+                .thenReturn(List.of(
+                        route(
+                                10,
+                                "/group",
+                                "BasicLayout",
+                                Map.of(),
+                                route(11, "/one", "one/index", Map.of()),
+                                route(12, "/two", "two/index", Map.of())),
+                        route(20, "/profile", "_core/profile/index", Map.of()),
+                        route(30, "/system-hidden", "hidden/index", Map.of("hideInMenu", true)),
+                        route(40, "/empty", "BasicLayout", Map.of())));
     }
 
     @Test
@@ -106,8 +118,12 @@ class UserMenuPreferenceServiceTest {
     @Test
     void get_雪花ID不丢精度且单入口分组不暴露隐藏子路由() {
         long id = 9007199254740993L;
-        when(menuService.getAccessibleMenuTree(7L, List.of("user"), MenuClient.WEB)).thenReturn(List.of(
-                route(id, "/single", "BasicLayout", Map.of("hideChildrenInMenu", true),
+        when(menuService.getAccessibleMenuTree(7L, List.of("user"), MenuClient.WEB))
+                .thenReturn(List.of(route(
+                        id,
+                        "/single",
+                        "BasicLayout",
+                        Map.of("hideChildrenInMenu", true),
                         route(51, "/single/detail", "detail/index", Map.of()))));
         when(hidden.selectHiddenMenuIds(7L)).thenReturn(List.of(id));
         var result = service.get(7L);
@@ -127,7 +143,8 @@ class UserMenuPreferenceServiceTest {
         assertEquals("userId", sql.getParameterMappings().getFirst().getProperty());
     }
 
-    private MenuRouteVO route(long id, String path, String component, Map<String, Object> meta, MenuRouteVO... children) {
+    private MenuRouteVO route(
+            long id, String path, String component, Map<String, Object> meta, MenuRouteVO... children) {
         MenuRouteVO result = new MenuRouteVO();
         result.setId(id);
         result.setName(path);

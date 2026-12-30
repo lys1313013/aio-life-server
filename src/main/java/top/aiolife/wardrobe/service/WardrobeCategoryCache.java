@@ -56,13 +56,17 @@ public class WardrobeCategoryCache {
     private final ObjectMapper json;
 
     public List<CategoryVO> list(long userId, Supplier<List<CategoryVO>> loader) {
-        if (TransactionSynchronizationManager.isActualTransactionActive()) return loader.get();
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return loader.get();
+        }
         var keys = List.of(PRESET_VERSION, userKey(userId));
         String token = UUID.randomUUID().toString();
         String cached;
         try {
             cached = redis.execute(READ, keys, token);
-            if (cached != null && !cached.isEmpty()) return json.readValue(cached, TREE);
+            if (cached != null && !cached.isEmpty()) {
+                return json.readValue(cached, TREE);
+            }
         } catch (RuntimeException e) {
             log.warn("读取衣橱分类缓存失败，回源数据库", e);
             return loader.get();
@@ -70,7 +74,9 @@ public class WardrobeCategoryCache {
 
         List<CategoryVO> tree = loader.get();
         // 空字符串表示其他请求正在回源，只有拿到令牌的请求（nil）负责回填。
-        if (cached != null) return tree;
+        if (cached != null) {
+            return tree;
+        }
         try {
             redis.execute(FILL, keys, token, json.writeValueAsString(tree), Long.toString(TTL.toSeconds()));
         } catch (RuntimeException e) {

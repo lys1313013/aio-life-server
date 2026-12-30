@@ -1,11 +1,10 @@
 package top.aiolife.feedback.pojo.req;
 
 import jakarta.validation.constraints.Pattern;
-import top.aiolife.core.id.AttachmentKey;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.util.List;
+import top.aiolife.core.id.AttachmentKey;
 
 /**
  * 创建反馈请求

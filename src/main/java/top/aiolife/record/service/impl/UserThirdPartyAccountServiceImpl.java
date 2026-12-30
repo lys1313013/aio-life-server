@@ -2,6 +2,7 @@ package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -17,14 +18,14 @@ import top.aiolife.record.pojo.vo.UserThirdPartyAccountVerifyVO;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
 import top.aiolife.record.service.IWereadService;
 
-import java.util.List;
-
 /**
  * 用户绑定服务实现类
  */
 @Service
 @RequiredArgsConstructor
-public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdPartyAccountMapper, UserThirdPartyAccountEntity> implements IUserThirdPartyAccountService {
+public class UserThirdPartyAccountServiceImpl
+        extends ServiceImpl<UserThirdPartyAccountMapper, UserThirdPartyAccountEntity>
+        implements IUserThirdPartyAccountService {
 
     private static final String TOKEN_PURPOSE = "user-bind";
     private static final String SHANBAY = "shanbay";
@@ -47,7 +48,8 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
     @Override
     public List<UserThirdPartyAccountEntity> listForUser(long userId) {
         return this.list(new LambdaQueryWrapper<UserThirdPartyAccountEntity>()
-                .select(UserThirdPartyAccountEntity::getId, UserThirdPartyAccountEntity::getPlatform,
+                .select(
+                        UserThirdPartyAccountEntity::getId, UserThirdPartyAccountEntity::getPlatform,
                         UserThirdPartyAccountEntity::getPlatformUsername, UserThirdPartyAccountEntity::getMetaFields)
                 .eq(UserThirdPartyAccountEntity::getUserId, userId));
     }
@@ -55,7 +57,9 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
     @Override
     public UserThirdPartyAccountVerifyVO verifyForUser(long userId, UserThirdPartyAccountVerifyReq request) {
         String platform = request.getPlatform();
-        String username = request.getPlatformUsername() == null ? null : request.getPlatformUsername().strip();
+        String username = request.getPlatformUsername() == null
+                ? null
+                : request.getPlatformUsername().strip();
         String token = null;
         boolean hasCredential = "github".equals(platform) || "weread".equals(platform) || SHANBAY.equals(platform);
         if (hasCredential && StringUtils.hasText(request.getAccessToken())) {
@@ -118,8 +122,8 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
     }
 
     @Override
-    public boolean updateForUser(long userId, UserThirdPartyAccountEntity entity,
-                                 UserThirdPartyAccountUpdateReq request) {
+    public boolean updateForUser(
+            long userId, UserThirdPartyAccountEntity entity, UserThirdPartyAccountUpdateReq request) {
         entity.setUserId(userId);
 
         // 检查记录是否存在
@@ -176,7 +180,8 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
         try {
             // 切换到仅使用公开账号的多邻国时，同时清除旧平台凭证。
             boolean clearName = !SHANBAY.equalsIgnoreCase(platform)
-                    && request.hasField("platformUsername") && request.getPlatformUsername() == null;
+                    && request.hasField("platformUsername")
+                    && request.getPlatformUsername() == null;
             boolean clearMeta = request.hasField("metaFields") && request.getMetaFields() == null;
             if (duolingo || clearToken || clearName || clearMeta) {
                 success = lambdaUpdate()
@@ -192,7 +197,9 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
         } catch (DuplicateKeyException e) {
             throw new IllegalArgumentException("该平台账号已绑定，请勿重复添加", e);
         }
-        if (!success) throw new IllegalArgumentException("记录不存在或无权操作");
+        if (!success) {
+            throw new IllegalArgumentException("记录不存在或无权操作");
+        }
         evictGithubVisibleCache(userId, exist.getPlatform());
         return success;
     }
@@ -224,16 +231,19 @@ public class UserThirdPartyAccountServiceImpl extends ServiceImpl<UserThirdParty
     private UserThirdPartyAccountEntity decryptToken(UserThirdPartyAccountEntity entity) {
         if (entity != null) {
             String ciphertext = entity.getAccessTokenCiphertext();
-            entity.setAccessToken(StringUtils.hasText(ciphertext)
-                    ? crypto.decrypt(TOKEN_PURPOSE, ciphertext, aad(entity.getUserId())) : null);
+            entity.setAccessToken(
+                    StringUtils.hasText(ciphertext)
+                            ? crypto.decrypt(TOKEN_PURPOSE, ciphertext, aad(entity.getUserId()))
+                            : null);
         }
         return entity;
     }
 
     private void prepareDuolingoBinding(UserThirdPartyAccountEntity entity) {
-        String username = entity.getPlatformUsername() == null ? "" : entity.getPlatformUsername().strip();
-        if (!username.matches("[\\p{L}\\p{M}\\p{N}_.-]{1,128}")
-                || username.matches("\\.{1,2}")) {
+        String username = entity.getPlatformUsername() == null
+                ? ""
+                : entity.getPlatformUsername().strip();
+        if (!username.matches("[\\p{L}\\p{M}\\p{N}_.-]{1,128}") || username.matches("\\.{1,2}")) {
             throw new IllegalArgumentException("请填写多邻国个人主页 /profile/ 后的用户名");
         }
         entity.setPlatformUsername(username);

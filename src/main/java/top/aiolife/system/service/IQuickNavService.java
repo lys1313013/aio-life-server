@@ -1,10 +1,9 @@
 package top.aiolife.system.service;
 
+import java.util.List;
 import top.aiolife.system.pojo.req.QuickNavSaveReq;
 import top.aiolife.system.pojo.vo.QuickNavCandidateVO;
 import top.aiolife.system.pojo.vo.QuickNavItemVO;
-
-import java.util.List;
 
 /**
  * 用户快捷导航服务接口
@@ -43,5 +42,6 @@ public interface IQuickNavService {
      * @return 保存后的布局
      */
     List<QuickNavItemVO> saveMy(long userId, List<String> roles, QuickNavSaveReq req);
+
     List<QuickNavItemVO> saveMy(long userId, List<String> roles, QuickNavSaveReq req, MenuClient client);
 }

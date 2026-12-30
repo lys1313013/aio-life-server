@@ -42,14 +42,15 @@ public class StatisticController {
 
     @GetMapping("/views/{code}/options")
     @Operation(summary = "查询统计视图分类选项")
-    public ApiResponse<List<StatisticOptionVO>> options(@CurrentUserId String userId, @PathVariable String code,
-                                                        @RequestParam String field) {
+    public ApiResponse<List<StatisticOptionVO>> options(
+            @CurrentUserId String userId, @PathVariable String code, @RequestParam String field) {
         return ApiResponse.success(service.options(IdCodec.decode(userId), code, field));
     }
 
     @PostMapping("/query")
     @Operation(summary = "计算视图统计值")
-    public ApiResponse<StatisticResultVO> query(@CurrentUserId String userId, @Valid @RequestBody StatisticQueryReq query) {
+    public ApiResponse<StatisticResultVO> query(
+            @CurrentUserId String userId, @Valid @RequestBody StatisticQueryReq query) {
         return ApiResponse.success(service.query(IdCodec.decode(userId), query));
     }
 }

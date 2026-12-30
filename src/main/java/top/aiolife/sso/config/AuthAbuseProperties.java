@@ -17,27 +17,48 @@ import org.springframework.validation.annotation.Validated;
 public class AuthAbuseProperties {
     @Valid
     private final Login login = new Login();
+
     @Valid
     private final Code code = new Code();
 
     @Getter
     @Setter
     public static class Login {
-        @Positive private int ipLimit = 60;
-        @Positive private int ipWindowSeconds = 60;
-        @Positive private int accountIpLimit = 5;
-        @Positive private int accountIpWindowSeconds = 600;
-        @Positive private int accountLimit = 20;
-        @Positive private int accountWindowSeconds = 900;
+        @Positive
+        private int ipLimit = 60;
+
+        @Positive
+        private int ipWindowSeconds = 60;
+
+        @Positive
+        private int accountIpLimit = 5;
+
+        @Positive
+        private int accountIpWindowSeconds = 600;
+
+        @Positive
+        private int accountLimit = 20;
+
+        @Positive
+        private int accountWindowSeconds = 900;
     }
 
     @Getter
     @Setter
     public static class Code {
-        @Positive private int intervalSeconds = 180;
-        @Positive private int ipLimitDay = 100;
-        @Positive private int emailLimitDay = 20;
-        @Positive private int totalLimitDay = 1000;
-        @NotNull private ZoneId zone = ZoneId.of("Asia/Shanghai");
+        @Positive
+        private int intervalSeconds = 180;
+
+        @Positive
+        private int ipLimitDay = 100;
+
+        @Positive
+        private int emailLimitDay = 20;
+
+        @Positive
+        private int totalLimitDay = 1000;
+
+        @NotNull
+        private ZoneId zone = ZoneId.of("Asia/Shanghai");
     }
 }

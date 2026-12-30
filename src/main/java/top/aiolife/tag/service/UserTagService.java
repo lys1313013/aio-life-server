@@ -27,20 +27,28 @@ public class UserTagService {
     }
 
     private void requireBusiness(String biz) {
-        if (!usages.containsKey(biz)) throw invalid("业务尚未接入标签");
+        if (!usages.containsKey(biz)) {
+            throw invalid("业务尚未接入标签");
+        }
     }
 
     public List<UserTagVO> list(long uid, String biz) {
         requireBusiness(biz);
-        return tags.scoped(uid, biz, null, false).stream().map(UserTagService::view).toList();
+        return tags.scoped(uid, biz, null, false).stream()
+                .map(UserTagService::view)
+                .toList();
     }
 
     public Map<Long, UserTagEntity> resolve(long uid, String biz, List<Long> ids, boolean lock) {
         requireBusiness(biz);
-        if (ids.isEmpty()) return Map.of();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
         var rows = tags.scoped(uid, biz, ids, lock);
         // 读取旧记录时只展示仍可见的标签，所有加锁写入都必须完整匹配。
-        if (lock && rows.size() != ids.size()) throw invalid("标签不存在或不适用于当前业务");
+        if (lock && rows.size() != ids.size()) {
+            throw invalid("标签不存在或不适用于当前业务");
+        }
         return rows.stream().collect(Collectors.toMap(UserTagEntity::getId, Function.identity()));
     }
 
@@ -67,13 +75,27 @@ public class UserTagService {
     public UserTagVO update(long uid, String biz, long id, UserTagUpdateReq patch) {
         tags.lockCatalog(uid);
         var tag = resolve(uid, biz, List.of(id), true).get(id);
-        if (patch.getName() != null) tag.setName(patch.getName());
-        if (patch.hasField("color")) tag.setColor(patch.getColor());
-        if (patch.hasField("icon")) tag.setIcon(patch.getIcon());
-        if (patch.hasField("remark")) tag.setRemark(patch.getRemark());
-        if (patch.getIsEnabled() != null) tag.setIsEnabled(patch.getIsEnabled());
-        if (patch.getScope() != null) tag.setScope(patch.getScope());
-        if (patch.getBizTypes() != null) tag.setBizTypes(patch.getBizTypes());
+        if (patch.getName() != null) {
+            tag.setName(patch.getName());
+        }
+        if (patch.hasField("color")) {
+            tag.setColor(patch.getColor());
+        }
+        if (patch.hasField("icon")) {
+            tag.setIcon(patch.getIcon());
+        }
+        if (patch.hasField("remark")) {
+            tag.setRemark(patch.getRemark());
+        }
+        if (patch.getIsEnabled() != null) {
+            tag.setIsEnabled(patch.getIsEnabled());
+        }
+        if (patch.getScope() != null) {
+            tag.setScope(patch.getScope());
+        }
+        if (patch.getBizTypes() != null) {
+            tag.setBizTypes(patch.getBizTypes());
+        }
         validate(tag, biz);
         tag.fillUpdateCommonField(uid);
         tags.saveLocked(tag);
@@ -83,22 +105,34 @@ public class UserTagService {
     private void validate(UserTagEntity tag, String biz) {
         requireBusiness(biz);
         tag.setName(tag.getName().strip());
-        if (tag.getName().isEmpty()) throw invalid("请输入标签名称");
+        if (tag.getName().isEmpty()) {
+            throw invalid("请输入标签名称");
+        }
         var types = tag.getBizTypes();
         boolean global = "GLOBAL".equals(tag.getScope());
-        if (global ? !types.isEmpty() : !"SELECTED".equals(tag.getScope()) || types.isEmpty()
-                || types.stream().anyMatch(type -> type == null || !usages.containsKey(type))
-                || types.stream().distinct().count() != types.size()) {
+        if (global
+                ? !types.isEmpty()
+                : !"SELECTED".equals(tag.getScope())
+                        || types.isEmpty()
+                        || types.stream().anyMatch(type -> type == null || !usages.containsKey(type))
+                        || types.stream().distinct().count() != types.size()) {
             throw invalid("请选择有效的标签适用范围");
         }
-        if (!global && !types.contains(biz)) throw invalid("标签必须适用于当前业务");
-        if (!global && tag.getId() != null && usages.values().stream()
-                .anyMatch(usage -> !types.contains(usage.business()) && usage.inUse(tag.getUserId(), tag.getId()))) {
+        if (!global && !types.contains(biz)) {
+            throw invalid("标签必须适用于当前业务");
+        }
+        if (!global
+                && tag.getId() != null
+                && usages.values().stream()
+                        .anyMatch(usage ->
+                                !types.contains(usage.business()) && usage.inUse(tag.getUserId(), tag.getId()))) {
             throw invalid("移出范围的业务仍在使用此标签");
         }
         if (tags.selectCount(Wrappers.<UserTagEntity>lambdaQuery()
-                .eq(UserTagEntity::getUserId, tag.getUserId()).eq(UserTagEntity::getName, tag.getName())
-                .ne(tag.getId() != null, UserTagEntity::getId, tag.getId())) > 0) {
+                        .eq(UserTagEntity::getUserId, tag.getUserId())
+                        .eq(UserTagEntity::getName, tag.getName())
+                        .ne(tag.getId() != null, UserTagEntity::getId, tag.getId()))
+                > 0) {
             throw invalid("标签名称已存在");
         }
     }
@@ -120,11 +154,16 @@ public class UserTagService {
         tags.lockCatalog(uid);
         var rows = tags.scoped(uid, biz, null, true);
         var byId = rows.stream().collect(Collectors.toMap(row -> row.getId().toString(), Function.identity()));
-        if (rows.size() != tagIds.size() || tagIds.stream().distinct().count() != rows.size()
-                || !byId.keySet().containsAll(tagIds)) throw invalid("标签已变化，请刷新后重试");
+        if (rows.size() != tagIds.size()
+                || tagIds.stream().distinct().count() != rows.size()
+                || !byId.keySet().containsAll(tagIds)) {
+            throw invalid("标签已变化，请刷新后重试");
+        }
         for (int i = 0; i < tagIds.size(); i++) {
             var row = byId.get(tagIds.get(i));
-            if (row.getSortOrder() == i) continue;
+            if (row.getSortOrder() == i) {
+                continue;
+            }
             row.setSortOrder(i);
             row.fillUpdateCommonField(uid);
             tags.saveLocked(row);
@@ -133,17 +172,32 @@ public class UserTagService {
     }
 
     public static List<Long> ids(List<String> raw) {
-        if (raw == null) return List.of();
-        return raw.stream().map(value -> {
-            long id = IdCodec.decode(value);
-            if (id <= 0 || !Long.toString(id).equals(value)) throw invalid("ID 格式错误");
-            return id;
-        }).distinct().toList();
+        if (raw == null) {
+            return List.of();
+        }
+        return raw.stream()
+                .map(value -> {
+                    long id = IdCodec.decode(value);
+                    if (id <= 0 || !Long.toString(id).equals(value)) {
+                        throw invalid("ID 格式错误");
+                    }
+                    return id;
+                })
+                .distinct()
+                .toList();
     }
 
     private static UserTagVO view(UserTagEntity tag) {
-        return new UserTagVO(tag.getId(), tag.getName(), tag.getColor(), tag.getIcon(), tag.getIsEnabled(),
-                tag.getScope(), tag.getBizTypes(), tag.getSortOrder(), tag.getRemark());
+        return new UserTagVO(
+                tag.getId(),
+                tag.getName(),
+                tag.getColor(),
+                tag.getIcon(),
+                tag.getIsEnabled(),
+                tag.getScope(),
+                tag.getBizTypes(),
+                tag.getSortOrder(),
+                tag.getRemark());
     }
 
     private static ApiException invalid(String message) {

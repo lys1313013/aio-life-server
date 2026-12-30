@@ -1,13 +1,10 @@
 package top.aiolife.database;
 
-import top.aiolife.config.JsonConfig;
-import top.aiolife.support.RedisReadFixture;
 import cn.dev33.satoken.stp.StpUtil;
 import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -15,6 +12,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -30,10 +30,13 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.bankcard.mapper.BankCardCoverTemplateMapper;
 import top.aiolife.bankcard.mapper.BankCardDictionaryMapper;
 import top.aiolife.bankcard.mapper.BankCardFileMapper;
@@ -45,9 +48,9 @@ import top.aiolife.bankcard.service.BankCardCoverTemplateService;
 import top.aiolife.bankcard.service.BankCardCrypto;
 import top.aiolife.bankcard.service.BankCardDictionaryGuard;
 import top.aiolife.bankcard.service.BankCardService;
-import top.aiolife.config.MinioConfig;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.config.MybatisPlusConfig;
-import top.aiolife.core.lock.StorageObjectLock;
+import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.mybatis.NumericBooleanTypeHandler;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryOrder;
@@ -58,74 +61,62 @@ import top.aiolife.record.api.ExpController;
 import top.aiolife.record.api.IncomeController;
 import top.aiolife.record.api.MemoController;
 import top.aiolife.record.api.MilestoneController;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
-import top.aiolife.core.exception.ApiException;
-import top.aiolife.record.pojo.req.TaskDeleteReq;
-import top.aiolife.record.pojo.req.TaskStateReq;
-import top.aiolife.record.pojo.req.TaskUpdateReq;
-import top.aiolife.record.pojo.query.TaskPageQuery;
-import top.aiolife.record.mapper.ITaskProjectMapper;
-import top.aiolife.record.mapper.ITaskStepMapper;
-import top.aiolife.record.service.impl.TaskServiceImpl;
+import top.aiolife.record.enums.AttachmentBizType;
+import top.aiolife.record.enums.DeviceSort;
+import top.aiolife.record.enums.LedgerSort;
 import top.aiolife.record.mapper.AttachmentBusinessMapper;
+import top.aiolife.record.mapper.IAttachmentMapper;
 import top.aiolife.record.mapper.IBVideoMapper;
 import top.aiolife.record.mapper.IDeviceMapper;
-import top.aiolife.record.mapper.IThoughtMapper;
-import top.aiolife.record.mapper.IExpenseMapper;
 import top.aiolife.record.mapper.IExerciseRecordMapper;
-import top.aiolife.record.mapper.IAttachmentMapper;
-import top.aiolife.record.mapper.RecordImageMapper;
-import top.aiolife.record.service.RecordImageService;
-import top.aiolife.record.enums.AttachmentBizType;
-import top.aiolife.record.enums.LedgerSort;
-import top.aiolife.record.mapper.IIncomeMapper;
-import top.aiolife.record.mapper.IMemoMapper;
+import top.aiolife.record.mapper.IExpenseMapper;
 import top.aiolife.record.mapper.IGoalMapper;
 import top.aiolife.record.mapper.IHonorRecordMapper;
+import top.aiolife.record.mapper.IIncomeMapper;
+import top.aiolife.record.mapper.IMemoMapper;
 import top.aiolife.record.mapper.IMilestoneMapper;
 import top.aiolife.record.mapper.ITaskMapper;
+import top.aiolife.record.mapper.ITaskProjectMapper;
+import top.aiolife.record.mapper.ITaskStepMapper;
+import top.aiolife.record.mapper.IThoughtMapper;
 import top.aiolife.record.mapper.ITimeRecordMapper;
 import top.aiolife.record.mapper.ITimeTrackerCategoryMapper;
 import top.aiolife.record.mapper.ImageImportTaskMapper;
+import top.aiolife.record.mapper.RecordImageMapper;
 import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
 import top.aiolife.record.pojo.entity.BVideoEntity;
+import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.entity.GoalEntity;
 import top.aiolife.record.pojo.entity.HonorRecordEntity;
 import top.aiolife.record.pojo.entity.MilestoneEntity;
 import top.aiolife.record.pojo.entity.TaskEntity;
 import top.aiolife.record.pojo.entity.ThoughtEntity;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
-import top.aiolife.record.enums.DeviceSort;
-import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.query.DeviceQuery;
 import top.aiolife.record.pojo.query.ExpenseQuery;
 import top.aiolife.record.pojo.query.IncomeQuery;
+import top.aiolife.record.pojo.query.TaskPageQuery;
 import top.aiolife.record.pojo.req.ExpenseUpdateReq;
 import top.aiolife.record.pojo.req.IncomeUpdateReq;
 import top.aiolife.record.pojo.req.MemoUpdateReq;
 import top.aiolife.record.pojo.req.MilestoneCreateReq;
 import top.aiolife.record.pojo.req.MilestoneUpdateReq;
+import top.aiolife.record.pojo.req.TaskDeleteReq;
+import top.aiolife.record.pojo.req.TaskStateReq;
+import top.aiolife.record.pojo.req.TaskUpdateReq;
 import top.aiolife.record.service.DeviceExpenseService;
 import top.aiolife.record.service.ExpenseTagService;
-import top.aiolife.record.service.DoubanCoverUrlPolicy;
-import top.aiolife.record.service.IExpenseService;
 import top.aiolife.record.service.IMailService;
-import top.aiolife.record.service.IMemoService;
+import top.aiolife.record.service.RecordImageService;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 import top.aiolife.record.service.UserDictDataService;
-import top.aiolife.record.service.VideoCoverDownloader;
-import top.aiolife.record.service.VideoCoverService;
-import top.aiolife.record.service.VideoCoverStorage;
 import top.aiolife.record.service.impl.AttachmentServiceImpl;
 import top.aiolife.record.service.impl.DeviceServiceImpl;
 import top.aiolife.record.service.impl.ExerciseRecordServiceImpl;
+import top.aiolife.record.service.impl.MilestoneServicesImpl;
+import top.aiolife.record.service.impl.TaskServiceImpl;
 import top.aiolife.record.service.impl.ThoughtServiceImpl;
 import top.aiolife.record.service.impl.TimeRecordServiceImpl;
-import top.aiolife.record.service.impl.MilestoneServicesImpl;
 import top.aiolife.record.service.impl.TimeTrackerCategoryServiceImpl;
 import top.aiolife.record.service.impl.WereadServiceImpl;
 import top.aiolife.record.weread.WereadClient;
@@ -135,9 +126,7 @@ import top.aiolife.scheduling.pojo.entity.ScheduledJobEntity;
 import top.aiolife.sso.mapper.ApiKeyMapper;
 import top.aiolife.sso.mapper.LoginLogMapper;
 import top.aiolife.sso.mapper.MessageMapper;
-import top.aiolife.sso.service.impl.MessageServiceImpl;
 import top.aiolife.sso.mapper.UserMapper;
-import top.aiolife.sso.service.UsernameChangeService;
 import top.aiolife.sso.mapper.UserSecondaryLockMenuMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.pojo.req.UpdateUserReq;
@@ -146,23 +135,41 @@ import top.aiolife.sso.service.LoginSessionService;
 import top.aiolife.sso.service.SecondaryLockMenuResolver;
 import top.aiolife.sso.service.UserAvatarFileService;
 import top.aiolife.sso.service.UserProfileCache;
-import top.aiolife.support.CurrentSchema;
+import top.aiolife.sso.service.UsernameChangeService;
+import top.aiolife.sso.service.impl.MessageServiceImpl;
 import top.aiolife.sso.service.impl.UserServiceImpl;
+import top.aiolife.support.CurrentSchema;
+import top.aiolife.support.RedisReadFixture;
 import top.aiolife.wardrobe.api.WardrobeController;
 import top.aiolife.wardrobe.mapper.WardrobeCategoryMapper;
 import top.aiolife.wardrobe.service.IWardrobeCategoryService;
 import top.aiolife.wardrobe.service.impl.WardrobeItemServiceImpl;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.anyMap;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.matches;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** 自建 PostgreSQL 18、生产 DDL、真实 Mapper 与分页插件；不读取本机/业务库连接。 */
 @Tag("integration")
 class PostgresqlRegressionIntegrationTest {
     private static final GenericContainer<?> POSTGRES = new GenericContainer<>("postgres:18-alpine")
             .withEnv("POSTGRES_PASSWORD", "isolated-regression")
-            .withEnv("POSTGRES_DB", "fixture").withExposedPorts(5432)
+            .withEnv("POSTGRES_DB", "fixture")
+            .withExposedPorts(5432)
             .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\n", 2))
             .withStartupTimeout(Duration.ofMinutes(2));
     private static final LocalDateTime OLD_TIME = LocalDateTime.of(2000, 1, 1, 0, 0);
@@ -171,42 +178,84 @@ class PostgresqlRegressionIntegrationTest {
     private static DataSourceTransactionManager transactions;
     private TransactionStatus transaction;
 
-    @BeforeAll static void 数据库初始化() throws Exception {
+    @BeforeAll
+    static void 数据库初始化() throws Exception {
         POSTGRES.start();
         var source = new PGSimpleDataSource();
         source.setURL("jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432)
                 + "/fixture?stringtype=unspecified");
-        source.setUser("postgres"); source.setPassword("isolated-regression");
+        source.setUser("postgres");
+        source.setPassword("isolated-regression");
         jdbc = new JdbcTemplate(source);
         CurrentSchema.initializePostgresFixture(jdbc);
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.getTypeHandlerRegistry().register(NumericBooleanTypeHandler.class);
-        for (var mapper : List.of(BankCardFileMapper.class, BankCardMapper.class, BankCardDictionaryMapper.class,
-                BankCardTagMapper.class, BankCardTagRelMapper.class, BankCardCoverTemplateMapper.class,
-                UserThirdPartyAccountMapper.class, UserMapper.class, IDeviceMapper.class, IIncomeMapper.class, IExpenseMapper.class,
-                IMemoMapper.class, IMilestoneMapper.class, IGoalMapper.class, IHonorRecordMapper.class, ITaskMapper.class,
-                IExerciseRecordMapper.class, ITimeRecordMapper.class, IThoughtMapper.class,
-                top.aiolife.system.mapper.StorageObjectMapper.class, IBVideoMapper.class, IAttachmentMapper.class, RecordImageMapper.class, ImageImportTaskMapper.class, ITimeTrackerCategoryMapper.class,
-                ScheduledJobMapper.class, MessageMapper.class, AttachmentBusinessMapper.class, ITaskProjectMapper.class, ITaskStepMapper.class)) configuration.addMapper(mapper);
+        for (var mapper : List.of(
+                BankCardFileMapper.class,
+                BankCardMapper.class,
+                BankCardDictionaryMapper.class,
+                BankCardTagMapper.class,
+                BankCardTagRelMapper.class,
+                BankCardCoverTemplateMapper.class,
+                UserThirdPartyAccountMapper.class,
+                UserMapper.class,
+                IDeviceMapper.class,
+                IIncomeMapper.class,
+                IExpenseMapper.class,
+                IMemoMapper.class,
+                IMilestoneMapper.class,
+                IGoalMapper.class,
+                IHonorRecordMapper.class,
+                ITaskMapper.class,
+                IExerciseRecordMapper.class,
+                ITimeRecordMapper.class,
+                IThoughtMapper.class,
+                top.aiolife.system.mapper.StorageObjectMapper.class,
+                IBVideoMapper.class,
+                IAttachmentMapper.class,
+                RecordImageMapper.class,
+                ImageImportTaskMapper.class,
+                ITimeTrackerCategoryMapper.class,
+                ScheduledJobMapper.class,
+                MessageMapper.class,
+                AttachmentBusinessMapper.class,
+                ITaskProjectMapper.class,
+                ITaskStepMapper.class)) {
+            configuration.addMapper(mapper);
+        }
         var factory = new MybatisSqlSessionFactoryBean();
-        factory.setDataSource(source); factory.setConfiguration(configuration);
+        factory.setDataSource(source);
+        factory.setConfiguration(configuration);
         factory.setPlugins(new MybatisPlusConfig().mybatisPlusInterceptor());
         factory.setMapperLocations(new PathMatchingResourcePatternResolver().getResources("classpath*:mapper/*.xml"));
         session = new SqlSessionTemplate(factory.getObject());
         transactions = new DataSourceTransactionManager(source);
     }
 
-    @BeforeEach void 开启隔离事务() {
+    @BeforeEach
+    void 开启隔离事务() {
         transaction = transactions.getTransaction(new DefaultTransactionDefinition());
-        jdbc.update("INSERT INTO sys_user(id,username,nickname,update_time) VALUES (42,'fixture','before',?)", OLD_TIME);
+        jdbc.update(
+                "INSERT INTO sys_user(id,username,nickname,update_time) VALUES (42,'fixture','before',?)", OLD_TIME);
     }
-    @AfterEach void 回滚夹具() { transactions.rollback(transaction); }
-    @AfterAll static void 清理数据库() { POSTGRES.stop(); }
 
-    private <T> T mapper(Class<T> type) { return session.getMapper(type); }
+    @AfterEach
+    void 回滚夹具() {
+        transactions.rollback(transaction);
+    }
 
-    @Test void 会话摘要和历史按用户隔离并支持整段已读及删除() {
+    @AfterAll
+    static void 清理数据库() {
+        POSTGRES.stop();
+    }
+
+    private <T> T mapper(Class<T> type) {
+        return session.getMapper(type);
+    }
+
+    @Test
+    void 会话摘要和历史按用户隔离并支持整段已读及删除() {
         jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (43,'peer','好友')");
         jdbc.update("""
                 INSERT INTO message(id,sender_id,receiver_id,type,title,content,is_read) VALUES
@@ -219,44 +268,67 @@ class PostgresqlRegressionIntegrationTest {
         ReflectionTestUtils.setField(service, "baseMapper", mapper(MessageMapper.class));
         var summaries = service.conversations(42L, 1, 2, false, null);
         assertNull(summaries.getTotal());
-        assertEquals(List.of("system", "43"), summaries.getItems().stream().map(item -> item.getUserId()).toList());
+        assertEquals(
+                List.of("system", "43"),
+                summaries.getItems().stream().map(item -> item.getUserId()).toList());
         assertEquals("好友", summaries.getItems().get(1).getUsername());
         assertEquals("发出的消息", summaries.getItems().get(1).getLastMessage());
         assertEquals(1, summaries.getItems().get(1).getUnreadCount());
 
-        assertEquals(102L, service.conversation(42, 43L, null, null, 1).getFirst().getId());
-        assertEquals(101L, service.conversation(42, 43L, 102L, null, 1).getFirst().getId());
-        assertEquals(103L, service.conversation(42, null, null, null, 1).getFirst().getId());
+        assertEquals(
+                102L, service.conversation(42, 43L, null, null, 1).getFirst().getId());
+        assertEquals(
+                101L, service.conversation(42, 43L, 102L, null, 1).getFirst().getId());
+        assertEquals(
+                103L, service.conversation(42, null, null, null, 1).getFirst().getId());
         service.markConversationRead(42, 43L, null);
         assertEquals(1, jdbc.queryForObject("SELECT is_read FROM message WHERE id=101", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT is_read FROM message WHERE id=102", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT is_read FROM message WHERE id=103", Integer.class));
         service.deleteConversation(42, 43L);
         assertTrue(service.conversation(42, 43L, null, null, 2).isEmpty());
-        assertEquals(List.of("system"), service.conversations(42L, 1, 10, false, null).getItems().stream()
-                .map(item -> item.getUserId()).toList());
+        assertEquals(
+                List.of("system"),
+                service.conversations(42L, 1, 10, false, null).getItems().stream()
+                        .map(item -> item.getUserId())
+                        .toList());
         assertEquals(1L, service.pageForUser(42, null, 1, 10).getTotal());
         assertTrue(service.listByUserId(42L, true).isEmpty());
-        assertEquals(List.of(102L, 101L), service.conversation(43, 42L, null, null, 10).stream()
-                .map(item -> item.getId()).toList());
+        assertEquals(
+                List.of(102L, 101L),
+                service.conversation(43, 42L, null, null, 10).stream()
+                        .map(item -> item.getId())
+                        .toList());
         assertEquals(1L, service.getUnreadCount(43L));
-        assertEquals(1, service.conversations(43L, 1, 10, false, null).getItems().stream()
-                .filter(item -> "42".equals(item.getUserId())).findFirst().orElseThrow().getUnreadCount());
+        assertEquals(
+                1,
+                service.conversations(43L, 1, 10, false, null).getItems().stream()
+                        .filter(item -> "42".equals(item.getUserId()))
+                        .findFirst()
+                        .orElseThrow()
+                        .getUnreadCount());
         service.markAsRead(102L, 43L);
         assertEquals(0L, service.getUnreadCount(43L));
         assertTrue(service.conversation(42, 43L, null, null, 2).isEmpty());
         jdbc.update("INSERT INTO message(id,sender_id,receiver_id,type,title) VALUES (105,43,42,1,'新消息')");
-        assertEquals(List.of(105L), service.conversation(42, 43L, null, null, 10).stream()
-                .map(item -> item.getId()).toList());
+        assertEquals(
+                List.of(105L),
+                service.conversation(42, 43L, null, null, 10).stream()
+                        .map(item -> item.getId())
+                        .toList());
         assertTrue(service.conversation(42, 43L, 105L, null, 10).isEmpty());
         service.deleteConversation(43, 42L);
-        assertEquals(2, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM message WHERE id IN (101,102) AND is_deleted=1", Integer.class));
-        assertEquals(105L, service.conversation(42, 43L, null, null, 10).getFirst().getId());
+        assertEquals(
+                2,
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM message WHERE id IN (101,102) AND is_deleted=1", Integer.class));
+        assertEquals(
+                105L, service.conversation(42, 43L, null, null, 10).getFirst().getId());
         assertEquals(0, jdbc.queryForObject("SELECT is_deleted FROM message WHERE id=104", Integer.class));
     }
 
-    @Test void 会话筛选先于分页且游标与已读上界不跨越新消息() {
+    @Test
+    void 会话筛选先于分页且游标与已读上界不跨越新消息() {
         jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (43,'peer','Alice_%'), (44,'other','Alicexy')");
         jdbc.update("""
                 INSERT INTO message(id,sender_id,receiver_id,type,title,content,is_read) VALUES
@@ -278,27 +350,44 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals("43", matches.getFirst().getUserId());
         assertEquals(203L, matches.getFirst().getLastMessageId());
         assertEquals(2, matches.getFirst().getUnreadCount());
-        assertEquals("43", service.conversations(42, 2, 1, true, null).getItems().getFirst().getUserId());
+        assertEquals(
+                "43",
+                service.conversations(42, 2, 1, true, null)
+                        .getItems()
+                        .getFirst()
+                        .getUserId());
         assertTrue(service.conversations(42, 1, 5, true, "44").getItems().isEmpty());
         assertEquals(1, service.conversation(42, 42L, null, null, 10).size());
         var history = service.conversation(42, 43L, 203L, null, 2);
-        assertEquals(List.of(202L, 201L), history.stream().map(row -> row.getId()).toList());
+        assertEquals(
+                List.of(202L, 201L), history.stream().map(row -> row.getId()).toList());
         assertEquals("第二条", history.getFirst().getContent());
         assertFalse(history.getFirst().getIsRead());
-        assertEquals(List.of(202L, 203L), service.conversation(42, 43L, null, 201L, 10)
-                .stream().map(row -> row.getId()).toList());
-        assertEquals(202L, service.conversation(42, 43L, null, 201L, 1).getFirst().getId());
+        assertEquals(
+                List.of(202L, 203L),
+                service.conversation(42, 43L, null, 201L, 10).stream()
+                        .map(row -> row.getId())
+                        .toList());
+        assertEquals(
+                202L, service.conversation(42, 43L, null, 201L, 1).getFirst().getId());
         assertTrue(service.conversation(42, 43L, null, 203L, 2).isEmpty());
-        assertEquals(206L, service.conversation(42, null, null, 205L, 1).getFirst().getId());
+        assertEquals(
+                206L, service.conversation(42, null, null, 205L, 1).getFirst().getId());
         assertThrows(IllegalArgumentException.class, () -> service.conversation(42, 43L, 203L, 201L, 1));
         service.markConversationRead(42, 43L, 202L);
         assertTrue(service.conversation(42, 43L, 202L, null, 1).getFirst().getIsRead());
         assertFalse(service.conversation(42, 43L, null, null, 1).getFirst().getIsRead());
-        assertEquals(1, service.conversations(42, 1, 5, true, "43").getItems().getFirst().getUnreadCount());
+        assertEquals(
+                1,
+                service.conversations(42, 1, 5, true, "43")
+                        .getItems()
+                        .getFirst()
+                        .getUnreadCount());
         assertEquals(2L, service.getUnreadCount(43L)); // 202 和 207 均未被 42 的已读操作影响。
     }
 
-    @Test void 单条删除只影响本人且已读操作忽略已隐藏的消息() {
+    @Test
+    void 单条删除只影响本人且已读操作忽略已隐藏的消息() {
         jdbc.update("""
                 INSERT INTO message(id,sender_id,receiver_id,type,title,content) VALUES
                 (111,42,43,1,'私信','上一条'),(112,43,42,1,'私信','最新一条')
@@ -314,7 +403,11 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(0, summary.getUnreadCount());
         assertEquals(0L, service.getUnreadCount(42L));
         assertTrue(service.listByUserId(42L, false).isEmpty());
-        assertEquals(List.of(111L), service.listByUserId(42L, null).stream().map(item -> item.getId()).toList());
+        assertEquals(
+                List.of(111L),
+                service.listByUserId(42L, null).stream()
+                        .map(item -> item.getId())
+                        .toList());
         assertEquals(2L, service.pageForUser(43, null, 1, 10).getTotal());
         assertEquals(2L, service.adminPage(1, 10, 42L).getTotal());
         service.markAsRead(112L, 42L);
@@ -328,16 +421,18 @@ class PostgresqlRegressionIntegrationTest {
         assertTrue(service.listByUserId(43L, null).isEmpty());
     }
 
-    @Test void 双方并发删除同一消息保留各自标志并完成全局软删() throws Exception {
+    @Test
+    void 双方并发删除同一消息保留各自标志并完成全局软删() throws Exception {
         var service = new MessageServiceImpl(mock(MinioUtil.class));
         ReflectionTestUtils.setField(service, "baseMapper", mapper(MessageMapper.class));
         var tx = new TransactionTemplate(transactions);
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        tx.executeWithoutResult(status -> jdbc.update(
-                "INSERT INTO message(id,sender_id,receiver_id,type,title) VALUES (119,42,43,1,'并发删除')"));
+        tx.executeWithoutResult(status ->
+                jdbc.update("INSERT INTO message(id,sender_id,receiver_id,type,title) VALUES (119,42,43,1,'并发删除')"));
         try {
-            assertEquals(List.of(true, true), race(tx, () -> service.deleteMessage(119L, 42L),
-                    () -> service.deleteConversation(43, 42L)));
+            assertEquals(
+                    List.of(true, true),
+                    race(tx, () -> service.deleteMessage(119L, 42L), () -> service.deleteConversation(43, 42L)));
             assertEquals(1, jdbc.queryForObject("""
                     SELECT COUNT(*) FROM message WHERE id=119
                     AND sender_hidden=1 AND receiver_hidden=1 AND is_deleted=1
@@ -347,7 +442,8 @@ class PostgresqlRegressionIntegrationTest {
         }
     }
 
-    @Test void 自发消息和系统通知删除后不再可见且周报不补发() {
+    @Test
+    void 自发消息和系统通知删除后不再可见且周报不补发() {
         jdbc.update("""
                 INSERT INTO message(id,sender_id,receiver_id,type,title,weekly_start,weekly_snapshot) VALUES
                 (121,42,42,1,'自己',NULL,NULL),(122,NULL,42,0,'周报','2026-12-28','{}'),
@@ -367,9 +463,11 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(1L, service.getUnreadCount(43L));
     }
 
-    @Test void 已绑定回复的附件只允许活跃反馈的参与者和管理员读取() {
+    @Test
+    void 已绑定回复的附件只允许活跃反馈的参与者和管理员读取() {
         jdbc.update("INSERT INTO feedback(id,user_id,title,content,feedback_type) VALUES (71,42,'反馈','说明','BUG')");
-        jdbc.update("INSERT INTO feedback_comment(id,feedback_id,user_id,role_type,content) VALUES (72,71,43,'ADMIN','回复')");
+        jdbc.update(
+                "INSERT INTO feedback_comment(id,feedback_id,user_id,role_type,content) VALUES (72,71,43,'ADMIN','回复')");
         var bindings = mapper(AttachmentBusinessMapper.class);
         assertEquals(1, bindings.countReadableFeedbackComment(72, 43, 42, false));
         assertEquals(1, bindings.countReadableFeedbackComment(72, 43, 43, false));
@@ -380,7 +478,8 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(0, bindings.countReadableFeedbackComment(72, 43, 42, false));
     }
 
-    @Test void 删项目和移入并发时任务不能残留在已删除项目() throws Exception {
+    @Test
+    void 删项目和移入并发时任务不能残留在已删除项目() throws Exception {
         var service = taskService();
         var move = new TaskUpdateReq();
         move.setTitle("整理资料");
@@ -399,9 +498,13 @@ class PostgresqlRegressionIntegrationTest {
             jdbc.update("INSERT INTO task(id,user_id,title) VALUES (802,81,'独立任务')");
         });
         try {
-            var result = race(tx, () -> service.deleteProject(81L, 801L, delete), () -> service.update(81L, 802L, move));
+            var result =
+                    race(tx, () -> service.deleteProject(81L, 801L, delete), () -> service.update(81L, 802L, move));
             assertTrue(result.getFirst());
-            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM task_project WHERE id=801 AND is_deleted=0", Integer.class));
+            assertEquals(
+                    0,
+                    jdbc.queryForObject(
+                            "SELECT COUNT(*) FROM task_project WHERE id=801 AND is_deleted=0", Integer.class));
             var row = service.get(81L, 802L);
             assertNull(row.getProjectId());
             assertEquals(result.getLast() ? 2 : 0, row.getVersion());
@@ -413,7 +516,8 @@ class PostgresqlRegressionIntegrationTest {
         }
     }
 
-    @Test void 删任务和勾选步骤并发只允许一个版本提交() throws Exception {
+    @Test
+    void 删任务和勾选步骤并发只允许一个版本提交() throws Exception {
         var service = taskService();
         var delete = new TaskDeleteReq();
         delete.setVersion(0);
@@ -433,7 +537,8 @@ class PostgresqlRegressionIntegrationTest {
             int deleted = result.getFirst() ? 1 : 0;
             assertEquals(deleted, jdbc.queryForObject("SELECT is_deleted FROM task WHERE id=811", Integer.class));
             assertEquals(deleted, jdbc.queryForObject("SELECT is_deleted FROM task_step WHERE id=812", Integer.class));
-            assertEquals(1 - deleted, jdbc.queryForObject("SELECT is_completed FROM task_step WHERE id=812", Integer.class));
+            assertEquals(
+                    1 - deleted, jdbc.queryForObject("SELECT is_completed FROM task_step WHERE id=812", Integer.class));
         } finally {
             tx.executeWithoutResult(status -> {
                 jdbc.update("DELETE FROM task_step WHERE id=812");
@@ -443,28 +548,33 @@ class PostgresqlRegressionIntegrationTest {
     }
 
     private TaskServiceImpl taskService() {
-        return new TaskServiceImpl(mapper(ITaskMapper.class), mapper(ITaskProjectMapper.class),
-                mapper(ITaskStepMapper.class));
+        return new TaskServiceImpl(
+                mapper(ITaskMapper.class), mapper(ITaskProjectMapper.class), mapper(ITaskStepMapper.class));
     }
 
     private List<Boolean> race(TransactionTemplate tx, Runnable first, Runnable second) throws Exception {
         var start = new CyclicBarrier(2);
         try (var workers = Executors.newFixedThreadPool(2)) {
-            var results = List.of(first, second).stream().map(action -> workers.submit(() -> {
-                start.await(10, TimeUnit.SECONDS);
-                try {
-                    tx.executeWithoutResult(status -> action.run());
-                    return true;
-                } catch (ApiException expected) {
-                    assertTrue(expected.getMessage().contains("重新加载"), expected::getMessage);
-                    return false;
-                }
-            })).toList();
-            return List.of(results.getFirst().get(15, TimeUnit.SECONDS), results.getLast().get(15, TimeUnit.SECONDS));
+            var results = List.of(first, second).stream()
+                    .map(action -> workers.submit(() -> {
+                        start.await(10, TimeUnit.SECONDS);
+                        try {
+                            tx.executeWithoutResult(status -> action.run());
+                            return true;
+                        } catch (ApiException expected) {
+                            assertTrue(expected.getMessage().contains("重新加载"), expected::getMessage);
+                            return false;
+                        }
+                    }))
+                    .toList();
+            return List.of(
+                    results.getFirst().get(15, TimeUnit.SECONDS),
+                    results.getLast().get(15, TimeUnit.SECONDS));
         }
     }
 
-    @Test void 任务卡片只读取本人项目及本人步骤() {
+    @Test
+    void 任务卡片只读取本人项目及本人步骤() {
         jdbc.update("INSERT INTO task_project(id,user_id,name,icon,color) VALUES (91,43,'他人项目','plane','#000000')");
         jdbc.update("INSERT INTO task(id,user_id,title,project_id) VALUES (101,42,'本人任务',91),(102,43,'他人任务',91)");
         jdbc.update("""
@@ -475,10 +585,13 @@ class PostgresqlRegressionIntegrationTest {
         var rows = service.tasks(42L, new TaskPageQuery()).getItems();
         assertEquals(1, rows.size());
         assertNull(rows.getFirst().getProjectName());
-        assertEquals(List.of(601L), rows.getFirst().getSteps().stream().map(row -> row.getId()).toList());
+        assertEquals(
+                List.of(601L),
+                rows.getFirst().getSteps().stream().map(row -> row.getId()).toList());
     }
 
-    @Test void 里程碑日期读写更新与清空保持DATE映射() {
+    @Test
+    void 里程碑日期读写更新与清空保持DATE映射() {
         var service = new MilestoneServicesImpl();
         ReflectionTestUtils.setField(service, "baseMapper", mapper(IMilestoneMapper.class));
         var controller = new MilestoneController(service);
@@ -488,18 +601,25 @@ class PostgresqlRegressionIntegrationTest {
         request.setEndDate(LocalDate.of(2024, 3, 1));
         var created = controller.createMilestone("42", request).getData();
         var id = created.getId();
-        assertEquals(request.getDate(), mapper(IMilestoneMapper.class).selectById(id).getDate());
-        assertEquals(request.getEndDate(), controller.queryMilestone("42").getData().getFirst().getEndDate());
+        assertEquals(
+                request.getDate(), mapper(IMilestoneMapper.class).selectById(id).getDate());
+        assertEquals(
+                request.getEndDate(),
+                controller.queryMilestone("42").getData().getFirst().getEndDate());
 
         var update = new MilestoneUpdateReq();
         update.setId(id);
         update.setDate(LocalDate.of(2024, 2, 28));
         controller.updateMilestone("42", update);
-        assertEquals(request.getEndDate(), mapper(IMilestoneMapper.class).selectById(id).getEndDate());
+        assertEquals(
+                request.getEndDate(),
+                mapper(IMilestoneMapper.class).selectById(id).getEndDate());
 
         update.setEndDate(LocalDate.of(2024, 3, 2));
         controller.updateMilestone("42", update);
-        assertEquals(update.getEndDate(), mapper(IMilestoneMapper.class).selectById(id).getEndDate());
+        assertEquals(
+                update.getEndDate(),
+                mapper(IMilestoneMapper.class).selectById(id).getEndDate());
 
         update.setEndDate(null);
         controller.updateMilestone("42", update);
@@ -509,46 +629,76 @@ class PostgresqlRegressionIntegrationTest {
         assertNull(jdbc.queryForObject("SELECT end_date FROM milestone WHERE id=?", LocalDate.class, id));
     }
 
-    @Test void 标签按jsonb字符串数组在实体与列间往返() {
+    @Test
+    void 标签按jsonb字符串数组在实体与列间往返() {
         var goal = new GoalEntity();
-        goal.setUserId(42L); goal.setTitle("标签目标"); goal.setTags(List.of("旅行", "年度"));
+        goal.setUserId(42L);
+        goal.setTitle("标签目标");
+        goal.setTags(List.of("旅行", "年度"));
         mapper(IGoalMapper.class).insert(goal);
-        assertJsonbTags("goal", goal.getId(), List.of("旅行", "年度"), mapper(IGoalMapper.class).selectById(goal.getId()).getTags());
+        assertJsonbTags(
+                "goal",
+                goal.getId(),
+                List.of("旅行", "年度"),
+                mapper(IGoalMapper.class).selectById(goal.getId()).getTags());
         var goalPatch = new GoalEntity();
-        goalPatch.setId(goal.getId()); goalPatch.setTags(List.of("年度"));
+        goalPatch.setId(goal.getId());
+        goalPatch.setTags(List.of("年度"));
         mapper(IGoalMapper.class).updateById(goalPatch);
-        assertJsonbTags("goal", goal.getId(), List.of("年度"), mapper(IGoalMapper.class).selectById(goal.getId()).getTags());
+        assertJsonbTags(
+                "goal",
+                goal.getId(),
+                List.of("年度"),
+                mapper(IGoalMapper.class).selectById(goal.getId()).getTags());
 
         var honor = new HonorRecordEntity();
-        honor.setUserId(42L); honor.setTitle("标签荣誉"); honor.setHonorDate(LocalDate.of(2024, 1, 1));
+        honor.setUserId(42L);
+        honor.setTitle("标签荣誉");
+        honor.setHonorDate(LocalDate.of(2024, 1, 1));
         honor.setTags(List.of("竞赛", "省级"));
         mapper(IHonorRecordMapper.class).insert(honor);
-        assertJsonbTags("honor_record", honor.getId(), List.of("竞赛", "省级"),
+        assertJsonbTags(
+                "honor_record",
+                honor.getId(),
+                List.of("竞赛", "省级"),
                 mapper(IHonorRecordMapper.class).selectById(honor.getId()).getTags());
 
         var milestone = new MilestoneEntity();
-        milestone.setUserId(42L); milestone.setTitle("标签里程碑"); milestone.setDate(LocalDate.of(2024, 1, 1));
-        milestone.setType("life"); milestone.setTags(List.of("毕业"));
+        milestone.setUserId(42L);
+        milestone.setTitle("标签里程碑");
+        milestone.setDate(LocalDate.of(2024, 1, 1));
+        milestone.setType("life");
+        milestone.setTags(List.of("毕业"));
         mapper(IMilestoneMapper.class).insert(milestone);
-        assertJsonbTags("milestone", milestone.getId(), List.of("毕业"),
+        assertJsonbTags(
+                "milestone",
+                milestone.getId(),
+                List.of("毕业"),
                 mapper(IMilestoneMapper.class).selectById(milestone.getId()).getTags());
     }
 
     private void assertJsonbTags(String table, long id, List<String> expected, List<String> actual) {
         assertEquals(expected, actual);
-        assertEquals("array", jdbc.queryForObject("SELECT jsonb_typeof(tags) FROM " + table + " WHERE id=?", String.class, id));
+        assertEquals(
+                "array",
+                jdbc.queryForObject("SELECT jsonb_typeof(tags) FROM " + table + " WHERE id=?", String.class, id));
     }
 
     private RecordImageService images() {
-        return new RecordImageService(mapper(IAttachmentMapper.class), mapper(RecordImageMapper.class),org.mockito.Mockito.mock(top.aiolife.record.service.VideoCoverStorage.class));
+        return new RecordImageService(
+                mapper(IAttachmentMapper.class),
+                mapper(RecordImageMapper.class),
+                org.mockito.Mockito.mock(top.aiolife.record.service.VideoCoverStorage.class));
     }
 
-    @Test void 放弃衣物照片只作废本人的未绑定附件且可重复执行() {
+    @Test
+    void 放弃衣物照片只作废本人的未绑定附件且可重复执行() {
         var type = AttachmentBizType.WARDROBE_ITEM;
         var service = images();
         var files = mapper(IAttachmentMapper.class);
-        var controller = new WardrobeController(new WardrobeItemServiceImpl(
-                mock(WardrobeCategoryMapper.class), service), mock(IWardrobeCategoryService.class));
+        var controller = new WardrobeController(
+                new WardrobeItemServiceImpl(mock(WardrobeCategoryMapper.class), service),
+                mock(IWardrobeCategoryService.class));
         String key = testId("draft-photo");
         assertThrows(IllegalArgumentException.class, () -> controller.discardPhoto("42", "invalid"));
         file(key, type.getBizType(), 42, 811);
@@ -564,11 +714,22 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(1, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, key));
     }
 
-    @Test void 四类业务图片从文件关联读取替换和清除() {
-        for (var type : List.of(AttachmentBizType.DEVICE, AttachmentBizType.MOVIE, AttachmentBizType.READ_RECORD, AttachmentBizType.WARDROBE_ITEM)) {
-            String table = switch(type) { case DEVICE -> "device"; case MOVIE -> "movie"; case READ_RECORD -> "read_record"; case WARDROBE_ITEM -> "wardrobe_item"; default -> throw new IllegalStateException(); };
-            String columns = type == AttachmentBizType.MOVIE || type == AttachmentBizType.READ_RECORD
-                    ? "title,type" : "name";
+    @Test
+    void 四类业务图片从文件关联读取替换和清除() {
+        for (var type : List.of(
+                AttachmentBizType.DEVICE,
+                AttachmentBizType.MOVIE,
+                AttachmentBizType.READ_RECORD,
+                AttachmentBizType.WARDROBE_ITEM)) {
+            String table = switch (type) {
+                case DEVICE -> "device";
+                case MOVIE -> "movie";
+                case READ_RECORD -> "read_record";
+                case WARDROBE_ITEM -> "wardrobe_item";
+                default -> throw new IllegalStateException();
+            };
+            String columns =
+                    type == AttachmentBizType.MOVIE || type == AttachmentBizType.READ_RECORD ? "title,type" : "name";
             String values = columns.equals("name") ? "'测试图片'" : "'测试图片',1";
             jdbc.update("INSERT INTO " + table + "(id,user_id," + columns + ") VALUES(811,42," + values + ")");
             file(testId("first-" + table), type.getBizType(), 42, 811);
@@ -578,7 +739,9 @@ class PostgresqlRegressionIntegrationTest {
             assertEquals(testId("first-" + table), images.find(42, type, 811));
             images.replace(42, type, 811, testId("second-" + table));
             assertEquals(testId("second-" + table), images.find(42, type, 811));
-            assertNull(mapper(IAttachmentMapper.class).selectWithObjectByKey(testId("first-" + table)).getBizId());
+            assertNull(mapper(IAttachmentMapper.class)
+                    .selectWithObjectByKey(testId("first-" + table))
+                    .getBizId());
             assertNull(images.find(43, type, 811));
             images.replace(42, type, 811, "");
             assertNull(images.find(42, type, 811));
@@ -586,22 +749,26 @@ class PostgresqlRegressionIntegrationTest {
         }
     }
 
-    @Test void 图片绑定校验归属类型和删除状态且失败保留原图() {
+    @Test
+    void 图片绑定校验归属类型和删除状态且失败保留原图() {
         jdbc.update("INSERT INTO device(id,user_id,name) VALUES(811,42,'图片测试'),(812,43,'其他人')");
         file(testId("100001"), "device_cover", 42, 811);
         file(testId("100002"), "device_cover", 43, 812);
         file(testId("100003"), "movie_cover", 42, 900);
         file(testId("100004"), "device_cover", 42, 813);
-        jdbc.update("UPDATE attachment SET is_deleted=1 WHERE file_key=?",testId("100004"));
+        jdbc.update("UPDATE attachment SET is_deleted=1 WHERE file_key=?", testId("100004"));
         var images = images();
         for (String id : List.of(testId("100006"), testId("100002"), testId("100003"), testId("100004"))) {
             assertThrows(IllegalArgumentException.class, () -> images.replace(42, AttachmentBizType.DEVICE, 811, id));
             assertEquals(testId("100001"), images.find(42, AttachmentBizType.DEVICE, 811));
         }
-        assertThrows(IllegalArgumentException.class, () -> images.replace(42, AttachmentBizType.DEVICE, 812, testId("100001")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> images.replace(42, AttachmentBizType.DEVICE, 812, testId("100001")));
     }
 
-    @Test void 同图用于多件物品时复制附件归属而不迁走原图() {
+    @Test
+    void 同图用于多件物品时复制附件归属而不迁走原图() {
         jdbc.update("INSERT INTO device(id,user_id,name) VALUES(811,42,'物品一'),(812,42,'物品二')");
         file(testId("100005"), "device_cover", 42, 811);
         var images = images();
@@ -609,34 +776,63 @@ class PostgresqlRegressionIntegrationTest {
         assertNotEquals(testId("100005"), copied);
         assertEquals(testId("100005"), images.find(42, AttachmentBizType.DEVICE, 811));
         assertEquals(copied, images.find(42, AttachmentBizType.DEVICE, 812));
-        assertEquals(mapper(IAttachmentMapper.class).selectWithObjectByKey(testId("100005")).getFileName(),
+        assertEquals(
+                mapper(IAttachmentMapper.class)
+                        .selectWithObjectByKey(testId("100005"))
+                        .getFileName(),
                 mapper(IAttachmentMapper.class).selectWithObjectByKey(copied).getFileName());
     }
 
     private LocalDateTime updated(String table, long id) {
         return jdbc.queryForObject("SELECT update_time FROM " + table + " WHERE id=?", LocalDateTime.class, id);
     }
+
     private IncomeController incomeController() {
         var service = new top.aiolife.record.service.impl.IncomeServiceImpl(mock(UserDictDataService.class));
         ReflectionTestUtils.setField(service, "baseMapper", mapper(IIncomeMapper.class));
         return new IncomeController(service);
     }
+
     private ExpController expenseController() {
-        var service = new top.aiolife.record.service.impl.ExpenseServiceImpl(mock(UserDictDataService.class), mock(ExpenseTagService.class));
+        var service = new top.aiolife.record.service.impl.ExpenseServiceImpl(
+                mock(UserDictDataService.class), mock(ExpenseTagService.class));
         ReflectionTestUtils.setField(service, "baseMapper", mapper(IExpenseMapper.class));
         return new ExpController(service, mock(DeviceExpenseService.class));
     }
-    private static String testId(String label) { return top.aiolife.support.AttachmentTestFixtures.key(label); }
-    private void file(String id,String type,long owner,long business) {
-        jdbc.update("INSERT INTO storage_object(id,bucket,object_key,content_hash,file_size,content_type) VALUES(11,'fixture',?, ?,68,'image/png') ON CONFLICT DO NOTHING",
-            "objects/aa/"+"a".repeat(64)+".png","a".repeat(64));
-        Long bound=jdbc.queryForObject("SELECT count(*) FROM attachment WHERE biz_type=? AND biz_id=? AND is_deleted=0",Long.class,type,business)>0
-            && !type.equals("honor_record")?null:business;
-        jdbc.update("INSERT INTO attachment(id,file_key,storage_object_id,file_name,biz_type,biz_id,user_id,create_user,create_time,update_time) VALUES(?,?,11,?,?,?,?,?,?,?)",
-            1000000000000000000L+Integer.toUnsignedLong(id.hashCode()),id,"fixture.png",type,bound,type.equals("bank_card_template_face")?null:owner,owner,OLD_TIME,OLD_TIME);
+
+    private static String testId(String label) {
+        return top.aiolife.support.AttachmentTestFixtures.key(label);
     }
 
-    @Test void 收入按年份筛选包含年初年末并保留其他筛选条件() {
+    private void file(String id, String type, long owner, long business) {
+        jdbc.update(
+                "INSERT INTO storage_object(id,bucket,object_key,content_hash,file_size,content_type) VALUES(11,'fixture',?, ?,68,'image/png') ON CONFLICT DO NOTHING",
+                "objects/aa/" + "a".repeat(64) + ".png",
+                "a".repeat(64));
+        Long bound = jdbc.queryForObject(
+                                        "SELECT count(*) FROM attachment WHERE biz_type=? AND biz_id=? AND is_deleted=0",
+                                        Long.class,
+                                        type,
+                                        business)
+                                > 0
+                        && !type.equals("honor_record")
+                ? null
+                : business;
+        jdbc.update(
+                "INSERT INTO attachment(id,file_key,storage_object_id,file_name,biz_type,biz_id,user_id,create_user,create_time,update_time) VALUES(?,?,11,?,?,?,?,?,?,?)",
+                1000000000000000000L + Integer.toUnsignedLong(id.hashCode()),
+                id,
+                "fixture.png",
+                type,
+                bound,
+                type.equals("bank_card_template_face") ? null : owner,
+                owner,
+                OLD_TIME,
+                OLD_TIME);
+    }
+
+    @Test
+    void 收入按年份筛选包含年初年末并保留其他筛选条件() {
         jdbc.update("""
                 INSERT INTO income(id,user_id,gross_amount,income_date,income_type_id,is_deleted) VALUES
                 (1,42,100,'2025-12-31',1,0),(2,42,200,'2026-01-01',1,0),
@@ -646,35 +842,72 @@ class PostgresqlRegressionIntegrationTest {
                 """);
         var controller = incomeController();
         var request = new CommonQuery<IncomeQuery>();
-        var condition = new IncomeQuery(); condition.setYear("2026"); condition.setIncomeTypeId("1");
+        var condition = new IncomeQuery();
+        condition.setYear("2026");
+        condition.setIncomeTypeId("1");
         request.setCondition(condition);
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
             var response = controller.query("42", request);
-            assertEquals(0, response.getCode()); assertEquals(2L, response.getData().getTotal());
-            assertEquals(List.of("3", "2"), response.getData().getItems().stream().map(row -> row.getId().toString()).toList());
+            assertEquals(0, response.getCode());
+            assertEquals(2L, response.getData().getTotal());
+            assertEquals(
+                    List.of("3", "2"),
+                    response.getData().getItems().stream()
+                            .map(row -> row.getId().toString())
+                            .toList());
             condition.setStartTime("2026-07-01");
-            assertEquals(List.of("3"), controller.query("42", request).getData().getItems().stream().map(row -> row.getId().toString()).toList());
-            condition.setYear(null); condition.setStartTime(null);
-            assertEquals(List.of("4", "3", "2", "1"), controller.query("42", request).getData().getItems().stream().map(row -> row.getId().toString()).toList());
+            assertEquals(
+                    List.of("3"),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId().toString())
+                            .toList());
+            condition.setYear(null);
+            condition.setStartTime(null);
+            assertEquals(
+                    List.of("4", "3", "2", "1"),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId().toString())
+                            .toList());
 
             request.setPageSize(2);
             condition.setSort(LedgerSort.AMOUNT_DESC);
-            assertEquals(List.of(2L, 4L), controller.query("42", request).getData().getItems().stream().map(row -> row.getId()).toList());
+            assertEquals(
+                    List.of(2L, 4L),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId())
+                            .toList());
             request.setPage(2);
-            assertEquals(List.of(3L, 1L), controller.query("42", request).getData().getItems().stream().map(row -> row.getId()).toList());
+            assertEquals(
+                    List.of(3L, 1L),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId())
+                            .toList());
             condition.setSort(LedgerSort.AMOUNT_ASC);
-            assertEquals(List.of(1L, 2L), controller.query("42", request).getData().getItems().stream().map(row -> row.getId()).toList());
+            assertEquals(
+                    List.of(1L, 2L),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId())
+                            .toList());
 
             condition.setSort(LedgerSort.DATE_ASC);
             request.setPage(1);
-            assertEquals(List.of(1L, 2L), controller.query("42", request).getData().getItems().stream().map(row -> row.getId()).toList());
+            assertEquals(
+                    List.of(1L, 2L),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId())
+                            .toList());
             request.setPage(2);
-            assertEquals(List.of(3L, 4L), controller.query("42", request).getData().getItems().stream().map(row -> row.getId()).toList());
+            assertEquals(
+                    List.of(3L, 4L),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId())
+                            .toList());
         }
     }
 
-    @Test void 支出按年份筛选包含年末最后一秒且排除次年零点() {
+    @Test
+    void 支出按年份筛选包含年末最后一秒且排除次年零点() {
         jdbc.update("""
                 INSERT INTO expense(id,user_id,bookkeeping_amount,expense_date,expense_time,expense_type_id,pay_type_id,is_deleted) VALUES
                 (1,42,100,'2025-12-31','23:59:59',1,1,0),(2,42,200,'2026-01-01','00:00:00',1,1,0),
@@ -684,41 +917,79 @@ class PostgresqlRegressionIntegrationTest {
                 """);
         var controller = expenseController();
         var request = new CommonQuery<ExpenseQuery>();
-        var condition = new ExpenseQuery(); condition.setYear("2026"); condition.setExpenseTypeId("1");
+        var condition = new ExpenseQuery();
+        condition.setYear("2026");
+        condition.setExpenseTypeId("1");
         request.setCondition(condition);
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
             var response = controller.query("42", request);
-            assertEquals(0, response.getCode()); assertEquals(2L, response.getData().getTotal());
-            assertEquals(List.of("3", "2"), response.getData().getItems().stream().map(row -> row.getId().toString()).toList());
+            assertEquals(0, response.getCode());
+            assertEquals(2L, response.getData().getTotal());
+            assertEquals(
+                    List.of("3", "2"),
+                    response.getData().getItems().stream()
+                            .map(row -> row.getId().toString())
+                            .toList());
             condition.setStartTime(LocalDateTime.of(2026, 7, 1, 0, 0));
-            assertEquals(List.of("3"), controller.query("42", request).getData().getItems().stream().map(row -> row.getId().toString()).toList());
-            condition.setYear(null); condition.setStartTime(null);
-            assertEquals(List.of("4", "3", "2", "1"), controller.query("42", request).getData().getItems().stream().map(row -> row.getId().toString()).toList());
+            assertEquals(
+                    List.of("3"),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId().toString())
+                            .toList());
+            condition.setYear(null);
+            condition.setStartTime(null);
+            assertEquals(
+                    List.of("4", "3", "2", "1"),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId().toString())
+                            .toList());
 
             request.setPageSize(2);
             condition.setSort(LedgerSort.AMOUNT_DESC);
-            assertEquals(List.of(2L, 4L), controller.query("42", request).getData().getItems().stream().map(row -> row.getId()).toList());
+            assertEquals(
+                    List.of(2L, 4L),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId())
+                            .toList());
             request.setPage(2);
-            assertEquals(List.of(3L, 1L), controller.query("42", request).getData().getItems().stream().map(row -> row.getId()).toList());
+            assertEquals(
+                    List.of(3L, 1L),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId())
+                            .toList());
             condition.setSort(LedgerSort.AMOUNT_ASC);
-            assertEquals(List.of(1L, 2L), controller.query("42", request).getData().getItems().stream().map(row -> row.getId()).toList());
+            assertEquals(
+                    List.of(1L, 2L),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId())
+                            .toList());
 
             condition.setSort(LedgerSort.DATE_ASC);
             request.setPage(1);
-            assertEquals(List.of(1L, 2L), controller.query("42", request).getData().getItems().stream().map(row -> row.getId()).toList());
+            assertEquals(
+                    List.of(1L, 2L),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId())
+                            .toList());
             request.setPage(2);
-            assertEquals(List.of(3L, 4L), controller.query("42", request).getData().getItems().stream().map(row -> row.getId()).toList());
+            assertEquals(
+                    List.of(3L, 4L),
+                    controller.query("42", request).getData().getItems().stream()
+                            .map(row -> row.getId())
+                            .toList());
         }
     }
 
-    @Test void 修改收入维护审计字段且不修改创建信息和其他用户记录() {
+    @Test
+    void 修改收入维护审计字段且不修改创建信息和其他用户记录() {
         jdbc.update("""
                 INSERT INTO income(id,user_id,gross_amount,income_date,income_type_id,create_user,create_time,update_user,update_time)
                 VALUES (1,42,100,'2026-01-01',1,99,?,7,?),(2,43,100,'2026-01-01',1,99,?,7,?)
                 """, OLD_TIME, OLD_TIME, OLD_TIME, OLD_TIME);
         var controller = incomeController();
-        var change = new IncomeUpdateReq(); change.setGrossAmount(new BigDecimal("200"));
+        var change = new IncomeUpdateReq();
+        change.setGrossAmount(new BigDecimal("200"));
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
             assertTrue(controller.update("42", "1", change).getData());
@@ -726,20 +997,26 @@ class PostgresqlRegressionIntegrationTest {
         }
         var saved = mapper(IIncomeMapper.class).selectById(1);
         assertEquals(new BigDecimal("200.00"), saved.getGrossAmount());
-        assertTrue(saved.getUpdateTime().isAfter(OLD_TIME)); assertEquals(42L, saved.getUpdateUser());
-        assertEquals(OLD_TIME, saved.getCreateTime()); assertEquals(99L, saved.getCreateUser());
+        assertTrue(saved.getUpdateTime().isAfter(OLD_TIME));
+        assertEquals(42L, saved.getUpdateUser());
+        assertEquals(OLD_TIME, saved.getCreateTime());
+        assertEquals(99L, saved.getCreateUser());
         var foreign = mapper(IIncomeMapper.class).selectById(2);
         assertEquals(new BigDecimal("100.00"), foreign.getGrossAmount());
-        assertEquals(OLD_TIME, foreign.getUpdateTime()); assertEquals(7L, foreign.getUpdateUser());
+        assertEquals(OLD_TIME, foreign.getUpdateTime());
+        assertEquals(7L, foreign.getUpdateUser());
     }
 
-    @Test void 修改支出维护审计字段且不修改创建信息和其他用户记录() {
+    @Test
+    void 修改支出维护审计字段且不修改创建信息和其他用户记录() {
         jdbc.update("""
                 INSERT INTO expense(id,user_id,bookkeeping_amount,expense_date,expense_time,expense_type_id,pay_type_id,create_user,create_time,update_user,update_time)
                 VALUES (1,42,100,'2026-01-01','00:00:00',1,1,99,?,7,?),(2,43,100,'2026-01-01','00:00:00',1,1,99,?,7,?)
                 """, OLD_TIME, OLD_TIME, OLD_TIME, OLD_TIME);
         var controller = expenseController();
-        var change = new ExpenseUpdateReq(); change.setId(1L); change.setBookkeepingAmount(new BigDecimal("200"));
+        var change = new ExpenseUpdateReq();
+        change.setId(1L);
+        change.setBookkeepingAmount(new BigDecimal("200"));
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
             assertEquals(0, controller.update("42", change).getCode());
@@ -749,75 +1026,118 @@ class PostgresqlRegressionIntegrationTest {
         var saved = mapper(IExpenseMapper.class).selectById(1);
         assertEquals(new BigDecimal("200.00"), saved.getBookkeepingAmount());
         assertNull(saved.getTransactionAmount());
-        assertTrue(saved.getUpdateTime().isAfter(OLD_TIME)); assertEquals(42L, saved.getUpdateUser());
-        assertEquals(OLD_TIME, saved.getCreateTime()); assertEquals(99L, saved.getCreateUser());
+        assertTrue(saved.getUpdateTime().isAfter(OLD_TIME));
+        assertEquals(42L, saved.getUpdateUser());
+        assertEquals(OLD_TIME, saved.getCreateTime());
+        assertEquals(99L, saved.getCreateUser());
         var foreign = mapper(IExpenseMapper.class).selectById(2);
         assertEquals(new BigDecimal("100.00"), foreign.getBookkeepingAmount());
-        assertEquals(OLD_TIME, foreign.getUpdateTime()); assertEquals(7L, foreign.getUpdateUser());
+        assertEquals(OLD_TIME, foreign.getUpdateTime());
+        assertEquals(7L, foreign.getUpdateUser());
     }
 
-    @Test void 银行卡新增更换卡面清空及删除都能执行真实SQL() {
+    @Test
+    void 银行卡新增更换卡面清空及删除都能执行真实SQL() {
         var files = mapper(BankCardFileMapper.class);
-        var service = new BankCardService(mapper(BankCardMapper.class), mock(BankCardCrypto.class),
-                mock(BankCardDictionaryGuard.class), mapper(BankCardDictionaryMapper.class),
-                mapper(BankCardTagMapper.class), mapper(BankCardTagRelMapper.class), files,mapper(IAttachmentMapper.class),org.mockito.Mockito.mock(top.aiolife.record.service.VideoCoverStorage.class),
-                mapper(BankCardCoverTemplateMapper.class), mock(BankCardCoverTemplateService.class));
+        var service = new BankCardService(
+                mapper(BankCardMapper.class),
+                mock(BankCardCrypto.class),
+                mock(BankCardDictionaryGuard.class),
+                mapper(BankCardDictionaryMapper.class),
+                mapper(BankCardTagMapper.class),
+                mapper(BankCardTagRelMapper.class),
+                files,
+                mapper(IAttachmentMapper.class),
+                org.mockito.Mockito.mock(top.aiolife.record.service.VideoCoverStorage.class),
+                mapper(BankCardCoverTemplateMapper.class),
+                mock(BankCardCoverTemplateService.class));
         var request = new BankCardReq();
-        request.setCustomBankName("Fixture Bank"); request.setCardType("debit"); request.setStatus("normal");
+        request.setCustomBankName("Fixture Bank");
+        request.setCardType("debit");
+        request.setStatus("normal");
         long id = Long.parseLong(service.save(42, null, request).getId());
         String first = testId("1"), second = testId("2"), foreign = testId("3");
-        file(first, "bank_card_face", 42, id); file(second, "bank_card_face", 42, id);
+        file(first, "bank_card_face", 42, id);
+        file(second, "bank_card_face", 42, id);
         file(foreign, "bank_card_face", 43, id);
         request.setCoverFileIds(List.of(second));
         service.save(42, id, request);
-        assertEquals(1, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, first));
-        assertEquals(0, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, second));
-        request.setCoverFileIds(List.of()); service.save(42, id, request);
-        assertEquals(1, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, second));
-        assertEquals(0, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, foreign));
+        assertEquals(
+                1, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, first));
+        assertEquals(
+                0, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, second));
+        request.setCoverFileIds(List.of());
+        service.save(42, id, request);
+        assertEquals(
+                1, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, second));
+        assertEquals(
+                0, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, foreign));
         service.delete(42, id);
         assertNull(mapper(BankCardMapper.class).selectById(id));
     }
 
-    @Test void 银行启用状态按数字映射而不是PostgreSQL布尔结果() {
+    @Test
+    void 银行启用状态按数字映射而不是PostgreSQL布尔结果() {
         jdbc.update("INSERT INTO sys_dict_type(id,dict_type,is_enabled) VALUES (1,'bank',1)");
-        jdbc.update("INSERT INTO sys_dict_data(id,dict_type_id,dict_label,dict_value,is_enabled) VALUES (1,1,'Fixture','fixture',1)");
-        assertEquals(1, mapper(BankCardDictionaryMapper.class).selectBanks().getFirst().isEnabled());
+        jdbc.update(
+                "INSERT INTO sys_dict_data(id,dict_type_id,dict_label,dict_value,is_enabled) VALUES (1,1,'Fixture','fixture',1)");
+        assertEquals(
+                1,
+                mapper(BankCardDictionaryMapper.class).selectBanks().getFirst().isEnabled());
         jdbc.update("UPDATE sys_dict_type SET is_enabled=0 WHERE id=1");
         session.clearCache();
-        assertEquals(0, mapper(BankCardDictionaryMapper.class).selectBanks().getFirst().isEnabled());
+        assertEquals(
+                0,
+                mapper(BankCardDictionaryMapper.class).selectBanks().getFirst().isEnabled());
     }
 
-    @Test void 银行卡标签按非空排序值和ID排序且隔离用户() {
-        jdbc.update("INSERT INTO user_dict_data(id,user_id,dict_type,dict_label,sort_order) VALUES (1,42,'bank_card_tag','first',0),(2,42,'bank_card_tag','second',0),(3,43,'bank_card_tag','foreign',0)");
-        assertEquals(List.of("1", "2"), mapper(BankCardTagMapper.class).selectTags(42).stream().map(tag -> tag.id()).toList());
+    @Test
+    void 银行卡标签按非空排序值和ID排序且隔离用户() {
+        jdbc.update(
+                "INSERT INTO user_dict_data(id,user_id,dict_type,dict_label,sort_order) VALUES (1,42,'bank_card_tag','first',0),(2,42,'bank_card_tag','second',0),(3,43,'bank_card_tag','foreign',0)");
+        assertEquals(
+                List.of("1", "2"),
+                mapper(BankCardTagMapper.class).selectTags(42).stream()
+                        .map(tag -> tag.id())
+                        .toList());
     }
 
-    @Test void 模板卡面排除指定文件及传空删除均不越过业务范围() {
+    @Test
+    void 模板卡面排除指定文件及传空删除均不越过业务范围() {
         String first = testId("1"), second = testId("2"), other = testId("3");
         file(first, "bank_card_template_face", 42, 10);
         file(second, "bank_card_template_face", 42, 10);
         file(other, "bank_card_template_face", 42, 11);
         var files = mapper(BankCardFileMapper.class);
         assertEquals(1, files.deleteTemplateCoversExcept(42, 10, second));
-        files.bindTemplateCover(10,42,second);
+        files.bindTemplateCover(10, 42, second);
         assertEquals(1, files.deleteTemplateCoversExcept(42, 10, null));
-        assertEquals(0, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, other));
+        assertEquals(
+                0, jdbc.queryForObject("SELECT is_deleted FROM attachment WHERE file_key=?", Integer.class, other));
     }
 
     private WereadServiceImpl weread(WereadClient client) {
-        return new WereadServiceImpl(mapper(UserThirdPartyAccountMapper.class), client, new WereadReadCache(RedisReadFixture.cache(), JsonConfig.apiMapper()),
+        return new WereadServiceImpl(
+                mapper(UserThirdPartyAccountMapper.class),
+                client,
+                new WereadReadCache(RedisReadFixture.cache(), JsonConfig.apiMapper()),
                 new top.aiolife.record.notification.NotificationCryptoService("synthetic-test-master-key"));
     }
+
     private void connection(long id, long owner, String platform, String meta) {
-        jdbc.update("INSERT INTO user_third_party_account(id,user_id,platform,access_token_ciphertext,meta_fields,update_time) VALUES (?,?,?,?,CAST(? AS jsonb),?)",
-                id, owner, platform,
+        jdbc.update(
+                "INSERT INTO user_third_party_account(id,user_id,platform,access_token_ciphertext,meta_fields,update_time) VALUES (?,?,?,?,CAST(? AS jsonb),?)",
+                id,
+                owner,
+                platform,
                 new top.aiolife.record.notification.NotificationCryptoService("synthetic-test-master-key")
                         .encrypt("user-bind", "wrk-fixture", "user_bind:" + owner),
-                meta, OLD_TIME);
+                meta,
+                OLD_TIME);
     }
 
-    @Test void 导航绑定只读取当前用户的有效平台并随解绑更新() {
+    @Test
+    void 导航绑定只读取当前用户的有效平台并随解绑更新() {
         jdbc.update("""
                 INSERT INTO user_third_party_account(id,user_id,platform,platform_username,is_deleted)
                 VALUES (1,42,'github','fixture',0), (2,42,'leetcode',' ',0),
@@ -829,17 +1149,23 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(List.of("douban"), accounts.selectBoundPlatformsForNavigation(43L));
         accounts.deleteById(5L);
         connection(6, 42, "weread", null);
-        assertEquals(List.of("github", "weread"), accounts.selectBoundPlatformsForNavigation(42L).stream().sorted().toList());
+        assertEquals(
+                List.of("github", "weread"),
+                accounts.selectBoundPlatformsForNavigation(42L).stream()
+                        .sorted()
+                        .toList());
         accounts.deleteById(1L);
         assertEquals(List.of("weread"), accounts.selectBoundPlatformsForNavigation(42L));
     }
 
-    @Test void 微信读书同步和解绑保留扩展元数据并隔离用户和平台() throws Exception {
+    @Test
+    void 微信读书同步和解绑保留扩展元数据并隔离用户和平台() throws Exception {
         connection(1, 42, "weread", "{\"connectionVersion\":\"v1\",\"extra\":{\"keep\":true}}");
         connection(2, 43, "weread", "{\"connectionVersion\":\"v2\"}");
         connection(3, 42, "github", "{}");
         var client = mock(WereadClient.class);
-        when(client.call(anyString(), anyString(), anyMap())).thenReturn(JsonMapper.builderWithJackson2Defaults().build().readTree("{\"books\":[],\"hasMore\":0}"));
+        when(client.call(anyString(), anyString(), anyMap()))
+                .thenReturn(JsonMapper.builderWithJackson2Defaults().build().readTree("{\"books\":[],\"hasMore\":0}"));
         var service = weread(client);
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
@@ -852,17 +1178,29 @@ class PostgresqlRegressionIntegrationTest {
             service.disconnect(42L);
         }
         assertNull(mapper(UserThirdPartyAccountMapper.class).selectById(1));
-        assertNull(jdbc.queryForObject("SELECT access_token_ciphertext FROM user_third_party_account WHERE id=1", String.class));
-        var after = JSON.parseObject(jdbc.queryForObject("SELECT meta_fields::text FROM user_third_party_account WHERE id=1", String.class));
-        assertFalse(after.containsKey("lastSyncTime")); assertTrue(after.containsKey("extra"));
+        assertNull(jdbc.queryForObject(
+                "SELECT access_token_ciphertext FROM user_third_party_account WHERE id=1", String.class));
+        var after = JSON.parseObject(
+                jdbc.queryForObject("SELECT meta_fields::text FROM user_third_party_account WHERE id=1", String.class));
+        assertFalse(after.containsKey("lastSyncTime"));
+        assertTrue(after.containsKey("extra"));
         var crypto = new top.aiolife.record.notification.NotificationCryptoService("synthetic-test-master-key");
-        assertEquals("wrk-fixture", crypto.decrypt("user-bind",
-                mapper(UserThirdPartyAccountMapper.class).selectById(2).getAccessTokenCiphertext(), "user_bind:43"));
-        assertEquals("wrk-fixture", crypto.decrypt("user-bind",
-                mapper(UserThirdPartyAccountMapper.class).selectById(3).getAccessTokenCiphertext(), "user_bind:42"));
+        assertEquals(
+                "wrk-fixture",
+                crypto.decrypt(
+                        "user-bind",
+                        mapper(UserThirdPartyAccountMapper.class).selectById(2).getAccessTokenCiphertext(),
+                        "user_bind:43"));
+        assertEquals(
+                "wrk-fixture",
+                crypto.decrypt(
+                        "user-bind",
+                        mapper(UserThirdPartyAccountMapper.class).selectById(3).getAccessTokenCiphertext(),
+                        "user_bind:42"));
     }
 
-    @Test void 旧连接版本其他用户及已删除记录不能写入同步时间且空元数据可解绑() {
+    @Test
+    void 旧连接版本其他用户及已删除记录不能写入同步时间且空元数据可解绑() {
         connection(1, 42, "weread", "{\"connectionVersion\":\"new\"}");
         var binds = mapper(UserThirdPartyAccountMapper.class);
         var now = LocalDateTime.now();
@@ -872,14 +1210,30 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(0, binds.recordWereadSync(1, 42, "new", now.toString(), now));
         connection(2, 42, "weread", null);
         assertEquals(1, binds.clearWereadCredentials(42, now));
-        assertEquals("{}", jdbc.queryForObject("SELECT meta_fields::text FROM user_third_party_account WHERE id=2", String.class));
+        assertEquals(
+                "{}",
+                jdbc.queryForObject("SELECT meta_fields::text FROM user_third_party_account WHERE id=2", String.class));
     }
 
-    @Test void 修改资料都会更新审计时间且不覆盖创建时间() {
-        var users = new UserServiceImpl(mapper(UserMapper.class), mock(ApiKeyMapper.class), mock(LoginSessionService.class),
-                mock(LoginLogMapper.class), mock(IMailService.class), mock(RedisUtil.class), mock(UserSecondaryLockMenuMapper.class),
-                mock(SecondaryLockMenuResolver.class), mock(UserAvatarFileService.class), mock(AuthAttemptStore.class), mock(UsernameChangeService.class), mock(UserProfileCache.class));
-        var change = new UserEntity(); change.setId(42L); change.setNickname("after"); change.setUpdateUser(99L);
+    @Test
+    void 修改资料都会更新审计时间且不覆盖创建时间() {
+        var users = new UserServiceImpl(
+                mapper(UserMapper.class),
+                mock(ApiKeyMapper.class),
+                mock(LoginSessionService.class),
+                mock(LoginLogMapper.class),
+                mock(IMailService.class),
+                mock(RedisUtil.class),
+                mock(UserSecondaryLockMenuMapper.class),
+                mock(SecondaryLockMenuResolver.class),
+                mock(UserAvatarFileService.class),
+                mock(AuthAttemptStore.class),
+                mock(UsernameChangeService.class),
+                mock(UserProfileCache.class));
+        var change = new UserEntity();
+        change.setId(42L);
+        change.setNickname("after");
+        change.setUpdateUser(99L);
         var created = mapper(UserMapper.class).selectById(42).getCreateTime();
         users.updateUser(change, new UpdateUserReq());
         assertTrue(updated("sys_user", 42).isAfter(OLD_TIME));
@@ -887,25 +1241,36 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(created, mapper(UserMapper.class).selectById(42).getCreateTime());
     }
 
-    @Test void 已固定闪念优先于更新时间且取消固定后按原时间归位() {
+    @Test
+    void 已固定闪念优先于更新时间且取消固定后按原时间归位() {
         jdbc.update("""
                 INSERT INTO thought(id,user_id,content,is_pinned,update_time) VALUES
                 (1,42,'旧闪念',1,'2025-01-01'),(2,42,'新闪念',0,'2026-01-01'),
                 (3,42,'已固定',1,'2025-02-01'),(4,43,'其他用户',1,'2026-02-01')
                 """);
         var service = new ThoughtServiceImpl(mapper(IThoughtMapper.class));
-        assertEquals(List.of(3L, 1L), service.pageForUser(42L, null, 1, 2).getItems()
-                .stream().map(ThoughtEntity::getId).toList());
+        assertEquals(
+                List.of(3L, 1L),
+                service.pageForUser(42L, null, 1, 2).getItems().stream()
+                        .map(ThoughtEntity::getId)
+                        .toList());
         var update = new ThoughtEntity();
         update.setIsPinned(0);
         service.updateForUser(42L, 1L, update);
-        assertEquals(List.of(3L, 2L), service.pageForUser(42L, null, 1, 2).getItems()
-                .stream().map(ThoughtEntity::getId).toList());
-        assertEquals(List.of(1L), service.pageForUser(42L, null, 2, 2).getItems()
-                .stream().map(ThoughtEntity::getId).toList());
+        assertEquals(
+                List.of(3L, 2L),
+                service.pageForUser(42L, null, 1, 2).getItems().stream()
+                        .map(ThoughtEntity::getId)
+                        .toList());
+        assertEquals(
+                List.of(1L),
+                service.pageForUser(42L, null, 2, 2).getItems().stream()
+                        .map(ThoughtEntity::getId)
+                        .toList());
     }
 
-    @Test void 已固定设备优先于购买日期和指定排序且跨页连续() {
+    @Test
+    void 已固定设备优先于购买日期和指定排序且跨页连续() {
         jdbc.update("""
                 INSERT INTO device(id,user_id,name,is_pinned,purchase_date,purchase_price) VALUES
                 (1,42,'旧设备',1,'2025-01-01',30),(2,42,'未填价格',1,'2025-02-01',NULL),
@@ -915,17 +1280,27 @@ class PostgresqlRegressionIntegrationTest {
         ReflectionTestUtils.setField(service, "baseMapper", mapper(IDeviceMapper.class));
         var query = new DeviceQuery();
         query.setKeyword("设备");
-        assertEquals(List.of(1L, 3L), service.pageForUser(42L, query, 1, 2).getItems()
-                .stream().map(DeviceEntity::getId).toList());
+        assertEquals(
+                List.of(1L, 3L),
+                service.pageForUser(42L, query, 1, 2).getItems().stream()
+                        .map(DeviceEntity::getId)
+                        .toList());
         query.setKeyword(null);
         query.setSort(DeviceSort.PRICE_ASC);
-        assertEquals(List.of(4L, 1L), service.pageForUser(42L, query, 1, 2).getItems()
-                .stream().map(DeviceEntity::getId).toList());
-        assertEquals(List.of(2L, 3L), service.pageForUser(42L, query, 2, 2).getItems()
-                .stream().map(DeviceEntity::getId).toList());
+        assertEquals(
+                List.of(4L, 1L),
+                service.pageForUser(42L, query, 1, 2).getItems().stream()
+                        .map(DeviceEntity::getId)
+                        .toList());
+        assertEquals(
+                List.of(2L, 3L),
+                service.pageForUser(42L, query, 2, 2).getItems().stream()
+                        .map(DeviceEntity::getId)
+                        .toList());
     }
 
-    @Test void 设备喜爱度和价格先排序再分页且未填写排最后() {
+    @Test
+    void 设备喜爱度和价格先排序再分页且未填写排最后() {
         jdbc.update("""
                 INSERT INTO device(id,user_id,name,rating,purchase_price) VALUES
                 (1,42,'fixture',5,0),(2,42,'fixture',0,30),
@@ -949,62 +1324,88 @@ class PostgresqlRegressionIntegrationTest {
         });
     }
 
-    @Test void 设备空日期放最后且同日期记录跨页不重不漏() {
+    @Test
+    void 设备空日期放最后且同日期记录跨页不重不漏() {
         for (long id : List.of(1L, 2L, 3L, 4L, 5L)) {
-            jdbc.update("INSERT INTO device(id,user_id,name,purchase_date) VALUES (?,42,'fixture',CAST(? AS date))",
-                    id, id <= 2 ? null : "2026-11-10");
+            jdbc.update(
+                    "INSERT INTO device(id,user_id,name,purchase_date) VALUES (?,42,'fixture',CAST(? AS date))",
+                    id,
+                    id <= 2 ? null : "2026-11-10");
         }
         var deviceService = new DeviceServiceImpl(images());
         ReflectionTestUtils.setField(deviceService, "baseMapper", mapper(IDeviceMapper.class));
         var controller = new DeviceController(deviceService, mock(DeviceExpenseService.class));
-        var request = new CommonQuery<DeviceQuery>(); request.setCondition(new DeviceQuery()); request.setPageSize(2);
+        var request = new CommonQuery<DeviceQuery>();
+        request.setCondition(new DeviceQuery());
+        request.setPageSize(2);
         var ids = new ArrayList<String>();
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
             for (int page = 1; page <= 4; page++) {
                 request.setPage(page);
                 var response = controller.query("42", request);
-                assertEquals(0, response.getCode()); assertEquals(5L, response.getData().getTotal());
+                assertEquals(0, response.getCode());
+                assertEquals(5L, response.getData().getTotal());
                 response.getData().getItems().forEach(row -> ids.add(row.getId().toString()));
             }
         }
         assertEquals(List.of("5", "4", "3", "2", "1"), ids);
     }
 
-    @Test void 正序可空排序值在前且查询保留筛选条件() {
-        jdbc.update("INSERT INTO task(id,user_id,title,due_date) VALUES (1,42,'empty',NULL),(2,42,'dated','2026-11-16 00:00:00'),(3,43,'foreign',NULL)");
+    @Test
+    void 正序可空排序值在前且查询保留筛选条件() {
+        jdbc.update(
+                "INSERT INTO task(id,user_id,title,due_date) VALUES (1,42,'empty',NULL),(2,42,'dated','2026-11-16 00:00:00'),(3,43,'foreign',NULL)");
         var query = new LambdaQueryWrapper<TaskEntity>().eq(TaskEntity::getUserId, 42L);
         QueryOrder.ascNullsFirst(query, TaskEntity::getDueDate, TaskEntity::getId);
-        assertEquals(List.of(1L, 2L), mapper(ITaskMapper.class).selectList(query).stream().map(TaskEntity::getId).toList());
+        assertEquals(
+                List.of(1L, 2L),
+                mapper(ITaskMapper.class).selectList(query).stream()
+                        .map(TaskEntity::getId)
+                        .toList());
     }
 
-    @Test void 笔记切换隐藏保持时间但修改内容会更新时间() {
-        jdbc.update("INSERT INTO memo(id,user_id,title,content,update_time) VALUES (1,42,'fixture','before',?)", OLD_TIME);
+    @Test
+    void 笔记切换隐藏保持时间但修改内容会更新时间() {
+        jdbc.update(
+                "INSERT INTO memo(id,user_id,title,content,update_time) VALUES (1,42,'fixture','before',?)", OLD_TIME);
         var memoService = new top.aiolife.record.service.impl.MemoServiceImpl();
         ReflectionTestUtils.setField(memoService, "baseMapper", mapper(IMemoMapper.class));
         var controller = new MemoController(memoService);
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
-            var hidden = new MemoUpdateReq(); hidden.setHiddenContent(true);
-            controller.update("42", "1", hidden); assertEquals(OLD_TIME, updated("memo", 1));
-            var favorite = new MemoUpdateReq(); favorite.setFavorite(true);
+            var hidden = new MemoUpdateReq();
+            hidden.setHiddenContent(true);
+            controller.update("42", "1", hidden);
+            assertEquals(OLD_TIME, updated("memo", 1));
+            var favorite = new MemoUpdateReq();
+            favorite.setFavorite(true);
             controller.update("42", "1", favorite);
             assertEquals(1, jdbc.queryForObject("SELECT favorite FROM memo WHERE id=1", Integer.class));
             assertEquals(OLD_TIME, updated("memo", 1));
-            favorite.setFavorite(false); controller.update("42", "1", favorite);
+            favorite.setFavorite(false);
+            controller.update("42", "1", favorite);
             assertEquals(0, jdbc.queryForObject("SELECT favorite FROM memo WHERE id=1", Integer.class));
-            var content = new MemoUpdateReq(); content.setContent("after");
-            controller.update("42", "1", content); assertTrue(updated("memo", 1).isAfter(OLD_TIME));
+            var content = new MemoUpdateReq();
+            content.setContent("after");
+            controller.update("42", "1", content);
+            assertTrue(updated("memo", 1).isAfter(OLD_TIME));
         }
     }
 
-    @Test void 公共分类覆盖修改和隐藏维护更新时间() {
-        jdbc.update("INSERT INTO time_tracker_category(id,user_id,name,update_time) VALUES (1,NULL,'public',?),(2,42,'override',?)", OLD_TIME, OLD_TIME);
+    @Test
+    void 公共分类覆盖修改和隐藏维护更新时间() {
+        jdbc.update(
+                "INSERT INTO time_tracker_category(id,user_id,name,update_time) VALUES (1,NULL,'public',?),(2,42,'override',?)",
+                OLD_TIME,
+                OLD_TIME);
         jdbc.update("UPDATE time_tracker_category SET template_id=1 WHERE id=2");
-        var service = new TimeTrackerCategoryServiceImpl(new TimeTrackerCategoryCache(mock(ApplicationEventPublisher.class)));
+        var service =
+                new TimeTrackerCategoryServiceImpl(new TimeTrackerCategoryCache(mock(ApplicationEventPublisher.class)));
         ReflectionTestUtils.setField(service, "baseMapper", mapper(ITimeTrackerCategoryMapper.class));
         ReflectionTestUtils.setField(service, "timeRecordMapper", mapper(ITimeRecordMapper.class));
-        var changes = new TimeTrackerCategoryEntity(); changes.setName("changed");
+        var changes = new TimeTrackerCategoryEntity();
+        changes.setName("changed");
         service.updateCategory(1L, changes, 42L);
         assertTrue(updated("time_tracker_category", 2).isAfter(OLD_TIME));
         jdbc.update("UPDATE time_tracker_category SET update_time=? WHERE id=2", OLD_TIME);
@@ -1014,31 +1415,50 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(0, mapper(ITimeTrackerCategoryMapper.class).selectById(2).getIsEnabled());
     }
 
-    @Test void 文件绑定维护审计字段且不修改他人文件() {
+    @Test
+    void 文件绑定维护审计字段且不修改他人文件() {
         jdbc.update("INSERT INTO honor_record(id,user_id,title,honor_date) VALUES(2,42,'附件绑定目标','2026-11-16')");
         String own = testId("1"), other = testId("2");
-        file(own, "honor_record", 42, 1); file(other, "honor_record", 43, 1);
-        var service = new AttachmentServiceImpl(mock(MinioUtil.class),org.mockito.Mockito.mock(top.aiolife.record.service.VideoCoverStorage.class),mapper(top.aiolife.system.mapper.StorageObjectMapper.class),org.mockito.Mockito.mock(top.aiolife.record.service.ExternalResourceService.class));
+        file(own, "honor_record", 42, 1);
+        file(other, "honor_record", 43, 1);
+        var service = new AttachmentServiceImpl(
+                mock(MinioUtil.class),
+                org.mockito.Mockito.mock(top.aiolife.record.service.VideoCoverStorage.class),
+                mapper(top.aiolife.system.mapper.StorageObjectMapper.class),
+                org.mockito.Mockito.mock(top.aiolife.record.service.ExternalResourceService.class));
         ReflectionTestUtils.setField(service, "baseMapper", mapper(IAttachmentMapper.class));
         try (var auth = mockStatic(StpUtil.class)) {
             auth.when(StpUtil::getLoginIdAsLong).thenReturn(42L);
-            jdbc.update("UPDATE attachment SET biz_id=NULL WHERE file_key=?",own);
+            jdbc.update("UPDATE attachment SET biz_id=NULL WHERE file_key=?", own);
             service.bindBizId(List.of(own), "honor_record", 2L);
-            assertThrows(IllegalArgumentException.class,()->service.bindBizId(List.of(other),"honor_record",2L));
+            assertThrows(IllegalArgumentException.class, () -> service.bindBizId(List.of(other), "honor_record", 2L));
         }
-        assertEquals(42L, mapper(IAttachmentMapper.class).selectWithObjectByKey(own).getUpdateUser());
-        assertTrue(mapper(IAttachmentMapper.class).selectWithObjectByKey(own).getUpdateTime().isAfter(OLD_TIME));
-        assertEquals(1L, mapper(IAttachmentMapper.class).selectWithObjectByKey(other).getBizId());
-        assertEquals(OLD_TIME, mapper(IAttachmentMapper.class).selectWithObjectByKey(other).getUpdateTime());
+        assertEquals(
+                42L, mapper(IAttachmentMapper.class).selectWithObjectByKey(own).getUpdateUser());
+        assertTrue(mapper(IAttachmentMapper.class)
+                .selectWithObjectByKey(own)
+                .getUpdateTime()
+                .isAfter(OLD_TIME));
+        assertEquals(
+                1L, mapper(IAttachmentMapper.class).selectWithObjectByKey(other).getBizId());
+        assertEquals(
+                OLD_TIME,
+                mapper(IAttachmentMapper.class).selectWithObjectByKey(other).getUpdateTime());
     }
 
-    @Test void 视频封面任务字段保持审计归属且无业务版本字段() {
+    @Test
+    void 视频封面任务字段保持审计归属且无业务版本字段() {
         assertDoesNotThrow(() -> mapper(IBVideoMapper.class).selectList(null));
         assertDoesNotThrow(() -> mapper(ImageImportTaskMapper.class).selectList(null));
-        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM information_schema.columns WHERE table_name='b_video' AND column_name IN ('cover','cover_state','cover_version')",Integer.class));
+        assertEquals(
+                0,
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM information_schema.columns WHERE table_name='b_video' AND column_name IN ('cover','cover_state','cover_version')",
+                        Integer.class));
     }
 
-    @Test void 定时任务与视频写入的冲突目标匹配部分唯一索引() {
+    @Test
+    void 定时任务与视频写入的冲突目标匹配部分唯一索引() {
         var jobs = mapper(ScheduledJobMapper.class);
         assertEquals(1, jobs.insertIfAbsent(scheduledJob("UPSERT_TEST")));
         assertEquals(0, jobs.insertIfAbsent(scheduledJob("UPSERT_TEST")));
@@ -1052,11 +1472,12 @@ class PostgresqlRegressionIntegrationTest {
         assertEquals(1, videos.insertIgnoreActive(video(4L, "")));
     }
 
-    @Test void 按日删除等待并发修改后保留跨日时迹并清理当天新添明细() throws Exception {
+    @Test
+    void 按日删除等待并发修改后保留跨日时迹并清理当天新添明细() throws Exception {
         var exercises = new ExerciseRecordServiceImpl(mock(UserDictDataService.class));
         ReflectionTestUtils.setField(exercises, "baseMapper", mapper(IExerciseRecordMapper.class));
-        var records = new TimeRecordServiceImpl(mapper(ITimeRecordMapper.class), exercises,
-                null, null, null, null, null, null, null);
+        var records = new TimeRecordServiceImpl(
+                mapper(ITimeRecordMapper.class), exercises, null, null, null, null, null, null, null);
         ReflectionTestUtils.setField(records, "baseMapper", mapper(ITimeRecordMapper.class));
         ReflectionTestUtils.setField(records, "timeRecordCacheManager", new ConcurrentMapCacheManager());
         var day = LocalDate.of(2026, 10, 20);
@@ -1084,16 +1505,23 @@ class PostgresqlRegressionIntegrationTest {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
                 while (!Boolean.TRUE.equals(jdbc.queryForObject(
                         "SELECT pg_backend_pid() = ANY(pg_blocking_pids(?))", Boolean.class, waiter))) {
-                    if (future.isDone() || System.nanoTime() >= deadline) fail("删除事务没有等待时迹行锁");
+                    if (future.isDone() || System.nanoTime() >= deadline) {
+                        fail("删除事务没有等待时迹行锁");
+                    }
                     LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
                 }
                 return future;
             });
             deleting.get(10, TimeUnit.SECONDS);
-            assertEquals(List.of(831L, 833L), jdbc.queryForList(
-                    "SELECT id FROM time_record WHERE id IN (831,832,833) AND is_deleted=0 ORDER BY id", Long.class));
-            assertEquals(List.of(841L), jdbc.queryForList(
-                    "SELECT id FROM exercise_record WHERE id IN (841,842) AND is_deleted=0", Long.class));
+            assertEquals(
+                    List.of(831L, 833L),
+                    jdbc.queryForList(
+                            "SELECT id FROM time_record WHERE id IN (831,832,833) AND is_deleted=0 ORDER BY id",
+                            Long.class));
+            assertEquals(
+                    List.of(841L),
+                    jdbc.queryForList(
+                            "SELECT id FROM exercise_record WHERE id IN (841,842) AND is_deleted=0", Long.class));
         } finally {
             tx.executeWithoutResult(status -> {
                 jdbc.update("DELETE FROM exercise_record WHERE id IN (841,842)");
@@ -1102,7 +1530,8 @@ class PostgresqlRegressionIntegrationTest {
         }
     }
 
-    @Test void 公共时迹分类只能在同一上级下排序且保留个人覆盖() {
+    @Test
+    void 公共时迹分类只能在同一上级下排序且保留个人覆盖() {
         long parentId = 9_223_372_036_854_775_701L;
         long firstId = parentId + 1;
         long secondId = parentId + 2;
@@ -1119,17 +1548,27 @@ class PostgresqlRegressionIntegrationTest {
         ReflectionTestUtils.setField(service, "baseMapper", mapper(ITimeTrackerCategoryMapper.class));
 
         var order = service.adminMoveCategory(firstId, secondId, true);
-        assertEquals(List.of(secondId, firstId), order.stream().map(row -> row.id()).toList());
+        assertEquals(
+                List.of(secondId, firstId), order.stream().map(row -> row.id()).toList());
         assertEquals(List.of(0, 10), order.stream().map(row -> row.sortOrder()).toList());
         assertThrows(IllegalArgumentException.class, () -> service.adminMoveCategory(firstId, parentId, true));
         assertThrows(IllegalArgumentException.class, () -> service.adminMoveCategory(firstId, overrideId, true));
-        assertEquals(0, jdbc.queryForObject("SELECT sort_order FROM time_tracker_category WHERE id = ?", Integer.class, secondId));
-        assertEquals(parentId, jdbc.queryForObject("SELECT parent_id FROM time_tracker_category WHERE id = ?", Long.class, secondId));
-        assertEquals(99, jdbc.queryForObject("SELECT sort_order FROM time_tracker_category WHERE id = ?", Integer.class, overrideId));
+        assertEquals(
+                0,
+                jdbc.queryForObject(
+                        "SELECT sort_order FROM time_tracker_category WHERE id = ?", Integer.class, secondId));
+        assertEquals(
+                parentId,
+                jdbc.queryForObject("SELECT parent_id FROM time_tracker_category WHERE id = ?", Long.class, secondId));
+        assertEquals(
+                99,
+                jdbc.queryForObject(
+                        "SELECT sort_order FROM time_tracker_category WHERE id = ?", Integer.class, overrideId));
         verify(cache).evictAfterCommit(null);
     }
 
-    @Test void 时迹分类删除落为逻辑删除() {
+    @Test
+    void 时迹分类删除落为逻辑删除() {
         var categories = mapper(ITimeTrackerCategoryMapper.class);
         var category = new TimeTrackerCategoryEntity();
         category.setUserId(42L);
@@ -1139,11 +1578,17 @@ class PostgresqlRegressionIntegrationTest {
         assertNotNull(category.getId());
         categories.deleteById(category.getId());
         assertNull(categories.selectById(category.getId()));
-        assertEquals(1, jdbc.queryForObject(
-                "SELECT is_deleted FROM time_tracker_category WHERE id = ?", Integer.class, category.getId()).intValue());
+        assertEquals(
+                1,
+                jdbc.queryForObject(
+                                "SELECT is_deleted FROM time_tracker_category WHERE id = ?",
+                                Integer.class,
+                                category.getId())
+                        .intValue());
     }
 
-    @Test void 审计字段和字典启用状态满足契约() {
+    @Test
+    void 审计字段和字典启用状态满足契约() {
         var audit = jdbc.queryForList("""
                 SELECT c.table_name, c.column_name
                 FROM information_schema.columns c
@@ -1175,7 +1620,8 @@ class PostgresqlRegressionIntegrationTest {
                 WHERE conname IN ('ck_sys_dict_type_enabled', 'ck_sys_dict_data_enabled', 'ck_user_dict_data_enabled')
                 """, Integer.class).intValue());
 
-        jdbc.update("INSERT INTO user_dict_data(id, user_id, dict_type, is_enabled) VALUES (9001, 42, 'fixture', NULL)");
+        jdbc.update(
+                "INSERT INTO user_dict_data(id, user_id, dict_type, is_enabled) VALUES (9001, 42, 'fixture', NULL)");
         jdbc.update("INSERT INTO user_dict_data(id, user_id, dict_type, is_enabled) VALUES (9002, 42, 'fixture', 1)");
     }
 

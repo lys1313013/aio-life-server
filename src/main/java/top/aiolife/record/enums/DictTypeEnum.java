@@ -1,10 +1,9 @@
 package top.aiolife.record.enums;
 
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-
 import java.util.Arrays;
 import java.util.List;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 import top.aiolife.record.pojo.vo.DictTypeOptionVO;
 
 /**
@@ -15,7 +14,6 @@ import top.aiolife.record.pojo.vo.DictTypeOptionVO;
 @Getter
 @AllArgsConstructor
 public enum DictTypeEnum {
-
     EXERCISE_TYPE("exercise_type", "运动类型", 2),
     DEVICE_TYPE("device_type", "设备类型", 1),
     EXP_TYPE("exp_type", "支出类型", 1),
@@ -33,6 +31,7 @@ public enum DictTypeEnum {
 
     public static List<DictTypeOptionVO> toList() {
         return Arrays.stream(values())
-                .map(type -> new DictTypeOptionVO(type.value, type.label, type.maxLevel)).toList();
+                .map(type -> new DictTypeOptionVO(type.value, type.label, type.maxLevel))
+                .toList();
     }
 }

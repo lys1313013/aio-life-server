@@ -1,13 +1,12 @@
 package top.aiolife.sso.pojo.req;
 
-import lombok.Data;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Pattern;
-import top.aiolife.sso.util.SecondaryPasswordPolicy;
-
+import jakarta.validation.constraints.Positive;
 import java.util.List;
+import lombok.Data;
+import top.aiolife.sso.util.SecondaryPasswordPolicy;
 
 /**
  * 保存用户二级锁菜单请求

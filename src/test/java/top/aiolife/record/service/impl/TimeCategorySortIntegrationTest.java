@@ -46,7 +46,11 @@ class TimeCategorySortIntegrationTest {
     private ITimeTrackerCategoryService service;
     private final Statements statements = new Statements();
 
-    @Intercepts(@Signature(type = StatementHandler.class, method = "prepare", args = {Connection.class, Integer.class}))
+    @Intercepts(
+            @Signature(
+                    type = StatementHandler.class,
+                    method = "prepare",
+                    args = {Connection.class, Integer.class}))
     static class Statements implements Interceptor {
         final AtomicInteger count = new AtomicInteger();
 
@@ -96,7 +100,9 @@ class TimeCategorySortIntegrationTest {
                     SELECT i,101,'甲'||i,i*10 FROM generate_series(1,20) i;
                 INSERT INTO time_tracker_category(id,user_id,name) VALUES (21,102,'乙');
                 """);
-        var changes = LongStream.rangeClosed(1, 20).mapToObj(i -> order(i, (21 - (int) i) * 10)).toList();
+        var changes = LongStream.rangeClosed(1, 20)
+                .mapToObj(i -> order(i, (21 - (int) i) * 10))
+                .toList();
         independent.executeWithoutResult(first -> {
             statements.count.set(0);
             service.reSortCategories(changes, 101L);
@@ -133,8 +139,11 @@ class TimeCategorySortIntegrationTest {
         statements.count.set(0);
         service.reSortCategories(changes, 103L);
         assertEquals(3, statements.count.get());
-        assertEquals(1, count("user_id=103 AND template_id=31 AND sort_order=0 AND inherit_parent=1 "
-                + "AND name IS NULL AND is_track_time=1 AND is_enabled=1 AND create_user=103 AND update_user=103"));
+        assertEquals(
+                1,
+                count(
+                        "user_id=103 AND template_id=31 AND sort_order=0 AND inherit_parent=1 "
+                                + "AND name IS NULL AND is_track_time=1 AND is_enabled=1 AND create_user=103 AND update_user=103"));
         assertEquals(1, count("id=34 AND sort_order=20 AND name='本人名称' AND parent_id=33 AND is_enabled=0"));
         assertEquals(1, count("id=35 AND sort_order=0"));
         assertEquals(1, count("id=33 AND sort_order=10"));
@@ -151,7 +160,8 @@ class TimeCategorySortIntegrationTest {
                     (41,105,NULL,0),(42,106,NULL,0),(43,105,NULL,1),(44,NULL,NULL,0),(45,105,44,0)
                 """);
         for (long invalid : List.of(42L, 43L, 45L, 46L)) {
-            assertThrows(IllegalArgumentException.class,
+            assertThrows(
+                    IllegalArgumentException.class,
                     () -> service.reSortCategories(List.of(order(41, 99), order(invalid, 8)), 105L));
         }
         assertEquals(5, count("id BETWEEN 41 AND 45 AND sort_order=0"));
@@ -164,7 +174,8 @@ class TimeCategorySortIntegrationTest {
                 ALTER TABLE time_tracker_category ADD CONSTRAINT fixture_reject_52 CHECK (template_id <> 52)
                 """);
         try {
-            assertThrows(DataIntegrityViolationException.class,
+            assertThrows(
+                    DataIntegrityViolationException.class,
                     () -> service.reSortCategories(List.of(order(51, 7), order(52, 8)), 107L));
             assertEquals(1, count("id=51 AND sort_order=0"));
         } finally {

@@ -18,6 +18,9 @@ public interface DailyStatusOptionMapper extends BaseMapper<DailyStatusOptionEnt
                 SET sticker_key = EXCLUDED.sticker_key, last_used_time = clock_timestamp(),
                     update_user = EXCLUDED.update_user, update_time = clock_timestamp()
             """)
-    int remember(@Param("id") long id, @Param("userId") long userId,
-                 @Param("text") String text, @Param("sticker") String sticker);
+    int remember(
+            @Param("id") long id,
+            @Param("userId") long userId,
+            @Param("text") String text,
+            @Param("sticker") String sticker);
 }

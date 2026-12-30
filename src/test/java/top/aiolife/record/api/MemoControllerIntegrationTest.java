@@ -8,7 +8,8 @@ import top.aiolife.record.mapper.IMemoMapper;
 import top.aiolife.record.pojo.entity.MemoEntity;
 import top.aiolife.record.pojo.query.MemoQuery;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * MemoController 集成测试
@@ -35,7 +36,8 @@ class MemoControllerIntegrationTest extends BaseIntegrationTest {
         query.setPageSize(10);
         query.setCondition(new MemoEntity());
 
-        var response = memoController.query(String.valueOf(TEST_USER_ID), ApiRequestFixtures.query(query, MemoQuery.class));
+        var response =
+                memoController.query(String.valueOf(TEST_USER_ID), ApiRequestFixtures.query(query, MemoQuery.class));
         assertSuccess(response);
         assertNotNull(response.getData());
         assertTrue(response.getData().getTotal() >= 1);

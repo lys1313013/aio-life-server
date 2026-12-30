@@ -1,11 +1,11 @@
 package top.aiolife.sso.mapper;
 
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.time.LocalDateTime;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 
 /**
@@ -25,16 +25,22 @@ public interface UserMapper extends BaseMapper<UserEntity> {
             UPDATE sys_user SET password = #{replacement}, update_user = #{id}, update_time = #{now}
             WHERE id = #{id} AND is_deleted = 0 AND password = #{expected}
             """)
-    int replacePassword(@Param("id") long id, @Param("expected") String expected,
-                        @Param("replacement") String replacement, @Param("now") LocalDateTime now);
+    int replacePassword(
+            @Param("id") long id,
+            @Param("expected") String expected,
+            @Param("replacement") String replacement,
+            @Param("now") LocalDateTime now);
 
     /** 首次设置时旧值可为 NULL，同一账号并发设置只能成功一次。 */
     @Update("""
             UPDATE sys_user SET secondary_password = #{replacement}, update_user = #{id}, update_time = #{now}
             WHERE id = #{id} AND is_deleted = 0 AND secondary_password IS NOT DISTINCT FROM #{expected}
             """)
-    int replaceSecondaryPassword(@Param("id") long id, @Param("expected") String expected,
-                                 @Param("replacement") String replacement, @Param("now") LocalDateTime now);
+    int replaceSecondaryPassword(
+            @Param("id") long id,
+            @Param("expected") String expected,
+            @Param("replacement") String replacement,
+            @Param("now") LocalDateTime now);
 
     /** 只锁定有效用户并取改名前的真实账号。 */
     @Select("SELECT username FROM sys_user WHERE id = #{id} AND is_deleted = 0 FOR UPDATE")

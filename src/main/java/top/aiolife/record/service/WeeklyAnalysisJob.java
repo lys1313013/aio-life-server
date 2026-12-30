@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.record.enums.DictTypeEnum;
 import top.aiolife.record.mapper.IExerciseRecordMapper;
 import top.aiolife.record.mapper.ITimeRecordMapper;
@@ -29,7 +30,6 @@ import top.aiolife.record.pojo.vo.WeeklyAnalysisVO.Workout;
 import top.aiolife.scheduling.service.ScheduledJobRules;
 import top.aiolife.sso.mapper.MessageMapper;
 import top.aiolife.sso.pojo.entity.MessageEntity;
-import tools.jackson.databind.ObjectMapper;
 
 /** 每个账号独立生成并原子投递上一个完整自然周的分析。 */
 @Slf4j
@@ -56,28 +56,42 @@ public class WeeklyAnalysisJob {
         int failed = 0;
         while (true) {
             var recipients = messages.weeklyRecipients(cursor, start);
-            if (recipients.isEmpty()) break;
+            if (recipients.isEmpty()) {
+                break;
+            }
             for (long userId : recipients) {
                 try {
                     deliver(userId, start);
                 } catch (RuntimeException ex) {
                     failed++;
-                    log.warn("周报投递失败，账号 {}，周起始 {}，异常 {}", userId, start, ex.getClass().getSimpleName());
+                    log.warn(
+                            "周报投递失败，账号 {}，周起始 {}，异常 {}",
+                            userId,
+                            start,
+                            ex.getClass().getSimpleName());
                 }
             }
             cursor = recipients.getLast();
         }
-        if (failed > 0) throw new IllegalStateException("周报投递失败账号数 " + failed);
+        if (failed > 0) {
+            throw new IllegalStateException("周报投递失败账号数 " + failed);
+        }
     }
 
     private void deliver(long userId, LocalDate start) {
         var sources = reports.sources(userId);
-        if (!sources.any()) return;
-        var report = new WeeklyAnalysisVO(period(start), period(start.minusWeeks(1)),
+        if (!sources.any()) {
+            return;
+        }
+        var report = new WeeklyAnalysisVO(
+                period(start),
+                period(start.minusWeeks(1)),
                 sources.time() ? time(userId, start) : null,
                 sources.exercise() ? exercise(userId, start) : null,
                 sources.reading() ? reading(userId, start) : null);
-        if (report.time() == null && report.exercise() == null && report.reading() == null) return;
+        if (report.time() == null && report.exercise() == null && report.reading() == null) {
+            return;
+        }
         var message = new MessageEntity();
         message.setId(IdWorker.getId());
         message.setReceiverId(userId);
@@ -107,8 +121,8 @@ public class WeeklyAnalysisJob {
             pair[row.getDate().isBefore(start) ? 1 : 0] += row.getDurationMinutes();
         }
         return WeeklyTimeAnalysis.analyze(totals.entrySet().stream()
-                .map(entry -> new WeeklyTimeAnalysis.Usage(names.getOrDefault(entry.getKey(), "未分类"),
-                        entry.getValue()[0], entry.getValue()[1]))
+                .map(entry -> new WeeklyTimeAnalysis.Usage(
+                        names.getOrDefault(entry.getKey(), "未分类"), entry.getValue()[0], entry.getValue()[1]))
                 .toList());
     }
 
@@ -117,28 +131,38 @@ public class WeeklyAnalysisJob {
         filters.setStartDate(start.minusWeeks(1).toString());
         filters.setEndDate(start.plusDays(6).toString());
         var grouped = exercises.selectStatisticsSummary(userId, filters, null).stream()
-                .collect(Collectors.groupingBy(ExerciseStatisticsPointVO::getExerciseDate, TreeMap::new, Collectors.toList()));
+                .collect(Collectors.groupingBy(
+                        ExerciseStatisticsPointVO::getExerciseDate, TreeMap::new, Collectors.toList()));
         var current = grouped.tailMap(start);
         int delta = current.size() - grouped.headMap(start).size();
         Map<Long, String> names = new HashMap<>();
         if (!current.isEmpty()) {
-            dictionaries.listUserVisibleDictData(userId, DictTypeEnum.EXERCISE_TYPE.getValue(), true)
+            dictionaries
+                    .listUserVisibleDictData(userId, DictTypeEnum.EXERCISE_TYPE.getValue(), true)
                     .forEach(d -> names.put(d.getId(), d.getDictLabel()));
         }
-        var days = current.entrySet().stream().map(entry -> {
-            var date = entry.getKey();
-            String types = entry.getValue().stream().map(row -> names.getOrDefault(row.getExerciseTypeId(), "其他"))
-                    .distinct().collect(Collectors.joining("、"));
-            return new Workout(date.getDayOfWeek().getValue(), MONTH_DAY.format(date), types);
-        }).toList();
+        var days = current.entrySet().stream()
+                .map(entry -> {
+                    var date = entry.getKey();
+                    String types = entry.getValue().stream()
+                            .map(row -> names.getOrDefault(row.getExerciseTypeId(), "其他"))
+                            .distinct()
+                            .collect(Collectors.joining("、"));
+                    return new Workout(date.getDayOfWeek().getValue(), MONTH_DAY.format(date), types);
+                })
+                .toList();
         String insight;
-        if (days.isEmpty()) insight = "本期暂无运动记录。";
-        else if (days.size() == 7) insight = "这一周每天都有运动记录。";
-        else if (current.containsKey(start.plusDays(5)) && current.containsKey(start.plusDays(6))) {
+        if (days.isEmpty()) {
+            insight = "本期暂无运动记录。";
+        } else if (days.size() == 7) {
+            insight = "这一周每天都有运动记录。";
+        } else if (current.containsKey(start.plusDays(5)) && current.containsKey(start.plusDays(6))) {
             insight = "周末两天都有运动记录。";
         } else {
-            insight = days.stream().map(day -> "周" + "一二三四五六日".charAt(day.weekday() - 1))
-                    .collect(Collectors.joining("、")) + "有运动记录。";
+            insight =
+                    days.stream()
+                                    .map(day -> "周" + "一二三四五六日".charAt(day.weekday() - 1))
+                                    .collect(Collectors.joining("、")) + "有运动记录。";
         }
         return new Exercise(metric("运动", days.size() + "天", delta, Math.abs(delta) + "天", insight), days);
     }
@@ -146,13 +170,19 @@ public class WeeklyAnalysisJob {
     private Reading reading(long userId, LocalDate start) {
         try {
             var stats = weread.completedWeek(userId, start);
-            if (!stats.connected()) return null;
-            var days = stats.buckets().stream().map(b -> new ReadingDay(b.label(), b.seconds(), seconds(b.seconds()))).toList();
-            var peak = days.stream().max(Comparator.comparingInt(ReadingDay::seconds)).orElseThrow();
-            String insight = peak.seconds() == 0 ? "本期暂无阅读记录。"
-                    : peak.weekday() + "读得最久，共" + peak.value() + "。";
+            if (!stats.connected()) {
+                return null;
+            }
+            var days = stats.buckets().stream()
+                    .map(b -> new ReadingDay(b.label(), b.seconds(), seconds(b.seconds())))
+                    .toList();
+            var peak = days.stream()
+                    .max(Comparator.comparingInt(ReadingDay::seconds))
+                    .orElseThrow();
+            String insight = peak.seconds() == 0 ? "本期暂无阅读记录。" : peak.weekday() + "读得最久，共" + peak.value() + "。";
             int delta = stats.totalSeconds() - stats.previousTotalSeconds();
-            return new Reading(metric("微信读书", seconds(stats.totalSeconds()), delta, seconds(Math.abs(delta)), insight), days);
+            return new Reading(
+                    metric("微信读书", seconds(stats.totalSeconds()), delta, seconds(Math.abs(delta)), insight), days);
         } catch (RuntimeException ex) {
             log.warn("周报阅读统计暂不可用，账号 {}，异常 {}", userId, ex.getClass().getSimpleName());
             return new Reading(new Metric("微信读书", "暂不可用", "", "", ""), List.of());
@@ -165,7 +195,9 @@ public class WeeklyAnalysisJob {
     }
 
     private static String comparison(int delta, String amount) {
-        if (delta == 0) return "与上一周持平";
+        if (delta == 0) {
+            return "与上一周持平";
+        }
         return "比上一周" + (delta > 0 ? "多" : "少") + amount;
     }
 

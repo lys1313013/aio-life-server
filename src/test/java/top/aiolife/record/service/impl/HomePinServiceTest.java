@@ -1,6 +1,5 @@
 package top.aiolife.record.service.impl;
 
-import tools.jackson.databind.json.JsonMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -15,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Answers;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.record.mapper.IAnniversaryRecordMapper;
 import top.aiolife.record.mapper.IGoalMapper;
 import top.aiolife.record.pojo.entity.AnniversaryRecordEntity;
@@ -22,7 +22,13 @@ import top.aiolife.record.pojo.entity.GoalEntity;
 import top.aiolife.record.pojo.req.AnniversaryRecordUpdateReq;
 import top.aiolife.record.pojo.req.GoalUpdateReq;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 /** 两种首页固定业务共用的行为契约；Mapper 全部使用 mock，不启动数据库。 */
@@ -191,7 +197,8 @@ class HomePinServiceTest {
         Fixture f = new Fixture(kind);
         f.call("deleteForUser", USER, List.of("10", "11"));
         assertEquals(List.of("lockPinOwner", "update"), f.names());
-        LambdaUpdateWrapper<?> wrapper = (LambdaUpdateWrapper<?>) f.updates().getFirst().args()[1];
+        LambdaUpdateWrapper<?> wrapper =
+                (LambdaUpdateWrapper<?>) f.updates().getFirst().args()[1];
         String condition = sql(wrapper);
         assertTrue(condition.contains("user_id = 42"));
         assertTrue(condition.contains("is_deleted = 0"));
@@ -240,7 +247,8 @@ class HomePinServiceTest {
 
     private static String bind(String sql, AbstractWrapper<?, ?, ?> wrapper) {
         return Pattern.compile("#\\{ew\\.paramNameValuePairs\\.(\\w+)\\}")
-                .matcher(sql).replaceAll(match -> Matcher.quoteReplacement(
+                .matcher(sql)
+                .replaceAll(match -> Matcher.quoteReplacement(
                         String.valueOf(wrapper.getParamNameValuePairs().get(match.group(1)))));
     }
 
@@ -259,7 +267,7 @@ class HomePinServiceTest {
         }
     }
 
-    private record Call(String name, Object[] args) { }
+    private record Call(String name, Object[] args) {}
 
     /** 只提供 Mapper 返回值和捕获调用，不模拟生产业务逻辑。 */
     private static final class Fixture {
@@ -271,8 +279,8 @@ class HomePinServiceTest {
 
         Fixture(Kind kind) {
             this.kind = kind;
-            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(),
-                    kind.entity.getName()), kind.entity);
+            TableInfoHelper.initTableInfo(
+                    new MapperBuilderAssistant(new MybatisConfiguration(), kind.entity.getName()), kind.entity);
             service = instantiate(kind.service);
             Object mapper = mock(kind.mapper, invocation -> {
                 String name = invocation.getMethod().getName();
@@ -294,7 +302,9 @@ class HomePinServiceTest {
             ReflectionTestUtils.setField(entity, "userId", USER);
             ReflectionTestUtils.setField(entity, "isPinned", pin);
             ReflectionTestUtils.setField(entity, "pinnedSortOrder", sort_order);
-            if (entity instanceof GoalEntity goal) goal.setProgressVersion(0L);
+            if (entity instanceof GoalEntity goal) {
+                goal.setProgressVersion(0L);
+            }
             return entity;
         }
 
@@ -313,7 +323,11 @@ class HomePinServiceTest {
         void assertLockFirst() {
             assertEquals("lockPinOwner", calls.getFirst().name());
             assertEquals(USER, calls.getFirst().args()[0]);
-            assertEquals(1, calls.stream().filter(call -> call.name().equals("lockPinOwner")).count());
+            assertEquals(
+                    1,
+                    calls.stream()
+                            .filter(call -> call.name().equals("lockPinOwner"))
+                            .count());
         }
 
         void assertOwnedScopes(long id) {
@@ -327,7 +341,10 @@ class HomePinServiceTest {
         }
 
         void assertPinnedQuery() {
-            Call query = calls.stream().filter(call -> call.name().equals("selectList")).findFirst().orElseThrow();
+            Call query = calls.stream()
+                    .filter(call -> call.name().equals("selectList"))
+                    .findFirst()
+                    .orElseThrow();
             String condition = sql((AbstractWrapper<?, ?, ?>) query.args()[0]);
             assertTrue(condition.contains("user_id = 42"), condition);
             assertTrue(condition.contains("is_deleted = 0"), condition);
@@ -337,8 +354,11 @@ class HomePinServiceTest {
 
         private static Object instantiate(Class<?> type) {
             try {
-                if (type == GoalServiceImpl.class) return new GoalServiceImpl(new top.aiolife.record.service.GoalProgressEvaluator(
-                        JsonMapper.builderWithJackson2Defaults().build(), mock(top.aiolife.record.client.GoalQueryClient.class)));
+                if (type == GoalServiceImpl.class) {
+                    return new GoalServiceImpl(new top.aiolife.record.service.GoalProgressEvaluator(
+                            JsonMapper.builderWithJackson2Defaults().build(),
+                            mock(top.aiolife.record.client.GoalQueryClient.class)));
+                }
                 return type.getDeclaredConstructor().newInstance();
             } catch (ReflectiveOperationException e) {
                 throw new AssertionError(e);

@@ -23,7 +23,9 @@ import top.aiolife.relationship.pojo.entity.PersonRelationship;
 @Configuration
 @ConditionalOnProperty(name = "aio.life.neo4j.enabled", havingValue = "true", matchIfMissing = false)
 @EntityScan(basePackageClasses = PersonRelationship.class)
-@EnableNeo4jRepositories(basePackages = "top.aiolife.relationship.repository", transactionManagerRef = "neo4jTransactionManager")
+@EnableNeo4jRepositories(
+        basePackages = "top.aiolife.relationship.repository",
+        transactionManagerRef = "neo4jTransactionManager")
 public class Neo4jConfig {
 
     @Bean(name = "neo4jTransactionManager")

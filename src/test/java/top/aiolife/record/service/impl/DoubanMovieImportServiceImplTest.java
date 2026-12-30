@@ -1,14 +1,15 @@
 package top.aiolife.record.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
-import top.aiolife.record.service.MovieCoverBackfillService;
-import top.aiolife.capture.service.DoubanSourceGuard;
+import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import top.aiolife.capture.service.DoubanSourceGuard;
 import top.aiolife.record.mapper.IMovieMapper;
 import top.aiolife.record.pojo.entity.MovieEntity;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
@@ -18,13 +19,20 @@ import top.aiolife.record.pojo.req.DoubanMovieImportReq;
 import top.aiolife.record.pojo.vo.DoubanImportPreviewVO;
 import top.aiolife.record.pojo.vo.DoubanImportResultVO;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
+import top.aiolife.record.service.MovieCoverBackfillService;
 
-import java.time.LocalDate;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class DoubanMovieImportServiceImplTest {
@@ -129,9 +137,12 @@ class DoubanMovieImportServiceImplTest {
         var guard = mock(DoubanSourceGuard.class);
         lenient().when(guard.lockExisting(anyLong(), any())).thenAnswer(inv -> {
             var subject = (top.aiolife.record.util.DoubanSubjectUrl.Subject) inv.getArgument(1);
-            return movieMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<MovieEntity>()).stream()
+            return movieMapper
+                    .selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<MovieEntity>())
+                    .stream()
                     .filter(e -> e.getUrl() != null && e.getUrl().contains("/subject/" + subject.subjectId() + "/"))
-                    .findFirst().orElse(null);
+                    .findFirst()
+                    .orElse(null);
         });
         return new DoubanMovieImportServiceImpl(movieMapper, userThirdPartyAccountService, guard, covers);
     }

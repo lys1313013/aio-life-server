@@ -1,10 +1,11 @@
 package top.aiolife.sso.interceptor;
 
-import top.aiolife.sso.util.RequestLoginContext;
-import top.aiolife.sso.util.SecondaryLockSession;
-import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -12,15 +13,13 @@ import org.springframework.http.server.PathContainer;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.util.ServletRequestPathUtils;
-import top.aiolife.sso.service.SecondaryLockMenuResolver;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.core.constant.ResponseCodeConst;
-import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.redis.RedisUtil;
-
-import java.nio.charset.StandardCharsets;
-import java.util.Map;
-import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
+import top.aiolife.core.resq.ApiResponse;
+import top.aiolife.sso.service.SecondaryLockMenuResolver;
+import top.aiolife.sso.util.RequestLoginContext;
+import top.aiolife.sso.util.SecondaryLockSession;
 
 /**
  * 二级锁拦截器，在 SaInterceptor 之后执行，校验二级密码验证状态。
@@ -43,7 +42,8 @@ public class SecondaryLockInterceptor implements HandlerInterceptor {
     private final ObjectMapper objectMapper;
 
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
+            throws Exception {
         // 未登录则跳过
         Long userId = RequestLoginContext.userIdOrNull();
         if (userId == null) {
@@ -54,23 +54,30 @@ public class SecondaryLockInterceptor implements HandlerInterceptor {
                 ? ServletRequestPathUtils.getParsedRequestPath(request)
                 : ServletRequestPathUtils.parseAndCache(request);
         String path = parsed.pathWithinApplication().elements().stream()
-                .map(element -> element instanceof PathContainer.PathSegment segment
-                        ? segment.valueToMatch() : element.value())
+                .map(element ->
+                        element instanceof PathContainer.PathSegment segment ? segment.valueToMatch() : element.value())
                 .collect(Collectors.joining());
-        if (request.getContextPath().isEmpty() && path.startsWith("/api/")) path = path.substring(4);
+        if (request.getContextPath().isEmpty() && path.startsWith("/api/")) {
+            path = path.substring(4);
+        }
         var matchedMenus = menuResolver.findMatchedPaths(userId, path);
-        if (matchedMenus.isEmpty()) return true;
+        if (matchedMenus.isEmpty()) {
+            return true;
+        }
         String sessionHash = SecondaryLockSession.currentHash();
         String lockedMenu = matchedMenus.stream()
                 .filter(menu -> !SecondaryLockSession.isUnlocked(redisUtil, userId, sessionHash, menu))
-                .findFirst().orElse(null);
-        if (lockedMenu == null) return true;
+                .findFirst()
+                .orElse(null);
+        if (lockedMenu == null) {
+            return true;
+        }
 
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        ApiResponse<?> resp = ApiResponse.error(ResponseCodeConst.SECONDARY_LOCK_REQUIRED,
-                "需要二级密码验证", Map.of("menuPath", lockedMenu));
+        ApiResponse<?> resp = ApiResponse.error(
+                ResponseCodeConst.SECONDARY_LOCK_REQUIRED, "需要二级密码验证", Map.of("menuPath", lockedMenu));
         response.getWriter().write(objectMapper.writeValueAsString(resp));
         return false;
     }

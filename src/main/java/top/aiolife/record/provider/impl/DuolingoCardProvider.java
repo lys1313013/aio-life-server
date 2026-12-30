@@ -1,5 +1,7 @@
 package top.aiolife.record.provider.impl;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -10,9 +12,6 @@ import top.aiolife.record.pojo.vo.DashboardCardVO;
 import top.aiolife.record.provider.CardUnavailableException;
 import top.aiolife.record.provider.DashboardCardProvider;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
-
-import java.time.LocalDate;
-import java.time.ZoneId;
 
 /** 多邻国公开账号概览。 */
 @Component
@@ -56,9 +55,11 @@ public class DuolingoCardProvider implements DashboardCardProvider {
     @Override
     public boolean isPendingToday(long userId) {
         var username = boundUsername(userId);
-        return StringUtils.hasText(username) && client.getStreak(username)
-                .map(streak -> checkInStatus(streak, LocalDate.now(CHECK_IN_ZONE)) == CheckInStatus.NOT_CHECKED_IN)
-                .orElse(false);
+        return StringUtils.hasText(username)
+                && client.getStreak(username)
+                        .map(streak ->
+                                checkInStatus(streak, LocalDate.now(CHECK_IN_ZONE)) == CheckInStatus.NOT_CHECKED_IN)
+                        .orElse(false);
     }
 
     @Override
@@ -75,7 +76,10 @@ public class DuolingoCardProvider implements DashboardCardProvider {
         }
         var status = streak == null ? CheckInStatus.UNKNOWN : checkInStatus(streak, LocalDate.now(CHECK_IN_ZONE));
         var profile = UriComponentsBuilder.fromUriString("https://www.duolingo.com/profile")
-                .pathSegment("{username}").encode().buildAndExpand(username).toUriString();
+                .pathSegment("{username}")
+                .encode()
+                .buildAndExpand(username)
+                .toUriString();
         var card = new DashboardCardVO();
         card.setType(getType());
         card.setTitle(getTitle());

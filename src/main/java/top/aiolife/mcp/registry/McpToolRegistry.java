@@ -1,6 +1,12 @@
 package top.aiolife.mcp.registry;
 
 import io.modelcontextprotocol.spec.McpSchema;
+import jakarta.annotation.PostConstruct;
+import java.lang.reflect.Method;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.support.AopUtils;
@@ -9,13 +15,6 @@ import org.springframework.stereotype.Component;
 import top.aiolife.mcp.adapter.McpToolSchemaAdapter;
 import top.aiolife.mcp.annotation.McpTool;
 import top.aiolife.mcp.annotation.McpToolProvider;
-
-import jakarta.annotation.PostConstruct;
-import java.lang.reflect.Method;
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
 
 /**
  * MCP 工具注册表
@@ -66,8 +65,7 @@ public class McpToolRegistry {
                     bean,
                     method,
                     method.getParameterCount() > 0 ? method.getParameterTypes()[0] : null,
-                    mcpTool
-            );
+                    mcpTool);
             RegisteredMcpTool existing = registeredTools.putIfAbsent(toolName, registeredMcpTool);
             if (existing != null) {
                 throw new IllegalStateException("MCP 工具名称重复: " + toolName);
@@ -80,11 +78,5 @@ public class McpToolRegistry {
      * 已注册的 MCP 工具
      */
     public record RegisteredMcpTool(
-            String name,
-            String description,
-            Object bean,
-            Method method,
-            Class<?> inputType,
-            McpSchema.Tool mcpTool) {
-    }
+            String name, String description, Object bean, Method method, Class<?> inputType, McpSchema.Tool mcpTool) {}
 }

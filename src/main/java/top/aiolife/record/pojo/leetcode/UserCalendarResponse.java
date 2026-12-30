@@ -1,9 +1,9 @@
 package top.aiolife.record.pojo.leetcode;
 
+import java.util.List;
 import lombok.Data;
 import lombok.Getter;
 import lombok.Setter;
-import java.util.List;
 
 /**
  * leetcode热力图接口返回值
@@ -40,6 +40,7 @@ public class UserCalendarResponse {
          * 有几个年度有数据
          */
         private List<Integer> activeYears;
+
         private Object monthlyMedals;
         /**
          * 当前连续打卡的天数

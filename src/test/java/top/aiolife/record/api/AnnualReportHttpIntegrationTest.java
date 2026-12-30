@@ -48,7 +48,9 @@ class AnnualReportHttpIntegrationTest {
     static class IsolatedRedis {
         @Bean(initMethod = "start", destroyMethod = "stop")
         GenericContainer<?> reportRedis() {
-            return new GenericContainer<>("redis:7-alpine").withExposedPorts(6379).waitingFor(Wait.forListeningPort());
+            return new GenericContainer<>("redis:7-alpine")
+                    .withExposedPorts(6379)
+                    .waitingFor(Wait.forListeningPort());
         }
 
         @Bean
@@ -82,13 +84,17 @@ class AnnualReportHttpIntegrationTest {
         SaManager.setStpInterface(previousRoles);
     }
 
-    @Autowired MockMvc mvc;
-    @Autowired JdbcTemplate db;
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    JdbcTemplate db;
 
     @Test
     void 移动入口可见且解锁只对本次登录生效() throws Exception {
         mvc.perform(get(REPORT)).andExpect(status().isUnauthorized());
-        db.update("INSERT INTO sys_user(id,username,nickname,role,secondary_password) VALUES(1,'annual','年报','user',?)",
+        db.update(
+                "INSERT INTO sys_user(id,username,nickname,role,secondary_password) VALUES(1,'annual','年报','user',?)",
                 PasswordUtil.hashPassword("0123"));
         db.execute("""
                 INSERT INTO memo(id,user_id,create_time,content) VALUES
@@ -102,17 +108,22 @@ class AnnualReportHttpIntegrationTest {
             mvc.perform(get("/menu/visuals").param("client", "mobile").header("Authorization", auth))
                     .andExpect(jsonPath("$.data.menus[*].path", hasItem("/profile")));
             mvc.perform(get(REPORT).param("year", "2024").header("Authorization", auth))
-                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                    .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data.activeDays").value(0))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data.activeDays").value(0))
                     .andExpect(jsonPath("$.data.lockedMenuPath").value("/record/memo"))
                     .andExpect(jsonPath("$.data.first").value(nullValue()));
-            mvc.perform(post("/auth/secondary-verify").header("Authorization", auth)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("""
+            mvc.perform(post("/auth/secondary-verify")
+                            .header("Authorization", auth)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
                             {"password":"0123","menuPath":"/record/memo"}
-                            """)).andExpect(jsonPath("$.code").value(0));
+                            """))
+                    .andExpect(jsonPath("$.code").value(0));
             mvc.perform(get(REPORT).param("year", "2024").header("Authorization", auth))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(0))
                     .andExpect(jsonPath("$.data.activeDays").value(1))
                     .andExpect(jsonPath("$.data.memos").value(1))
                     .andExpect(jsonPath("$.data.first.date").value("2024-02-29"))

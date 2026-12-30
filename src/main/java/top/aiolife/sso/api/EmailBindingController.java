@@ -42,8 +42,8 @@ public class EmailBindingController {
 
     @Operation(summary = "发送绑定邮箱验证码", description = "返回再次发送需等待的秒数。")
     @PostMapping("/code")
-    public ApiResponse<Integer> sendCode(@CurrentUserId String userId, @Valid @RequestBody EmailBindingCodeReq body,
-                                         HttpServletRequest request) {
+    public ApiResponse<Integer> sendCode(
+            @CurrentUserId String userId, @Valid @RequestBody EmailBindingCodeReq body, HttpServletRequest request) {
         AuthService.requireAccountSession();
         return ApiResponse.success(service.sendCode(IdCodec.decode(userId), body, request.getRemoteAddr()));
     }

@@ -24,6 +24,18 @@
         <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-simple</artifactId><version>2.0.17</version><scope>test</scope></dependency>
     </dependencies>
     <build><plugins>
+        <!-- 复用本模块 verify 已编译的生产类，不扫描迁移测试夹具。 -->
+        <plugin>
+            <groupId>com.github.spotbugs</groupId><artifactId>spotbugs-maven-plugin</artifactId><version>4.10.5.0</version>
+            <configuration>
+                <effort>Max</effort><threshold>High</threshold>
+                <includeTests>false</includeTests><failOnError>true</failOnError>
+            </configuration>
+            <executions><execution>
+                <phase>verify</phase>
+                <goals><goal>check</goal></goals>
+            </execution></executions>
+        </plugin>
         <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.14.1</version></plugin>
         <plugin>
             <groupId>org.flywaydb</groupId><artifactId>flyway-maven-plugin</artifactId><version>${flyway.version}</version>

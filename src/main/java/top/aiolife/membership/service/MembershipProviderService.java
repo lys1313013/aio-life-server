@@ -28,21 +28,29 @@ public class MembershipProviderService {
     private final MembershipIconCatalog icons;
 
     public List<MembershipProviderVO> list(boolean enabledOnly) {
-        return mapper.selectList(new LambdaQueryWrapper<MembershipProviderEntity>()
-                .eq(enabledOnly, MembershipProviderEntity::getIsEnabled, 1)
-                .orderByAsc(MembershipProviderEntity::getSortOrder, MembershipProviderEntity::getId))
-                .stream().map(this::toVO).toList();
+        return mapper
+                .selectList(new LambdaQueryWrapper<MembershipProviderEntity>()
+                        .eq(enabledOnly, MembershipProviderEntity::getIsEnabled, 1)
+                        .orderByAsc(MembershipProviderEntity::getSortOrder, MembershipProviderEntity::getId))
+                .stream()
+                .map(this::toVO)
+                .toList();
     }
 
     public Map<Long, MembershipProviderVO> findAll(Collection<Long> ids) {
         List<Long> nonNull = ids.stream().filter(Objects::nonNull).distinct().toList();
-        if (nonNull.isEmpty()) return Map.of();
-        return mapper.selectByIds(nonNull).stream().collect(Collectors.toMap(MembershipProviderEntity::getId, this::toVO));
+        if (nonNull.isEmpty()) {
+            return Map.of();
+        }
+        return mapper.selectByIds(nonNull).stream()
+                .collect(Collectors.toMap(MembershipProviderEntity::getId, this::toVO));
     }
 
     /** 必须在记录保存事务内调用，序列化新增引用与平台停用、删除。 */
     public MembershipProviderEntity lockForRecord(Long id, Long previousId) {
-        if (id == null) return null;
+        if (id == null) {
+            return null;
+        }
         MembershipProviderEntity provider = requireLocked(id);
         if (!Integer.valueOf(1).equals(provider.getIsEnabled()) && !id.equals(previousId)) {
             throw new IllegalArgumentException("该会员平台已停用，请重新选择");
@@ -55,11 +63,14 @@ public class MembershipProviderService {
         MembershipProviderEntity previous = id == null ? null : requireLocked(id);
         String iconKey = icons.normalizeKey(req.getIconKey());
         String name = req.getName().trim();
-        if (name.isEmpty()) throw new IllegalArgumentException("平台名称不能为空");
+        if (name.isEmpty()) {
+            throw new IllegalArgumentException("平台名称不能为空");
+        }
         MembershipProviderEntity entity = new MembershipProviderEntity();
         BeanUtil.copyProperties(req, entity);
         entity.setName(name);
-        entity.setCode(previous == null ? "custom_" + UUID.randomUUID().toString().replace("-", "") : previous.getCode());
+        entity.setCode(
+                previous == null ? "custom_" + UUID.randomUUID().toString().replace("-", "") : previous.getCode());
         entity.setIconKey(iconKey);
         entity.setId(id);
         if (id == null) {
@@ -67,8 +78,11 @@ public class MembershipProviderService {
             mapper.insert(entity);
         } else {
             entity.fillUpdateCommonField(userId);
-            mapper.update(entity, new LambdaUpdateWrapper<MembershipProviderEntity>()
-                    .eq(MembershipProviderEntity::getId, id).set(iconKey == null, MembershipProviderEntity::getIconKey, null));
+            mapper.update(
+                    entity,
+                    new LambdaUpdateWrapper<MembershipProviderEntity>()
+                            .eq(MembershipProviderEntity::getId, id)
+                            .set(iconKey == null, MembershipProviderEntity::getIconKey, null));
         }
         return toVO(entity);
     }
@@ -76,20 +90,25 @@ public class MembershipProviderService {
     @Transactional
     public void delete(long userId, Long id) {
         requireLocked(id);
-        if (records.selectCount(new LambdaQueryWrapper<MembershipRecordEntity>()
-                .eq(MembershipRecordEntity::getProviderId, id)) > 0) {
+        if (records.selectCount(
+                        new LambdaQueryWrapper<MembershipRecordEntity>().eq(MembershipRecordEntity::getProviderId, id))
+                > 0) {
             throw new IllegalArgumentException("平台已被会员记录引用，请停用而非删除");
         }
-        mapper.update(null, new LambdaUpdateWrapper<MembershipProviderEntity>()
-                .eq(MembershipProviderEntity::getId, id)
-                .set(MembershipProviderEntity::getIsDeleted, 1)
-                .set(MembershipProviderEntity::getUpdateUser, userId)
-                .set(MembershipProviderEntity::getUpdateTime, LocalDateTime.now()));
+        mapper.update(
+                null,
+                new LambdaUpdateWrapper<MembershipProviderEntity>()
+                        .eq(MembershipProviderEntity::getId, id)
+                        .set(MembershipProviderEntity::getIsDeleted, 1)
+                        .set(MembershipProviderEntity::getUpdateUser, userId)
+                        .set(MembershipProviderEntity::getUpdateTime, LocalDateTime.now()));
     }
 
     private MembershipProviderEntity requireLocked(Long id) {
         MembershipProviderEntity provider = mapper.lockById(id);
-        if (provider == null) throw new IllegalArgumentException("会员平台不存在");
+        if (provider == null) {
+            throw new IllegalArgumentException("会员平台不存在");
+        }
         return provider;
     }
 

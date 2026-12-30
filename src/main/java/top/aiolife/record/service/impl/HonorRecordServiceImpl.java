@@ -1,7 +1,5 @@
 package top.aiolife.record.service.impl;
 
-import top.aiolife.record.convertor.RecordApiConvertor;
-import top.aiolife.record.pojo.req.HonorRecordUpdateReq;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -11,9 +9,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.query.QueryOrder;
+import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.mapper.IHonorRecordMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.pojo.entity.HonorRecordEntity;
+import top.aiolife.record.pojo.req.HonorRecordUpdateReq;
 import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.record.service.IHonorRecordService;
 
@@ -40,7 +40,10 @@ public class HonorRecordServiceImpl extends ServiceImpl<IHonorRecordMapper, Hono
         wrapper.orderByDesc(HonorRecordEntity::getHonorDate);
         List<HonorRecordEntity> list = list(wrapper);
         if (list != null && !list.isEmpty()) {
-            var files = fileService.getByBizIds(userId, BIZ_TYPE, list.stream().map(HonorRecordEntity::getId).toList());
+            var files = fileService.getByBizIds(
+                    userId,
+                    BIZ_TYPE,
+                    list.stream().map(HonorRecordEntity::getId).toList());
             list.forEach(entity -> entity.setFiles(files.getOrDefault(entity.getId(), List.of())));
         }
         return list;
@@ -78,18 +81,28 @@ public class HonorRecordServiceImpl extends ServiceImpl<IHonorRecordMapper, Hono
         LambdaUpdateWrapper<HonorRecordEntity> wrapper = new LambdaUpdateWrapper<>();
         wrapper.eq(HonorRecordEntity::getId, entity.getId());
         wrapper.eq(HonorRecordEntity::getUserId, userId)
-                .set(request.hasField("description") && request.getDescription() == null, HonorRecordEntity::getDescription, null)
+                .set(
+                        request.hasField("description") && request.getDescription() == null,
+                        HonorRecordEntity::getDescription,
+                        null)
                 .set(request.hasField("issuer") && request.getIssuer() == null, HonorRecordEntity::getIssuer, null)
                 .set(request.hasField("level") && request.getLevel() == null, HonorRecordEntity::getLevel, null)
-                .set(request.hasField("categoryId") && request.getCategoryId() == null, HonorRecordEntity::getCategoryId, null)
-                .set(request.hasField("customCategory") && request.getCustomCategory() == null, HonorRecordEntity::getCustomCategory, null);
+                .set(
+                        request.hasField("categoryId") && request.getCategoryId() == null,
+                        HonorRecordEntity::getCategoryId,
+                        null)
+                .set(
+                        request.hasField("customCategory") && request.getCustomCategory() == null,
+                        HonorRecordEntity::getCustomCategory,
+                        null);
         if (!update(entity, wrapper)) {
             throw new IllegalArgumentException("荣誉记录不存在或无权操作");
         }
         if (entity.getFileIds() != null) {
             List<String> fileIds = entity.getFileIds();
             LambdaUpdateWrapper<AttachmentEntity> removedFiles = new LambdaUpdateWrapper<>();
-            removedFiles.eq(AttachmentEntity::getBizType, BIZ_TYPE)
+            removedFiles
+                    .eq(AttachmentEntity::getBizType, BIZ_TYPE)
                     .eq(AttachmentEntity::getBizId, entity.getId())
                     .eq(AttachmentEntity::getUserId, userId)
                     .notIn(!fileIds.isEmpty(), AttachmentEntity::getFileKey, fileIds)
@@ -112,10 +125,14 @@ public class HonorRecordServiceImpl extends ServiceImpl<IHonorRecordMapper, Hono
         wrapper.set(HonorRecordEntity::getUpdateTime, LocalDateTime.now());
         wrapper.set(HonorRecordEntity::getUpdateUser, userId);
         update(null, wrapper);
-        fileService.update(new LambdaUpdateWrapper<AttachmentEntity>().eq(AttachmentEntity::getUserId,userId)
-            .eq(AttachmentEntity::getBizType,BIZ_TYPE).in(AttachmentEntity::getBizId,ids)
-            .set(AttachmentEntity::getIsDeleted,1).set(AttachmentEntity::getIsPublic,0)
-            .set(AttachmentEntity::getUpdateUser,userId).set(AttachmentEntity::getUpdateTime,LocalDateTime.now()));
+        fileService.update(new LambdaUpdateWrapper<AttachmentEntity>()
+                .eq(AttachmentEntity::getUserId, userId)
+                .eq(AttachmentEntity::getBizType, BIZ_TYPE)
+                .in(AttachmentEntity::getBizId, ids)
+                .set(AttachmentEntity::getIsDeleted, 1)
+                .set(AttachmentEntity::getIsPublic, 0)
+                .set(AttachmentEntity::getUpdateUser, userId)
+                .set(AttachmentEntity::getUpdateTime, LocalDateTime.now()));
     }
 
     @Override

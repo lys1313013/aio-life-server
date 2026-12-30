@@ -38,7 +38,7 @@ public class ExerciseRecordEntity extends BaseEntity {
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate exerciseDate;
 
-     /**
+    /**
      * 运动次数
      */
     private Integer exerciseCount;

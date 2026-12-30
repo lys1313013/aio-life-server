@@ -7,7 +7,14 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import lombok.AllArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.id.IdCodec;
@@ -42,8 +49,8 @@ public class ExpController {
 
     @Operation(summary = "分页查询支出记录", description = "按支出日期筛选，同日未填时刻的记录排在最后。")
     @GetMapping("/query")
-    public ApiResponse<ExpensePageVO> query(@CurrentUserId String userId,
-            @QueryParams CommonQuery<ExpenseQuery> requestQuery) {
+    public ApiResponse<ExpensePageVO> query(
+            @CurrentUserId String userId, @QueryParams CommonQuery<ExpenseQuery> requestQuery) {
         long uid = IdCodec.decode(userId);
         ExpensePageVO result = expenseService.pageForUser(
                 uid, requestQuery.getCondition(), requestQuery.getPage(), requestQuery.getPageSize());
@@ -53,16 +60,14 @@ public class ExpController {
 
     @Operation(summary = "新增支出记录", description = "支出日期 expenseDate 必填，时刻 expenseTime（HH:mm:ss）选填。支付方式必须为本人可用项。")
     @PostMapping
-    public ApiResponse<Boolean> insert(@CurrentUserId String userId,
-                                       @Valid @RequestBody ExpenseCreateReq entityReq) {
-        return ApiResponse.success(deviceExpenseService.createExpensesWithTransactionCheck(
-                IdCodec.decode(userId), List.of(entityReq)));
+    public ApiResponse<Boolean> insert(@CurrentUserId String userId, @Valid @RequestBody ExpenseCreateReq entityReq) {
+        return ApiResponse.success(
+                deviceExpenseService.createExpensesWithTransactionCheck(IdCodec.decode(userId), List.of(entityReq)));
     }
 
     @Operation(summary = "更新支出记录", description = "日期与时刻可独立修改，省略保留，expenseTime 传 null 清除时刻。支付方式不可清空或改选停用项。")
     @PutMapping
-    public ApiResponse<Boolean> update(@CurrentUserId String userId,
-                                       @Valid @RequestBody ExpenseUpdateReq entityReq) {
+    public ApiResponse<Boolean> update(@CurrentUserId String userId, @Valid @RequestBody ExpenseUpdateReq entityReq) {
         if (!expenseService.updateForUser(IdCodec.decode(userId), entityReq)) {
             throw new ApiException(ResponseCodeConst.COMMON_FAIL, "支出记录不存在或已删除");
         }
@@ -71,8 +76,9 @@ public class ExpController {
 
     @Operation(summary = "批量新增支出记录", description = "每笔必须提供支出日期及本人可用的支付方式，时刻选填，任一不合规则整批拒绝。")
     @PostMapping("/saveBatch")
-    public ApiResponse<Boolean> saveBatch(@CurrentUserId String userId,
-                                          @Valid @NotEmpty @RequestBody List<@NotNull @Valid ExpenseCreateReq> requests) {
+    public ApiResponse<Boolean> saveBatch(
+            @CurrentUserId String userId,
+            @Valid @NotEmpty @RequestBody List<@NotNull @Valid ExpenseCreateReq> requests) {
         deviceExpenseService.createExpensesWithTransactionCheck(IdCodec.decode(userId), requests);
         return ApiResponse.success();
     }
@@ -80,14 +86,13 @@ public class ExpController {
     @Operation(summary = "删除支出记录")
     @DeleteMapping("/{id}")
     public ApiResponse<Boolean> delete(@CurrentUserId String userId, @PathVariable String id) {
-        return ApiResponse.success(deviceExpenseService.deleteExpenses(
-                IdCodec.decode(userId), List.of(IdCodec.decode(id))));
+        return ApiResponse.success(
+                deviceExpenseService.deleteExpenses(IdCodec.decode(userId), List.of(IdCodec.decode(id))));
     }
 
     @Operation(summary = "批量删除支出记录")
     @PostMapping("/deleteBatch")
-    public ApiResponse<Boolean> deleteBatch(@CurrentUserId String userId,
-                                            @Valid @RequestBody CommonReq commonReq) {
+    public ApiResponse<Boolean> deleteBatch(@CurrentUserId String userId, @Valid @RequestBody CommonReq commonReq) {
         return ApiResponse.success(deviceExpenseService.deleteExpenses(
                 IdCodec.decode(userId),
                 commonReq.getIdList() == null ? List.<Long>of() : IdCodec.decodeAll(commonReq.getIdList())));

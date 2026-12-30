@@ -1,9 +1,8 @@
 package top.aiolife.sso.pojo.vo;
 
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.util.List;
 
 /**
  * 类功能描述

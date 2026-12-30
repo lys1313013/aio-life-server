@@ -11,7 +11,10 @@ import org.neo4j.driver.Result;
 import org.neo4j.driver.Session;
 import top.aiolife.relationship.service.impl.RelationshipServiceImpl;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -29,8 +32,8 @@ class RelationshipServiceTest {
         when(driver.session()).thenReturn(session);
         when(session.run(anyString(), anyMap())).thenReturn(mock(Result.class));
         var service = new RelationshipServiceImpl(null, null, driver);
-        var error = assertThrows(IllegalArgumentException.class,
-                () -> service.createRelationship(null, 1L, "source", "target"));
+        var error = assertThrows(
+                IllegalArgumentException.class, () -> service.createRelationship(null, 1L, "source", "target"));
         assertEquals("关联的人物不存在或无权操作", error.getMessage());
     }
 

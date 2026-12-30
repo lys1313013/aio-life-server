@@ -1,20 +1,5 @@
 package top.aiolife.record.notification;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-
 import cn.dev33.satoken.stp.StpUtil;
 import java.time.LocalDate;
 import java.util.List;
@@ -37,6 +22,21 @@ import top.aiolife.system.mapper.HomeCardPreferenceMapper;
 import top.aiolife.system.service.HomeCardPreferenceService;
 import top.aiolife.system.service.HomeCardPreferenceService.Overview;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
 class HomeCardReminderTest {
     private final DashboardService dashboard = mock(DashboardService.class);
     private final HomeCardPreferenceService preferences = mock(HomeCardPreferenceService.class);
@@ -50,8 +50,8 @@ class HomeCardReminderTest {
     private final NotificationPreferenceService notificationPreferences = mock(NotificationPreferenceService.class);
     private final WechatSubscriptionService wechat = mock(WechatSubscriptionService.class);
     private final NotificationSendGuard guard = mock(NotificationSendGuard.class);
-    private final HomeCardReminderJob job = new HomeCardReminderJob(mapper, users, service,
-            List.of(email, station), notificationPreferences, wechat, guard);
+    private final HomeCardReminderJob job = new HomeCardReminderJob(
+            mapper, users, service, List.of(email, station), notificationPreferences, wechat, guard);
     private final UserEntity user = new UserEntity();
 
     private DashboardCardProvider provider(String type) {
@@ -69,15 +69,17 @@ class HomeCardReminderTest {
         when(users.selectById(7L)).thenReturn(user);
         when(mapper.reminderRecipients(Long.MIN_VALUE)).thenReturn(List.of(7L));
         when(access.accessibleMenus(7L)).thenReturn(Set.of("/record/exercise", "/record/weread"));
-        when(preferences.enabledOverview(7L)).thenReturn(List.of(
-                new Overview("overview.exercise", "今日运动", 0, true),
-                new Overview("overview.read", "今日阅读", 1, false),
-                new Overview("overview.duolingo", "多邻国", 2, true),
-                new Overview("overview.github", "GitHub", 3, true),
-                new Overview("overview.new", "新概览", 4, true)));
+        when(preferences.enabledOverview(7L))
+                .thenReturn(List.of(
+                        new Overview("overview.exercise", "今日运动", 0, true),
+                        new Overview("overview.read", "今日阅读", 1, false),
+                        new Overview("overview.duolingo", "多邻国", 2, true),
+                        new Overview("overview.github", "GitHub", 3, true),
+                        new Overview("overview.new", "新概览", 4, true)));
         when(email.getChannel()).thenReturn("EMAIL");
         when(station.getChannel()).thenReturn("STATION");
-        when(notificationPreferences.isChannelEnabled(7L, "HOME_CARD_REMINDER", "STATION")).thenReturn(true);
+        when(notificationPreferences.isChannelEnabled(7L, "HOME_CARD_REMINDER", "STATION"))
+                .thenReturn(true);
     }
 
     @Test
@@ -111,9 +113,11 @@ class HomeCardReminderTest {
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             var cards = tools.dashboard_cards();
-            assertEquals(List.of("EXERCISE", "READ", "DUOLINGO"),
+            assertEquals(
+                    List.of("EXERCISE", "READ", "DUOLINGO"),
                     cards.stream().map(DashboardCardMcpVO::getType).toList());
-            assertEquals(List.of(true, false, true),
+            assertEquals(
+                    List.of(true, false, true),
                     cards.stream().map(DashboardCardMcpVO::isReminderEnabled).toList());
             assertEquals(List.of("今日运动"), tools.dashboard_pending_reminders());
             verify(read, never()).isPendingToday(7L);
@@ -164,14 +168,17 @@ class HomeCardReminderTest {
         var read = provider("READ");
         provider("NEW");
         when(provider("DUOLINGO").isPendingToday(7L)).thenThrow(new IllegalStateException());
-        when(notificationPreferences.isChannelEnabled(7L, "HOME_CARD_REMINDER", "EMAIL")).thenReturn(true);
+        when(notificationPreferences.isChannelEnabled(7L, "HOME_CARD_REMINDER", "EMAIL"))
+                .thenReturn(true);
         doThrow(new IllegalStateException()).when(guard).sendOnce(eq(email), any(), any(), anyString());
         job.sendToday();
         verify(read, never()).isPendingToday(7L);
         var request = ArgumentCaptor.forClass(NotificationRequest.class);
         verify(wechat).sendIfEnabled(request.capture());
         assertEquals("今日运动、新概览", request.getValue().textContent());
-        assertEquals("home-card:" + LocalDate.now(ScheduledJobRules.ZONE) + ":7", request.getValue().dedupKey());
+        assertEquals(
+                "home-card:" + LocalDate.now(ScheduledJobRules.ZONE) + ":7",
+                request.getValue().dedupKey());
         verify(guard).sendOnce(station, user, request.getValue(), "今日运动、新概览");
         verify(mapper).reminderRecipients(7L);
     }

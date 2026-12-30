@@ -1,8 +1,8 @@
 package top.aiolife.config;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.annotation.Configuration;
 import org.jspecify.annotations.NonNull;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import top.aiolife.sso.interceptor.BrowserExtensionAuthInterceptor;

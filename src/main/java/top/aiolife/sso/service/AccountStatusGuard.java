@@ -14,8 +14,8 @@ public class AccountStatusGuard {
     private final UserMapper userMapper;
 
     public boolean isActive(Long userId) {
-        return userId != null && userMapper.selectCount(new LambdaQueryWrapper<UserEntity>()
-                .eq(UserEntity::getId, userId)) > 0;
+        return userId != null
+                && userMapper.selectCount(new LambdaQueryWrapper<UserEntity>().eq(UserEntity::getId, userId)) > 0;
     }
 
     public void requireActive(Long userId) {

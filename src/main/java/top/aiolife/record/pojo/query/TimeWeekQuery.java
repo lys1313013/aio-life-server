@@ -1,8 +1,7 @@
 package top.aiolife.record.pojo.query;
 
-import lombok.Data;
-
 import java.time.LocalDate;
+import lombok.Data;
 
 /**
  * 时迹日期范围筛选，日期格式为 yyyy-MM-dd。

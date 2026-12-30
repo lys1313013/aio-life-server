@@ -22,7 +22,6 @@ import top.aiolife.core.web.UpdateFields;
 @EqualsAndHashCode(callSuper = true)
 public class WardrobeItemSaveReq extends UpdateFields {
 
-
     /**
      * 衣物名称
      */

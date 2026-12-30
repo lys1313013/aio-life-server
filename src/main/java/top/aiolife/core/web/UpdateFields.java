@@ -22,7 +22,9 @@ public abstract class UpdateFields {
 
     /** 仅用于同名字段的 DTO 转换。转换器会调用全部 setter，转换后恢复原始请求的字段集合。 */
     public final void copyProvidedFieldsFrom(UpdateFields source) {
-        if (source == this) return;
+        if (source == this) {
+            return;
+        }
         providedFields.clear();
         providedFields.addAll(source.providedFields);
     }

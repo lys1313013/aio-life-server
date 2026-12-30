@@ -1,5 +1,6 @@
 package top.aiolife.record.mcp;
 
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import top.aiolife.record.api.BaseIntegrationTest;
@@ -11,9 +12,9 @@ import top.aiolife.record.mcp.vo.BVideoStatisticsMcpVO;
 import top.aiolife.record.pojo.entity.BVideoEntity;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 
-import java.time.LocalDateTime;
-
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * BVideoMcpTools 集成测试
@@ -65,8 +66,7 @@ class BVideoMcpToolsIntegrationTest extends BaseIntegrationTest {
         assertEquals("已完成", vo.getStatus());
 
         req.setStatus(ProgressStatusEnum.NOT_STARTED.getCode());
-        assertTrue(bVideoMcpTools.b_video_query(req).getRecords().stream()
-                .noneMatch(v -> id.equals(v.getId())));
+        assertTrue(bVideoMcpTools.b_video_query(req).getRecords().stream().noneMatch(v -> id.equals(v.getId())));
     }
 
     @Test
@@ -97,9 +97,9 @@ class BVideoMcpToolsIntegrationTest extends BaseIntegrationTest {
         assertTrue(vo.getStudiedSeconds() >= 0);
         assertTrue(vo.getProgressPercentage() >= 0 && vo.getProgressPercentage() <= 100);
         if (vo.getStatusCounts() != null) {
-            vo.getStatusCounts().keySet().forEach(key ->
-                    assertTrue(key.matches("未开始|进行中|已暂停|已完成"),
-                            "状态 key 应为中文标签: " + key));
+            vo.getStatusCounts()
+                    .keySet()
+                    .forEach(key -> assertTrue(key.matches("未开始|进行中|已暂停|已完成"), "状态 key 应为中文标签: " + key));
         }
     }
 

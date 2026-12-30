@@ -15,8 +15,7 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
  */
 public final class IlikeQuery {
 
-    private IlikeQuery() {
-    }
+    private IlikeQuery() {}
 
     /** 任一列匹配关键字，保留 PostgreSQL LIKE 通配符语义。 */
     @SafeVarargs
@@ -50,8 +49,8 @@ public final class IlikeQuery {
      * 条件成立时才追加匹配条件。
      */
     @SafeVarargs
-    public static <T> void anyOf(LambdaQueryWrapper<T> wrapper, boolean condition, String keyword,
-                                 SFunction<T, ?>... columns) {
+    public static <T> void anyOf(
+            LambdaQueryWrapper<T> wrapper, boolean condition, String keyword, SFunction<T, ?>... columns) {
         if (condition) {
             anyOf(wrapper, keyword, columns);
         }
@@ -60,7 +59,9 @@ public final class IlikeQuery {
     /** 将客户端输入按字面匹配，保留输入中出现的百分号、下划线或反斜杠。 */
     @SafeVarargs
     public static <T> void anyOfLiteral(LambdaQueryWrapper<T> wrapper, String keyword, SFunction<T, ?>... columns) {
-        if (keyword == null || keyword.isBlank()) return;
+        if (keyword == null || keyword.isBlank()) {
+            return;
+        }
         anyOf(wrapper, keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"), columns);
     }
 

@@ -12,6 +12,7 @@ public final class HomeSectionVO {
     private HomeSectionVO() {}
 
     public record Items<T>(List<T> items, int refreshInterval) {}
+
     public record Wardrobe(List<Garment> items, int refreshInterval) {}
 
     @Data
@@ -26,11 +27,13 @@ public final class HomeSectionVO {
     }
 
     public record Devices(List<Device> items, int refreshInterval) {}
+
     @Data
     public static class Memo {
         private Long id;
         private String title;
         private Boolean hiddenContent;
+
         @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
         private LocalDateTime updateTime;
     }
@@ -47,6 +50,7 @@ public final class HomeSectionVO {
         private Integer durationSeconds;
         private Integer progressPercent;
         private String resumeUrl;
+
         @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
         private LocalDateTime lastWatched;
     }
@@ -59,8 +63,10 @@ public final class HomeSectionVO {
         private Integer rating;
         private String typeIcon;
         private String typeColor;
+
         @JsonFormat(pattern = "yyyy-MM-dd")
         private LocalDate purchaseDate;
+
         private BigDecimal purchasePrice;
         private Integer usageDays;
         private BigDecimal dailyCost;

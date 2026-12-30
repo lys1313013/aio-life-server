@@ -13,5 +13,5 @@ import top.aiolife.membership.service.IMembershipService;
  * @date 2026/08/06
  */
 @Service
-public class MembershipServiceImpl extends ServiceImpl<IMembershipMapper, MembershipRecordEntity> implements IMembershipService {
-}
+public class MembershipServiceImpl extends ServiceImpl<IMembershipMapper, MembershipRecordEntity>
+        implements IMembershipService {}

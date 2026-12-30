@@ -19,8 +19,8 @@ import top.aiolife.record.mapper.ISysDictDataMapper;
 import top.aiolife.record.mapper.ISysDictTypeMapper;
 import top.aiolife.record.pojo.entity.SysDictDataEntity;
 import top.aiolife.record.pojo.entity.SysDictTypeEntity;
-import top.aiolife.record.pojo.query.SysDictTypeQuery;
 import top.aiolife.record.pojo.query.SysDictTypeFilterQuery;
+import top.aiolife.record.pojo.query.SysDictTypeQuery;
 import top.aiolife.record.pojo.req.SysDictDataUpdateReq;
 import top.aiolife.record.pojo.req.SysDictTypeUpdateReq;
 import top.aiolife.record.service.ISysDictService;
@@ -96,10 +96,13 @@ public class SysDictServiceImpl implements ISysDictService {
         entity.fillUpdateCommonField(userId);
         var update = new LambdaUpdateWrapper<SysDictDataEntity>().eq(SysDictDataEntity::getId, id);
         update.set(request.hasField("cssClass") && entity.getCssClass() == null, SysDictDataEntity::getCssClass, null);
-        update.set(request.hasField("listClass") && entity.getListClass() == null, SysDictDataEntity::getListClass, null);
+        update.set(
+                request.hasField("listClass") && entity.getListClass() == null, SysDictDataEntity::getListClass, null);
         update.set(request.hasField("remark") && entity.getRemark() == null, SysDictDataEntity::getRemark, null);
         try {
-            if (sysDictDataMapper.update(entity, update) == 0) throw new IllegalArgumentException("字典数据不存在或已删除");
+            if (sysDictDataMapper.update(entity, update) == 0) {
+                throw new IllegalArgumentException("字典数据不存在或已删除");
+            }
             return true;
         } catch (DuplicateKeyException e) {
             throw new IllegalStateException("该字典类型下字典值已存在");
@@ -117,16 +120,22 @@ public class SysDictServiceImpl implements ISysDictService {
     public PageResp<SysDictTypeEntity> pageSysDictType(SysDictTypeFilterQuery condition, int page, int pageSize) {
         LambdaQueryWrapper<SysDictTypeEntity> lambdaQueryWrapper = new LambdaQueryWrapper<>();
         if (condition != null) {
-            IlikeQuery.anyOf(lambdaQueryWrapper, SysUtil.isNotEmpty(condition.getDictName()),
-                    condition.getDictName(), SysDictTypeEntity::getDictName);
+            IlikeQuery.anyOf(
+                    lambdaQueryWrapper,
+                    SysUtil.isNotEmpty(condition.getDictName()),
+                    condition.getDictName(),
+                    SysDictTypeEntity::getDictName);
             if (condition.getSortField() != null) {
-                lambdaQueryWrapper.orderBy(true, !condition.isDescending(), switch (condition.getSortField()) {
-                    case "dictName" -> SysDictTypeEntity::getDictName;
-                    case "dictType" -> SysDictTypeEntity::getDictType;
-                    case "remark" -> SysDictTypeEntity::getRemark;
-                    case "updateTime" -> SysDictTypeEntity::getUpdateTime;
-                    default -> throw new IllegalArgumentException("不支持的字典排序字段");
-                });
+                lambdaQueryWrapper.orderBy(
+                        true,
+                        !condition.isDescending(),
+                        switch (condition.getSortField()) {
+                            case "dictName" -> SysDictTypeEntity::getDictName;
+                            case "dictType" -> SysDictTypeEntity::getDictType;
+                            case "remark" -> SysDictTypeEntity::getRemark;
+                            case "updateTime" -> SysDictTypeEntity::getUpdateTime;
+                            default -> throw new IllegalArgumentException("不支持的字典排序字段");
+                        });
             }
         }
         lambdaQueryWrapper.orderByAsc(SysDictTypeEntity::getId);
@@ -159,7 +168,9 @@ public class SysDictServiceImpl implements ISysDictService {
         update.set(request.hasField("dictName") && entity.getDictName() == null, SysDictTypeEntity::getDictName, null);
         update.set(request.hasField("remark") && entity.getRemark() == null, SysDictTypeEntity::getRemark, null);
         try {
-            if (sysDictTypeMapper.update(entity, update) == 0) throw new IllegalArgumentException("字典类型不存在或已删除");
+            if (sysDictTypeMapper.update(entity, update) == 0) {
+                throw new IllegalArgumentException("字典类型不存在或已删除");
+            }
             return true;
         } catch (DuplicateKeyException e) {
             throw new IllegalStateException("字典类型已存在");

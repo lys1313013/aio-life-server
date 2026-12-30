@@ -1,18 +1,33 @@
 package top.aiolife.export;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
 import top.aiolife.export.config.ExportProperties;
 import top.aiolife.export.dataset.ExportDatasetRegistry;
 import top.aiolife.export.mapper.ExportCoordinatorMapper;
 import top.aiolife.export.mapper.ExportJobMapper;
 import top.aiolife.export.pojo.entity.ExportJobEntity;
-import top.aiolife.export.service.*;
+import top.aiolife.export.service.ExportAccessGuard;
+import top.aiolife.export.service.ExportAuditRecorder;
+import top.aiolife.export.service.ExportAuthorizationService;
+import top.aiolife.export.service.ExportException;
+import top.aiolife.export.service.ExportJobService;
+import top.aiolife.export.service.ExportQuotaService;
+import top.aiolife.export.service.ExportScope;
+import top.aiolife.export.service.ExportStatus;
 import top.aiolife.sso.mapper.UserMapper;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class ExportJobServiceTest {
     ExportJobMapper mapper = mock(ExportJobMapper.class);
@@ -23,18 +38,17 @@ class ExportJobServiceTest {
     @BeforeEach
     void setup() {
         when(coordinator.lock()).thenReturn(1L);
-        service =
-                new ExportJobService(
-                        mapper,
-                        coordinator,
-                        mock(UserMapper.class),
-                        mock(ExportDatasetRegistry.class),
-                        mock(ExportScope.class),
-                        mock(ExportAccessGuard.class),
-                        mock(ExportQuotaService.class),
-                        mock(ExportAuthorizationService.class),
-                        audit,
-                        new ExportProperties());
+        service = new ExportJobService(
+                mapper,
+                coordinator,
+                mock(UserMapper.class),
+                mock(ExportDatasetRegistry.class),
+                mock(ExportScope.class),
+                mock(ExportAccessGuard.class),
+                mock(ExportQuotaService.class),
+                mock(ExportAuthorizationService.class),
+                audit,
+                new ExportProperties());
     }
 
     @Test

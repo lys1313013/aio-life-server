@@ -1,17 +1,15 @@
 package top.aiolife.record.pojo.entity;
 
-import top.aiolife.core.pojo.entity.BaseEntity;
-
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.Getter;
-import lombok.Setter;
-import top.aiolife.record.pojo.vo.AttachmentVO;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import lombok.Getter;
+import lombok.Setter;
+import top.aiolife.core.pojo.entity.BaseEntity;
+import top.aiolife.record.pojo.vo.AttachmentVO;
 
 /**
  * 活动记录：演唱会、音乐节、技术分享等。

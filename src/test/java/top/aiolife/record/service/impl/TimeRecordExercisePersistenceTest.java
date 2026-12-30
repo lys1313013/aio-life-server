@@ -1,6 +1,5 @@
 package top.aiolife.record.service.impl;
 
-import tools.jackson.databind.json.JsonMapper;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
@@ -35,24 +34,32 @@ import org.springframework.transaction.annotation.AnnotationTransactionAttribute
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.record.api.TimeRecordController;
 import top.aiolife.record.mapper.IExerciseRecordMapper;
 import top.aiolife.record.mapper.ITimeRecordMapper;
 import top.aiolife.record.pojo.req.ExerciseRecordReq;
+import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
 import top.aiolife.record.pojo.req.TimeRecordReq;
 import top.aiolife.record.pojo.req.TimeRecordUpdateReq;
-import top.aiolife.record.pojo.req.ExerciseRecordUpdateReq;
-import top.aiolife.record.service.TimeRecordDayCache;
 import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.IReadRecordService;
 import top.aiolife.record.service.ITimeTrackerCategoryService;
+import top.aiolife.record.service.TimeRecordDayCache;
 import top.aiolife.record.service.UserDictDataService;
 import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.system.service.IWorkCalendarService;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.description;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -73,7 +80,8 @@ class TimeRecordExercisePersistenceTest {
     @BeforeEach
     void setup() throws Exception {
         var source = new JdbcDataSource();
-        source.setURL("jdbc:h2:mem:time_exercises_" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
+        source.setURL("jdbc:h2:mem:time_exercises_" + UUID.randomUUID()
+                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
         jdbc = new JdbcTemplate(source);
         jdbc.execute("""
                 CREATE TABLE time_record (
@@ -102,11 +110,19 @@ class TimeRecordExercisePersistenceTest {
         ReflectionTestUtils.setField(exercises, "baseMapper", session.getMapper(IExerciseRecordMapper.class));
         guard = mock(SecondaryLockGuard.class);
         var categories = mock(ITimeTrackerCategoryService.class);
-        var target = new TimeRecordServiceImpl(mapper, exercises, mock(IReadRecordService.class),
-                mock(IMovieService.class), mock(IWorkCalendarService.class),
-                new TimeRecordDayCache(mapper), categories, guard, mock(UserDictDataService.class));
+        var target = new TimeRecordServiceImpl(
+                mapper,
+                exercises,
+                mock(IReadRecordService.class),
+                mock(IMovieService.class),
+                mock(IWorkCalendarService.class),
+                new TimeRecordDayCache(mapper),
+                categories,
+                guard,
+                mock(UserDictDataService.class));
         ReflectionTestUtils.setField(target, "baseMapper", mapper);
-        ReflectionTestUtils.setField(target, "timeRecordCacheManager", new ConcurrentMapCacheManager("timeRecordDay:v1"));
+        ReflectionTestUtils.setField(
+                target, "timeRecordCacheManager", new ConcurrentMapCacheManager("timeRecordDay:v1"));
         var proxy = new ProxyFactory(target);
         proxy.setProxyTargetClass(true);
         transactions = new DataSourceTransactionManager(source);
@@ -129,8 +145,12 @@ class TimeRecordExercisePersistenceTest {
 
     @AfterEach
     void cleanup() {
-        if (login != null) login.close();
-        if (jdbc != null) jdbc.execute("DROP ALL OBJECTS");
+        if (login != null) {
+            login.close();
+        }
+        if (jdbc != null) {
+            jdbc.execute("DROP ALL OBJECTS");
+        }
     }
 
     @ParameterizedTest
@@ -188,7 +208,9 @@ class TimeRecordExercisePersistenceTest {
     void save_按闭区间保存时长(int start, int end, int duration) {
         var request = timeRequest(start, end);
         String id = service.saveTimeRecord(1L, request);
-        assertEquals(duration, jdbc.queryForObject("SELECT duration_minutes FROM time_record WHERE id = ?", Integer.class, id));
+        assertEquals(
+                duration,
+                jdbc.queryForObject("SELECT duration_minutes FROM time_record WHERE id = ?", Integer.class, id));
     }
 
     @ParameterizedTest
@@ -253,7 +275,9 @@ class TimeRecordExercisePersistenceTest {
 
     private static void await(CountDownLatch latch) {
         try {
-            if (!latch.await(5, TimeUnit.SECONDS)) throw new AssertionError("等待事务释放超时");
+            if (!latch.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("等待事务释放超时");
+            }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new AssertionError(exception);
@@ -269,7 +293,8 @@ class TimeRecordExercisePersistenceTest {
     }
 
     private void assertTime(int start, int end, int duration) {
-        var row = jdbc.queryForMap("SELECT start_minute, end_minute, duration_minutes FROM time_record WHERE id = 1001");
+        var row =
+                jdbc.queryForMap("SELECT start_minute, end_minute, duration_minutes FROM time_record WHERE id = 1001");
         assertEquals(start, row.get("start_minute"));
         assertEquals(end, row.get("end_minute"));
         assertEquals(duration, row.get("duration_minutes"));
@@ -288,13 +313,23 @@ class TimeRecordExercisePersistenceTest {
         var added = exercise(null, 30);
         save(List.of(exercise(SECOND_ID, 20), added), DATE);
         assertEquals(3, totalCount());
-        assertEquals(1, jdbc.queryForObject("SELECT is_deleted FROM exercise_record WHERE id = ?", Integer.class, FIRST_ID));
-        assertEquals(20, jdbc.queryForObject("SELECT exercise_count FROM exercise_record WHERE id = ?", Integer.class, SECOND_ID));
-        assertEquals("2000-01-01 00:00:00.0", jdbc.queryForObject(
-                "SELECT create_time FROM exercise_record WHERE id = ?", Timestamp.class, SECOND_ID).toString());
+        assertEquals(
+                1, jdbc.queryForObject("SELECT is_deleted FROM exercise_record WHERE id = ?", Integer.class, FIRST_ID));
+        assertEquals(
+                20,
+                jdbc.queryForObject(
+                        "SELECT exercise_count FROM exercise_record WHERE id = ?", Integer.class, SECOND_ID));
+        assertEquals(
+                "2000-01-01 00:00:00.0",
+                jdbc.queryForObject("SELECT create_time FROM exercise_record WHERE id = ?", Timestamp.class, SECOND_ID)
+                        .toString());
         assertEquals(2, activeCount());
         var detail = controller.getById("1", "1001").getData().getExercises();
-        var newId = detail.stream().filter(e -> e.getExerciseCount() == 30).findFirst().orElseThrow().getId();
+        var newId = detail.stream()
+                .filter(e -> e.getExerciseCount() == 30)
+                .findFirst()
+                .orElseThrow()
+                .getId();
         save(List.of(exercise(SECOND_ID, 20), exercise(newId, 30)), DATE);
         assertEquals(3, totalCount(), "回传新ID后再次保存不新增或重建");
     }
@@ -306,7 +341,8 @@ class TimeRecordExercisePersistenceTest {
         changed.setDescription(null);
         save(List.of(changed, exercise(SECOND_ID, 10)), DATE.plusDays(1));
         var detail = controller.getById("1", "1001").getData().getExercises();
-        var first = detail.stream().filter(e -> e.getId() == FIRST_ID).findFirst().orElseThrow();
+        var first =
+                detail.stream().filter(e -> e.getId() == FIRST_ID).findFirst().orElseThrow();
         assertEquals(88L, first.getExerciseTypeId());
         assertEquals(0, first.getExerciseCount());
         assertNull(first.getDescription());
@@ -368,10 +404,13 @@ class TimeRecordExercisePersistenceTest {
         service.updateTimeRecordFields(1L, request);
 
         assertEquals(newDate, jdbc.queryForObject("SELECT date FROM time_record WHERE id = 1001", LocalDate.class));
-        assertEquals(List.of(DATE, DATE, newDate, newDate), jdbc.queryForList(
-                "SELECT exercise_date FROM exercise_record ORDER BY id", LocalDate.class));
-        assertEquals(List.of(FIRST_ID, SECOND_ID), jdbc.queryForList(
-                "SELECT id FROM exercise_record WHERE exercise_date = ? ORDER BY id", Long.class, newDate));
+        assertEquals(
+                List.of(DATE, DATE, newDate, newDate),
+                jdbc.queryForList("SELECT exercise_date FROM exercise_record ORDER BY id", LocalDate.class));
+        assertEquals(
+                List.of(FIRST_ID, SECOND_ID),
+                jdbc.queryForList(
+                        "SELECT id FROM exercise_record WHERE exercise_date = ? ORDER BY id", Long.class, newDate));
     }
 
     @Test
@@ -394,21 +433,27 @@ class TimeRecordExercisePersistenceTest {
 
     @Test
     void 编辑时迹省略运动明细跟随日期移动且只有显式空值清除关联() throws Exception {
-        jdbc.update("UPDATE time_record SET category_id=7, description='说明', relate_type=1, relate_id=8001 WHERE id=1001");
+        jdbc.update(
+                "UPDATE time_record SET category_id=7, description='说明', relate_type=1, relate_id=8001 WHERE id=1001");
         controller.update("1", "1001", json.readValue("""
                 {"startMinute":0,"date":"2026-10-21"}
                 """, TimeRecordUpdateReq.class));
         assertEquals(2, activeCount());
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM exercise_record WHERE exercise_date=? AND is_deleted=0",
-                Integer.class, DATE.plusDays(1)));
+        assertEquals(
+                2,
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM exercise_record WHERE exercise_date=? AND is_deleted=0",
+                        Integer.class,
+                        DATE.plusDays(1)));
         var row = service.getById(1001L);
         assertEquals(0, row.getStartMinute());
         assertEquals(7L, row.getCategoryId());
         assertEquals("原始时迹", row.getTitle());
         assertEquals("说明", row.getDescription());
         assertEquals(8001L, row.getRelateId());
-        assertThrows(IllegalArgumentException.class, () -> controller.update("1", "1001",
-                json.readValue("{\"relateId\":null}", TimeRecordUpdateReq.class)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> controller.update("1", "1001", json.readValue("{\"relateId\":null}", TimeRecordUpdateReq.class)));
         assertEquals(8001L, service.getById(1001L).getRelateId());
         controller.update("1", "1001", json.readValue("""
                 {"title":null,"description":null,"categoryId":null,"relateId":null,"relateType":null}
@@ -449,8 +494,11 @@ class TimeRecordExercisePersistenceTest {
         var conflict = assertThrows(ResponseStatusException.class, () -> service.updateTimeRecord(1L, stale));
         assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
         assertEquals("更新时迹", service.getById(1001L).getTitle());
-        assertEquals(List.of(10, 10, 31), jdbc.queryForList(
-                "SELECT exercise_count FROM exercise_record WHERE is_deleted = 0 ORDER BY exercise_count", Integer.class));
+        assertEquals(
+                List.of(10, 10, 31),
+                jdbc.queryForList(
+                        "SELECT exercise_count FROM exercise_record WHERE is_deleted = 0 ORDER BY exercise_count",
+                        Integer.class));
     }
 
     @Test
@@ -515,8 +563,7 @@ class TimeRecordExercisePersistenceTest {
     void 运动明细缺少类型时拒绝整笔新增或修改并保留已有明细() {
         var invalid = exercise(SECOND_ID, 20);
         invalid.setExerciseTypeId(null);
-        assertThrows(IllegalArgumentException.class,
-                () -> save(List.of(exercise(FIRST_ID, 99), invalid), DATE));
+        assertThrows(IllegalArgumentException.class, () -> save(List.of(exercise(FIRST_ID, 99), invalid), DATE));
         assertOriginal();
         invalid.setId(null);
         var create = timeRequest(600, 659);
@@ -538,33 +585,42 @@ class TimeRecordExercisePersistenceTest {
             assertThrows(IllegalArgumentException.class, () -> save(List.of(request), DATE));
             assertOriginal();
         }
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> save(List.of(exercise(FIRST_ID, 20), exercise(FIRST_ID, 30)), DATE));
         assertOriginal();
     }
 
     @Test
     void update_插入失败回滚已有运动更新删除与时迹修改() {
-        assertThrows(RuntimeException.class,
-                () -> save(List.of(exercise(FIRST_ID, 20), exercise(null, -1)), DATE));
+        assertThrows(RuntimeException.class, () -> save(List.of(exercise(FIRST_ID, 20), exercise(null, -1)), DATE));
         assertOriginal();
         assertEquals(2, totalCount());
     }
 
     @Test
     void http_详情返回字符串ID且请求映射保留ID用于更新() throws Exception {
-        var details = json.valueToTree(controller.getById("1", "1001").getData()).get("exercises");
+        var details =
+                json.valueToTree(controller.getById("1", "1001").getData()).get("exercises");
         assertTrue(details.get(0).get("id").isString());
         var mvc = MockMvcBuilders.standaloneSetup(controller)
-                .setCustomArgumentResolvers(new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
+                .setCustomArgumentResolvers(
+                        new top.aiolife.core.web.CurrentUserIdArgumentResolver(),
                         new top.aiolife.core.web.CurrentTokenArgumentResolver())
-                .setMessageConverters(new JacksonJsonHttpMessageConverter(json)).build();
-        mvc.perform(put("/timeRecord/1001").contentType(MediaType.APPLICATION_JSON).content("""
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(json))
+                .build();
+        mvc.perform(put("/timeRecord/1001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
                 {"date":"2026-10-20","exerciseVersion":"%s","exercises":[
                   {"id":"9223372036854775001","exerciseTypeId":"77","exerciseCount":21,"description":null},
                   {"id":"9223372036854775002","exerciseTypeId":"77","exerciseCount":10,"description":"原备注"}]}
-                """.formatted(version()))).andExpect(status().isOk());
-        assertEquals(21, jdbc.queryForObject("SELECT exercise_count FROM exercise_record WHERE id = ?", Integer.class, FIRST_ID));
+                """.formatted(version())))
+                .andExpect(status().isOk());
+        assertEquals(
+                21,
+                jdbc.queryForObject(
+                        "SELECT exercise_count FROM exercise_record WHERE id = ?", Integer.class, FIRST_ID));
         assertEquals(2, totalCount());
     }
 
@@ -604,12 +660,17 @@ class TimeRecordExercisePersistenceTest {
     }
 
     private int activeCount() {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM exercise_record WHERE user_id = 1 AND time_record_id = 1001 AND is_deleted = 0", Integer.class);
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM exercise_record WHERE user_id = 1 AND time_record_id = 1001 AND is_deleted = 0",
+                Integer.class);
     }
 
     private void assertOriginal() {
         assertEquals("原始时迹", jdbc.queryForObject("SELECT title FROM time_record WHERE id = 1001", String.class));
         assertEquals(2, activeCount());
-        assertEquals(10, jdbc.queryForObject("SELECT exercise_count FROM exercise_record WHERE id = ?", Integer.class, FIRST_ID));
+        assertEquals(
+                10,
+                jdbc.queryForObject(
+                        "SELECT exercise_count FROM exercise_record WHERE id = ?", Integer.class, FIRST_ID));
     }
 }

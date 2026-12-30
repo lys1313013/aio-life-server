@@ -3,6 +3,7 @@ package top.aiolife.record.mapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
+import java.util.List;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -11,8 +12,6 @@ import top.aiolife.core.mybatis.ItemOrderSql;
 import top.aiolife.core.order.ItemOrder;
 import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.vo.DeviceStatisticsVO;
-
-import java.util.List;
 
 /**
  * 类功能描述
@@ -69,8 +68,8 @@ public interface IDeviceMapper extends BaseMapper<DeviceEntity> {
             GROUP BY GROUPING SETS ((), (owned.type))
             HAVING GROUPING(owned.type) = 1 OR NULLIF(owned.type, '') IS NOT NULL
             """)
-    List<DeviceStatisticsVO> statistics(@Param("userId") long userId,
-                                       @Param(Constants.WRAPPER) LambdaQueryWrapper<DeviceEntity> filter);
+    List<DeviceStatisticsVO> statistics(
+            @Param("userId") long userId, @Param(Constants.WRAPPER) LambdaQueryWrapper<DeviceEntity> filter);
 
     @Select("SELECT * FROM device WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0 FOR UPDATE")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
@@ -80,6 +79,6 @@ public interface IDeviceMapper extends BaseMapper<DeviceEntity> {
     @Select("SELECT * FROM device WHERE user_id = #{userId} AND source_platform = #{platform}"
             + " AND source_order_id = #{orderId} AND is_deleted = 0 FOR UPDATE")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    List<DeviceEntity> lockCaptureOrder(@Param("userId") long userId,
-            @Param("platform") String platform, @Param("orderId") String orderId);
+    List<DeviceEntity> lockCaptureOrder(
+            @Param("userId") long userId, @Param("platform") String platform, @Param("orderId") String orderId);
 }

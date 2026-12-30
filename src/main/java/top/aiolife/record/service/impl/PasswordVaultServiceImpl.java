@@ -75,7 +75,9 @@ public class PasswordVaultServiceImpl extends ServiceImpl<IPasswordVaultMapper, 
                     && Objects.equals(existing.getUsername(), entity.getUsername())
                     && Objects.equals(existing.getPassword(), entity.getPassword())
                     && Objects.equals(existing.getRemark(), entity.getRemark())
-                    && Objects.equals(existing.getFavorite(), entity.getFavorite())) return;
+                    && Objects.equals(existing.getFavorite(), entity.getFavorite())) {
+                return;
+            }
             throw new ApiException(ResponseCodeConst.COMMON_FAIL, "该记录已提交，请刷新密码库后确认");
         }
         baseMapper.insert(entity);
@@ -87,7 +89,8 @@ public class PasswordVaultServiceImpl extends ServiceImpl<IPasswordVaultMapper, 
         vaultKeys.requireReady(userId);
         boolean password = request.getPassword() != null;
         boolean remark = request.hasField("remark");
-        if (password != (request.getPreviousPassword() != null) || remark != request.hasField("previousRemark")
+        if (password != (request.getPreviousPassword() != null)
+                || remark != request.hasField("previousRemark")
                 || (password || remark) != (request.getSalt() != null)) {
             throw new ApiException(ResponseCodeConst.PARAM_FAIL, "修改密码或备注时请提供对应的原密文和记录标识");
         }
@@ -100,11 +103,15 @@ public class PasswordVaultServiceImpl extends ServiceImpl<IPasswordVaultMapper, 
             if ((password && !request.getPreviousPassword().equals(current.getPassword()))
                     || (remark && !Objects.equals(request.getPreviousRemark(), current.getRemark()))) {
                 // 首次提交已完成但回执丢失时，仅确认完全一致的结果，不再次写入任何字段。
-                if (matchesUpdate(current, request)) return;
+                if (matchesUpdate(current, request)) {
+                    return;
+                }
                 throw new ApiException(ResponseCodeConst.COMMON_FAIL, "密码或备注已被修改，请重新打开核对");
             }
-            VaultKeyService.validateSecrets(password ? request.getPassword() : current.getPassword(),
-                    remark ? request.getRemark() : current.getRemark(), current.getSalt());
+            VaultKeyService.validateSecrets(
+                    password ? request.getPassword() : current.getPassword(),
+                    remark ? request.getRemark() : current.getRemark(),
+                    current.getSalt());
         }
         var update = new LambdaUpdateWrapper<PasswordVaultEntity>()
                 .eq(PasswordVaultEntity::getId, id)
@@ -150,8 +157,7 @@ public class PasswordVaultServiceImpl extends ServiceImpl<IPasswordVaultMapper, 
         wrapper.groupBy(PasswordVaultEntity::getCategory);
         List<PasswordVaultEntity> list = baseMapper.selectList(wrapper);
 
-        Set<String> categorySet = new LinkedHashSet<>(Arrays.asList(
-                "工作", "生活", "学习", "金融", "社交", "游戏", "其他"));
+        Set<String> categorySet = new LinkedHashSet<>(Arrays.asList("工作", "生活", "学习", "金融", "社交", "游戏", "其他"));
         for (PasswordVaultEntity entity : list) {
             if (entity.getCategory() != null && !entity.getCategory().isEmpty()) {
                 categorySet.add(entity.getCategory());

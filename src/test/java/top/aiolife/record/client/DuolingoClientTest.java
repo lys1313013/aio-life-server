@@ -1,9 +1,8 @@
 package top.aiolife.record.client;
 
-import tools.jackson.databind.json.JsonMapper;
-import org.junit.jupiter.api.Test;
-
 import java.time.LocalDate;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -28,7 +27,7 @@ class DuolingoClientTest {
 
     @Test
     void parseStreak_日期缺失或无效时保留天数() throws Exception {
-        for (String data : new String[]{"{}", "{\"currentStreak\":{\"endDate\":\"2026-02-30\"}}"}) {
+        for (String data : new String[] {"{}", "{\"currentStreak\":{\"endDate\":\"2026-02-30\"}}"}) {
             var payload = """
                     {"users":[{"streak":3,"streakData":%s}]}
                     """.formatted(data);
@@ -40,7 +39,7 @@ class DuolingoClientTest {
 
     @Test
     void parseStreak_缺失字段或无效数值不能显示零天() {
-        for (String payload : new String[]{"{}", "{\"users\":[{}]}", "{\"users\":[{\"streak\":-1}]}"}) {
+        for (String payload : new String[] {"{}", "{\"users\":[{}]}", "{\"users\":[{\"streak\":-1}]}"}) {
             assertThrows(IllegalStateException.class, () -> DuolingoClient.parseStreak(json.readTree(payload)));
         }
     }

@@ -1,9 +1,8 @@
 package top.aiolife.record.mcp.vo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.Data;
-
 import java.time.LocalDate;
+import lombok.Data;
 
 /**
  * MCP 阅读记录视图对象（仅向 AI 暴露精简字段，状态返回中文标签）

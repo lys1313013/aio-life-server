@@ -1,6 +1,5 @@
 package top.aiolife.system.pojo.entity;
 
-
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;

@@ -2,26 +2,32 @@ package top.aiolife.system.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import org.mockito.ArgumentCaptor;
-import org.mybatis.spring.SqlSessionTemplate;
-import top.aiolife.core.lock.StorageObjectLock;
-import top.aiolife.system.mapper.StorageFileReferenceMapper;
 import io.minio.MinioClient;
 import io.minio.RemoveObjectArgs;
 import java.util.UUID;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.config.MinioConfig;
+import top.aiolife.core.lock.StorageObjectLock;
+import top.aiolife.system.mapper.StorageFileReferenceMapper;
 import top.aiolife.system.mapper.StorageObjectMapper;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /** 真正执行关联 SQL；MinIO 使用 Mock，测试不会删除用户的文件。 */
 class StorageDeleteTest {
@@ -44,13 +50,26 @@ class StorageDeleteTest {
         factory.setDataSource(ds);
         factory.setConfiguration(mybatis);
         var session = new SqlSessionTemplate(factory.getObject());
-        service = new StorageAdminService(config, mock(StorageListClient.class), minio,
-                new StorageFileReferenceGuard(session.getMapper(StorageFileReferenceMapper.class), mock(StorageObjectMapper.class)), mock(StorageObjectLock.class));
+        service = new StorageAdminService(
+                config,
+                mock(StorageListClient.class),
+                minio,
+                new StorageFileReferenceGuard(
+                        session.getMapper(StorageFileReferenceMapper.class), mock(StorageObjectMapper.class)),
+                mock(StorageObjectLock.class));
     }
 
     void record(String name, Long owner, String type, Long bizId, int deleted) {
-        jdbc.update("UPDATE storage_object SET object_key=? WHERE id=11",name);
-        jdbc.update("INSERT INTO attachment(id,file_key,file_name,user_id,biz_type,biz_id,is_deleted) VALUES(?,?,?,?,?,?,?)", "file-reference","11111111-1111-4111-8111-111111111111",name,owner,type,bizId,deleted);
+        jdbc.update("UPDATE storage_object SET object_key=? WHERE id=11", name);
+        jdbc.update(
+                "INSERT INTO attachment(id,file_key,file_name,user_id,biz_type,biz_id,is_deleted) VALUES(?,?,?,?,?,?,?)",
+                "file-reference",
+                "11111111-1111-4111-8111-111111111111",
+                name,
+                owner,
+                type,
+                bizId,
+                deleted);
     }
 
     @Test
@@ -108,7 +127,7 @@ class StorageDeleteTest {
 
     @Test
     void 拒绝目录空对象名及超长对象名() {
-        for (String key : new String[]{"folder/", "", " ", "中".repeat(342)}) {
+        for (String key : new String[] {"folder/", "", " ", "中".repeat(342)}) {
             var error = assertThrows(ResponseStatusException.class, () -> service.delete(key));
             assertEquals(400, error.getStatusCode().value());
         }
@@ -122,4 +141,5 @@ class StorageDeleteTest {
         record("orphan.jpg", 7L, "avatar", null, 0);
         assertThrows(ResponseStatusException.class, () -> service.delete("orphan.jpg"));
         verifyNoInteractions(minio);
-    }}
+    }
+}

@@ -1,5 +1,7 @@
 package top.aiolife.core.lock;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import edu.umd.cs.findbugs.annotations.SuppressMatchType;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.redisson.api.RLock;
@@ -60,7 +62,9 @@ public class DistributedLockExecutor {
 
         @Override
         public void close() {
-            if (!deferred) unlockIfOwned(lock);
+            if (!deferred) {
+                unlockIfOwned(lock);
+            }
         }
     }
 
@@ -68,6 +72,10 @@ public class DistributedLockExecutor {
      * 仅在 tryLock 成功后由持锁线程调用。Redisson 先停止本次续期，再原子校验归属并解锁。
      * 不提前查询归属，避免查询失败时跳过 unlock，导致后台持续续期。
      */
+    @SuppressFBWarnings(
+            value = "IMSE_DONT_CATCH_IMSE",
+            matchType = SuppressMatchType.EXACT,
+            justification = "Redisson 在租期过期或锁易主时用此异常拒绝解锁。只忽略这类归属变化，通信故障仍向上传递。")
     public static void unlockIfOwned(RLock lock) {
         try {
             lock.unlock();

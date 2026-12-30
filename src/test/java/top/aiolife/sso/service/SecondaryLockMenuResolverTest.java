@@ -8,15 +8,26 @@ import top.aiolife.sso.pojo.entity.UserSecondaryLockMenuEntity;
 import top.aiolife.system.mapper.ISysMenuMapper;
 import top.aiolife.system.pojo.entity.SysMenuEntity;
 import top.aiolife.system.service.MenuAccessReader;
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class SecondaryLockMenuResolverTest {
-    @Test void 新配置无需提交后Redis失效即可被其它实例读取() {
+    @Test
+    void 新配置无需提交后Redis失效即可被其它实例读取() {
         var locks = mock(UserSecondaryLockMenuMapper.class);
         var menus = mock(ISysMenuMapper.class);
-        var row = new UserSecondaryLockMenuEntity(); row.setMenuId(7L);
-        when(locks.selectForAccessControl(anyLong())).thenReturn(List.of()).thenReturn(List.of(row)).thenReturn(List.of());
+        var row = new UserSecondaryLockMenuEntity();
+        row.setMenuId(7L);
+        when(locks.selectForAccessControl(anyLong()))
+                .thenReturn(List.of())
+                .thenReturn(List.of(row))
+                .thenReturn(List.of());
         var first = new SecondaryLockMenuResolver(locks, new MenuAccessReader(menus));
         var restarted = new SecondaryLockMenuResolver(locks, new MenuAccessReader(menus));
         assertEquals(List.of(), first.getLockedMenuIds(1));
@@ -26,14 +37,22 @@ class SecondaryLockMenuResolverTest {
         verify(locks, times(3)).selectForAccessControl(1);
     }
 
-    @Test void 菜单路径变化立即改变保护范围且数据库失败不会使用旧授权() {
+    @Test
+    void 菜单路径变化立即改变保护范围且数据库失败不会使用旧授权() {
         var locks = mock(UserSecondaryLockMenuMapper.class);
         var menus = mock(ISysMenuMapper.class);
-        var row = new UserSecondaryLockMenuEntity(); row.setMenuId(7L);
+        var row = new UserSecondaryLockMenuEntity();
+        row.setMenuId(7L);
         when(locks.selectForAccessControl(anyLong())).thenReturn(List.of(row));
-        var old = new SysMenuEntity(); old.setId(7L); old.setPath("/old");
-        var changed = new SysMenuEntity(); changed.setId(7L); changed.setPath("/new");
-        when(menus.selectAllForAccessControl()).thenReturn(List.of(old)).thenReturn(List.of(changed))
+        var old = new SysMenuEntity();
+        old.setId(7L);
+        old.setPath("/old");
+        var changed = new SysMenuEntity();
+        changed.setId(7L);
+        changed.setPath("/new");
+        when(menus.selectAllForAccessControl())
+                .thenReturn(List.of(old))
+                .thenReturn(List.of(changed))
                 .thenThrow(new IllegalStateException("database unavailable"));
         var guard = new SecondaryLockMenuResolver(locks, new MenuAccessReader(menus));
         assertEquals(Set.of("/old"), guard.getLockedPaths(1));

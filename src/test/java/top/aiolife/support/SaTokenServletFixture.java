@@ -22,7 +22,8 @@ public final class SaTokenServletFixture implements AutoCloseable {
 
     public SaTokenContextFilterForJakartaServlet install() {
         SaManager.setSaTokenContext(new SaTokenContextForThreadLocal());
-        return Objects.requireNonNull(new SaTokenContextRegister().saTokenContextFilterForServlet().getFilter());
+        return Objects.requireNonNull(
+                new SaTokenContextRegister().saTokenContextFilterForServlet().getFilter());
     }
 
     @Override

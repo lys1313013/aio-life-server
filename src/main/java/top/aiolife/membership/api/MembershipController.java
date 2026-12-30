@@ -2,7 +2,6 @@ package top.aiolife.membership.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -59,16 +58,15 @@ public class MembershipController {
 
     @Operation(summary = "新增会员订阅")
     @PostMapping
-    public ApiResponse<MembershipVO> create(@CurrentUserId String userId,
-                                            @Valid @RequestBody MembershipCreateReq request) {
+    public ApiResponse<MembershipVO> create(
+            @CurrentUserId String userId, @Valid @RequestBody MembershipCreateReq request) {
         MembershipReq req = MembershipApiConvertor.INSTANCE.fromMembershipCreateReq(request);
         return ApiResponse.success(recordWriter.createVO(IdCodec.decode(userId), req));
     }
 
     @Operation(summary = "更新会员订阅")
     @PutMapping
-    public ApiResponse<MembershipVO> update(@CurrentUserId String userId,
-                                            @Valid @RequestBody MembershipReq req) {
+    public ApiResponse<MembershipVO> update(@CurrentUserId String userId, @Valid @RequestBody MembershipReq req) {
         return ApiResponse.success(recordWriter.updateVO(IdCodec.decode(userId), req));
     }
 
@@ -79,7 +77,9 @@ public class MembershipController {
         return ApiResponse.success();
     }
 
-    @Operation(summary = "调整订阅顺序", description = "跨组移动时同步固定到首页或取消固定。无目标记录时按 isPinned 指定组，after 为 true 放组尾，否则放组首。返回本人全部有效记录的有序 ID。")
+    @Operation(
+            summary = "调整订阅顺序",
+            description = "跨组移动时同步固定到首页或取消固定。无目标记录时按 isPinned 指定组，after 为 true 放组尾，否则放组首。返回本人全部有效记录的有序 ID。")
     @PutMapping("/order")
     public ApiResponse<List<String>> move(@CurrentUserId String userId, @Valid @RequestBody ItemMoveReq request) {
         return ApiResponse.success(recordWriter.move(IdCodec.decode(userId), request));

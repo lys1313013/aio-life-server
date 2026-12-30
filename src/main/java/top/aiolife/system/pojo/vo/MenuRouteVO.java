@@ -1,9 +1,8 @@
 package top.aiolife.system.pojo.vo;
 
-import lombok.Data;
-
 import java.util.List;
 import java.util.Map;
+import lombok.Data;
 
 /**
  * 后端菜单路由返回对象
@@ -34,4 +33,3 @@ public class MenuRouteVO {
 
     private List<MenuRouteVO> children;
 }
-

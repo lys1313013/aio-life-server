@@ -2,12 +2,11 @@ package top.aiolife.system.pojo.req;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
-import lombok.Data;
-
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
+import lombok.Data;
 
 /**
  * 快捷导航整块保存请求体
@@ -20,7 +19,8 @@ import java.util.List;
 @Data
 public class QuickNavSaveReq {
 
-    @NotNull @Valid
+    @NotNull
+    @Valid
     private List<@NotNull Item> items;
 
     @Data
@@ -33,7 +33,9 @@ public class QuickNavSaveReq {
         @NotNull
         private Integer sortOrder;
 
-        @NotNull @Min(0) @Max(1)
+        @NotNull
+        @Min(0)
+        @Max(1)
         private Integer isEnabled;
     }
 }

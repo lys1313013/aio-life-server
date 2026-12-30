@@ -3,18 +3,17 @@ package top.aiolife.record.service.impl;
 import jakarta.annotation.Resource;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import java.time.LocalDateTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import top.aiolife.core.util.LogSafeException;
 import top.aiolife.record.service.IMailService;
 import top.aiolife.sso.mapper.MailLogMapper;
 import top.aiolife.sso.pojo.entity.MailLogEntity;
-import top.aiolife.core.util.LogSafeException;
-
-import java.time.LocalDateTime;
 
 /**
  * 邮件服务实现类
@@ -84,7 +83,8 @@ public class MailServiceImpl implements IMailService {
     }
 
     @Override
-    public void sendHtmlEmail(String sendTo, String title, String htmlContent, String bizType, String clientIp) throws MessagingException {
+    public void sendHtmlEmail(String sendTo, String title, String htmlContent, String bizType, String clientIp)
+            throws MessagingException {
         MailLogEntity logEntity = new MailLogEntity();
         logEntity.setSendTo(sendTo);
         logEntity.setSubject(title);

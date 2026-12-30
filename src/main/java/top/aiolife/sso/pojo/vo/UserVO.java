@@ -1,10 +1,9 @@
 package top.aiolife.sso.pojo.vo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.time.LocalDateTime;
 
 /**
  * 用户列表展示 VO

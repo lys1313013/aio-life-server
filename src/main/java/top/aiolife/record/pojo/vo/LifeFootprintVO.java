@@ -10,10 +10,13 @@ import lombok.Setter;
 @Setter
 public class LifeFootprintVO {
     private Long id;
+
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
     private LocalDate startDate;
+
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
     private LocalDate endDate;
+
     private String placeName;
     private String address;
     private String city;

@@ -1,14 +1,16 @@
 package top.aiolife.system.api;
 
+import cn.dev33.satoken.annotation.SaCheckRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
-import cn.dev33.satoken.annotation.SaCheckRole;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.resq.PageResp;
@@ -35,21 +37,24 @@ public class ActivityLogController {
     @Operation(summary = "管理员分页查询操作或访问日志")
     @GetMapping("/{type:operation|access}")
     public ApiResponse<PageResp<ActivityLogVO>> list(
-            @Parameter(description = "日志类型：operation 操作、access 访问") @PathVariable String type,
-            ActivityLogQuery query) {
+            @Parameter(description = "日志类型：operation 操作、access 访问") @PathVariable String type, ActivityLogQuery query) {
         return ApiResponse.success(SystemApiConvertor.INSTANCE.toActivityLogVOPage(service.list(type, query)));
     }
 
     @Operation(summary = "管理员查询操作日志详情")
     @GetMapping("/operation/{id}")
     public ApiResponse<ActivityLogDetailVO> detail(@PathVariable String id) {
-        return ApiResponse.success(SystemApiConvertor.INSTANCE.toActivityLogDetailVO(service.detail(IdCodec.decode(id))));
+        return ApiResponse.success(
+                SystemApiConvertor.INSTANCE.toActivityLogDetailVO(service.detail(IdCodec.decode(id))));
     }
 
     @Operation(summary = "管理员导出操作或访问日志")
     @GetMapping("/{type:operation|access}/export")
-    public void export(@Parameter(description = "日志类型：operation 操作、access 访问") @PathVariable String type,
-                       ActivityLogQuery query, HttpServletResponse response) throws IOException {
+    public void export(
+            @Parameter(description = "日志类型：operation 操作、access 访问") @PathVariable String type,
+            ActivityLogQuery query,
+            HttpServletResponse response)
+            throws IOException {
         query.validateRange();
         response.setContentType("text/csv;charset=UTF-8");
         response.setHeader("Content-Disposition", "attachment; filename=\"" + type + "-logs.csv\"");

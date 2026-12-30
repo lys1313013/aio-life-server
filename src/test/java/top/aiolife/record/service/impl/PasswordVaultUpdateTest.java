@@ -42,8 +42,11 @@ class PasswordVaultUpdateTest {
                     remark VARCHAR(255), favorite SMALLINT, is_deleted SMALLINT DEFAULT 0,
                     update_user BIGINT, update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
                 """);
-        jdbc.update("INSERT INTO password_vault(id,user_id,title,salt,password,remark,favorite) VALUES(1,42,'title',?,?,?,1)",
-                "a".repeat(64), secret, note);
+        jdbc.update(
+                "INSERT INTO password_vault(id,user_id,title,salt,password,remark,favorite) VALUES(1,42,'title',?,?,?,1)",
+                "a".repeat(64),
+                secret,
+                note);
         var configuration = new MybatisConfiguration();
         configuration.getTypeHandlerRegistry().register(NumericBooleanTypeHandler.class);
         configuration.setMapUnderscoreToCamelCase(true);
@@ -53,8 +56,8 @@ class PasswordVaultUpdateTest {
         factory.setDataSource(source);
         factory.setConfiguration(configuration);
         var session = new SqlSessionTemplate(factory.getObject());
-        vaultKeys = new VaultKeyService(session.getMapper(IPasswordVaultMapper.class),
-                session.getMapper(PasswordVaultKeyMapper.class));
+        vaultKeys = new VaultKeyService(
+                session.getMapper(IPasswordVaultMapper.class), session.getMapper(PasswordVaultKeyMapper.class));
         service = new PasswordVaultServiceImpl(vaultKeys);
         ReflectionTestUtils.setField(service, "baseMapper", session.getMapper(IPasswordVaultMapper.class));
     }
@@ -75,7 +78,8 @@ class PasswordVaultUpdateTest {
         service.updateForUser(42L, 1L, clear);
         assertNull(jdbc.queryForObject("SELECT remark FROM password_vault", String.class));
         assertEquals("title", jdbc.queryForObject("SELECT title FROM password_vault", String.class));
-        assertThrows(InvalidNullException.class, () -> json.readValue("{\"title\":null}", PasswordVaultUpdateReq.class));
+        assertThrows(
+                InvalidNullException.class, () -> json.readValue("{\"title\":null}", PasswordVaultUpdateReq.class));
     }
 
     private final String wrapped = "k1." + "a".repeat(64) + "." + "b".repeat(120);

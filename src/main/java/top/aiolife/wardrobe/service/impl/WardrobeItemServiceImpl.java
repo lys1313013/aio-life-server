@@ -36,7 +36,8 @@ import top.aiolife.wardrobe.service.IWardrobeItemService;
 @Slf4j
 @Service
 @AllArgsConstructor
-public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, WardrobeItemEntity> implements IWardrobeItemService {
+public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, WardrobeItemEntity>
+        implements IWardrobeItemService {
 
     private final WardrobeCategoryMapper categoryMapper;
     private final RecordImageService images;
@@ -51,7 +52,9 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
     public void saveItem(Long userId, WardrobeItemReq req) {
         WardrobeItemEntity entity = reqToEntity(req);
         validateCategory(req.getCategoryId(), userId);
-        if (req.getName() == null || req.getName().isBlank()) throw new IllegalArgumentException("请输入衣物名称");
+        if (req.getName() == null || req.getName().isBlank()) {
+            throw new IllegalArgumentException("请输入衣物名称");
+        }
         entity.setUserId(userId);
         entity.fillCreateCommonField(userId);
         entity.setSeason(normalizeSeason(req.getSeason()));
@@ -74,19 +77,31 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
         var update = new LambdaUpdateWrapper<WardrobeItemEntity>()
                 .eq(WardrobeItemEntity::getId, req.getId())
                 .eq(WardrobeItemEntity::getUserId, userId)
-                .set(req.hasField("categoryId") && entity.getCategoryId() == null, WardrobeItemEntity::getCategoryId, null)
+                .set(
+                        req.hasField("categoryId") && entity.getCategoryId() == null,
+                        WardrobeItemEntity::getCategoryId,
+                        null)
                 .set(req.hasField("color") && entity.getColor() == null, WardrobeItemEntity::getColor, null)
                 .set(req.hasField("brand") && entity.getBrand() == null, WardrobeItemEntity::getBrand, null)
                 .set(req.hasField("season") && entity.getSeason() == null, WardrobeItemEntity::getSeason, null)
-                .set(req.hasField("purchaseDate") && entity.getPurchaseDate() == null, WardrobeItemEntity::getPurchaseDate, null)
-                .set(req.hasField("purchasePrice") && entity.getPurchasePrice() == null, WardrobeItemEntity::getPurchasePrice, null)
+                .set(
+                        req.hasField("purchaseDate") && entity.getPurchaseDate() == null,
+                        WardrobeItemEntity::getPurchaseDate,
+                        null)
+                .set(
+                        req.hasField("purchasePrice") && entity.getPurchasePrice() == null,
+                        WardrobeItemEntity::getPurchasePrice,
+                        null)
                 .set(req.hasField("size") && entity.getSize() == null, WardrobeItemEntity::getSize, null)
                 .set(req.hasField("remark") && entity.getRemark() == null, WardrobeItemEntity::getRemark, null);
-        if (!this.update(entity, update)) throw new IllegalArgumentException("衣物不存在或无权限操作");
+        if (!this.update(entity, update)) {
+            throw new IllegalArgumentException("衣物不存在或无权限操作");
+        }
         if (req.hasField("fileId")) {
             String before = images.find(userId, AttachmentBizType.WARDROBE_ITEM, entity.getId());
             String after = images.replace(userId, AttachmentBizType.WARDROBE_ITEM, entity.getId(), req.getFileId());
-            if (!Objects.equals(before, after) && !baseMapper.lockItemOutfits(userId, entity.getId()).isEmpty()) {
+            if (!Objects.equals(before, after)
+                    && !baseMapper.lockItemOutfits(userId, entity.getId()).isEmpty()) {
                 baseMapper.resetOutfitFrames(userId, entity.getId());
             }
         }
@@ -123,10 +138,19 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
 
     @Override
     public Map<Long, WardrobeItemVO> outfitItems(Long userId, List<Long> itemIds) {
-        if (itemIds.isEmpty()) return Map.of();
-        var rows = lambdaQuery().eq(WardrobeItemEntity::getUserId, userId)
-                .in(WardrobeItemEntity::getId, itemIds).list();
-        images.fill(userId, AttachmentBizType.WARDROBE_ITEM, rows, WardrobeItemEntity::getId, WardrobeItemEntity::setFileId);
+        if (itemIds.isEmpty()) {
+            return Map.of();
+        }
+        var rows = lambdaQuery()
+                .eq(WardrobeItemEntity::getUserId, userId)
+                .in(WardrobeItemEntity::getId, itemIds)
+                .list();
+        images.fill(
+                userId,
+                AttachmentBizType.WARDROBE_ITEM,
+                rows,
+                WardrobeItemEntity::getId,
+                WardrobeItemEntity::setFileId);
         var names = getCategoryNameMap(userId);
         return rows.stream().collect(Collectors.toMap(WardrobeItemEntity::getId, row -> toVO(row, names)));
     }
@@ -149,7 +173,12 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
             return page;
         }
         var list = baseMapper.selectItemsPage(userId, query, offset);
-        images.fill(userId, AttachmentBizType.WARDROBE_ITEM, list, WardrobeItemEntity::getId, WardrobeItemEntity::setFileId);
+        images.fill(
+                userId,
+                AttachmentBizType.WARDROBE_ITEM,
+                list,
+                WardrobeItemEntity::getId,
+                WardrobeItemEntity::setFileId);
         var names = getCategoryNameMap(userId);
         page.setItems(list.stream().map(item -> toVO(item, names)).toList());
         return page;
@@ -171,8 +200,12 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
         stats.setCategoryCount(categoryCount);
         stats.setSeasonCount(aggregate.seasonCounts());
         stats.setTotalValue(aggregate.totalValue());
-        stats.setAvgPurchasePrice(aggregate.totalCount() == 0 ? BigDecimal.ZERO
-                : aggregate.totalValue().divide(BigDecimal.valueOf(aggregate.totalCount()), 2, RoundingMode.HALF_UP));
+        stats.setAvgPurchasePrice(
+                aggregate.totalCount() == 0
+                        ? BigDecimal.ZERO
+                        : aggregate
+                                .totalValue()
+                                .divide(BigDecimal.valueOf(aggregate.totalCount()), 2, RoundingMode.HALF_UP));
         return stats;
     }
 
@@ -216,12 +249,14 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
 
     private LambdaQueryWrapper<WardrobeCategoryEntity> visibleCategories(Long userId) {
         return new LambdaQueryWrapper<WardrobeCategoryEntity>()
-                .and(w -> w.isNull(WardrobeCategoryEntity::getUserId)
-                        .or().eq(WardrobeCategoryEntity::getUserId, userId));
+                .and(w ->
+                        w.isNull(WardrobeCategoryEntity::getUserId).or().eq(WardrobeCategoryEntity::getUserId, userId));
     }
 
     private void validateCategory(Long categoryId, Long userId) {
-        if (categoryId == null) return;
+        if (categoryId == null) {
+            return;
+        }
         if (!categoryId.equals(categoryMapper.lockVisibleCategory(categoryId, userId))) {
             throw new IllegalArgumentException("分类不存在或无权使用");
         }
@@ -243,7 +278,7 @@ public class WardrobeItemServiceImpl extends ServiceImpl<WardrobeItemMapper, War
     @Override
     @Transactional(rollbackFor = Exception.class)
     public List<String> move(long userId, ItemMoveReq request) {
-        return ItemOrder.move(baseMapper.lockOrder(userId), request,
-                changes -> baseMapper.updateOrder(userId, changes));
+        return ItemOrder.move(
+                baseMapper.lockOrder(userId), request, changes -> baseMapper.updateOrder(userId, changes));
     }
 }

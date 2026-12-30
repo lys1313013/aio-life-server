@@ -1,10 +1,10 @@
 package top.aiolife.record.api;
 
-import top.aiolife.system.api.MenuController;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import top.aiolife.system.api.MenuController;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * MenuController 集成测试

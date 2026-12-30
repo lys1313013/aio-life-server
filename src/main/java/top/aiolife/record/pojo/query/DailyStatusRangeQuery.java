@@ -10,6 +10,7 @@ import lombok.Setter;
 public class DailyStatusRangeQuery {
     @NotNull
     private LocalDate startDate;
+
     @NotNull
     private LocalDate endDate;
 }

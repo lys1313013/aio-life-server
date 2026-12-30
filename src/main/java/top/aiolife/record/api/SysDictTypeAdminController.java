@@ -44,8 +44,7 @@ public class SysDictTypeAdminController {
 
     @Operation(summary = "管理员分页查询系统字典类型")
     @GetMapping("/query")
-    public ApiResponse<PageResp<SysDictTypeVO>> query(
-            @QueryParams CommonQuery<SysDictTypeFilterQuery> requestQuery) {
+    public ApiResponse<PageResp<SysDictTypeVO>> query(@QueryParams CommonQuery<SysDictTypeFilterQuery> requestQuery) {
         PageResp<SysDictTypeEntity> page = sysDictService.pageSysDictType(
                 requestQuery.getCondition(), requestQuery.getPage(), requestQuery.getPageSize());
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toSysDictTypeVOPage(page));
@@ -53,26 +52,24 @@ public class SysDictTypeAdminController {
 
     @Operation(summary = "管理员新增系统字典类型")
     @PostMapping
-    public ApiResponse<Boolean> add(@CurrentUserId String userId,
-                                    @Valid @RequestBody SysDictTypeCreateReq entityReq) {
+    public ApiResponse<Boolean> add(@CurrentUserId String userId, @Valid @RequestBody SysDictTypeCreateReq entityReq) {
         SysDictTypeEntity entity = RecordApiConvertor.INSTANCE.fromSysDictTypeCreateReq(entityReq);
         return ApiResponse.success(sysDictService.createSysDictType(entity, IdCodec.decode(userId)));
     }
 
     @Operation(summary = "管理员更新系统字典类型")
     @PutMapping("/{id}")
-    public ApiResponse<Boolean> update(@CurrentUserId String userId,
-                                       @PathVariable("id") String id,
-                                       @Valid @RequestBody SysDictTypeUpdateReq entityReq) {
-        return ApiResponse.success(sysDictService.updateSysDictType(
-                IdCodec.decode(id), entityReq, IdCodec.decode(userId)));
+    public ApiResponse<Boolean> update(
+            @CurrentUserId String userId,
+            @PathVariable("id") String id,
+            @Valid @RequestBody SysDictTypeUpdateReq entityReq) {
+        return ApiResponse.success(
+                sysDictService.updateSysDictType(IdCodec.decode(id), entityReq, IdCodec.decode(userId)));
     }
 
     @Operation(summary = "管理员删除系统字典类型")
     @DeleteMapping("/{id}")
-    public ApiResponse<Boolean> delete(@CurrentUserId String userId,
-                                       @PathVariable("id") String id) {
-        return ApiResponse.success(sysDictService.deleteSysDictType(
-                IdCodec.decode(id), IdCodec.decode(userId)));
+    public ApiResponse<Boolean> delete(@CurrentUserId String userId, @PathVariable("id") String id) {
+        return ApiResponse.success(sysDictService.deleteSysDictType(IdCodec.decode(id), IdCodec.decode(userId)));
     }
 }

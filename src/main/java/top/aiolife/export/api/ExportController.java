@@ -2,13 +2,11 @@ package top.aiolife.export.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
-
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.resq.PageResp;
@@ -29,8 +26,6 @@ import top.aiolife.export.pojo.req.ExportCreateReq;
 import top.aiolife.export.pojo.vo.ExportJobVO;
 import top.aiolife.export.service.ExportApplicationService;
 import top.aiolife.export.service.ExportQuotaService;
-
-import java.util.Map;
 
 /**
  * 当前用户数据导出控制器。
@@ -59,8 +54,8 @@ public class ExportController {
 
     @Operation(summary = "验证数据导出凭据并签发授权")
     @PostMapping("/authorizations")
-    public ApiResponse<Map<String, String>> authorize(@CurrentUserId String userId,
-                                                      @Valid @RequestBody ExportAuthorizeReq req) {
+    public ApiResponse<Map<String, String>> authorize(
+            @CurrentUserId String userId, @Valid @RequestBody ExportAuthorizeReq req) {
         return ApiResponse.success(Map.of("grant", jobs.authorize(IdCodec.decode(userId), req)));
     }
 
@@ -83,15 +78,14 @@ public class ExportController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         return ApiResponse.success(
-                jobs.history(IdCodec.decode(userId), page, pageSize)
-                        .map(ExportJobConvertor.INSTANCE::toVO));
+                jobs.history(IdCodec.decode(userId), page, pageSize).map(ExportJobConvertor.INSTANCE::toVO));
     }
 
     @Operation(summary = "查询数据导出任务详情")
     @GetMapping("/{id}")
     public ApiResponse<ExportJobVO> detail(@CurrentUserId String userId, @PathVariable String id) {
-        return ApiResponse.success(ExportJobConvertor.INSTANCE.toVO(
-                jobs.detail(IdCodec.decode(userId), IdCodec.decode(id))));
+        return ApiResponse.success(
+                ExportJobConvertor.INSTANCE.toVO(jobs.detail(IdCodec.decode(userId), IdCodec.decode(id))));
     }
 
     @Operation(summary = "取消数据导出任务")
@@ -118,7 +112,6 @@ public class ExportController {
             HttpServletRequest request,
             HttpServletResponse response)
             throws Exception {
-        jobs.download(IdCodec.decode(userId), IdCodec.decode(id), grant,
-                range, request.getMethod(), response);
+        jobs.download(IdCodec.decode(userId), IdCodec.decode(id), grant, range, request.getMethod(), response);
     }
 }

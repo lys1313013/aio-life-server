@@ -15,7 +15,9 @@ public final class RequestLoginContext {
     public static void checkLogin() {
         long userId = StpUtil.getLoginIdAsLong();
         HttpServletRequest request = currentRequest();
-        if (request != null) request.setAttribute(USER_ID, userId);
+        if (request != null) {
+            request.setAttribute(USER_ID, userId);
+        }
     }
 
     public static long requireUserId() {
@@ -25,7 +27,9 @@ public final class RequestLoginContext {
 
     public static Long userIdOrNull() {
         Long userId = verifiedUserId();
-        if (userId != null) return userId;
+        if (userId != null) {
+            return userId;
+        }
         Object loginId = StpUtil.getLoginIdDefaultNull();
         return loginId == null ? null : Long.valueOf(loginId.toString());
     }
@@ -33,7 +37,9 @@ public final class RequestLoginContext {
     private static Long verifiedUserId() {
         HttpServletRequest request = currentRequest();
         // 临时身份切换（包括 API Key 认证）优先使用 Sa-Token 当前身份。
-        if (request == null || StpUtil.isSwitch()) return null;
+        if (request == null || StpUtil.isSwitch()) {
+            return null;
+        }
         Object userId = request.getAttribute(USER_ID);
         return userId instanceof Long id ? id : null;
     }

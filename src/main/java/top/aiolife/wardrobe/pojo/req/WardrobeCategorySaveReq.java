@@ -15,7 +15,6 @@ import top.aiolife.core.web.UpdateFields;
 @EqualsAndHashCode(callSuper = true)
 public class WardrobeCategorySaveReq extends UpdateFields {
 
-
     /**
      * 分类名称
      */

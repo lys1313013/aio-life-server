@@ -7,8 +7,8 @@ import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.lang.reflect.Modifier;
-import top.aiolife.record.enums.LedgerSort;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,26 +18,36 @@ import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import top.aiolife.core.query.CommonQuery;
+import top.aiolife.record.enums.LedgerSort;
 import top.aiolife.record.mapper.IIncomeMapper;
 import top.aiolife.record.pojo.entity.IncomeEntity;
 import top.aiolife.record.pojo.query.IncomeQuery;
-import java.time.LocalDate;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 class IncomeCalendarDetailsQueryTest {
-    @Test void 明细范围排除结束边界且分页隔离归属() throws Exception {
+    @Test
+    void 明细范围排除结束边界且分页隔离归属() throws Exception {
         var source = new JdbcDataSource();
         source.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
         var jdbc = new JdbcTemplate(source);
         var columns = new ArrayList<String>();
         for (var field : IncomeEntity.class.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers())) continue;
-            String column = field.getName().replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase();
-            String type = field.getType() == LocalDate.class ? "DATE" : field.getType() == LocalDateTime.class ? "TIMESTAMP"
-                    : field.getType() == BigDecimal.class ? "DECIMAL(14,2)"
-                    : Number.class.isAssignableFrom(field.getType()) ? "BIGINT" : "VARCHAR(255)";
+            if (Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            String column =
+                    field.getName().replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase();
+            String type = field.getType() == LocalDate.class
+                    ? "DATE"
+                    : field.getType() == LocalDateTime.class
+                            ? "TIMESTAMP"
+                            : field.getType() == BigDecimal.class
+                                    ? "DECIMAL(14,2)"
+                                    : Number.class.isAssignableFrom(field.getType()) ? "BIGINT" : "VARCHAR(255)";
             columns.add(column + " " + type + (column.equals("id") ? " PRIMARY KEY" : ""));
         }
         jdbc.execute("CREATE TABLE income (" + String.join(",", columns) + ")");
@@ -56,7 +66,8 @@ class IncomeCalendarDetailsQueryTest {
         factory.setConfiguration(config);
         factory.setPlugins(pagination);
         var mapper = new SqlSessionTemplate(factory.getObject()).getMapper(IIncomeMapper.class);
-        var service = new top.aiolife.record.service.impl.IncomeServiceImpl(mock(top.aiolife.record.service.UserDictDataService.class));
+        var service = new top.aiolife.record.service.impl.IncomeServiceImpl(
+                mock(top.aiolife.record.service.UserDictDataService.class));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "baseMapper", mapper);
         var controller = new IncomeController(service);
         try (var login = mockStatic(StpUtil.class)) {
@@ -72,13 +83,21 @@ class IncomeCalendarDetailsQueryTest {
             assertEquals(2L, first.getTotal());
             assertEquals(2L, first.getItems().getFirst().getId());
             query.setPage(2);
-            assertEquals(1L, controller.query("7", query).getData().getItems().getFirst().getId());
+            assertEquals(
+                    1L,
+                    controller.query("7", query).getData().getItems().getFirst().getId());
             filter.setSort(LedgerSort.AMOUNT_ASC);
-            assertEquals(2L, controller.query("7", query).getData().getItems().getFirst().getId());
+            assertEquals(
+                    2L,
+                    controller.query("7", query).getData().getItems().getFirst().getId());
             query.setPage(1);
-            assertEquals(1L, controller.query("7", query).getData().getItems().getFirst().getId());
+            assertEquals(
+                    1L,
+                    controller.query("7", query).getData().getItems().getFirst().getId());
             filter.setSort(LedgerSort.AMOUNT_DESC);
-            assertEquals(2L, controller.query("7", query).getData().getItems().getFirst().getId());
+            assertEquals(
+                    2L,
+                    controller.query("7", query).getData().getItems().getFirst().getId());
             query.setPage(3);
             assertEquals("30.00", controller.query("7", query).getData().getTotalAmount());
             assertTrue(controller.query("7", query).getData().getItems().isEmpty());
@@ -87,7 +106,11 @@ class IncomeCalendarDetailsQueryTest {
             filter.setEndTime("2026-08-13");
             query.setCondition(filter);
             query.setPage(1);
-            assertEquals(List.of(3L), controller.query("7", query).getData().getItems().stream().map(row -> row.getId()).toList());
+            assertEquals(
+                    List.of(3L),
+                    controller.query("7", query).getData().getItems().stream()
+                            .map(row -> row.getId())
+                            .toList());
             filter.setStartTime("2027-01-01");
             var empty = controller.query("7", query).getData();
             assertEquals("0.00", empty.getTotalAmount());

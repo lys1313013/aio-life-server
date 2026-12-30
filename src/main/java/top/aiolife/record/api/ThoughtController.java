@@ -5,7 +5,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
@@ -39,11 +45,11 @@ public class ThoughtController {
 
     @GetMapping("/query")
     @Operation(summary = "分页查询闪念")
-    public ApiResponse<PageResp<ThoughtRecordVO>> query(@CurrentUserId String userId,
-                                                        @QueryParams CommonQuery<ThoughtQuery> requestQuery) {
+    public ApiResponse<PageResp<ThoughtRecordVO>> query(
+            @CurrentUserId String userId, @QueryParams CommonQuery<ThoughtQuery> requestQuery) {
         ThoughtQuery queryCondition = requestQuery.getCondition();
-        ThoughtEntity condition = queryCondition == null
-                ? null : RecordApiConvertor.INSTANCE.fromThoughtQuery(queryCondition);
+        ThoughtEntity condition =
+                queryCondition == null ? null : RecordApiConvertor.INSTANCE.fromThoughtQuery(queryCondition);
         PageResp<ThoughtEntity> page = thoughtService.pageForUser(
                 IdCodec.decode(userId), condition, requestQuery.getPage(), requestQuery.getPageSize());
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toThoughtRecordVOPage(page));
@@ -58,8 +64,8 @@ public class ThoughtController {
 
     @PutMapping("/{id}")
     @Operation(summary = "更新闪念")
-    public ApiResponse<Boolean> update(@CurrentUserId String userId, @PathVariable String id,
-                                       @Valid @RequestBody ThoughtUpdateReq entityReq) {
+    public ApiResponse<Boolean> update(
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody ThoughtUpdateReq entityReq) {
         ThoughtEntity entity = RecordApiConvertor.INSTANCE.fromThoughtUpdateReq(entityReq);
         thoughtService.updateForUser(IdCodec.decode(userId), IdCodec.decode(id), entity);
         return ApiResponse.success(true);
@@ -67,8 +73,7 @@ public class ThoughtController {
 
     @PostMapping("/batchDelete")
     @Operation(summary = "批量删除闪念")
-    public ApiResponse<Boolean> delete(@CurrentUserId String userId,
-                                       @Valid @RequestBody CommonReq commonReq) {
+    public ApiResponse<Boolean> delete(@CurrentUserId String userId, @Valid @RequestBody CommonReq commonReq) {
         thoughtService.deleteForUser(IdCodec.decode(userId), commonReq.getIdList());
         return ApiResponse.success(true);
     }

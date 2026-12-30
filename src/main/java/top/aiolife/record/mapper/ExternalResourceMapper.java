@@ -2,7 +2,12 @@ package top.aiolife.record.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.util.List;
-import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 import top.aiolife.record.pojo.entity.ExternalResourceEntity;
 
 @Mapper
@@ -37,7 +42,7 @@ public interface ExternalResourceMapper extends BaseMapper<ExternalResourceEntit
         SELECT * FROM external_resource WHERE platform=#{platform} AND resource_type=#{resourceType}
           AND external_key=#{externalKey} AND variant=#{variant} AND is_deleted=0
         """)
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     ExternalResourceEntity identity(ExternalResourceEntity resource);
 
     @Update("""
@@ -49,8 +54,9 @@ public interface ExternalResourceMapper extends BaseMapper<ExternalResourceEntit
         """)
     int claim(long id, String token);
 
-    @Select("SELECT * FROM external_resource WHERE id=#{id} AND lease_token=#{token} AND state='RUNNING' AND is_deleted=0 FOR UPDATE")
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Select(
+            "SELECT * FROM external_resource WHERE id=#{id} AND lease_token=#{token} AND state='RUNNING' AND is_deleted=0 FOR UPDATE")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     ExternalResourceEntity lockClaim(long id, String token);
 
     @Select("""

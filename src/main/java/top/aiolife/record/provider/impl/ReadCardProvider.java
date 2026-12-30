@@ -2,21 +2,20 @@ package top.aiolife.record.provider.impl;
 
 import cn.hutool.crypto.digest.DigestUtil;
 import com.alibaba.fastjson2.JSONObject;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.concurrent.TimeUnit;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.record.client.WeReadClient;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.vo.DashboardCardVO;
 import top.aiolife.record.provider.DashboardCardProvider;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
-import top.aiolife.core.redis.RedisUtil;
-
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.YearMonth;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 阅读卡片提供者
@@ -63,22 +62,31 @@ public class ReadCardProvider implements DashboardCardProvider {
     @Override
     public boolean isVisible(long userId) {
         UserThirdPartyAccountEntity bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, PLATFORM);
-        return bind != null && bind.getAccessToken() != null && !bind.getAccessToken().isBlank();
+        return bind != null
+                && bind.getAccessToken() != null
+                && !bind.getAccessToken().isBlank();
     }
 
     @Override
     public boolean isPendingToday(long userId) {
         var bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, PLATFORM);
-        if (bind == null || bind.getAccessToken() == null || bind.getAccessToken().isBlank()) return false;
+        if (bind == null
+                || bind.getAccessToken() == null
+                || bind.getAccessToken().isBlank()) {
+            return false;
+        }
         var data = weReadClient.getCurrentMonthReadData(bind.getAccessToken());
-        return data != null && data.getJSONObject("readTimes") != null
+        return data != null
+                && data.getJSONObject("readTimes") != null
                 && getReadSeconds(data, LocalDate.now(WE_READ_ZONE_ID), WE_READ_ZONE_ID) < EFFECTIVE_READ_SECONDS;
     }
 
     @Override
     public DashboardCardVO getCard(long userId) {
         UserThirdPartyAccountEntity bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, PLATFORM);
-        if (bind == null || bind.getAccessToken() == null || bind.getAccessToken().isBlank()) {
+        if (bind == null
+                || bind.getAccessToken() == null
+                || bind.getAccessToken().isBlank()) {
             return null;
         }
 
@@ -92,8 +100,7 @@ public class ReadCardProvider implements DashboardCardProvider {
             JSONObject data = weReadClient.getCurrentMonthReadData(bind.getAccessToken());
             LocalDate today = LocalDate.now(WE_READ_ZONE_ID);
             long todaySeconds = getReadSeconds(data, today, WE_READ_ZONE_ID);
-            int previousStreak = getStreakEndingOn(
-                    userId, bind.getAccessToken(), today.minusDays(1), today, data);
+            int previousStreak = getStreakEndingOn(userId, bind.getAccessToken(), today.minusDays(1), today, data);
             boolean readToday = todaySeconds >= EFFECTIVE_READ_SECONDS;
             // 当天仍可能补足阅读时长，只有已结束日期的连续天数才能跨日复用。
             int displayedStreak = readToday ? previousStreak + 1 : previousStreak;
@@ -112,14 +119,12 @@ public class ReadCardProvider implements DashboardCardProvider {
     }
 
     int getStreakEndingOn(
-            long userId,
-            String apiKey,
-            LocalDate targetDate,
-            LocalDate currentDate,
-            JSONObject currentMonthData) {
+            long userId, String apiKey, LocalDate targetDate, LocalDate currentDate, JSONObject currentMonthData) {
         Integer cached = getCachedStreak(userId, apiKey, targetDate);
-        if (cached != null && (cached > 0 || !YearMonth.from(targetDate).equals(YearMonth.from(currentDate))
-                || getReadSeconds(currentMonthData, targetDate, WE_READ_ZONE_ID) < EFFECTIVE_READ_SECONDS)) {
+        if (cached != null
+                && (cached > 0
+                        || !YearMonth.from(targetDate).equals(YearMonth.from(currentDate))
+                        || getReadSeconds(currentMonthData, targetDate, WE_READ_ZONE_ID) < EFFECTIVE_READ_SECONDS)) {
             return cached;
         }
 
@@ -142,13 +147,11 @@ public class ReadCardProvider implements DashboardCardProvider {
             YearMonth cursorMonth = YearMonth.from(cursor);
             if (!cursorMonth.equals(loadedMonth)) {
                 if (historicalRequests == MAX_HISTORY_MONTHS) {
-                    log.warn("微信读书连续阅读回溯达到上限，userId={}, months={}",
-                            userId, MAX_HISTORY_MONTHS);
+                    log.warn("微信读书连续阅读回溯达到上限，userId={}, months={}", userId, MAX_HISTORY_MONTHS);
                     break;
                 }
-                long baseTime = cursor.withDayOfMonth(1)
-                        .atStartOfDay(WE_READ_ZONE_ID)
-                        .toEpochSecond();
+                long baseTime =
+                        cursor.withDayOfMonth(1).atStartOfDay(WE_READ_ZONE_ID).toEpochSecond();
                 loadedData = weReadClient.getMonthlyReadData(apiKey, baseTime);
                 loadedMonth = cursorMonth;
                 historicalRequests++;
@@ -184,10 +187,7 @@ public class ReadCardProvider implements DashboardCardProvider {
     private void cacheStreak(long userId, String apiKey, LocalDate date, int streak) {
         try {
             redisUtil.set(
-                    streakCacheKey(userId, apiKey, date),
-                    String.valueOf(streak),
-                    STREAK_CACHE_HOURS,
-                    TimeUnit.HOURS);
+                    streakCacheKey(userId, apiKey, date), String.valueOf(streak), STREAK_CACHE_HOURS, TimeUnit.HOURS);
         } catch (Exception e) {
             log.warn("写入微信读书连续阅读缓存失败，userId={}, date={}", userId, date, e);
         }

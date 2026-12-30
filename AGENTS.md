@@ -21,8 +21,9 @@
 
 源码位于 [src/main/java/top/aiolife](src/main/java/top/aiolife)，按业务领域组织。沿用目标模块的分层，代码和测试使用显式 import 与简单类名。
 
+- 应用和 Flyway 工具的 Java 源码按 [Spotless 与 Checkstyle](README.md#java-代码规范) 统一处理。使用 Palantir Java Format，控制语句加大括号，普通和静态导入均禁止通配符。按主仓库测试时机选择检查，`./lint.sh` 只检查，`./lint.sh --fix` 会格式化整个仓库的 Java 源码，避免改动无关工作。
 - `api/` 放 REST Controller，`service/` 和 `service/impl/` 处理业务与事务，`mapper/` 负责持久化。`pojo/` 区分 entity、req、query、dto 和 vo，`convertor/` 维护 MapStruct 转换器，业务 MCP 工具放对应模块的 `mcp/`。
-- `core` 不依赖业务模块的实体、Mapper 或服务。公共 Redis 封装放在 `core/redis`。依赖方向由 `CoreDependencyArchitectureTest` 检查。
+- `core` 不依赖业务模块的实体、Mapper 或服务。公共 Redis 封装放在 `core/redis`。`CoreDependencyArchitectureTest` 同时检查源码 import 与编译后的依赖，覆盖全限定类名引用、Controller 直接依赖 `StpUtil` 和持久层外拼装 Wrapper SQL。
 - 系统菜单权威读取由 `system/service/MenuAccessReader` 负责。二级锁菜单解析和业务映射由 `sso/service/SecondaryLockMenuResolver`、`SecondaryLockPolicy` 负责。这些授权读取直接查当前数据，禁止增加本地或 Redis 缓存。
 - LLM 会话、消息和模型密钥业务已移除，不恢复相关接口、表、实体或 Mapper。
 - 同名类或内部类型遮蔽时保留必要的全限定类名，不改变类型绑定。SpEL、AOP 切点、反射及 MapStruct `expression` 等字符串按框架要求写类名，不能按 Java import 规则批量替换。
@@ -76,9 +77,9 @@ PostgreSQL 实体统一直接或间接继承 [IdentityEntity](src/main/java/top/
 - 生产代码中的 PostgreSQL 业务读写统一使用 MyBatis-Plus / MyBatis Mapper。禁止使用 `JdbcTemplate`、`NamedParameterJdbcTemplate`、`JdbcClient` 或直接 JDBC 连接执行 SQL，联表、加锁及性能优化也不例外。
 - 关系图谱的 Neo4j 数据访问沿用 Neo4j 驱动和 Cypher，参考 [UniversityGraphRepository](src/main/java/top/aiolife/relationship/repository/UniversityGraphRepository.java)。同一模块内的 PostgreSQL 读写仍须走 Mapper。
 - 普通单表操作优先用 `BaseMapper<Entity>` 和类型安全的 Wrapper。联表、`FOR UPDATE`、特殊审计更新等 SQL 放在 Mapper 注解方法或对应 XML，使用 `#{...}` 绑定参数，禁止拼接用户输入。
-- Controller、Service、Guard 不内嵌 SQL。需要读取软删除记录时，在 Mapper 显式写 SQL 并说明原因，不能以 JDBC 绕过逻辑删除。
+- Controller、Service、Guard 不内嵌 SQL。内部批次或取首条的数量限制用 `QueryLimit.rows`，不直接调用 Wrapper 的 `last`、`apply` 或 `setSql`。需要读取软删除记录时，在 Mapper 显式写 SQL 并说明原因，不能以 JDBC 绕过逻辑删除。
 - 新增业务表同步提供准确的 `@TableName` 实体和 `BaseMapper`。所有业务物理表（包括已有表）都必须通过 [PhysicalTableEntitySelectIntegrationTest](src/test/java/top/aiolife/database/PhysicalTableEntitySelectIntegrationTest.java) 的真实 PostgreSQL 实体全字段查询。禁止增加 JDBC 表清单或跳表绕过检查。
-- 访问方式变更须保留用户归属、逻辑删除、审计字段、锁顺序及事务边界。`FOR UPDATE` 等必须回源的查询禁用查询缓存并刷新一级缓存，如 `@Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)`。
+- 访问方式变更须保留用户归属、逻辑删除、审计字段、锁顺序及事务边界。`FOR UPDATE` 等必须回源的查询禁用查询缓存并刷新一级缓存，如 `@Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)`。由 [LockQueryMappingTest](src/test/java/top/aiolife/database/LockQueryMappingTest.java) 验证。
 - JDBC 仅可用于测试夹具、结构检查等非生产业务查询。数据源及事务管理配置不属于业务查询。`PersistenceArchitectureTest` 检查生产源码边界，禁止为业务代码增加豁免。
 
 ### PostgreSQL 读写语义
@@ -131,7 +132,9 @@ mvn -f tools/flyway/pom.xml compile flyway:migrate flyway:validate
 | 按需包含外部服务测试 | `mvn test -Pexternal-tests` |
 | 单类 | `mvn test -Dtest=TimeTrackerCategoryControllerIntegrationTest` |
 | 单方法 | `mvn test -Dtest=TimeTrackerCategoryControllerIntegrationTest#testList_获取分类列表` |
+| [SpotBugs 生产字节码检查](README.md#spotbugs-字节码检查) | `mvn compile spotbugs:check`，已有本次编译结果时使用 `mvn spotbugs:check` |
 
+- SpotBugs 高优先级告警应先修复根因。确认为误报时，仅在对应方法上按告警编号精确标记，说明业务依据并保留相应用例，禁止全局屏蔽。
 - 测试用中文描述场景，如 `testMethod_测试场景描述()`。优先用 Maven Surefire，保留 `maven-dependency-plugin:properties` 解析的 Mockito JVM 启动代理，不依赖动态挂载或放宽 JVM 限制。
 - 需要模拟登录的 Controller 集成测试继承 [BaseIntegrationTest](src/test/java/top/aiolife/record/api/BaseIntegrationTest.java)，复用 Spring Boot 测试、事务、Sa-Token Mock（默认用户 `1L`）和 `assertSuccess`。
 - 验证真实认证链路时保留实际路由、认证拦截器和 Sa-Token，不能用上述登录 Mock 代替鉴权。参考 [WechatAuthHttpIntegrationTest](src/test/java/top/aiolife/sso/wechat/WechatAuthHttpIntegrationTest.java)，仅模拟微信、邮件等外部依赖。

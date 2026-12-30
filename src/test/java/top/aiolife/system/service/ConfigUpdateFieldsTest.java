@@ -1,10 +1,7 @@
 package top.aiolife.system.service;
 
-import top.aiolife.feedback.service.FeedbackRecipients;
-import top.aiolife.config.JsonConfig;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import tools.jackson.databind.ObjectMapper;
 import java.util.UUID;
 import org.apache.ibatis.session.SqlSession;
 import org.h2.jdbcx.JdbcDataSource;
@@ -12,6 +9,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.ObjectMapper;
+import top.aiolife.config.JsonConfig;
+import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.system.mapper.ISystemConfigMapper;
 import top.aiolife.system.pojo.req.SystemConfigUpdateReq;
 import top.aiolife.system.service.impl.SystemConfigServiceImpl;
@@ -25,7 +25,8 @@ class ConfigUpdateFieldsTest {
     private final ObjectMapper json = JsonConfig.apiMapper();
     private SqlSession session;
 
-    @BeforeEach void setup() throws Exception {
+    @BeforeEach
+    void setup() throws Exception {
         var source = new JdbcDataSource();
         source.setURL("jdbc:h2:mem:config_" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE");
         var config = new MybatisConfiguration();
@@ -46,14 +47,19 @@ class ConfigUpdateFieldsTest {
         jdbc.execute("INSERT INTO sys_config(id,config_key,config_value) VALUES(1,'test','before')");
     }
 
-    @AfterEach void close() {
+    @AfterEach
+    void close() {
         session.close();
     }
 
-    @Test void 普通配置省略拒绝且显式空值清空() throws Exception {
-        var service = new SystemConfigServiceImpl(session.getMapper(ISystemConfigMapper.class),
-                mock(WechatSystemConfigService.class), mock(IntegrationSystemConfigService.class),
-                mock(FootprintMapConfigService.class), mock(FootprintTencentConfigService.class),
+    @Test
+    void 普通配置省略拒绝且显式空值清空() throws Exception {
+        var service = new SystemConfigServiceImpl(
+                session.getMapper(ISystemConfigMapper.class),
+                mock(WechatSystemConfigService.class),
+                mock(IntegrationSystemConfigService.class),
+                mock(FootprintMapConfigService.class),
+                mock(FootprintTencentConfigService.class),
                 mock(FeedbackRecipients.class));
         var missing = json.readValue("{}", SystemConfigUpdateReq.class);
         assertThrows(IllegalArgumentException.class, () -> service.update("test", missing, 7L));

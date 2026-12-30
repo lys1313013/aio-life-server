@@ -1,8 +1,6 @@
 package top.aiolife.record.service.impl;
 
-import static top.aiolife.support.MockMatchers.anyWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,9 +29,28 @@ import top.aiolife.record.pojo.req.TimeTrackerCategorySortReq;
 import top.aiolife.record.pojo.vo.TimeTrackerCategoryOrderVO;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyList;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.argThat;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.nullable;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+import static top.aiolife.support.MockMatchers.anyWrapper;
 
 class TimeTrackerCategoryCacheInvalidationTest {
     private static final long USER_ID = 13L;
@@ -51,8 +68,10 @@ class TimeTrackerCategoryCacheInvalidationTest {
     @BeforeEach
     void setup() {
         cache = mock(TimeTrackerCategoryCache.class);
-        when(cache.list(nullable(Long.class), any())).thenAnswer(invocation ->
-                invocation.<Supplier<List<TimeTrackerCategoryEntity>>>getArgument(1).get());
+        when(cache.list(nullable(Long.class), any()))
+                .thenAnswer(invocation -> invocation
+                        .<Supplier<List<TimeTrackerCategoryEntity>>>getArgument(1)
+                        .get());
         service = spy(new TimeTrackerCategoryServiceImpl(cache));
         mapper = mock(ITimeTrackerCategoryMapper.class);
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
@@ -71,11 +90,14 @@ class TimeTrackerCategoryCacheInvalidationTest {
         hiddenOverride.setIsEnabled(0);
         var personalCategory = category(7L, USER_ID);
         doReturn(List.of(publicCategory), List.of(hiddenOverride, personalCategory))
-                .when(service).list(anyWrapper());
+                .when(service)
+                .list(anyWrapper());
 
         var result = service.listUserVisibleCategories(USER_ID);
 
-        assertEquals(List.of(7L), result.stream().map(TimeTrackerCategoryEntity::getId).toList());
+        assertEquals(
+                List.of(7L),
+                result.stream().map(TimeTrackerCategoryEntity::getId).toList());
         verify(cache).list(isNull(), any());
         verify(cache).list(eq(USER_ID), any());
         verify(cache, never()).evictAfterCommit(anyLong());
@@ -85,9 +107,13 @@ class TimeTrackerCategoryCacheInvalidationTest {
     void testTransaction_普通列表可缓存且写事务内计算保持事务边界() {
         var transactionStates = new ArrayList<Boolean>();
         doAnswer(invocation -> {
-            transactionStates.add(TransactionSynchronizationManager.isActualTransactionActive());
-            return invocation.<Supplier<List<TimeTrackerCategoryEntity>>>getArgument(1).get();
-        }).when(cache).list(nullable(Long.class), any());
+                    transactionStates.add(TransactionSynchronizationManager.isActualTransactionActive());
+                    return invocation
+                            .<Supplier<List<TimeTrackerCategoryEntity>>>getArgument(1)
+                            .get();
+                })
+                .when(cache)
+                .list(nullable(Long.class), any());
         doReturn(List.of()).when(service).list(anyWrapper());
         doReturn(true).when(service).save(any(TimeTrackerCategoryEntity.class));
         var interceptor = new TransactionInterceptor();
@@ -144,7 +170,9 @@ class TimeTrackerCategoryCacheInvalidationTest {
     @ValueSource(booleans = {false, true})
     void testOverride_创建或更新公共覆盖仅清本人缓存(boolean alreadyOverridden) {
         doReturn(category(5L, null)).when(service).getById(5L);
-        doReturn(alreadyOverridden ? category(99L, USER_ID) : null).when(service).getOne(anyWrapper());
+        doReturn(alreadyOverridden ? category(99L, USER_ID) : null)
+                .when(service)
+                .getOne(anyWrapper());
         doReturn(true).when(service).save(any(TimeTrackerCategoryEntity.class));
         doReturn(true).when(service).update(anyWrapper());
         var updates = new TimeTrackerCategoryEntity();
@@ -159,7 +187,9 @@ class TimeTrackerCategoryCacheInvalidationTest {
     @ValueSource(booleans = {false, true})
     void testHide_新增或更新隐藏记录仅清本人缓存(boolean alreadyOverridden) {
         doReturn(category(5L, null)).when(service).getById(5L);
-        doReturn(alreadyOverridden ? category(99L, USER_ID) : null).when(service).getOne(anyWrapper());
+        doReturn(alreadyOverridden ? category(99L, USER_ID) : null)
+                .when(service)
+                .getOne(anyWrapper());
         doReturn(true).when(service).save(any(TimeTrackerCategoryEntity.class));
         doReturn(true).when(service).updateById(any(TimeTrackerCategoryEntity.class));
 
@@ -182,12 +212,20 @@ class TimeTrackerCategoryCacheInvalidationTest {
         shared.setTemplateId(5L);
         shared.setSortOrder(10);
 
-        assertEquals(0, new TimeTrackerCategoryController(service)
-                .reSort(String.valueOf(USER_ID), List.of(personal, shared)).getCode());
+        assertEquals(
+                0,
+                new TimeTrackerCategoryController(service)
+                        .reSort(String.valueOf(USER_ID), List.of(personal, shared))
+                        .getCode());
 
         verify(mapper).updateOrders(eq(USER_ID), eq(List.of(new TimeTrackerCategoryOrderVO(7L, 20))), any());
-        verify(mapper).insertOrderOverrides(eq(USER_ID), argThat(rows -> rows.size() == 1
-                && rows.getFirst().getTemplateId() == 5L && rows.getFirst().getSortOrder() == 10), any());
+        verify(mapper)
+                .insertOrderOverrides(
+                        eq(USER_ID),
+                        argThat(rows -> rows.size() == 1
+                                && rows.getFirst().getTemplateId() == 5L
+                                && rows.getFirst().getSortOrder() == 10),
+                        any());
         verify(service, never()).lockHierarchy();
         assertOnlyInvalidated(USER_ID);
     }
@@ -230,11 +268,11 @@ class TimeTrackerCategoryCacheInvalidationTest {
     @Test
     void testRejected_越权或分类校验失败不清缓存() {
         doReturn(category(7L, 99L)).when(service).getById(7L);
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> service.updateCategory(7L, new TimeTrackerCategoryEntity(), USER_ID));
         assertThrows(RuntimeException.class, () -> service.deleteCategory(7L, USER_ID));
-        assertThrows(RuntimeException.class,
-                () -> service.adminUpdateCategory(7L, new TimeTrackerCategoryEntity()));
+        assertThrows(RuntimeException.class, () -> service.adminUpdateCategory(7L, new TimeTrackerCategoryEntity()));
         assertThrows(RuntimeException.class, () -> service.adminDeleteCategory(7L));
         doReturn(category(7L, USER_ID)).when(service).getById(7L);
         doReturn(1L).when(service).count(anyWrapper());
@@ -287,12 +325,17 @@ class TimeTrackerCategoryCacheInvalidationTest {
 
     private static class TestTransactionManager extends AbstractPlatformTransactionManager {
         @Override
-        protected Object doGetTransaction() { return new Object(); }
+        protected Object doGetTransaction() {
+            return new Object();
+        }
+
         @Override
-        protected void doBegin(Object transaction, TransactionDefinition definition) { }
+        protected void doBegin(Object transaction, TransactionDefinition definition) {}
+
         @Override
-        protected void doCommit(DefaultTransactionStatus status) { }
+        protected void doCommit(DefaultTransactionStatus status) {}
+
         @Override
-        protected void doRollback(DefaultTransactionStatus status) { }
+        protected void doRollback(DefaultTransactionStatus status) {}
     }
 }

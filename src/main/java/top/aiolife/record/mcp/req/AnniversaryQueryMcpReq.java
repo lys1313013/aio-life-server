@@ -1,7 +1,7 @@
 package top.aiolife.record.mcp.req;
 
-import top.aiolife.mcp.annotation.McpDescription;
 import lombok.Data;
+import top.aiolife.mcp.annotation.McpDescription;
 
 /**
  * 纪念日查询请求（AI接口专用）

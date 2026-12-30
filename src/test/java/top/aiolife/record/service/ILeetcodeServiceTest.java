@@ -1,18 +1,10 @@
 package top.aiolife.record.service;
 
-import top.aiolife.sso.pojo.entity.UserEntity;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-
-
-/**
- * 类功能描述
- *
- * @author Lys
- * @date 2026-01-11 12:25
- */
 import org.springframework.boot.test.context.SpringBootTest;
+import top.aiolife.sso.pojo.entity.UserEntity;
 
 /**
  * 类功能描述

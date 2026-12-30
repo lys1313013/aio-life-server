@@ -1,13 +1,18 @@
 package top.aiolife.feedback.api;
 
+import cn.dev33.satoken.annotation.SaCheckRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
-import java.util.List;
-import cn.dev33.satoken.annotation.SaCheckRole;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
@@ -53,24 +58,25 @@ public class FeedbackAdminController {
 
     @Operation(summary = "管理员回复反馈")
     @PostMapping("/{id}/reply")
-    public ApiResponse<FeedbackCommentVO> reply(@CurrentUserId String adminId, @PathVariable("id") String id,
-                                                @Valid @RequestBody FeedbackCommentCreateReq req) {
-        return ApiResponse.success(feedbackService.adminReply(
-                IdCodec.decode(adminId), IdCodec.decode(id), req));
+    public ApiResponse<FeedbackCommentVO> reply(
+            @CurrentUserId String adminId,
+            @PathVariable("id") String id,
+            @Valid @RequestBody FeedbackCommentCreateReq req) {
+        return ApiResponse.success(feedbackService.adminReply(IdCodec.decode(adminId), IdCodec.decode(id), req));
     }
 
     @Operation(summary = "管理员更新反馈状态")
     @PutMapping("/{id}/status")
-    public ApiResponse<FeedbackVO> updateStatus(@CurrentUserId String adminId, @PathVariable("id") String id,
-                                                @Valid @RequestBody FeedbackStatusUpdateReq req) {
-        return ApiResponse.success(feedbackService.adminUpdateStatus(
-                IdCodec.decode(adminId), IdCodec.decode(id), req));
+    public ApiResponse<FeedbackVO> updateStatus(
+            @CurrentUserId String adminId,
+            @PathVariable("id") String id,
+            @Valid @RequestBody FeedbackStatusUpdateReq req) {
+        return ApiResponse.success(feedbackService.adminUpdateStatus(IdCodec.decode(adminId), IdCodec.decode(id), req));
     }
 
     @Operation(summary = "管理员批量处理反馈")
     @PostMapping("/batch")
-    public ApiResponse<Void> batch(@CurrentUserId String adminId,
-                                   @Valid @RequestBody FeedbackBatchReq req) {
+    public ApiResponse<Void> batch(@CurrentUserId String adminId, @Valid @RequestBody FeedbackBatchReq req) {
         feedbackService.adminBatch(IdCodec.decode(adminId), req);
         return ApiResponse.success();
     }

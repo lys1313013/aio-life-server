@@ -42,8 +42,7 @@ public class DashboardController {
      */
     @Operation(summary = "查询指定首页卡片数据")
     @GetMapping("/card/{type}")
-    public ApiResponse<DashboardCardVO> getCardDetail(@CurrentUserId String userId,
-                                                      @PathVariable String type) {
+    public ApiResponse<DashboardCardVO> getCardDetail(@CurrentUserId String userId, @PathVariable String type) {
         return ApiResponse.success(dashboardService.getCard(IdCodec.decode(userId), type));
     }
 }

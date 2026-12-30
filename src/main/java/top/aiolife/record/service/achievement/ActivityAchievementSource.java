@@ -45,15 +45,17 @@ public class ActivityAchievementSource implements AchievementSource {
 
     private NavigableMap<LocalDate, Set<Long>> trainingDays(long userId, LocalDate today) {
         NavigableMap<LocalDate, Set<Long>> days = new TreeMap<>();
-        exercise.selectList(new LambdaQueryWrapper<ExerciseRecordEntity>()
-                .select(ExerciseRecordEntity::getExerciseDate, ExerciseRecordEntity::getExerciseTypeId)
-                .eq(ExerciseRecordEntity::getUserId, userId)
-                .le(ExerciseRecordEntity::getExerciseDate, today)
-                .gt(ExerciseRecordEntity::getExerciseCount, 0)
-                .groupBy(ExerciseRecordEntity::getExerciseDate, ExerciseRecordEntity::getExerciseTypeId),
+        exercise.selectList(
+                new LambdaQueryWrapper<ExerciseRecordEntity>()
+                        .select(ExerciseRecordEntity::getExerciseDate, ExerciseRecordEntity::getExerciseTypeId)
+                        .eq(ExerciseRecordEntity::getUserId, userId)
+                        .le(ExerciseRecordEntity::getExerciseDate, today)
+                        .gt(ExerciseRecordEntity::getExerciseCount, 0)
+                        .groupBy(ExerciseRecordEntity::getExerciseDate, ExerciseRecordEntity::getExerciseTypeId),
                 ctx -> {
                     ExerciseRecordEntity row = ctx.getResultObject();
-                    days.computeIfAbsent(row.getExerciseDate(), ignored -> new HashSet<>()).add(row.getExerciseTypeId());
+                    days.computeIfAbsent(row.getExerciseDate(), ignored -> new HashSet<>())
+                            .add(row.getExerciseTypeId());
                 });
         return days;
     }
@@ -74,7 +76,9 @@ public class ActivityAchievementSource implements AchievementSource {
                 qualifyingTypes = 0;
             }
             for (Long type : entry.getValue()) {
-                if (type != null && practiceDays.merge(type, 1, Integer::sum) == 3) qualifyingTypes++;
+                if (type != null && practiceDays.merge(type, 1, Integer::sum) == 3) {
+                    qualifyingTypes++;
+                }
             }
             tally.observe(day, qualifyingTypes, "27");
             // 两个运动日之间至少有 30 个完整空白日。恢复日是固定七天窗口的第 1 天。
@@ -95,12 +99,16 @@ public class ActivityAchievementSource implements AchievementSource {
             roots.put(category.getId(), category.getParentId() == null ? category.getId() : category.getParentId());
         }
         var summary = new TimeDays(roots, now);
-        time.selectList(new LambdaQueryWrapper<TimeRecordEntity>()
-                .select(TimeRecordEntity::getDate, TimeRecordEntity::getStartMinute, TimeRecordEntity::getEndMinute,
-                        TimeRecordEntity::getCategoryId)
-                .eq(TimeRecordEntity::getUserId, userId)
-                .le(TimeRecordEntity::getDate, today)
-                .orderByAsc(TimeRecordEntity::getDate, TimeRecordEntity::getId),
+        time.selectList(
+                new LambdaQueryWrapper<TimeRecordEntity>()
+                        .select(
+                                TimeRecordEntity::getDate,
+                                TimeRecordEntity::getStartMinute,
+                                TimeRecordEntity::getEndMinute,
+                                TimeRecordEntity::getCategoryId)
+                        .eq(TimeRecordEntity::getUserId, userId)
+                        .le(TimeRecordEntity::getDate, today)
+                        .orderByAsc(TimeRecordEntity::getDate, TimeRecordEntity::getId),
                 ctx -> summary.accept(tally, ctx.getResultObject()));
         summary.finish(tally);
     }
@@ -121,20 +129,28 @@ public class ActivityAchievementSource implements AchievementSource {
 
         void accept(AchievementTally tally, TimeRecordEntity row) {
             LocalDate date = row.getDate();
-            if (date.isAfter(now.toLocalDate())) return;
+            if (date.isAfter(now.toLocalDate())) {
+                return;
+            }
             int until = date.equals(now.toLocalDate()) ? now.getHour() * 60 + now.getMinute() : 1440;
             int start = row.getStartMinute();
             int endExclusive = Math.min(row.getEndMinute() + 1, until);
-            if (start < 0 || endExclusive <= start) return;
+            if (start < 0 || endExclusive <= start) {
+                return;
+            }
             if (!date.equals(day)) {
-                if (day != null) summarize(tally);
+                if (day != null) {
+                    summarize(tally);
+                }
                 day = date;
                 covered.clear();
                 byRoot.clear();
             }
             covered.set(start, endExclusive);
             Long root = roots.get(row.getCategoryId());
-            if (root != null) byRoot.computeIfAbsent(root, ignored -> new BitSet(1440)).set(start, endExclusive);
+            if (root != null) {
+                byRoot.computeIfAbsent(root, ignored -> new BitSet(1440)).set(start, endExclusive);
+            }
         }
 
         private void summarize(AchievementTally tally) {
@@ -142,14 +158,20 @@ public class ActivityAchievementSource implements AchievementSource {
             tally.observe(day, covered.cardinality(), "34");
             int count = 0;
             for (BitSet minutes : byRoot.values()) {
-                if (minutes.cardinality() >= 15) count++;
+                if (minutes.cardinality() >= 15) {
+                    count++;
+                }
             }
             tally.observe(day, count, "35");
-            if (day.getMonthValue() == 2 && day.getDayOfMonth() == 29) tally.observe(day, 1, "64");
+            if (day.getMonthValue() == 2 && day.getDayOfMonth() == 29) {
+                tally.observe(day, 1, "64");
+            }
         }
 
         void finish(AchievementTally tally) {
-            if (day != null) summarize(tally);
+            if (day != null) {
+                summarize(tally);
+            }
             tally.cumulative(days, "29", "31", "32", "33");
             tally.streak(days, "30");
             tally.observe(null, 0, "34", "35", "64");
@@ -169,7 +191,8 @@ public class ActivityAchievementSource implements AchievementSource {
         var history = media.read(userId, today);
         Map<LocalDate, Day> days = new TreeMap<>();
         training.forEach(d -> days.computeIfAbsent(d, ignored -> new Day()).exercise = true);
-        history.readingMinutes().forEach((d, minutes) -> days.computeIfAbsent(d, ignored -> new Day()).minutes = minutes);
+        history.readingMinutes()
+                .forEach((d, minutes) -> days.computeIfAbsent(d, ignored -> new Day()).minutes = minutes);
         history.finishedBooks().forEach(d -> days.computeIfAbsent(d, ignored -> new Day()).books++);
         history.finishedMovies().forEach(d -> days.computeIfAbsent(d, ignored -> new Day()).movies++);
         life.memoDays(userId, today).forEach(r -> days.computeIfAbsent(r.day(), ignored -> new Day()).memo = true);
@@ -204,16 +227,28 @@ public class ActivityAchievementSource implements AchievementSource {
                 exerciseDays = readingDays = 0;
                 film = memo = task = false;
             }
-            if (day.exercise) exerciseDays++;
-            if (day.minutes >= 15) readingDays++;
+            if (day.exercise) {
+                exerciseDays++;
+            }
+            if (day.minutes >= 15) {
+                readingDays++;
+            }
             film |= day.movies > 0;
             memo |= day.memo;
             task |= day.task;
-            tally.observe(date, (exerciseDays > 0 ? 1 : 0) + (readingDays > 0 ? 1 : 0)
-                    + (film ? 1 : 0) + (memo ? 1 : 0) + (task ? 1 : 0), "62");
+            tally.observe(
+                    date,
+                    (exerciseDays > 0 ? 1 : 0)
+                            + (readingDays > 0 ? 1 : 0)
+                            + (film ? 1 : 0)
+                            + (memo ? 1 : 0)
+                            + (task ? 1 : 0),
+                    "62");
             if (exerciseDays >= 3) {
                 activeWeeks.reached(tally, week, date, "26");
-                if (readingDays >= 3) balancedWeeks.reached(tally, week, date, "61");
+                if (readingDays >= 3) {
+                    balancedWeeks.reached(tally, week, date, "61");
+                }
             }
         }
     }
@@ -224,7 +259,9 @@ public class ActivityAchievementSource implements AchievementSource {
         private int weeks;
 
         void reached(AchievementTally tally, LocalDate monday, LocalDate date, String code) {
-            if (monday.equals(previous)) return;
+            if (monday.equals(previous)) {
+                return;
+            }
             weeks = monday.minusWeeks(1).equals(previous) ? weeks + 1 : 1;
             tally.observe(date, weeks, code);
             previous = monday;

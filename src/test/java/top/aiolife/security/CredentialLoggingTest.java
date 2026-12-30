@@ -42,8 +42,8 @@ import top.aiolife.record.service.impl.MailServiceImpl;
 import top.aiolife.record.service.impl.MbtiResultServiceImpl;
 import top.aiolife.sso.mapper.MailLogMapper;
 import top.aiolife.sso.pojo.entity.MailLogEntity;
-import top.aiolife.system.service.IntegrationSystemConfigService.MbtiSnapshot;
 import top.aiolife.system.service.IntegrationSystemConfigService;
+import top.aiolife.system.service.IntegrationSystemConfigService.MbtiSnapshot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -67,8 +67,15 @@ class CredentialLoggingTest {
     private static final String BODY = "验证码：" + CODE + ", password=" + PASSWORD;
 
     @ParameterizedTest
-    @ValueSource(strings = {"/auth/register", "/user/changePassword", "/auth/resetPassword",
-            "/user/secondary-password", "/auth/wechat/login", "/future/credentials/{id}"})
+    @ValueSource(
+            strings = {
+                "/auth/register",
+                "/user/changePassword",
+                "/auth/resetPassword",
+                "/user/secondary-password",
+                "/auth/wechat/login",
+                "/future/credentials/{id}"
+            })
     void 请求日志只保留路由和耗时且正常返回不受影响(String route) throws Throwable {
         var point = mock(ProceedingJoinPoint.class);
         var response = Map.of("nested", Map.of("password", PASSWORD, "code", CODE));
@@ -153,8 +160,10 @@ class CredentialLoggingTest {
         doThrow(new MailSendException(BODY)).when(sender).send(any(SimpleMailMessage.class));
         doThrow(new DataIntegrityViolationException(BODY)).when(mapper).insert(any(MailLogEntity.class));
         try (var capture = new Capture(MailServiceImpl.class)) {
-            assertThrows(MailSendException.class, () -> mailService(sender, mapper)
-                    .sendSimpleEmail("user@example.test", "验证码", BODY, "register", "127.0.0.1"));
+            assertThrows(
+                    MailSendException.class,
+                    () -> mailService(sender, mapper)
+                            .sendSimpleEmail("user@example.test", "验证码", BODY, "register", "127.0.0.1"));
             var audit = captureAudit(mapper);
             assertEquals(0, audit.getStatus());
             assertEquals(MailSendException.class.getName(), audit.getErrorMsg());
@@ -171,7 +180,9 @@ class CredentialLoggingTest {
         var mapper = mock(MailLogMapper.class);
         var message = new MimeMessage(Session.getInstance(new Properties()));
         when(sender.createMimeMessage()).thenReturn(message);
-        if (fail) doThrow(new MailSendException(BODY)).when(sender).send(any(MimeMessage.class));
+        if (fail) {
+            doThrow(new MailSendException(BODY)).when(sender).send(any(MimeMessage.class));
+        }
         try (var capture = new Capture(MailServiceImpl.class)) {
             var service = mailService(sender, mapper);
             if (fail) {
@@ -188,7 +199,9 @@ class CredentialLoggingTest {
             var audit = captureAudit(mapper);
             assertEquals(fail ? 0 : 1, audit.getStatus());
             assertFalse(JsonConfig.apiMapper().valueToTree(audit).has("content"));
-            if (fail) assertEquals(MailSendException.class.getName(), audit.getErrorMsg());
+            if (fail) {
+                assertEquals(MailSendException.class.getName(), audit.getErrorMsg());
+            }
             assertSafe(capture.text());
         }
     }
@@ -198,7 +211,8 @@ class CredentialLoggingTest {
         var config = mock(IntegrationSystemConfigService.class);
         when(config.mbti()).thenReturn(new MbtiSnapshot(PASSWORD, "https://api.example.com"));
         var redis = mock(RedisUtil.class);
-        when(redis.setIfAbsent("mbti:test:owner:" + CODE, "1", 7, TimeUnit.DAYS)).thenReturn(true);
+        when(redis.setIfAbsent("mbti:test:owner:" + CODE, "1", 7, TimeUnit.DAYS))
+                .thenReturn(true);
         when(redis.get("mbti:test:owner:" + CODE)).thenReturn("1");
         var http = ThirdPartyRestClientConfig.builder();
         var server = MockRestServiceServer.bindTo(http).build();
@@ -252,7 +266,12 @@ class CredentialLoggingTest {
         private final StringBuilder output = new StringBuilder();
 
         Capture(Class<?> type) {
-            super("credential-test", null, PatternLayout.newBuilder().setPattern("%m%n%ex").build(), false, null);
+            super(
+                    "credential-test",
+                    null,
+                    PatternLayout.newBuilder().setPattern("%m%n%ex").build(),
+                    false,
+                    null);
             logger = (Logger) LogManager.getLogger(type);
             previousLevel = logger.getLevel();
             start();
@@ -260,13 +279,17 @@ class CredentialLoggingTest {
             logger.setLevel(Level.ALL);
         }
 
-        @Override public void append(LogEvent event) {
+        @Override
+        public void append(LogEvent event) {
             output.append(getLayout().toSerializable(event));
         }
 
-        String text() { return output.toString(); }
+        String text() {
+            return output.toString();
+        }
 
-        @Override public void close() {
+        @Override
+        public void close() {
             logger.removeAppender(this);
             logger.setLevel(previousLevel);
             stop();

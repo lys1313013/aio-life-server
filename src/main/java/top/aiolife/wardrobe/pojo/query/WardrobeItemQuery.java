@@ -13,11 +13,14 @@ import top.aiolife.wardrobe.enums.WardrobeSort;
 
 @Data
 public class WardrobeItemQuery implements PaginationRequest {
-    @NotNull @Min(1)
+    @NotNull
+    @Min(1)
     @Schema(defaultValue = "1")
     private Integer page = 1;
 
-    @NotNull @Min(1) @Max(MAX_PAGE_SIZE)
+    @NotNull
+    @Min(1)
+    @Max(MAX_PAGE_SIZE)
     @Schema(defaultValue = "30")
     private Integer pageSize = 30;
 

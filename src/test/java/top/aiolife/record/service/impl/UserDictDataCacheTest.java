@@ -1,12 +1,9 @@
 package top.aiolife.record.service.impl;
 
-import static top.aiolife.support.MockMatchers.anyWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
@@ -31,13 +28,28 @@ import top.aiolife.config.RedisConfig;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.record.mapper.UserDictDataMapper;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
-import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
 import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
+import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
 import top.aiolife.record.service.UserDictDataCache;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyCollection;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static top.aiolife.support.MockMatchers.anyWrapper;
 
 class UserDictDataCacheTest {
     // 改属其他字典的缓存失效用例要求源字典只有一级。
@@ -53,21 +65,36 @@ class UserDictDataCacheTest {
     @EnableCaching(proxyTargetClass = true)
     static class Config implements CachingConfigurer {
         @Bean
-        public CacheManager cacheManager() { return spy(new ConcurrentMapCacheManager(UserDictDataCache.CACHE_NAME)); }
+        public CacheManager cacheManager() {
+            return spy(new ConcurrentMapCacheManager(UserDictDataCache.CACHE_NAME));
+        }
+
         @Bean
         @Primary
-        CacheManager caffeineCacheManager() { return new ConcurrentMapCacheManager(); }
+        CacheManager caffeineCacheManager() {
+            return new ConcurrentMapCacheManager();
+        }
+
         @Override
-        public CacheErrorHandler errorHandler() { return new RedisConfig().errorHandler(); }
+        public CacheErrorHandler errorHandler() {
+            return new RedisConfig().errorHandler();
+        }
+
         @Bean
-        UserDictDataMapper mapper() { return mock(UserDictDataMapper.class); }
+        UserDictDataMapper mapper() {
+            return mock(UserDictDataMapper.class);
+        }
+
         @Bean
-        UserDictDataCache dictionaries() { return new UserDictDataCache(mapper(), cacheManager()); }
+        UserDictDataCache dictionaries() {
+            return new UserDictDataCache(mapper(), cacheManager());
+        }
     }
 
     @BeforeEach
     void setup() {
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "dict"), UserDictDataEntity.class);
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), "dict"), UserDictDataEntity.class);
         context = new AnnotationConfigApplicationContext(Config.class);
         mapper = context.getBean(UserDictDataMapper.class);
         dictionaries = context.getBean(UserDictDataCache.class);
@@ -99,7 +126,8 @@ class UserDictDataCacheTest {
         assertCached(null, TYPE, true);
         assertCached(1L, TYPE, true);
         assertNull(context.getBean("caffeineCacheManager", CacheManager.class)
-                .getCache(UserDictDataCache.CACHE_NAME).get("1:" + TYPE));
+                .getCache(UserDictDataCache.CACHE_NAME)
+                .get("1:" + TYPE));
     }
 
     @Test
@@ -110,7 +138,8 @@ class UserDictDataCacheTest {
         override.setIsEnabled(0);
         when(mapper.selectList(anyWrapper())).thenReturn(List.of(base)).thenReturn(List.of(override));
         assertTrue(service.listUserVisibleDictData(1L, TYPE).isEmpty());
-        assertEquals(0, service.listUserVisibleDictData(1L, TYPE, true).getFirst().getIsEnabled());
+        assertEquals(
+                0, service.listUserVisibleDictData(1L, TYPE, true).getFirst().getIsEnabled());
         assertTrue(service.listUserVisibleDictData(1L, TYPE).isEmpty());
         verify(mapper, times(2)).selectList(anyWrapper());
     }
@@ -146,7 +175,8 @@ class UserDictDataCacheTest {
         doReturn(true).when(service).update(any(UserDictDataEntity.class), anyWrapper());
         TransactionSynchronizationManager.initSynchronization();
         var patch = new UserDictDataUpdateReq();
-        patch.setId(7L); patch.setDictType("income_type");
+        patch.setId(7L);
+        patch.setDictType("income_type");
         service.updateDictData(patch, 1L);
         assertCached(1L, TYPE, true);
         assertCached(1L, "income_type", true);
@@ -162,8 +192,8 @@ class UserDictDataCacheTest {
         doReturn(true).when(service).save(any(UserDictDataEntity.class));
         TransactionSynchronizationManager.initSynchronization();
         service.createDictData(row(null, 1L, TYPE), 1L);
-        TransactionSynchronizationManager.getSynchronizations().forEach(
-                s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
         assertCached(1L, TYPE, true);
     }
 
@@ -248,10 +278,11 @@ class UserDictDataCacheTest {
         var first = row(7L, null, TYPE);
         var second = row(8L, null, TYPE);
         second.setSortOrder(10);
-        doReturn(new ArrayList<>(List.of(first, second))).when(service).list(anyWrapper());
+        when(mapper.lockPublicOrder(TYPE)).thenReturn(List.of(first, second));
         doReturn(true).when(service).updateBatchById(anyCollection());
         TransactionSynchronizationManager.initSynchronization();
         var sorted = service.reSortBaseDictData(TYPE, 8L, 7L, "before");
+        verify(mapper).lockPublicOrder(TYPE);
         assertEquals(8L, sorted.getFirst().getId());
         assertCached(null, TYPE, true);
         TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
@@ -285,7 +316,8 @@ class UserDictDataCacheTest {
         item.setCreateTime(LocalDateTime.of(2026, 10, 4, 12, 30));
         for (var rows : List.of(List.of(item), List.<UserDictDataEntity>of())) {
             var encoded = config.getValueSerializationPair().getWriter().write(rows);
-            var decoded = assertInstanceOf(List.class, config.getValueSerializationPair().getReader().read(encoded));
+            var decoded = assertInstanceOf(
+                    List.class, config.getValueSerializationPair().getReader().read(encoded));
             assertEquals(json.valueToTree(rows), json.valueToTree(decoded));
             if (!decoded.isEmpty()) {
                 var restored = assertInstanceOf(UserDictDataEntity.class, decoded.getFirst());
@@ -296,18 +328,30 @@ class UserDictDataCacheTest {
         }
     }
 
-    private Cache cache() { return caches.getCache(UserDictDataCache.CACHE_NAME); }
+    private Cache cache() {
+        return caches.getCache(UserDictDataCache.CACHE_NAME);
+    }
+
     private void warm() {
-        for (Long userId : java.util.Arrays.asList(null, 1L, 2L)) dictionaries.list(userId, TYPE);
+        for (Long userId : java.util.Arrays.asList(null, 1L, 2L)) {
+            dictionaries.list(userId, TYPE);
+        }
         dictionaries.list(1L, "income_type");
     }
+
     private void assertCached(Long userId, String type, boolean expected) {
         assertEquals(expected, cache().get(UserDictDataCache.key(userId, type)) != null);
     }
+
     private UserDictDataEntity row(Long id, Long owner, String type) {
         var row = new UserDictDataEntity();
-        row.setId(id); row.setUserId(owner); row.setDictType(type);
-        row.setDictLabel("运动"); row.setDictValue("exercise"); row.setIsEnabled(1); row.setSortOrder(0);
+        row.setId(id);
+        row.setUserId(owner);
+        row.setDictType(type);
+        row.setDictLabel("运动");
+        row.setDictValue("exercise");
+        row.setIsEnabled(1);
+        row.setSortOrder(0);
         return row;
     }
 }

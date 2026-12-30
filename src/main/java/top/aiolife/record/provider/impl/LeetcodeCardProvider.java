@@ -1,5 +1,9 @@
 package top.aiolife.record.provider.impl;
 
+import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.util.Pair;
+import org.springframework.stereotype.Component;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.vo.DashboardCardVO;
 import top.aiolife.record.provider.DashboardCardProvider;
@@ -7,10 +11,6 @@ import top.aiolife.record.service.ILeetcodeService;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
-import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.util.Pair;
-import org.springframework.stereotype.Component;
 
 /**
  * LeetCode 卡片提供者
@@ -51,7 +51,10 @@ public class LeetcodeCardProvider implements DashboardCardProvider {
     public boolean isVisible(long userId) {
         UserEntity user = userMapper.selectById(userId);
         UserThirdPartyAccountEntity bind = userThirdPartyAccountService.getBindByUserIdAndPlatform(userId, "leetcode");
-        return user != null && bind != null && bind.getPlatformUsername() != null && !bind.getPlatformUsername().isBlank();
+        return user != null
+                && bind != null
+                && bind.getPlatformUsername() != null
+                && !bind.getPlatformUsername().isBlank();
     }
 
     @Override

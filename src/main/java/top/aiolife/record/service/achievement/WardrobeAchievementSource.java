@@ -32,13 +32,20 @@ public class WardrobeAchievementSource implements AchievementSource {
         tally.observe(null, 0, "151", "152", "153");
         for (var item : mapper.garments(userId, today)) {
             tally.observe(item.getDay(), ++total, "151", "152", "153");
-            if (item.getCategoryId() != null) categories.add(item.getCategoryId());
-            if (item.getColor() != null && !item.getColor().isBlank()) colors.add(item.getColor().strip());
-            if (item.getSeason() != null) seasons.addAll(item.getSeason());
+            if (item.getCategoryId() != null) {
+                categories.add(item.getCategoryId());
+            }
+            if (item.getColor() != null && !item.getColor().isBlank()) {
+                colors.add(item.getColor().strip());
+            }
+            if (item.getSeason() != null) {
+                seasons.addAll(item.getSeason());
+            }
             photos += item.getPhotographed();
             if (item.getRating() == ItemRating.MAX) {
                 favorites++;
-                if ("1".equals(item.getStatus()) && item.getPurchaseDate() != null
+                if ("1".equals(item.getStatus())
+                        && item.getPurchaseDate() != null
                         && !item.getPurchaseDate().plusYears(3).isAfter(today)) {
                     cherished = true;
                 }

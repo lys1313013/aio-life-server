@@ -1,9 +1,8 @@
 package top.aiolife.record.mcp.vo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.Data;
-
 import java.time.LocalDate;
+import lombok.Data;
 
 /**
  * MCP 纪念日视图对象（type 返回中文标签，daysRemaining 由后端计算）

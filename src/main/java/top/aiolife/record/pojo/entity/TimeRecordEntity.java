@@ -37,6 +37,7 @@ public class TimeRecordEntity extends AuditEntity {
      * 结束分钟（当天 0:00 起的分钟数，0–1439，包含该分钟）
      */
     private Integer endMinute;
+
     private String title;
     private String description;
     /**

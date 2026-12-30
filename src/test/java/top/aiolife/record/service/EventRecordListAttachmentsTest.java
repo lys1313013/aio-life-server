@@ -20,9 +20,16 @@ import top.aiolife.record.pojo.vo.AttachmentVO;
 import top.aiolife.record.service.impl.AttachmentServiceImpl;
 import top.aiolife.support.AttachmentTestFixtures;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 class EventRecordListAttachmentsTest {
     private JdbcTemplate jdbc;
@@ -53,11 +60,13 @@ class EventRecordListAttachmentsTest {
     private List<Long> stubPage(int size) {
         var ids = LongStream.rangeClosed(1, size).boxed().toList();
         var page = new Page<EventRecordEntity>(1, 200, size);
-        page.setRecords(ids.stream().map(id -> {
-            var event = new EventRecordEntity();
-            event.setId(id);
-            return event;
-        }).toList());
+        page.setRecords(ids.stream()
+                .map(id -> {
+                    var event = new EventRecordEntity();
+                    event.setId(id);
+                    return event;
+                })
+                .toList());
         when(events.selectPage(any(), any())).thenReturn(page);
         return ids;
     }
@@ -86,12 +95,17 @@ class EventRecordListAttachmentsTest {
         jdbc.update("UPDATE attachment SET file_key=? WHERE id='10'", key);
         var rows = service.list(7, 1, 200).getItems();
         var first = rows.getFirst().getFiles();
-        assertEquals(List.of("第一", "第二", "末尾"), first.stream().map(AttachmentVO::getFileName).toList());
+        assertEquals(
+                List.of("第一", "第二", "末尾"),
+                first.stream().map(AttachmentVO::getFileName).toList());
         assertEquals(key, first.getFirst().getId());
-        assertEquals("https://fixture.test/file/preview/" + key, first.getFirst().getFileUrl());
+        assertEquals(
+                "https://fixture.test/file/preview/" + key, first.getFirst().getFileUrl());
         assertEquals(68L, first.getFirst().getFileSize());
         assertEquals("image/png", first.getFirst().getFileType());
-        assertEquals(List.of("活动二"), rows.get(1).getFiles().stream().map(AttachmentVO::getFileName).toList());
+        assertEquals(
+                List.of("活动二"),
+                rows.get(1).getFiles().stream().map(AttachmentVO::getFileName).toList());
         assertTrue(rows.get(2).getFiles().isEmpty());
         verify(attachments).selectOwnedFilesByBizIds(7, "event_record", ids);
         verifyNoMoreInteractions(attachments);
@@ -107,7 +121,8 @@ class EventRecordListAttachmentsTest {
     @Test
     void 附件物理对象缺失仍报告异常() {
         stubPage(1);
-        jdbc.update("INSERT INTO attachment(id,biz_id,user_id,biz_type,storage_object_id) VALUES ('10',1,7,'event_record',99)");
+        jdbc.update(
+                "INSERT INTO attachment(id,biz_id,user_id,biz_type,storage_object_id) VALUES ('10',1,7,'event_record',99)");
         var error = assertThrows(IllegalStateException.class, () -> service.list(7, 1, 200));
         assertEquals("附件对象不存在", error.getMessage());
     }

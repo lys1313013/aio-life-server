@@ -50,9 +50,11 @@ public class ShanbayCardProvider implements DashboardCardProvider {
     @Override
     public boolean isPendingToday(long userId) {
         var key = boundKey(userId);
-        return StringUtils.hasText(key) && client.currentBookId(key)
-                .flatMap(book -> client.todayProgress(key, book))
-                .map(progress -> !progress.finished()).orElse(false);
+        return StringUtils.hasText(key)
+                && client.currentBookId(key)
+                        .flatMap(book -> client.todayProgress(key, book))
+                        .map(progress -> !progress.finished())
+                        .orElse(false);
     }
 
     @Override

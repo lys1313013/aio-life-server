@@ -22,27 +22,37 @@ import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 public class MovieReq extends UpdateFields {
     @NotNull
     private Long id;
+
     @JsonSetter(nulls = Nulls.FAIL)
     private String title;
+
     @JsonIgnore
     private Long retryCoverWorkId;
+
     @JsonSetter(nulls = Nulls.FAIL)
     private Integer type;
+
     @JsonIgnore
     private String castNamesJson;
+
     private String director;
     private String url;
+
     @Schema(description = "更新时省略保留自定义封面，传 null 移除，传上传后的文件 ID 替换")
     @Pattern(regexp = AttachmentKey.PATTERN)
     private String fileId;
+
     private String coverImgUrl;
+
     @JsonSetter(nulls = Nulls.FAIL)
     private ProgressStatusEnum status;
+
     @JsonSetter(nulls = Nulls.FAIL)
     private Integer totalProgress;
+
     @JsonSetter(nulls = Nulls.FAIL)
     private Integer currentProgress;
-    
+
     @JsonFormat(pattern = "yyyy-MM-dd")
     @Schema(description = "开始观看日期，切换到在看时若无原日期且未传则补当天，传 null 清空")
     private LocalDate startDate;
@@ -65,7 +75,9 @@ public class MovieReq extends UpdateFields {
     }
 
     @JsonIgnore
-    public boolean isRatingProvided() { return ratingProvided; }
+    public boolean isRatingProvided() {
+        return ratingProvided;
+    }
 
     private String remark;
 
@@ -80,7 +92,9 @@ public class MovieReq extends UpdateFields {
         this.fileIdProvided = true;
     }
 
-    public boolean hasFileId() { return fileIdProvided; }
+    public boolean hasFileId() {
+        return fileIdProvided;
+    }
 
     public void setDirector(String director) {
         this.director = provided("director", director);

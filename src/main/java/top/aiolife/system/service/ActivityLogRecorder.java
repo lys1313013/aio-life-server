@@ -1,14 +1,13 @@
 package top.aiolife.system.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-
 import cn.hutool.http.useragent.UserAgentUtil;
-import tools.jackson.databind.ObjectMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import java.util.Comparator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.system.mapper.ActivityLogMapper;
@@ -36,9 +35,13 @@ public class ActivityLogRecorder {
                 row.setNickname(user.getNickname());
             }
         }
-        row.setBrowser(userAgent == null || userAgent.isBlank() ? "未知" :
-                UserAgentUtil.parse(userAgent).getBrowser().getName());
-        if ("OPERATION".equals(row.getLogType()) && "接口操作".equals(row.getFunctionName())) row.setFunctionName(resolveTitle(pagePath, row.getFunctionName()));
+        row.setBrowser(
+                userAgent == null || userAgent.isBlank()
+                        ? "未知"
+                        : UserAgentUtil.parse(userAgent).getBrowser().getName());
+        if ("OPERATION".equals(row.getLogType()) && "接口操作".equals(row.getFunctionName())) {
+            row.setFunctionName(resolveTitle(pagePath, row.getFunctionName()));
+        }
         row.setUsername(limit(row.getUsername(), 100));
         row.setNickname(limit(row.getNickname(), 100));
         row.setClientIp(limit(row.getClientIp(), 45));
@@ -49,11 +52,17 @@ public class ActivityLogRecorder {
     }
 
     private String resolveTitle(String pagePath, String fallback) {
-        if (pagePath == null || !pagePath.startsWith("/")) return fallback;
+        if (pagePath == null || !pagePath.startsWith("/")) {
+            return fallback;
+        }
         var menus = menuMapper.selectEnabledForAccessControl().stream()
-                .filter(menu -> menu.getPath() != null && menu.getComponent() != null
+                .filter(menu -> menu.getPath() != null
+                        && menu.getComponent() != null
                         && !"BasicLayout".equals(menu.getComponent()))
-                .sorted(Comparator.comparingInt((SysMenuEntity menu) -> menu.getPath().length()).reversed()).toList();
+                .sorted(Comparator.comparingInt(
+                                (SysMenuEntity menu) -> menu.getPath().length())
+                        .reversed())
+                .toList();
         for (var menu : menus) {
             if (pagePath.equals(menu.getPath()) || pagePath.startsWith(menu.getPath() + "/")) {
                 try {

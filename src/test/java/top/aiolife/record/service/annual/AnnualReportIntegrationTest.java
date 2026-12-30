@@ -75,7 +75,8 @@ class AnnualReportIntegrationTest {
         var session = new SqlSessionTemplate(factory.getObject());
         var menuMapper = session.getMapper(ISysMenuMapper.class);
         var reader = new MenuAccessReader(menuMapper);
-        var menus = new MenuServiceImpl(menuMapper, session.getMapper(UserThirdPartyAccountMapper.class), JsonConfig.apiMapper(), reader);
+        var menus = new MenuServiceImpl(
+                menuMapper, session.getMapper(UserThirdPartyAccountMapper.class), JsonConfig.apiMapper(), reader);
         var locks = new SecondaryLockMenuResolver(session.getMapper(UserSecondaryLockMenuMapper.class), reader);
         when(users.listRoles(1L)).thenReturn(List.of("user"));
         var categories = mock(ITimeTrackerCategoryService.class);
@@ -94,7 +95,9 @@ class AnnualReportIntegrationTest {
             category.setName("分类" + id);
             return category;
         });
-        when(categories.listUserCategories(1L)).thenReturn(Stream.concat(Stream.of(root, child, unnamed), otherCategories).toList());
+        when(categories.listUserCategories(1L))
+                .thenReturn(Stream.concat(Stream.of(root, child, unnamed), otherCategories)
+                        .toList());
         var dictionaries = mock(UserDictDataService.class);
         var item = new UserDictDataEntity();
         item.setId(7L);
@@ -102,8 +105,11 @@ class AnnualReportIntegrationTest {
         var unlabeled = new UserDictDataEntity();
         unlabeled.setId(8L);
         when(dictionaries.listUserVisibleDictData(1L, "exercise_type", true)).thenReturn(List.of(item, unlabeled));
-        service = new AnnualReportService(new AnnualReportAccess(menus, users, locks),
-                session.getMapper(AnnualReportMapper.class), categories, dictionaries);
+        service = new AnnualReportService(
+                new AnnualReportAccess(menus, users, locks),
+                session.getMapper(AnnualReportMapper.class),
+                categories,
+                dictionaries);
     }
 
     @Test
@@ -139,7 +145,8 @@ class AnnualReportIntegrationTest {
         assertEquals(1, report.memos());
         assertEquals(2, report.thoughts());
         assertEquals(1440, service.report(1L, 2023, now).time().minutes());
-        assertNull(service.report(1L, null, now.withHour(0).withMinute(0).withDayOfYear(1)).time());
+        assertNull(service.report(1L, null, now.withHour(0).withMinute(0).withDayOfYear(1))
+                .time());
         assertFalse(JsonConfig.apiMapper().writeValueAsString(report).contains("私人内容"));
     }
 
@@ -155,7 +162,9 @@ class AnnualReportIntegrationTest {
         var report = service.report(1L, 2024, now);
         assertEquals(1, report.activeDays());
         assertEquals(120, report.time().minutes());
-        assertEquals(List.of(new Category("学习", 60), new Category("未分类", 60)), report.time().categories());
+        assertEquals(
+                List.of(new Category("学习", 60), new Category("未分类", 60)),
+                report.time().categories());
         assertEquals(new Exercise(1, null, 0), report.exercise());
     }
 
@@ -215,7 +224,8 @@ class AnnualReportIntegrationTest {
         assertEquals(0, partial.memos());
         assertEquals("/record/memo", partial.lockedMenuPath());
         assertEquals(3000, partial.expiresInMillis());
-        when(users.getSecondaryUnlocks(1L)).thenReturn(Map.of("/record", 5000, "/record/memo", 400, "/time/my-categories", 3000));
+        when(users.getSecondaryUnlocks(1L))
+                .thenReturn(Map.of("/record", 5000, "/record/memo", 400, "/time/my-categories", 3000));
         var all = service.report(1L, null, now);
         assertEquals(2, all.activeDays());
         assertEquals(400, all.expiresInMillis());
@@ -240,8 +250,14 @@ class AnnualReportIntegrationTest {
                 """);
         var time = service.report(1L, 2024, now).time();
         assertEquals(30, time.minutes());
-        assertEquals(List.of(new Category("学习", 10), new Category("分类18", 6), new Category("分类17", 5),
-                new Category("分类16", 4), new Category("分类15", 3)), time.categories());
+        assertEquals(
+                List.of(
+                        new Category("学习", 10),
+                        new Category("分类18", 6),
+                        new Category("分类17", 5),
+                        new Category("分类16", 4),
+                        new Category("分类15", 3)),
+                time.categories());
     }
 
     @Test
@@ -265,12 +281,12 @@ class AnnualReportIntegrationTest {
         assertEquals(0, locked.outfits());
         assertEquals(3, locked.activeDays());
         assertEquals("/wardrobe", locked.lockedMenuPath());
-        assertEquals(new Items(2, LocalDate.of(2024,1,6), "相机"), locked.devices());
-        assertEquals(new Items(1, LocalDate.of(2024,1,30), "保温杯"), locked.household());
+        assertEquals(new Items(2, LocalDate.of(2024, 1, 6), "相机"), locked.devices());
+        assertEquals(new Items(1, LocalDate.of(2024, 1, 30), "保温杯"), locked.household());
         assertEquals(1, locked.memberships());
         when(users.getSecondaryUnlocks(1L)).thenReturn(Map.of("/wardrobe", 1234));
         var report = service.report(1L, 2024, now);
-        assertEquals(new Items(2, LocalDate.of(2024,2,29), "大衣"), report.clothes());
+        assertEquals(new Items(2, LocalDate.of(2024, 2, 29), "大衣"), report.clothes());
         assertEquals(1, report.outfits());
         assertEquals(4, report.activeDays());
         assertEquals(1234, report.expiresInMillis());

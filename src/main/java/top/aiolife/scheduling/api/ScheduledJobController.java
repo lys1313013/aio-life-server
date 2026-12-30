@@ -1,9 +1,8 @@
 package top.aiolife.scheduling.api;
 
+import cn.dev33.satoken.annotation.SaCheckRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
-import cn.dev33.satoken.annotation.SaCheckRole;
 import jakarta.validation.Valid;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -22,10 +21,10 @@ import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.scheduling.pojo.req.ScheduledJobUpdateReq;
-import top.aiolife.scheduling.pojo.vo.ScheduledJobVO;
 import top.aiolife.scheduling.pojo.vo.ScheduledJobLogVO;
-import top.aiolife.scheduling.service.ScheduledJobService;
+import top.aiolife.scheduling.pojo.vo.ScheduledJobVO;
 import top.aiolife.scheduling.service.ScheduledJobRuntime;
+import top.aiolife.scheduling.service.ScheduledJobService;
 
 /**
  * 定时任务管理控制器。
@@ -57,8 +56,8 @@ public class ScheduledJobController {
 
     @Operation(summary = "管理员完整替换定时任务调度参数和启用状态")
     @PutMapping("/{id}")
-    public ApiResponse<ScheduledJobVO> update(@CurrentUserId String userId, @PathVariable String id,
-                                              @Valid @RequestBody ScheduledJobUpdateReq req) {
+    public ApiResponse<ScheduledJobVO> update(
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody ScheduledJobUpdateReq req) {
         return ApiResponse.success(service.update(IdCodec.decode(id), req, IdCodec.decode(userId)));
     }
 
@@ -71,8 +70,10 @@ public class ScheduledJobController {
 
     @Operation(summary = "管理员分页查询定时任务日志")
     @GetMapping("/{id}/logs")
-    public ApiResponse<PageResp<ScheduledJobLogVO>> logs(@PathVariable String id,
-            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize) {
+    public ApiResponse<PageResp<ScheduledJobLogVO>> logs(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
         return ApiResponse.success(service.logs(IdCodec.decode(id), page, pageSize));
     }
 }

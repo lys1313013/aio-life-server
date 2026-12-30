@@ -1,14 +1,13 @@
 package top.aiolife.record.service;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
 
 /**
  * 豆瓣封面仅允许配置中的域名及其子域名，不接受任意远程图片地址。
@@ -18,8 +17,7 @@ public class DoubanCoverUrlPolicy {
 
     private final Set<String> allowedDomains;
 
-    public DoubanCoverUrlPolicy(
-            @Value("${aio.life.server.douban.cover-allowed-domains:}") String allowedDomains) {
+    public DoubanCoverUrlPolicy(@Value("${aio.life.server.douban.cover-allowed-domains:}") String allowedDomains) {
         this.allowedDomains = Arrays.stream(allowedDomains.split(","))
                 .map(String::trim)
                 .filter(host -> !host.isEmpty())
@@ -46,8 +44,8 @@ public class DoubanCoverUrlPolicy {
 
     private boolean isAllowedHost(String host) {
         String normalizedHost = host.toLowerCase(Locale.ROOT);
-        return allowedDomains.stream().anyMatch(domain ->
-                normalizedHost.equals(domain) || normalizedHost.endsWith("." + domain));
+        return allowedDomains.stream()
+                .anyMatch(domain -> normalizedHost.equals(domain) || normalizedHost.endsWith("." + domain));
     }
 
     private IllegalArgumentException rejected() {

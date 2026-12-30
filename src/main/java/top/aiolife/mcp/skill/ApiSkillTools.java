@@ -11,7 +11,9 @@ import top.aiolife.mcp.annotation.McpToolProvider;
 public class ApiSkillTools {
     private final ApiSkill skill;
 
-    @McpTool(readOnly = true, value = "只读获取 AIO Life 的 SKILL.md 调用指南。处理时迹、任务、目标等生活数据前，若客户端未加载 aio-life-api 技能，可调用一次。无需参数。")
+    @McpTool(
+            readOnly = true,
+            value = "只读获取 AIO Life 的 SKILL.md 调用指南。处理时迹、任务、目标等生活数据前，若客户端未加载 aio-life-api 技能，可调用一次。无需参数。")
     public String aio_life_skill() {
         return skill.text();
     }

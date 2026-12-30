@@ -1,8 +1,5 @@
 package top.aiolife.security;
 
-import top.aiolife.scheduling.api.ScheduledJobController;
-
-import static top.aiolife.support.MockMatchers.anyWrapper;
 import cn.dev33.satoken.annotation.SaCheckRole;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -18,26 +15,63 @@ import org.springframework.test.util.ReflectionTestUtils;
 import top.aiolife.core.ApiRequestFixtures;
 import top.aiolife.core.exception.ApiException;
 import top.aiolife.core.lock.DistributedLockExecutor;
-import top.aiolife.record.api.*;
-import top.aiolife.record.mapper.*;
-import top.aiolife.record.pojo.entity.*;
-import top.aiolife.record.pojo.req.HonorRecordUpdateReq;
+import top.aiolife.record.api.EventRecordController;
+import top.aiolife.record.api.HonorRecordController;
+import top.aiolife.record.api.TaskController;
+import top.aiolife.record.api.ThoughtController;
+import top.aiolife.record.mapper.IEventRecordMapper;
+import top.aiolife.record.mapper.IHonorRecordMapper;
+import top.aiolife.record.mapper.ITaskMapper;
+import top.aiolife.record.mapper.ITaskProjectMapper;
+import top.aiolife.record.mapper.ITaskStepMapper;
+import top.aiolife.record.mapper.IThoughtMapper;
+import top.aiolife.record.mapper.ITimeTrackerCategoryMapper;
+import top.aiolife.record.pojo.entity.AttachmentEntity;
+import top.aiolife.record.pojo.entity.EventRecordEntity;
+import top.aiolife.record.pojo.entity.HonorRecordEntity;
+import top.aiolife.record.pojo.entity.TaskEntity;
+import top.aiolife.record.pojo.entity.TaskProjectEntity;
+import top.aiolife.record.pojo.entity.TaskStepEntity;
+import top.aiolife.record.pojo.entity.ThoughtEntity;
+import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
+import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.req.EventRecordUpdateReq;
+import top.aiolife.record.pojo.req.HonorRecordUpdateReq;
 import top.aiolife.record.pojo.req.TaskCreateReq;
 import top.aiolife.record.pojo.req.TaskDeleteReq;
 import top.aiolife.record.pojo.req.TaskStateReq;
-import top.aiolife.record.service.impl.TaskServiceImpl;
 import top.aiolife.record.pojo.req.ThoughtUpdateReq;
-import top.aiolife.record.service.*;
-import top.aiolife.record.service.impl.TimeTrackerCategoryServiceImpl;
 import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
-import top.aiolife.record.service.impl.UserDictDataServiceImpl;
+import top.aiolife.record.service.EventRecordService;
+import top.aiolife.record.service.IAttachmentService;
+import top.aiolife.record.service.ThoughtCreationService;
+import top.aiolife.record.service.TimeTrackerCategoryCache;
 import top.aiolife.record.service.UserDictDataCache;
+import top.aiolife.record.service.impl.TaskServiceImpl;
+import top.aiolife.record.service.impl.TimeTrackerCategoryServiceImpl;
+import top.aiolife.record.service.impl.UserDictDataServiceImpl;
+import top.aiolife.scheduling.api.ScheduledJobController;
 import top.aiolife.support.AttachmentTestFixtures;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+import static top.aiolife.support.MockMatchers.anyWrapper;
 
 /** 使用两个虚构 owner，检查越权请求不会进入不受约束的写入/副作用。无 Spring 或外部服务。 */
 class PermissionMutationTest {
@@ -45,9 +79,16 @@ class PermissionMutationTest {
 
     @BeforeAll
     static void tables() {
-        for (Class<?> type : List.of(TaskEntity.class, TaskProjectEntity.class, TaskStepEntity.class,
-                ThoughtEntity.class, EventRecordEntity.class, AttachmentEntity.class,
-                HonorRecordEntity.class, TimeTrackerCategoryEntity.class, UserDictDataEntity.class)) {
+        for (Class<?> type : List.of(
+                TaskEntity.class,
+                TaskProjectEntity.class,
+                TaskStepEntity.class,
+                ThoughtEntity.class,
+                EventRecordEntity.class,
+                AttachmentEntity.class,
+                HonorRecordEntity.class,
+                TimeTrackerCategoryEntity.class,
+                UserDictDataEntity.class)) {
             TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), type.getName()), type);
         }
     }
@@ -58,9 +99,12 @@ class PermissionMutationTest {
             var service = spy(new TimeTrackerCategoryServiceImpl(mock(TimeTrackerCategoryCache.class)));
             ReflectionTestUtils.setField(service, "baseMapper", mock(ITimeTrackerCategoryMapper.class));
             var existing = new TimeTrackerCategoryEntity();
-            existing.setId(7L); existing.setUserId(11L);
+            existing.setId(7L);
+            existing.setUserId(11L);
             var updates = new TimeTrackerCategoryEntity();
-            updates.setUserId(injectedOwner); updates.setTemplateId(99L); updates.setName("本人分类");
+            updates.setUserId(injectedOwner);
+            updates.setTemplateId(99L);
+            updates.setName("本人分类");
             doReturn(existing).when(service).getById(7L);
             doReturn(true).when(service).update(any(TimeTrackerCategoryEntity.class), anyWrapper());
             service.updateCategory(7L, updates, 11L);
@@ -75,11 +119,14 @@ class PermissionMutationTest {
 
     @Test
     void privateDictionary_cannotChangeOwnerOrTemplate() {
-        var service = spy(new UserDictDataServiceImpl(mock(UserDictDataCache.class), mock(DistributedLockExecutor.class)));
+        var service =
+                spy(new UserDictDataServiceImpl(mock(UserDictDataCache.class), mock(DistributedLockExecutor.class)));
         var existing = new UserDictDataEntity();
-        existing.setId(7L); existing.setUserId(11L);
+        existing.setId(7L);
+        existing.setUserId(11L);
         var request = new UserDictDataUpdateReq();
-        request.setId(7L); request.setTemplateId(99L);
+        request.setId(7L);
+        request.setTemplateId(99L);
         doReturn(existing).when(service).getById(7L);
         doReturn(true).when(service).update(any(UserDictDataEntity.class), anyWrapper());
         service.updateDictData(request, 11L);
@@ -95,7 +142,8 @@ class PermissionMutationTest {
     void foreignParentCategory_isRejectedBeforeWriting() {
         var service = spy(new TimeTrackerCategoryServiceImpl(mock(TimeTrackerCategoryCache.class)));
         ReflectionTestUtils.setField(service, "baseMapper", mock(ITimeTrackerCategoryMapper.class));
-        var foreign = new TimeTrackerCategoryEntity(); foreign.setUserId(22L);
+        var foreign = new TimeTrackerCategoryEntity();
+        foreign.setUserId(22L);
         doReturn(foreign).when(service).getById(7L);
         assertThrows(RuntimeException.class, () -> service.updateCategory(7L, new TimeTrackerCategoryEntity(), 11L));
         verify(service, never()).update(any(TimeTrackerCategoryEntity.class), anyWrapper());
@@ -171,21 +219,28 @@ class PermissionMutationTest {
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(11L);
             var files = mock(IAttachmentService.class);
-            var eventRecord = new EventRecordEntity(); eventRecord.setId(99L);
-            eventRecord.setCreateUser(22L); eventRecord.setFileIds(List.of(FILE_KEY));
+            var eventRecord = new EventRecordEntity();
+            eventRecord.setId(99L);
+            eventRecord.setCreateUser(22L);
+            eventRecord.setFileIds(List.of(FILE_KEY));
             var eventRecordMapper = mock(IEventRecordMapper.class);
-            assertThrows(IllegalArgumentException.class, () ->
-                    new EventRecordController(new EventRecordService(eventRecordMapper, files))
-                            .updateEventRecord("11", ApiRequestFixtures.request(eventRecord, EventRecordUpdateReq.class)));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EventRecordController(new EventRecordService(eventRecordMapper, files))
+                            .updateEventRecord(
+                                    "11", ApiRequestFixtures.request(eventRecord, EventRecordUpdateReq.class)));
             var eventRecordUpdate = ArgumentCaptor.forClass(EventRecordEntity.class);
             verify(eventRecordMapper).update(eventRecordUpdate.capture(), anyWrapper());
             assertNull(eventRecordUpdate.getValue().getCreateUser());
             assertNull(eventRecordUpdate.getValue().getUserId());
-            var honor = new HonorRecordEntity(); honor.setId(99L); honor.setFileIds(List.of(FILE_KEY));
+            var honor = new HonorRecordEntity();
+            honor.setId(99L);
+            honor.setFileIds(List.of(FILE_KEY));
             var honorService = new top.aiolife.record.service.impl.HonorRecordServiceImpl(files);
             ReflectionTestUtils.setField(honorService, "baseMapper", mock(IHonorRecordMapper.class));
-            assertThrows(IllegalArgumentException.class, () ->
-                    new HonorRecordController(honorService)
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new HonorRecordController(honorService)
                             .updateHonorRecord("11", ApiRequestFixtures.request(honor, HonorRecordUpdateReq.class)));
             verifyNoInteractions(files);
         }
@@ -195,22 +250,32 @@ class PermissionMutationTest {
     void successfulBusinessUpdate_stillBindsOwnAttachments() {
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(11L);
-            var files = mock(IAttachmentService.class); var mapper = mock(IEventRecordMapper.class);
+            var files = mock(IAttachmentService.class);
+            var mapper = mock(IEventRecordMapper.class);
             when(mapper.update(any(EventRecordEntity.class), anyWrapper())).thenReturn(1);
             // 附件同步会先查询当前用户拥有的文件，再执行绑定。
-            var ownedFile = new AttachmentEntity(); ownedFile.setId("31"); ownedFile.setFileKey(FILE_KEY); ownedFile.setUserId(11L);
+            var ownedFile = new AttachmentEntity();
+            ownedFile.setId("31");
+            ownedFile.setFileKey(FILE_KEY);
+            ownedFile.setUserId(11L);
             when(files.list(anyWrapper())).thenReturn(List.of(ownedFile));
-            var input = new EventRecordEntity(); input.setId(7L); input.setFileIds(List.of(FILE_KEY));
+            var input = new EventRecordEntity();
+            input.setId(7L);
+            input.setFileIds(List.of(FILE_KEY));
             new EventRecordController(new EventRecordService(mapper, files))
                     .updateEventRecord("11", ApiRequestFixtures.request(input, EventRecordUpdateReq.class));
             ArgumentCaptor<Wrapper<AttachmentEntity>> query = ArgumentCaptor.captor();
             verify(files).list(query.capture());
             assertTrue(query.getValue().getSqlSegment().contains("file_key IN"));
             assertTrue(query.getValue().getSqlSegment().contains("user_id ="));
-            assertTrue(((AbstractWrapper<?, ?, ?>) query.getValue()).getParamNameValuePairs()
-                    .values().containsAll(List.of(FILE_KEY, 11L)));
-            assertFalse(((AbstractWrapper<?, ?, ?>) query.getValue()).getParamNameValuePairs()
-                    .values().contains(ownedFile.getId()));
+            assertTrue(((AbstractWrapper<?, ?, ?>) query.getValue())
+                    .getParamNameValuePairs()
+                    .values()
+                    .containsAll(List.of(FILE_KEY, 11L)));
+            assertFalse(((AbstractWrapper<?, ?, ?>) query.getValue())
+                    .getParamNameValuePairs()
+                    .values()
+                    .contains(ownedFile.getId()));
             verify(files).bindBizId(List.of(FILE_KEY), "event_record", 7L);
         }
     }
@@ -218,6 +283,7 @@ class PermissionMutationTest {
     @Test
     void globalNotification_requiresAdmin() throws Exception {
         var role = ScheduledJobController.class.getAnnotation(SaCheckRole.class);
-        assertNotNull(role); assertArrayEquals(new String[]{"admin"}, role.value());
+        assertNotNull(role);
+        assertArrayEquals(new String[] {"admin"}, role.value());
     }
 }

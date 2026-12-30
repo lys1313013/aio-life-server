@@ -8,7 +8,9 @@ import org.apache.ibatis.annotations.Select;
 /** 生活成就只读取统计所需的日汇总和维度，不加载笔记、闪念、任务或评价正文。 */
 public interface LifeAchievementMapper {
     record DayCount(LocalDate day, int total, int onTime) {}
+
     record CompletedGoal(LocalDate day, int allChildrenDone, LocalDate lastChildDay) {}
+
     record Event(LocalDate day, String city, String eventType, int reviewed) {}
 
     @Select("""

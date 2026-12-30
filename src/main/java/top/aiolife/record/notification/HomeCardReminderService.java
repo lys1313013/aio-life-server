@@ -29,12 +29,16 @@ public class HomeCardReminderService {
     private final SecondaryLockMenuResolver locks;
 
     public List<HomeCardReminderVO> list(long userId) {
-        return eligible(userId, false).stream().map(item -> new HomeCardReminderVO(
-                item.card().cardKey(), item.card().title(), item.card().selected() ? 1 : 0)).toList();
+        return eligible(userId, false).stream()
+                .map(item -> new HomeCardReminderVO(
+                        item.card().cardKey(), item.card().title(), item.card().selected() ? 1 : 0))
+                .toList();
     }
 
     public HomeCardReminderVO toggle(long userId, String key, int enabled) {
-        var card = list(userId).stream().filter(item -> item.cardKey().equals(key)).findFirst()
+        var card = list(userId).stream()
+                .filter(item -> item.cardKey().equals(key))
+                .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("卡片不可用，请刷新后重试"));
         preferences.setReminder(userId, key, enabled);
         return new HomeCardReminderVO(key, card.title(), enabled);
@@ -57,14 +61,18 @@ public class HomeCardReminderService {
                 card.setTotalTitle(item.provider().getTotalTitle());
                 card.setValue(ex.getMessage());
             }
-            if (card != null) cards.add(new VisibleCard(card, item.card().selected()));
+            if (card != null) {
+                cards.add(new VisibleCard(card, item.card().selected()));
+            }
         }
         return cards;
     }
 
     /** 通用 MCP 查询配置时只需类型和顺序，不加载实时数据。 */
     public List<String> visibleTypes(long userId) {
-        return eligible(userId, false).stream().map(item -> item.provider().getType()).toList();
+        return eligible(userId, false).stream()
+                .map(item -> item.provider().getType())
+                .toList();
     }
 
     public boolean isVisible(long userId, String type) {
@@ -76,10 +84,15 @@ public class HomeCardReminderService {
         var pending = new ArrayList<String>();
         for (var item : eligible(userId, true)) {
             try {
-                if (item.provider().isPendingToday(userId)) pending.add(item.card().title());
+                if (item.provider().isPendingToday(userId)) {
+                    pending.add(item.card().title());
+                }
             } catch (RuntimeException ex) {
-                log.warn("跳过状态查询失败的概览 userId={} card={} type={}",
-                        userId, item.card().cardKey(), ex.getClass().getSimpleName());
+                log.warn(
+                        "跳过状态查询失败的概览 userId={} card={} type={}",
+                        userId,
+                        item.card().cardKey(),
+                        ex.getClass().getSimpleName());
             }
         }
         return pending;
@@ -95,20 +108,34 @@ public class HomeCardReminderService {
         var menus = access.accessibleMenus(userId);
         var candidates = new ArrayList<Candidate>();
         for (var card : preferences.enabledOverview(userId)) {
-            if (selectedOnly && !card.selected()) continue;
+            if (selectedOnly && !card.selected()) {
+                continue;
+            }
             String type = card.cardKey().substring("overview.".length()).toUpperCase(Locale.ROOT);
-            if (onlyType != null && !onlyType.equals(type)) continue;
+            if (onlyType != null && !onlyType.equals(type)) {
+                continue;
+            }
             var provider = dashboard.provider(type);
-            if (provider == null) continue;
+            if (provider == null) {
+                continue;
+            }
             String path = "/dashboard/card/" + type;
             var required = SecondaryLockPolicy.requestMenus(path);
             required.removeAll(Set.of("/", "/workspace"));
-            if (!menus.containsAll(required) || !locks.findMatchedPaths(userId, path).isEmpty()) continue;
+            if (!menus.containsAll(required)
+                    || !locks.findMatchedPaths(userId, path).isEmpty()) {
+                continue;
+            }
             try {
-                if (provider.isVisible(userId)) candidates.add(new Candidate(card, provider));
+                if (provider.isVisible(userId)) {
+                    candidates.add(new Candidate(card, provider));
+                }
             } catch (RuntimeException ex) {
-                log.warn("跳过可见性查询失败的概览 userId={} card={} type={}",
-                        userId, card.cardKey(), ex.getClass().getSimpleName());
+                log.warn(
+                        "跳过可见性查询失败的概览 userId={} card={} type={}",
+                        userId,
+                        card.cardKey(),
+                        ex.getClass().getSimpleName());
             }
         }
         return candidates;

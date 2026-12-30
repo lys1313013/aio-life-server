@@ -22,11 +22,8 @@ public class HonorCategoryServiceImpl extends ServiceImpl<IHonorCategoryMapper, 
     @Override
     public List<HonorCategoryEntity> listForUser(long userId) {
         LambdaQueryWrapper<HonorCategoryEntity> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.and(wrapper -> wrapper
-                .eq(HonorCategoryEntity::getUserId, userId)
-                .or()
-                .isNull(HonorCategoryEntity::getUserId)
-        );
+        queryWrapper.and(wrapper ->
+                wrapper.eq(HonorCategoryEntity::getUserId, userId).or().isNull(HonorCategoryEntity::getUserId));
         QueryOrder.ascNullsFirst(queryWrapper, HonorCategoryEntity::getSortOrder);
         return this.list(queryWrapper);
     }

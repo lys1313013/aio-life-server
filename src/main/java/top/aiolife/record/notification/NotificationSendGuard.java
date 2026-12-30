@@ -1,12 +1,11 @@
 package top.aiolife.record.notification;
 
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.pojo.entity.UserEntity;
-
-import java.util.concurrent.TimeUnit;
 
 /** 同步通知渠道按日期事件去重，成功标记与互斥锁独立保存。 */
 @Component
@@ -16,8 +15,8 @@ public class NotificationSendGuard {
     private final DistributedLockExecutor locks;
     private final RedisUtil redisUtil;
 
-    public void sendOnce(AbstractNotificationSender sender, UserEntity user,
-                         NotificationRequest request, String htmlContent) {
+    public void sendOnce(
+            AbstractNotificationSender sender, UserEntity user, NotificationRequest request, String htmlContent) {
         String event = request.bizType() + ":" + request.dedupKey() + ":" + user.getId() + ":" + sender.getChannel();
         locks.tryRun("notification:send:lock:" + event, () -> {
             String sentKey = "notification:sent:" + event;

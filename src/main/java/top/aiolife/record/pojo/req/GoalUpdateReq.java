@@ -1,27 +1,26 @@
 package top.aiolife.record.pojo.req;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import io.swagger.v3.oas.annotations.media.Schema;
-
-import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
-import java.time.LocalDateTime;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import top.aiolife.core.web.UpdateFields;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Size;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Digits;
-import top.aiolife.statistics.pojo.req.StatisticMeasureReq;
 import top.aiolife.record.pojo.enums.GoalTypeEnum;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
+import top.aiolife.statistics.pojo.req.StatisticMeasureReq;
 
 /** GoalUpdateReq：仅包含接口允许写入的字段。 */
 @Data
@@ -71,7 +70,6 @@ public class GoalUpdateReq extends UpdateFields {
     @Max(1)
     @JsonSetter(nulls = Nulls.FAIL)
     private Integer isPinned;
-
 
     @NotNull
     private Long id;

@@ -34,11 +34,21 @@ class ExerciseTypeIntegrationTest extends BaseIntegrationTest {
     private static final long RUN = GROUP + 1;
     private static final long WALK = GROUP + 2;
     private static final LocalDate DATE = LocalDate.of(2026, 12, 24);
-    @Autowired JdbcTemplate jdbc;
-    @Autowired ExerciseRecordController controller;
-    @Autowired UserDictDataService dictionaries;
-    @Autowired IExerciseRecordService exercises;
-    @Autowired ITimeRecordService times;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    ExerciseRecordController controller;
+
+    @Autowired
+    UserDictDataService dictionaries;
+
+    @Autowired
+    IExerciseRecordService exercises;
+
+    @Autowired
+    ITimeRecordService times;
 
     @BeforeEach
     void seed() {
@@ -65,7 +75,9 @@ class ExerciseTypeIntegrationTest extends BaseIntegrationTest {
 
     private ExerciseTypeVO type(long id) {
         return assertSuccessWithData(controller.types(Long.toString(USER))).stream()
-                .filter(t -> t.getId() == id).findFirst().orElseThrow();
+                .filter(t -> t.getId() == id)
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test
@@ -84,12 +96,16 @@ class ExerciseTypeIntegrationTest extends BaseIntegrationTest {
     @Test
     void 个人排序只改同级_保留预设及个人配置_拒绝越权和跨组() {
         var result = dictionaries.reSortForUser(USER, "exercise_type", WALK, RUN, "before");
-        assertEquals(List.of(WALK, RUN, GROUP + 5), result.stream().map(row -> row.getId()).toList());
-        assertEquals(3, result.stream().map(row -> row.getSortOrder()).distinct().count());
+        assertEquals(
+                List.of(WALK, RUN, GROUP + 5),
+                result.stream().map(row -> row.getId()).toList());
+        assertEquals(
+                3, result.stream().map(row -> row.getSortOrder()).distinct().count());
         assertEquals("晨跑", type(RUN).getDictLabel());
         assertEquals(0, jdbc.queryForObject("SELECT sort_order FROM user_dict_data WHERE id=?", Integer.class, RUN));
         for (long invalid : List.of(GROUP, GROUP + 3, GROUP + 4, GROUP + 6)) {
-            assertThrows(IllegalArgumentException.class,
+            assertThrows(
+                    IllegalArgumentException.class,
                     () -> dictionaries.reSortForUser(USER, "exercise_type", WALK, invalid, "after"));
         }
     }
@@ -123,11 +139,13 @@ class ExerciseTypeIntegrationTest extends BaseIntegrationTest {
         req.setExerciseVersion(detail.getExerciseVersion());
         var before = detail.getExercises();
         assertEquals(2, before.size());
-        jdbc.update("INSERT INTO user_dict_data(id,user_id,template_id,dict_type,is_enabled) VALUES (726008,?,?,'exercise_type',0)",
-                USER, GROUP);
+        jdbc.update(
+                "INSERT INTO user_dict_data(id,user_id,template_id,dict_type,is_enabled) VALUES (726008,?,?,'exercise_type',0)",
+                USER,
+                GROUP);
         assertEquals(0, type(RUN).getIsEnabled());
         assertEquals(0, type(WALK).getIsEnabled());
-        assertFalse(dictionaries.listUserVisibleDictData(USER,"exercise_type").stream()
+        assertFalse(dictionaries.listUserVisibleDictData(USER, "exercise_type").stream()
                 .anyMatch(row -> row.getId() == RUN || row.getId() == WALK));
         assertThrows(IllegalArgumentException.class, () -> save(WALK, 3));
         item.setId(before.getFirst().getId().toString());
@@ -153,18 +171,24 @@ class ExerciseTypeIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE user_dict_data SET is_enabled=0 WHERE id=?", WALK);
         var page = new ExerciseRecordQuery();
         page.setExerciseTypeId(GROUP);
-        assertEquals(3, exercises.pageForUser(USER,page,1,2).getTotal());
+        assertEquals(3, exercises.pageForUser(USER, page, 1, 2).getTotal());
         var query = new ExerciseStatisticsQuery();
         query.setExerciseTypeId(GROUP);
-        var points = exercises.statisticsSummary(USER,query);
+        var points = exercises.statisticsSummary(USER, query);
         assertEquals(2, points.size());
-        assertEquals(3, exercises.statisticsList(USER,query).size());
-        assertEquals(3, exercises.lightStatistics(USER,query).size());
-        assertEquals(20, points.stream().filter(p -> p.getExerciseTypeId() == WALK)
-                .findFirst().orElseThrow().getExerciseCount().intValueExact());
+        assertEquals(3, exercises.statisticsList(USER, query).size());
+        assertEquals(3, exercises.lightStatistics(USER, query).size());
+        assertEquals(
+                20,
+                points.stream()
+                        .filter(p -> p.getExerciseTypeId() == WALK)
+                        .findFirst()
+                        .orElseThrow()
+                        .getExerciseCount()
+                        .intValueExact());
         query.setExerciseTypeId(RUN);
-        assertEquals(1, exercises.statisticsSummary(USER,query).size());
-        assertTrue(exercises.getDashboardSummary(USER,DATE,2).getDays().getFirst().getItems().stream()
+        assertEquals(1, exercises.statisticsSummary(USER, query).size());
+        assertTrue(exercises.getDashboardSummary(USER, DATE, 2).getDays().getFirst().getItems().stream()
                 .anyMatch(item -> item.getTypeLabel().equals("走路")));
     }
 
@@ -194,9 +218,13 @@ class ExerciseTypeIntegrationTest extends BaseIntegrationTest {
     @Test
     void 管理按级分页_拒绝三级与一级分钟设置() {
         assertTrue(DictTypeEnum.supportsChildren("exercise_type"));
-        var roots = dictionaries.pageVisibleDictData(USER, "exercise_type",null,null,null,1,200);
+        var roots = dictionaries.pageVisibleDictData(USER, "exercise_type", null, null, null, 1, 200);
         assertTrue(roots.getItems().stream().allMatch(row -> row.getParentId() == null));
-        assertEquals(3, dictionaries.pageVisibleDictData(USER,"exercise_type",null,GROUP,null,1,20).getTotal());
+        assertEquals(
+                3,
+                dictionaries
+                        .pageVisibleDictData(USER, "exercise_type", null, GROUP, null, 1, 20)
+                        .getTotal());
         var nested = new UserDictDataEntity();
         nested.setDictType("exercise_type");
         nested.setDictLabel("三级");
@@ -204,6 +232,6 @@ class ExerciseTypeIntegrationTest extends BaseIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> dictionaries.createDictData(nested, USER));
         var settings = new UserDictDataAdminUpdateReq();
         settings.setExtraData("{\"measureInMinutes\":true}");
-        assertThrows(IllegalArgumentException.class, () -> dictionaries.updateBaseDictData(GROUP,settings));
+        assertThrows(IllegalArgumentException.class, () -> dictionaries.updateBaseDictData(GROUP, settings));
     }
 }

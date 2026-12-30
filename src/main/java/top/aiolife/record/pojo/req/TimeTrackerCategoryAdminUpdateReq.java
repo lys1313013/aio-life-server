@@ -1,13 +1,13 @@
 package top.aiolife.record.pojo.req;
 
-import top.aiolife.core.web.UpdateFields;
-import com.fasterxml.jackson.annotation.JsonSetter;
-import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
+import top.aiolife.core.web.UpdateFields;
 
 /** TimeTrackerCategoryAdminUpdateReq：仅包含接口允许写入的字段。 */
 @Getter
@@ -58,11 +58,27 @@ public class TimeTrackerCategoryAdminUpdateReq extends UpdateFields {
     private Integer isEnabled;
 
     @JsonIgnore
-    public boolean isParentIdSpecified() { return hasField("parentId"); }
+    public boolean isParentIdSpecified() {
+        return hasField("parentId");
+    }
 
-    public void setParentId(Long value) { this.parentId = provided("parentId", value); }
-    public void setName(String value) { this.name = provided("name", value); }
-    public void setColor(String value) { this.color = provided("color", value); }
-    public void setIcon(String value) { this.icon = provided("icon", value); }
-    public void setDescription(String value) { this.description = provided("description", value); }
+    public void setParentId(Long value) {
+        this.parentId = provided("parentId", value);
+    }
+
+    public void setName(String value) {
+        this.name = provided("name", value);
+    }
+
+    public void setColor(String value) {
+        this.color = provided("color", value);
+    }
+
+    public void setIcon(String value) {
+        this.icon = provided("icon", value);
+    }
+
+    public void setDescription(String value) {
+        this.description = provided("description", value);
+    }
 }

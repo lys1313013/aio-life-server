@@ -15,9 +15,16 @@ public record ProgressMeasure(BigDecimal current, BigDecimal target, boolean str
     }
 
     public int percent() {
-        if (achieved()) return 100;
-        if (target.signum() == 0) return 0;
-        return current.movePointRight(2).divide(target, 0, RoundingMode.HALF_UP)
-                .max(BigDecimal.ZERO).min(BigDecimal.valueOf(99)).intValueExact();
+        if (achieved()) {
+            return 100;
+        }
+        if (target.signum() == 0) {
+            return 0;
+        }
+        return current.movePointRight(2)
+                .divide(target, 0, RoundingMode.HALF_UP)
+                .max(BigDecimal.ZERO)
+                .min(BigDecimal.valueOf(99))
+                .intValueExact();
     }
 }

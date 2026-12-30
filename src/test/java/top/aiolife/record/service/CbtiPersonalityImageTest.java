@@ -1,6 +1,5 @@
 package top.aiolife.record.service;
 
-import tools.jackson.databind.json.JsonMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.util.List;
@@ -8,6 +7,7 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.config.CbtiConfig;
 import top.aiolife.core.util.MinioUtil;
 import top.aiolife.record.mapper.IAttachmentMapper;
@@ -16,17 +16,28 @@ import top.aiolife.record.mapper.ICbtiResultMapper;
 import top.aiolife.record.pojo.entity.AttachmentEntity;
 import top.aiolife.record.pojo.entity.CbtiPersonalityEntity;
 import top.aiolife.record.service.impl.CbtiServiceImpl;
-import top.aiolife.system.pojo.entity.StorageObjectEntity;
 import top.aiolife.support.ImageFixtures;
+import top.aiolife.system.pojo.entity.StorageObjectEntity;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyList;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.notNull;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class CbtiPersonalityImageTest {
     @BeforeAll
     static void tableInfo() {
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "cbti-image"), AttachmentEntity.class);
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), "cbti-image"), AttachmentEntity.class);
     }
 
     private final ICbtiPersonalityMapper personalities = mock(ICbtiPersonalityMapper.class);
@@ -34,8 +45,14 @@ class CbtiPersonalityImageTest {
     private final VideoCoverStorage storage = mock(VideoCoverStorage.class);
     private final MinioUtil minio = mock(MinioUtil.class);
     private final CbtiConfig config = new CbtiConfig();
-    private final CbtiServiceImpl service = new CbtiServiceImpl(personalities, mock(ICbtiResultMapper.class),
-            attachments, storage, JsonMapper.builderWithJackson2Defaults().build(), minio, config);
+    private final CbtiServiceImpl service = new CbtiServiceImpl(
+            personalities,
+            mock(ICbtiResultMapper.class),
+            attachments,
+            storage,
+            JsonMapper.builderWithJackson2Defaults().build(),
+            minio,
+            config);
 
     private CbtiPersonalityEntity personality() {
         var entity = new CbtiPersonalityEntity();
@@ -69,8 +86,10 @@ class CbtiPersonalityImageTest {
         personality();
         var object = object();
         when(storage.store(any(), eq(1L), any())).thenReturn(object);
-        when(attachments.selectWithObjectByBiz(eq("cbti_personality_image"), anyList())).thenReturn(List.of());
-        when(minio.getPublicImageUrl(object.getContentHash(), object.getContentType())).thenReturn("http://host/api/f/hash.png");
+        when(attachments.selectWithObjectByBiz(eq("cbti_personality_image"), anyList()))
+                .thenReturn(List.of());
+        when(minio.getPublicImageUrl(object.getContentHash(), object.getContentType()))
+                .thenReturn("http://host/api/f/hash.png");
 
         var file = new MockMultipartFile("file", "sudo.png", "image/png", ImageFixtures.image("png"));
         var result = service.uploadPersonalityImage(1L, "SUDO", file);
@@ -96,10 +115,12 @@ class CbtiPersonalityImageTest {
         previous.setId("1");
         previous.setStorageObjectId(88L);
         previous.setBizId(7L);
-        when(attachments.selectWithObjectByBiz(eq("cbti_personality_image"), anyList())).thenReturn(List.of(previous));
+        when(attachments.selectWithObjectByBiz(eq("cbti_personality_image"), anyList()))
+                .thenReturn(List.of(previous));
         when(minio.getPublicImageUrl(any(), any())).thenReturn("http://host/api/f/hash.png");
 
-        service.uploadPersonalityImage(1L, "SUDO", new MockMultipartFile("file", "sudo.png", "image/png", ImageFixtures.image("png")));
+        service.uploadPersonalityImage(
+                1L, "SUDO", new MockMultipartFile("file", "sudo.png", "image/png", ImageFixtures.image("png")));
 
         verify(attachments).update(isNull(), notNull());
         verify(attachments).insert(any(AttachmentEntity.class));
@@ -113,10 +134,12 @@ class CbtiPersonalityImageTest {
         var current = new AttachmentEntity();
         current.setStorageObjectId(99L);
         current.setBizId(7L);
-        when(attachments.selectWithObjectByBiz(eq("cbti_personality_image"), anyList())).thenReturn(List.of(current));
+        when(attachments.selectWithObjectByBiz(eq("cbti_personality_image"), anyList()))
+                .thenReturn(List.of(current));
         when(minio.getPublicImageUrl(any(), any())).thenReturn("http://host/api/f/hash.png");
 
-        service.uploadPersonalityImage(1L, "SUDO", new MockMultipartFile("file", "sudo.png", "image/png", ImageFixtures.image("png")));
+        service.uploadPersonalityImage(
+                1L, "SUDO", new MockMultipartFile("file", "sudo.png", "image/png", ImageFixtures.image("png")));
 
         verify(attachments, never()).insert(any(AttachmentEntity.class));
         verify(attachments, never()).update(isNull(), notNull());
@@ -129,7 +152,8 @@ class CbtiPersonalityImageTest {
         when(personalities.selectList(any())).thenReturn(List.of(entity));
         var bound = new AttachmentEntity();
         bound.setBizId(7L);
-        when(attachments.selectWithObjectByBiz(eq("cbti_personality_image"), anyList())).thenReturn(List.of(bound));
+        when(attachments.selectWithObjectByBiz(eq("cbti_personality_image"), anyList()))
+                .thenReturn(List.of(bound));
 
         service.initImages();
 
@@ -142,7 +166,8 @@ class CbtiPersonalityImageTest {
         config.setCharactersDir("");
         var entity = personality();
         when(personalities.selectList(any())).thenReturn(List.of(entity));
-        when(attachments.selectWithObjectByBiz(eq("cbti_personality_image"), anyList())).thenReturn(List.of());
+        when(attachments.selectWithObjectByBiz(eq("cbti_personality_image"), anyList()))
+                .thenReturn(List.of());
         when(storage.store(any(), isNull(), any())).thenReturn(object());
         when(minio.getPublicImageUrl(any(), any())).thenReturn("http://host/api/f/hash.png");
 

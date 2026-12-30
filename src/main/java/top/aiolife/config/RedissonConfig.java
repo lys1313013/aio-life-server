@@ -1,5 +1,6 @@
 package top.aiolife.config;
 
+import java.net.URI;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.client.codec.StringCodec;
@@ -10,8 +11,6 @@ import org.springframework.boot.data.redis.autoconfigure.DataRedisProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
-
-import java.net.URI;
 
 /** 分布式锁使用独立 Redisson 客户端，复用现有单节点 Redis 配置。 */
 @Configuration
@@ -33,12 +32,13 @@ public class RedissonConfig {
         }
         boolean ssl = properties.getSsl().isEnabled()
                 || (StringUtils.hasText(properties.getUrl())
-                && "rediss".equalsIgnoreCase(URI.create(properties.getUrl()).getScheme()));
+                        && "rediss"
+                                .equalsIgnoreCase(
+                                        URI.create(properties.getUrl()).getScheme()));
         Config config = new Config();
         config.setCodec(StringCodec.INSTANCE);
         SingleServerConfig server = config.useSingleServer()
-                .setAddress((ssl ? "rediss://" : "redis://")
-                        + host + ":" + standalone.getPort())
+                .setAddress((ssl ? "rediss://" : "redis://") + host + ":" + standalone.getPort())
                 .setDatabase(standalone.getDatabase())
                 .setConnectionMinimumIdleSize(1)
                 .setConnectionPoolSize(8)
@@ -54,7 +54,8 @@ public class RedissonConfig {
             server.setTimeout(Math.toIntExact(properties.getTimeout().toMillis()));
         }
         if (properties.getConnectTimeout() != null) {
-            server.setConnectTimeout(Math.toIntExact(properties.getConnectTimeout().toMillis()));
+            server.setConnectTimeout(
+                    Math.toIntExact(properties.getConnectTimeout().toMillis()));
         }
         return config;
     }

@@ -18,17 +18,22 @@ class WardrobeOutfitMigrationIT {
     void 升级保留同类衣物且仅约束同一件的有效关联() throws Exception {
         String password = UUID.randomUUID().toString();
         try (var db = new GenericContainer<>("postgres:18-alpine")
-                .withEnv("POSTGRES_PASSWORD", password).withExposedPorts(5432)
+                .withEnv("POSTGRES_PASSWORD", password)
+                .withExposedPorts(5432)
                 .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\n", 2))) {
             db.start();
             String url = "jdbc:postgresql://" + db.getHost() + ":" + db.getMappedPort(5432) + "/postgres";
-            var config = Flyway.configure().locations("filesystem:" + MigrationProject.root().resolve("sql/migrations"))
-                    .validateMigrationNaming(true).placeholderReplacement(false).callbacks(new MigrationGuard())
+            var config = Flyway.configure()
+                    .locations("filesystem:" + MigrationProject.root().resolve("sql/migrations"))
+                    .validateMigrationNaming(true)
+                    .placeholderReplacement(false)
+                    .callbacks(new MigrationGuard())
                     .dataSource(url, "postgres", password);
             config.target("20261223.05").load().migrate();
             try (var connection = DriverManager.getConnection(url, "postgres", password);
-                 var sql = connection.createStatement()) {
-                sql.execute("INSERT INTO wardrobe_item(id,user_id,name,category_id) VALUES (101,8,'银戒指',261219040000001206),(102,8,'金戒指',261219040000001206)");
+                    var sql = connection.createStatement()) {
+                sql.execute(
+                        "INSERT INTO wardrobe_item(id,user_id,name,category_id) VALUES (101,8,'银戒指',261219040000001206),(102,8,'金戒指',261219040000001206)");
                 String query = "SELECT * FROM wardrobe_item ORDER BY id";
                 var before = rows(connection, query);
                 var upgrade = config.target("20261223.06").load();
@@ -49,7 +54,9 @@ class WardrobeOutfitMigrationIT {
                 assertThrows(SQLException.class, () -> sql.execute("UPDATE wardrobe_outfit_item SET wear_layout='{}'"));
                 sql.execute("UPDATE wardrobe_outfit_item SET is_deleted=1 WHERE id=1");
                 sql.execute(insert.formatted(3, 101));
-                assertEquals(List.of(List.of("2")), rows(connection, "SELECT count(*) FROM wardrobe_outfit_item WHERE is_deleted=0"));
+                assertEquals(
+                        List.of(List.of("2")),
+                        rows(connection, "SELECT count(*) FROM wardrobe_outfit_item WHERE is_deleted=0"));
 
                 config.target("20261224.02").load().migrate();
                 sql.execute("INSERT INTO wardrobe_outfit(id,user_id,name) VALUES (12,8,'未命名搭配')");
@@ -61,7 +68,9 @@ class WardrobeOutfitMigrationIT {
                 assertEquals(pieces, rows(connection, "SELECT * FROM wardrobe_outfit_item ORDER BY id"));
                 sql.execute("INSERT INTO wardrobe_outfit(id,user_id) VALUES (13,8)");
                 sql.execute("UPDATE wardrobe_outfit SET name=NULL WHERE id=11");
-                assertEquals(List.of(List.of("3")), rows(connection, "SELECT count(*) FROM wardrobe_outfit WHERE name IS NULL"));
+                assertEquals(
+                        List.of(List.of("3")),
+                        rows(connection, "SELECT count(*) FROM wardrobe_outfit WHERE name IS NULL"));
                 sql.execute("UPDATE wardrobe_outfit SET scene='通勤,约会' WHERE id=11");
                 sql.execute("UPDATE wardrobe_outfit SET scene='夜跑', is_deleted=1 WHERE id=12");
                 var multiple = config.target("20261225.02").load();
@@ -73,13 +82,28 @@ class WardrobeOutfitMigrationIT {
                         """));
                 assertEquals(pieces, rows(connection, "SELECT * FROM wardrobe_outfit_item ORDER BY id"));
                 sql.execute("UPDATE wardrobe_outfit SET scene='[\"通勤\",\"旅行\"]' WHERE id=11");
-                for (String invalid : List.of("[]", "[null]", "[1]", "[[]]", "\"通勤\"", "[\"\"]",
-                        "[\"全部\"]", "[\"通勤\",\"其他\"]", "[\" 旅行\"]", "[\"" + "衣".repeat(51) + "\"]")) {
-                    assertThrows(SQLException.class,
-                            () -> sql.execute("UPDATE wardrobe_outfit SET scene='" + invalid + "' WHERE id=11"), invalid);
+                for (String invalid : List.of(
+                        "[]",
+                        "[null]",
+                        "[1]",
+                        "[[]]",
+                        "\"通勤\"",
+                        "[\"\"]",
+                        "[\"全部\"]",
+                        "[\"通勤\",\"其他\"]",
+                        "[\" 旅行\"]",
+                        "[\"" + "衣".repeat(51) + "\"]")) {
+                    assertThrows(
+                            SQLException.class,
+                            () -> sql.execute("UPDATE wardrobe_outfit SET scene='" + invalid + "' WHERE id=11"),
+                            invalid);
                 }
-                assertEquals("23502", assertThrows(SQLException.class,
-                        () -> sql.execute("INSERT INTO wardrobe_item(id,user_id) VALUES (103,8)")).getSQLState());
+                assertEquals(
+                        "23502",
+                        assertThrows(
+                                        SQLException.class,
+                                        () -> sql.execute("INSERT INTO wardrobe_item(id,user_id) VALUES (103,8)"))
+                                .getSQLState());
             }
         }
     }

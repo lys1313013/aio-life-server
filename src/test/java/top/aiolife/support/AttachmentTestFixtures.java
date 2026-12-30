@@ -7,10 +7,14 @@ public final class AttachmentTestFixtures {
     private AttachmentTestFixtures() {}
     /** 测试固定标识：不使用生产生成器，便于断言引用在多次调用间不变。 */
     public static String key(String label) {
-        var value = new StringBuilder(java.util.UUID.nameUUIDFromBytes(label.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
+        var value = new StringBuilder(java.util
+                .UUID
+                .nameUUIDFromBytes(label.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .toString());
         value.setCharAt(14, '4');
         return value.toString();
     }
+
     public static void create(JdbcTemplate jdbc) {
         jdbc.execute("""
             CREATE TABLE attachment(id VARCHAR(32) PRIMARY KEY,file_key VARCHAR(36) DEFAULT RANDOM_UUID() NOT NULL,storage_object_id BIGINT DEFAULT 11,external_resource_id BIGINT,
@@ -23,6 +27,9 @@ public final class AttachmentTestFixtures {
               file_size BIGINT,content_type VARCHAR(100),image_width INT,image_height INT,
               create_user BIGINT,update_user BIGINT,create_time TIMESTAMP,update_time TIMESTAMP,is_deleted INT DEFAULT 0)
             """);
-        jdbc.update("INSERT INTO storage_object(id,bucket,object_key,content_hash,file_size,content_type) VALUES(11,'fixture','objects/aa/"+"a".repeat(64)+".png',?,68,'image/png')","a".repeat(64));
+        jdbc.update(
+                "INSERT INTO storage_object(id,bucket,object_key,content_hash,file_size,content_type) VALUES(11,'fixture','objects/aa/"
+                        + "a".repeat(64) + ".png',?,68,'image/png')",
+                "a".repeat(64));
     }
 }

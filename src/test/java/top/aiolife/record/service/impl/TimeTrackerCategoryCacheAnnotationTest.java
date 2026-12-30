@@ -26,7 +26,12 @@ import top.aiolife.config.RedisConfig;
 import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
 import top.aiolife.record.service.TimeTrackerCategoryCache;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.spy;
 
 /** 不依赖外部 Redis，使用真实 Spring 缓存代理、事务事件和事务完成回调。 */
@@ -57,10 +62,14 @@ class TimeTrackerCategoryCacheAnnotationTest {
         }
 
         @Bean
-        TestTransactionManager transactionManager() { return new TestTransactionManager(); }
+        TestTransactionManager transactionManager() {
+            return new TestTransactionManager();
+        }
 
         @Override
-        public CacheErrorHandler errorHandler() { return new RedisConfig().errorHandler(); }
+        public CacheErrorHandler errorHandler() {
+            return new RedisConfig().errorHandler();
+        }
     }
 
     @BeforeEach
@@ -80,16 +89,25 @@ class TimeTrackerCategoryCacheAnnotationTest {
     @Test
     void testCache_重复和空列表命中指定Redis管理器且用户隔离() {
         var loads = new AtomicInteger();
-        categories.list(1L, () -> { loads.incrementAndGet(); return List.of(row(11L)); });
-        assertEquals(11L, categories.list(1L, () -> fail("重复查询应命中缓存")).getFirst().getId());
-        assertEquals(22L, categories.list(2L, () -> List.of(row(22L))).getFirst().getId());
-        categories.list(3L, () -> { loads.incrementAndGet(); return List.of(); });
+        categories.list(1L, () -> {
+            loads.incrementAndGet();
+            return List.of(row(11L));
+        });
+        assertEquals(
+                11L, categories.list(1L, () -> fail("重复查询应命中缓存")).getFirst().getId());
+        assertEquals(
+                22L, categories.list(2L, () -> List.of(row(22L))).getFirst().getId());
+        categories.list(3L, () -> {
+            loads.incrementAndGet();
+            return List.of();
+        });
         assertTrue(categories.list(3L, () -> fail("空列表也应缓存")).isEmpty());
         assertEquals(2, loads.get());
         assertNotNull(cache().get("1"));
         assertNotNull(cache().get("2"));
         assertNull(context.getBean("caffeineCacheManager", CacheManager.class)
-                .getCache(TimeTrackerCategoryCache.CACHE_NAME).get("1"));
+                .getCache(TimeTrackerCategoryCache.CACHE_NAME)
+                .get("1"));
     }
 
     @Test
@@ -97,12 +115,15 @@ class TimeTrackerCategoryCacheAnnotationTest {
         categories.list(1L, () -> List.of(row(11L)));
         transaction.executeWithoutResult(status -> {
             assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
-            assertEquals(12L, categories.list(1L, () -> List.of(row(12L))).getFirst().getId());
+            assertEquals(
+                    12L, categories.list(1L, () -> List.of(row(12L))).getFirst().getId());
             categories.list(2L, () -> List.of(row(22L)));
             assertNull(cache().get("2"));
         });
-        assertEquals(11L, categories.list(1L, () -> fail("事务读取不能覆盖已提交缓存")).getFirst().getId());
-        assertEquals(23L, categories.list(2L, () -> List.of(row(23L))).getFirst().getId());
+        assertEquals(
+                11L, categories.list(1L, () -> fail("事务读取不能覆盖已提交缓存")).getFirst().getId());
+        assertEquals(
+                23L, categories.list(2L, () -> List.of(row(23L))).getFirst().getId());
     }
 
     @Test
@@ -147,10 +168,14 @@ class TimeTrackerCategoryCacheAnnotationTest {
         });
     }
 
-    private Cache cache() { return redisCaches.getCache(TimeTrackerCategoryCache.CACHE_NAME); }
+    private Cache cache() {
+        return redisCaches.getCache(TimeTrackerCategoryCache.CACHE_NAME);
+    }
 
     private void warm(Long... owners) {
-        for (Long owner : owners) categories.list(owner, () -> List.of(row(owner == null ? 7L : owner)));
+        for (Long owner : owners) {
+            categories.list(owner, () -> List.of(row(owner == null ? 7L : owner)));
+        }
     }
 
     private TimeTrackerCategoryEntity row(Long id) {
@@ -162,12 +187,17 @@ class TimeTrackerCategoryCacheAnnotationTest {
 
     private static class TestTransactionManager extends AbstractPlatformTransactionManager {
         @Override
-        protected Object doGetTransaction() { return new Object(); }
+        protected Object doGetTransaction() {
+            return new Object();
+        }
+
         @Override
-        protected void doBegin(Object transaction, TransactionDefinition definition) { }
+        protected void doBegin(Object transaction, TransactionDefinition definition) {}
+
         @Override
-        protected void doCommit(DefaultTransactionStatus status) { }
+        protected void doCommit(DefaultTransactionStatus status) {}
+
         @Override
-        protected void doRollback(DefaultTransactionStatus status) { }
+        protected void doRollback(DefaultTransactionStatus status) {}
     }
 }

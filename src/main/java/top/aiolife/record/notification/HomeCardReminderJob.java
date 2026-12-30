@@ -29,9 +29,13 @@ public class HomeCardReminderJob {
         int failed = 0;
         while (true) {
             var batch = preferences.reminderRecipients(cursor);
-            if (batch.isEmpty()) break;
+            if (batch.isEmpty()) {
+                break;
+            }
             for (long userId : batch) {
-                if (!today.equals(LocalDate.now(ScheduledJobRules.ZONE))) return;
+                if (!today.equals(LocalDate.now(ScheduledJobRules.ZONE))) {
+                    return;
+                }
                 try {
                     deliver(userId, today);
                 } catch (RuntimeException ex) {
@@ -41,26 +45,35 @@ public class HomeCardReminderJob {
             }
             cursor = batch.getLast();
         }
-        if (failed > 0) throw new IllegalStateException("首页提醒处理失败账号数 " + failed);
+        if (failed > 0) {
+            throw new IllegalStateException("首页提醒处理失败账号数 " + failed);
+        }
     }
 
     private void deliver(long userId, LocalDate today) {
         var user = users.selectById(userId);
-        if (user == null || user.getErasureRequestedAt() != null) return;
+        if (user == null || user.getErasureRequestedAt() != null) {
+            return;
+        }
         var type = NotificationBizType.HOME_CARD_REMINDER;
         var pending = reminders.pendingTitles(userId);
-        if (pending.isEmpty() || !today.equals(LocalDate.now(ScheduledJobRules.ZONE))) return;
+        if (pending.isEmpty() || !today.equals(LocalDate.now(ScheduledJobRules.ZONE))) {
+            return;
+        }
         String content = String.join("、", pending);
-        var request = new NotificationRequest(userId, type.name(), "今日还有 " + pending.size() + " 项未完成",
-                content, "home-card:" + today + ":" + userId);
+        var request = new NotificationRequest(
+                userId, type.name(), "今日还有 " + pending.size() + " 项未完成", content, "home-card:" + today + ":" + userId);
         for (var sender : senders) {
             try {
                 if (notificationPreferences.isChannelEnabled(userId, type.name(), sender.getChannel())) {
                     guard.sendOnce(sender, user, request, HtmlUtils.htmlEscape(content));
                 }
             } catch (RuntimeException ex) {
-                log.warn("首页提醒渠道处理失败 userId={} channel={} type={}",
-                        userId, sender.getChannel(), ex.getClass().getSimpleName());
+                log.warn(
+                        "首页提醒渠道处理失败 userId={} channel={} type={}",
+                        userId,
+                        sender.getChannel(),
+                        ex.getClass().getSimpleName());
             }
         }
         wechat.sendIfEnabled(request);

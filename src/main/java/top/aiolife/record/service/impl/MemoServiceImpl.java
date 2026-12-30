@@ -10,8 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.query.QueryOrder;
 import top.aiolife.core.resq.PageResp;
-import top.aiolife.record.mapper.IMemoMapper;
 import top.aiolife.record.convertor.RecordApiConvertor;
+import top.aiolife.record.mapper.IMemoMapper;
 import top.aiolife.record.pojo.entity.MemoEntity;
 import top.aiolife.record.pojo.req.MemoUpdateReq;
 import top.aiolife.record.service.IMemoService;
@@ -50,7 +50,9 @@ public class MemoServiceImpl extends ServiceImpl<IMemoMapper, MemoEntity> implem
     @Transactional
     public MemoEntity createForUser(long userId, MemoEntity entity) {
         entity.setUserId(userId);
-        if (entity.getFavorite() == null) entity.setFavorite(false);
+        if (entity.getFavorite() == null) {
+            entity.setFavorite(false);
+        }
         entity.setCreateUser(userId);
         entity.setCreateTime(LocalDateTime.now());
         entity.setUpdateTime(LocalDateTime.now());
@@ -78,9 +80,10 @@ public class MemoServiceImpl extends ServiceImpl<IMemoMapper, MemoEntity> implem
 
     @Override
     public void deleteForUser(long userId, long id) {
-        int deleted = baseMapper.delete(new LambdaQueryWrapper<MemoEntity>()
-                .eq(MemoEntity::getId, id)
-                .eq(MemoEntity::getUserId, userId));
-        if (deleted == 0) throw new IllegalArgumentException("笔记不存在或无权访问");
+        int deleted = baseMapper.delete(
+                new LambdaQueryWrapper<MemoEntity>().eq(MemoEntity::getId, id).eq(MemoEntity::getUserId, userId));
+        if (deleted == 0) {
+            throw new IllegalArgumentException("笔记不存在或无权访问");
+        }
     }
 }

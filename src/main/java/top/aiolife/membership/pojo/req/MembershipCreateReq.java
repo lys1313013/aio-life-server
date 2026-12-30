@@ -16,7 +16,6 @@ import lombok.Data;
 @Data
 public class MembershipCreateReq {
 
-
     @NotBlank
     private String name;
 

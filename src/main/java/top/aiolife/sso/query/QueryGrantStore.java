@@ -1,16 +1,15 @@
 package top.aiolife.sso.query;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
+import java.time.Duration;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
-
-import java.time.Duration;
-import java.util.List;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
 @RequiredArgsConstructor
@@ -18,12 +17,15 @@ public class QueryGrantStore {
     private final StringRedisTemplate redis;
     private final ObjectMapper mapper;
     private static final DefaultRedisScript<Long> RATE = new DefaultRedisScript<>(
-            "local n=redis.call('incr',KEYS[1]); if n==1 then redis.call('expire',KEYS[1],60) end; return n", Long.class);
+            "local n=redis.call('incr',KEYS[1]); if n==1 then redis.call('expire',KEYS[1],60) end; return n",
+            Long.class);
 
     void create(String id, QueryAccessModels.Grant grant) {
         try {
-            if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key(id), mapper.writeValueAsString(grant),
-                    Duration.ofSeconds(300)))) throw new IllegalStateException("查询授权保存失败");
+            if (!Boolean.TRUE.equals(redis.opsForValue()
+                    .setIfAbsent(key(id), mapper.writeValueAsString(grant), Duration.ofSeconds(300)))) {
+                throw new IllegalStateException("查询授权保存失败");
+            }
         } catch (JacksonException e) {
             throw new IllegalStateException("查询授权保存失败");
         }
@@ -31,12 +33,19 @@ public class QueryGrantStore {
 
     QueryAccessModels.Grant read(String id) {
         String raw = redis.opsForValue().get(key(id));
-        if (raw == null) return null;
-        try { return mapper.readValue(raw, QueryAccessModels.Grant.class); }
-        catch (JacksonException e) { throw new IllegalStateException("查询授权状态异常"); }
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return mapper.readValue(raw, QueryAccessModels.Grant.class);
+        } catch (JacksonException e) {
+            throw new IllegalStateException("查询授权状态异常");
+        }
     }
 
-    void delete(String id) { redis.delete(key(id)); }
+    void delete(String id) {
+        redis.delete(key(id));
+    }
 
     void rateLimit(long userId) {
         Long count = redis.execute(RATE, List.of("aioQuery:issueRate:v1:" + userId));

@@ -1,9 +1,8 @@
 package top.aiolife.sso.pojo.vo;
 
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.util.List;
 
 /**
  * 类功能描述
@@ -22,6 +21,7 @@ public class UserInfoVO {
 
     /** 实际登录账号，保留 username 原展示契约。 */
     private String accountUsername;
+
     private boolean hasPassword;
     private boolean wechatBound;
     private String phoneMasked;
@@ -43,5 +43,6 @@ public class UserInfoVO {
      * 个人简介
      */
     private String introduction;
+
     private List<String> roles;
 }

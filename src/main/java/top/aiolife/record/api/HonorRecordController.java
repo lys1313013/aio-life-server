@@ -5,7 +5,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.web.CurrentUserId;
@@ -47,8 +53,8 @@ public class HonorRecordController {
 
     @Operation(summary = "新增荣誉记录")
     @PostMapping
-    public ApiResponse<HonorRecordVO> createHonorRecord(@CurrentUserId String userId,
-                                                        @Valid @RequestBody HonorRecordCreateReq request) {
+    public ApiResponse<HonorRecordVO> createHonorRecord(
+            @CurrentUserId String userId, @Valid @RequestBody HonorRecordCreateReq request) {
         HonorRecordEntity entity = RecordApiConvertor.INSTANCE.fromHonorRecordCreateReq(request);
         entity = honorRecordService.createForUser(IdCodec.decode(userId), entity);
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toHonorRecordVO(entity));
@@ -56,16 +62,15 @@ public class HonorRecordController {
 
     @Operation(summary = "更新荣誉记录")
     @PutMapping
-    public ApiResponse<HonorRecordVO> updateHonorRecord(@CurrentUserId String userId,
-                                                        @Valid @RequestBody HonorRecordUpdateReq request) {
+    public ApiResponse<HonorRecordVO> updateHonorRecord(
+            @CurrentUserId String userId, @Valid @RequestBody HonorRecordUpdateReq request) {
         HonorRecordEntity entity = honorRecordService.updateForUser(IdCodec.decode(userId), request);
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toHonorRecordVO(entity));
     }
 
     @Operation(summary = "批量删除荣誉记录")
     @PostMapping("/batchDelete")
-    public ApiResponse<Void> deleteHonorRecords(@CurrentUserId String userId,
-                                                @Valid @RequestBody CommonReq commonReq) {
+    public ApiResponse<Void> deleteHonorRecords(@CurrentUserId String userId, @Valid @RequestBody CommonReq commonReq) {
         honorRecordService.deleteForUser(IdCodec.decode(userId), commonReq.getIdList());
         return ApiResponse.success();
     }

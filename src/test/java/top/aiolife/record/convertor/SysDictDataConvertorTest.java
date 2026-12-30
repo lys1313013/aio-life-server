@@ -1,10 +1,10 @@
 package top.aiolife.record.convertor;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import org.junit.jupiter.api.Test;
 import top.aiolife.record.pojo.entity.SysDictDataEntity;
 import top.aiolife.record.pojo.vo.SysDictDataVO;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class SysDictDataConvertorTest {
 

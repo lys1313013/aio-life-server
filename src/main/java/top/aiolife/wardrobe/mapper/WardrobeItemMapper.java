@@ -37,7 +37,6 @@ public interface WardrobeItemMapper extends BaseMapper<WardrobeItemEntity> {
     @Update("<script>UPDATE wardrobe_item" + ItemOrderSql.UPDATE_WITH_PIN)
     int updateOrder(@Param("userId") long userId, @Param("changes") List<ItemOrder.Change> changes);
 
-
     /** 关联写入和衣物删除均先按 ID 升序锁衣物，再修改搭配。 */
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     @Select("""
@@ -113,7 +112,8 @@ public interface WardrobeItemMapper extends BaseMapper<WardrobeItemEntity> {
             ORDER BY is_pinned DESC,
             <choose>
                 <when test="query.sort != null and query.sort.name() == 'RATING_DESC'">
-            """ + RATING_SORT_VALUE + " DESC NULLS LAST, </when>" + """
+            """ + RATING_SORT_VALUE
+            + " DESC NULLS LAST, </when>" + """
                 <when test="query.sort != null and query.sort.name() == 'RATING_ASC'">
             """ + RATING_SORT_VALUE + " ASC NULLS LAST, </when>" + """
                 <when test="query.sort != null and query.sort.name() == 'PRICE_DESC'">purchase_price DESC NULLS LAST,</when>
@@ -124,8 +124,8 @@ public interface WardrobeItemMapper extends BaseMapper<WardrobeItemEntity> {
             LIMIT #{query.pageSize} OFFSET #{offset}
             </script>
             """)
-    List<WardrobeItemEntity> selectItemsPage(@Param("userId") long userId, @Param("query") WardrobeItemQuery query,
-                                             @Param("offset") long offset);
+    List<WardrobeItemEntity> selectItemsPage(
+            @Param("userId") long userId, @Param("query") WardrobeItemQuery query, @Param("offset") long offset);
 
     /** 类型栏按实际使用的分类区分同名款式，未分类衣物仅出现在全部页。 */
     @Select("""
@@ -154,12 +154,12 @@ public interface WardrobeItemMapper extends BaseMapper<WardrobeItemEntity> {
     List<WardrobeCategoryCount> aggregateCategoryCounts(@Param("userId") long userId);
 
     /** 当前读：用户行锁后读取订单物品，避免并发提交看到旧快照。 */
-    @Results(id = "wardrobeItemResult", value = {
-            @Result(column = "season", property = "season", typeHandler = StringListJsonTypeHandler.class)
-    })
+    @Results(
+            id = "wardrobeItemResult",
+            value = {@Result(column = "season", property = "season", typeHandler = StringListJsonTypeHandler.class)})
     @Select("SELECT * FROM wardrobe_item WHERE user_id = #{userId} AND source_platform = #{platform}"
             + " AND source_order_id = #{orderId} AND is_deleted = 0 FOR UPDATE")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    List<WardrobeItemEntity> lockCaptureOrder(@Param("userId") long userId,
-            @Param("platform") String platform, @Param("orderId") String orderId);
+    List<WardrobeItemEntity> lockCaptureOrder(
+            @Param("userId") long userId, @Param("platform") String platform, @Param("orderId") String orderId);
 }

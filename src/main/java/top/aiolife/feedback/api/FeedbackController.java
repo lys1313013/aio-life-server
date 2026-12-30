@@ -2,10 +2,15 @@ package top.aiolife.feedback.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.CommonQuery;
 import top.aiolife.core.query.QueryParams;
@@ -36,15 +41,14 @@ public class FeedbackController {
 
     @Operation(summary = "提交反馈")
     @PostMapping
-    public ApiResponse<FeedbackVO> create(@CurrentUserId String userId,
-                                          @Valid @RequestBody FeedbackCreateReq req) {
+    public ApiResponse<FeedbackVO> create(@CurrentUserId String userId, @Valid @RequestBody FeedbackCreateReq req) {
         return ApiResponse.success(feedbackService.create(IdCodec.decode(userId), req));
     }
 
     @Operation(summary = "查询我的反馈")
     @GetMapping("/my")
-    public ApiResponse<PageResp<FeedbackVO>> listMy(@CurrentUserId String userId,
-                                                    @QueryParams CommonQuery<FeedbackAdminQuery> query) {
+    public ApiResponse<PageResp<FeedbackVO>> listMy(
+            @CurrentUserId String userId, @QueryParams CommonQuery<FeedbackAdminQuery> query) {
         return ApiResponse.success(feedbackService.listMy(IdCodec.decode(userId), query));
     }
 
@@ -56,11 +60,11 @@ public class FeedbackController {
 
     @Operation(summary = "追加反馈评论")
     @PostMapping("/{id}/comment")
-    public ApiResponse<FeedbackCommentVO> addComment(@CurrentUserId String userId,
-                                                     @PathVariable("id") String id,
-                                                     @Valid @RequestBody FeedbackCommentCreateReq req) {
-        return ApiResponse.success(feedbackService.addComment(
-                IdCodec.decode(userId), IdCodec.decode(id), req));
+    public ApiResponse<FeedbackCommentVO> addComment(
+            @CurrentUserId String userId,
+            @PathVariable("id") String id,
+            @Valid @RequestBody FeedbackCommentCreateReq req) {
+        return ApiResponse.success(feedbackService.addComment(IdCodec.decode(userId), IdCodec.decode(id), req));
     }
 
     @Operation(summary = "撤销待处理反馈")

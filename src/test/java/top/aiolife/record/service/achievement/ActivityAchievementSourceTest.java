@@ -56,8 +56,12 @@ class ActivityAchievementSourceTest {
         factory.setDataSource(ds);
         factory.setConfiguration(config);
         var session = new SqlSessionTemplate(factory.getObject());
-        source = new ActivityAchievementSource(session.getMapper(IExerciseRecordMapper.class),
-                session.getMapper(ITimeRecordMapper.class), categories, media, life);
+        source = new ActivityAchievementSource(
+                session.getMapper(IExerciseRecordMapper.class),
+                session.getMapper(ITimeRecordMapper.class),
+                categories,
+                media,
+                life);
         when(media.read(1L, TODAY)).thenReturn(new MediaHistory(Map.of(), List.of(), List.of()));
     }
 
@@ -107,7 +111,7 @@ class ActivityAchievementSourceTest {
 
     @Test
     void testExercise_必须中断三十整天_恢复仅看首个七天_跨月不拼接() {
-        for (int index : new int[]{0, 30, 32, 33, 64, 65, 71, 102, 106}) {
+        for (int index : new int[] {0, 30, 32, 33, 64, 65, 71, 102, 106}) {
             exercise(BASE.plusDays(index), 1);
         }
         exercise(LocalDate.of(2024, 1, 31), 2);
@@ -117,17 +121,27 @@ class ActivityAchievementSourceTest {
         assertEquals(new AchievementProgress(2, null), progress.get("28"));
         assertEquals(new AchievementProgress(1, null), progress.get("27"));
         exercise(BASE.plusDays(108), 1);
-        assertEquals(new AchievementProgress(3, BASE.plusDays(108)), source.evaluate(1, TODAY).get("28"));
+        assertEquals(
+                new AchievementProgress(3, BASE.plusDays(108)),
+                source.evaluate(1, TODAY).get("28"));
     }
 
     @Test
     void testTime_今天仅计已过分钟_分类按父级合并并去重_闰日按业务日期() {
-        when(categories.listUserCategories(1L)).thenReturn(List.of(category(1, null), category(2, null),
-                category(3, null), category(4, null), category(5, null), category(6, 1L)));
+        when(categories.listUserCategories(1L))
+                .thenReturn(List.of(
+                        category(1, null),
+                        category(2, null),
+                        category(3, null),
+                        category(4, null),
+                        category(5, null),
+                        category(6, 1L)));
         LocalDate leap = LocalDate.of(2024, 2, 29);
         time(leap, 1, 0, 9);
         time(leap, 6, 5, 13);
-        for (int i = 2; i <= 5; i++) time(leap, i, 15 * i, 15 * i + 14);
+        for (int i = 2; i <= 5; i++) {
+            time(leap, i, 15 * i, 15 * i + 14);
+        }
         time(TODAY, 1, 0, 1439);
         var tally = new AchievementTally();
         source.timeRecords(tally, 1, TODAY, TODAY.atTime(23, 59));
@@ -139,7 +153,8 @@ class ActivityAchievementSourceTest {
         time(leap.plusDays(1), 2, 680, 1439);
         source.timeRecords(tally, 1, TODAY, TODAY.atStartOfDay());
         assertEquals(new AchievementProgress(5, leap), tally.result().get("35"));
-        assertEquals(new AchievementProgress(1440, leap.plusDays(1)), tally.result().get("34"));
+        assertEquals(
+                new AchievementProgress(1440, leap.plusDays(1)), tally.result().get("34"));
         assertEquals(new AchievementProgress(2, leap), tally.result().get("29"));
     }
 
@@ -147,9 +162,11 @@ class ActivityAchievementSourceTest {
     void testCombination_按自然周与月分段_同月书籍和电影分别封顶() {
         exercise(BASE, 1);
         exercise(BASE.plusDays(1), 1);
-        when(media.read(1L, TODAY)).thenReturn(new MediaHistory(Map.of(BASE, 29, BASE.plusDays(1), 30),
-                List.of(BASE, BASE, BASE, BASE.plusWeeks(1)),
-                List.of(BASE.plusDays(2), BASE.plusDays(3), BASE.plusDays(4), BASE.plusWeeks(1))));
+        when(media.read(1L, TODAY))
+                .thenReturn(new MediaHistory(
+                        Map.of(BASE, 29, BASE.plusDays(1), 30),
+                        List.of(BASE, BASE, BASE, BASE.plusWeeks(1)),
+                        List.of(BASE.plusDays(2), BASE.plusDays(3), BASE.plusDays(4), BASE.plusWeeks(1))));
         when(life.memoDays(1L, TODAY)).thenReturn(List.of(new DayCount(BASE, 2, 0)));
         when(life.taskDays(1L, TODAY)).thenReturn(List.of(new DayCount(BASE.plusDays(5), 1, 0)));
         var progress = source.evaluate(1, TODAY);
@@ -157,8 +174,9 @@ class ActivityAchievementSourceTest {
         assertEquals(new AchievementProgress(2, BASE), progress.get("59"));
         assertEquals(new AchievementProgress(5, null), progress.get("60"));
         assertEquals(new AchievementProgress(5, BASE.plusDays(5)), progress.get("62"));
-        when(media.read(1L, TODAY)).thenReturn(new MediaHistory(Map.of(BASE, 30), List.of(BASE, BASE),
-                List.of(BASE, BASE, BASE, BASE.plusDays(6))));
+        when(media.read(1L, TODAY))
+                .thenReturn(new MediaHistory(
+                        Map.of(BASE, 30), List.of(BASE, BASE), List.of(BASE, BASE, BASE, BASE.plusDays(6))));
         when(life.taskDays(1L, TODAY)).thenReturn(List.of(new DayCount(BASE.plusWeeks(1), 1, 0)));
         var changed = source.evaluate(1, TODAY);
         assertEquals(new AchievementProgress(6, BASE.plusDays(6)), changed.get("60"));

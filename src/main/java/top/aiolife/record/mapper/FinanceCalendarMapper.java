@@ -24,10 +24,11 @@ public interface FinanceCalendarMapper {
         ORDER BY date
         </script>
         """)
-    List<FinanceCalendarVO.Point> aggregate(@Param("userId") long userId,
-                                            @Param("start") LocalDate start,
-                                            @Param("end") LocalDate end,
-                                            @Param("granularity") String granularity);
+    List<FinanceCalendarVO.Point> aggregate(
+            @Param("userId") long userId,
+            @Param("start") LocalDate start,
+            @Param("end") LocalDate end,
+            @Param("granularity") String granularity);
 
     @Select("""
         <script>
@@ -45,8 +46,9 @@ public interface FinanceCalendarMapper {
         ORDER BY date
         </script>
         """)
-    List<FinanceCalendarVO.Point> aggregateIncome(@Param("userId") long userId,
-                                            @Param("start") LocalDate start,
-                                            @Param("end") LocalDate end,
-                                            @Param("granularity") String granularity);
+    List<FinanceCalendarVO.Point> aggregateIncome(
+            @Param("userId") long userId,
+            @Param("start") LocalDate start,
+            @Param("end") LocalDate end,
+            @Param("granularity") String granularity);
 }

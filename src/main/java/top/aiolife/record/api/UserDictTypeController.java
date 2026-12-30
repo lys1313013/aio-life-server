@@ -3,9 +3,7 @@ package top.aiolife.record.api;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
 import java.util.List;
-import top.aiolife.record.pojo.vo.DictTypeOptionVO;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,6 +14,7 @@ import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.enums.DictTypeEnum;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.pojo.vo.DictTypeOptionVO;
 import top.aiolife.record.pojo.vo.UserDictTypeDetailVO;
 import top.aiolife.record.pojo.vo.UserDictTypeVO;
 import top.aiolife.record.service.UserDictDataService;
@@ -47,8 +46,8 @@ public class UserDictTypeController {
      */
     @Operation(summary = "按类型查询已启用的可见用户字典")
     @GetMapping("/getByDictType")
-    public ApiResponse<UserDictTypeDetailVO> getByDictType(@CurrentUserId String userId,
-                                                           @Parameter(description = "用户字典类型，取自 dictTypeEnum") String dictType) {
+    public ApiResponse<UserDictTypeDetailVO> getByDictType(
+            @CurrentUserId String userId, @Parameter(description = "用户字典类型，取自 dictTypeEnum") String dictType) {
         // 1. 字典类型展示信息由枚举提供，不映射数据库实体。
         UserDictTypeVO typeVO = new UserDictTypeVO();
         typeVO.setDictType(dictType);
@@ -60,8 +59,8 @@ public class UserDictTypeController {
         }
 
         // 2. 正常查询数据明细
-        List<UserDictDataEntity> dataList = userDictDataService.listUserVisibleDictData(
-                IdCodec.decode(userId), dictType);
+        List<UserDictDataEntity> dataList =
+                userDictDataService.listUserVisibleDictData(IdCodec.decode(userId), dictType);
 
         UserDictTypeDetailVO detailVO = new UserDictTypeDetailVO();
         detailVO.setUserDictTypeEntity(typeVO);

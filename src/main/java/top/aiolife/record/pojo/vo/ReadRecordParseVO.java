@@ -14,9 +14,12 @@ public class ReadRecordParseVO {
 
     @Schema(description = "书名或文章标题")
     private String title;
+
     private Long retryCoverWorkId;
 
-    @Schema(description = "阅读类型：1=书籍，2=文章或网页", allowableValues = {"1", "2"})
+    @Schema(
+            description = "阅读类型：1=书籍，2=文章或网页",
+            allowableValues = {"1", "2"})
     private Integer type;
 
     @Schema(description = "作者")

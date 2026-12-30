@@ -1,16 +1,15 @@
 package top.aiolife.record.convertor;
 
+import java.util.List;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
-import org.mapstruct.Named;
 import org.mapstruct.Mapping;
+import org.mapstruct.Named;
 import org.mapstruct.ReportingPolicy;
 import org.mapstruct.factory.Mappers;
 import top.aiolife.record.pojo.entity.TimeRecordEntity;
 import top.aiolife.record.pojo.req.TimeRecordReq;
 import top.aiolife.record.pojo.vo.TimeRecordDateRangeVO;
-
-import java.util.List;
 
 /**
  * 类功能描述

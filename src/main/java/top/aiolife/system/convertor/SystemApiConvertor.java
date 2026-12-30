@@ -1,7 +1,9 @@
 package top.aiolife.system.convertor;
 
 import java.util.List;
-import org.mapstruct.*;
+import org.mapstruct.Builder;
+import org.mapstruct.Mapper;
+import org.mapstruct.ReportingPolicy;
 import org.mapstruct.factory.Mappers;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.system.pojo.entity.ActivityLogEntity;
@@ -14,11 +16,12 @@ public interface SystemApiConvertor {
     SystemApiConvertor INSTANCE = Mappers.getMapper(SystemApiConvertor.class);
 
     ActivityLogVO toActivityLogVO(ActivityLogEntity entity);
+
     ActivityLogDetailVO toActivityLogDetailVO(ActivityLogEntity entity);
+
     List<ActivityLogVO> toActivityLogVOList(List<ActivityLogEntity> entities);
 
     default PageResp<ActivityLogVO> toActivityLogVOPage(PageResp<ActivityLogEntity> page) {
         return page == null ? null : page.map(this::toActivityLogVO);
     }
-
 }

@@ -12,6 +12,7 @@ import lombok.Data;
 public class GoalEntryReq {
     @NotNull
     private LocalDate date;
+
     @NotNull
     @DecimalMin("0")
     @Digits(integer = 12, fraction = 2)

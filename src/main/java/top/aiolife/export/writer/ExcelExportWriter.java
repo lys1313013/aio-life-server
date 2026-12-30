@@ -1,24 +1,5 @@
 package top.aiolife.export.writer;
 
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.ObjectMapper;
-
-import lombok.RequiredArgsConstructor;
-
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.xssf.streaming.SXSSFWorkbook;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Component;
-
-import top.aiolife.export.config.ExportProperties;
-import top.aiolife.export.dataset.ExportDataset;
-import top.aiolife.export.pojo.entity.ExportJobEntity;
-import top.aiolife.export.service.ExportException;
-import top.aiolife.export.service.ExportScope;
-import top.aiolife.export.service.ExportSnapshotService.Snapshot;
-import top.aiolife.export.storage.ExportWorkspace;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -34,6 +15,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import lombok.RequiredArgsConstructor;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import top.aiolife.export.config.ExportProperties;
+import top.aiolife.export.dataset.ExportDataset;
+import top.aiolife.export.pojo.entity.ExportJobEntity;
+import top.aiolife.export.service.ExportException;
+import top.aiolife.export.service.ExportScope;
+import top.aiolife.export.service.ExportSnapshotService.Snapshot;
+import top.aiolife.export.storage.ExportWorkspace;
 
 /** 仅负责文件格式；不查询业务、鉴权、扣次或改变任务状态。 */
 @Component
@@ -44,18 +40,13 @@ public class ExcelExportWriter {
     private final ExportScope scope;
     private final ExportPoiTemporaryFiles temporaryFiles;
 
-    public Artifact write(
-            ExportJobEntity job,
-            List<Snapshot> snapshots,
-            ExportWorkspace workspace,
-            Runnable checkpoint)
+    public Artifact write(ExportJobEntity job, List<Snapshot> snapshots, ExportWorkspace workspace, Runnable checkpoint)
             throws Exception {
         List<Path> files = new ArrayList<>();
         List<Map<String, Object>> manifest = new ArrayList<>();
         int totalRows = 0;
-        var rowReader =
-                json.readerFor(new TypeReference<Map<String, Object>>() {})
-                        .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+        var rowReader = json.readerFor(new TypeReference<Map<String, Object>>() {})
+                .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
         try (var ignored = temporaryFiles.use(workspace.directory())) {
             Book book = new Book(job, snapshots);
             try {
@@ -67,8 +58,7 @@ public class ExcelExportWriter {
                             dataset.columns().stream()
                                     .map(c -> c.label() + " [" + c.key() + "]")
                                     .toList());
-                    try (var reader =
-                            Files.newBufferedReader(workspace.file(dataset.key() + ".jsonl"))) {
+                    try (var reader = Files.newBufferedReader(workspace.file(dataset.key() + ".jsonl"))) {
                         String line;
                         while ((line = reader.readLine()) != null) {
                             if (book.businessRows >= properties.getWorkbookRows()) {
@@ -92,18 +82,11 @@ public class ExcelExportWriter {
                 book.close();
             }
         }
-        for (Path file : files)
+        for (Path file : files) {
             manifest.add(
-                    Map.of(
-                            "file",
-                            file.getFileName().toString(),
-                            "bytes",
-                            Files.size(file),
-                            "sha256",
-                            digest(file)));
-        String summary =
-                json.writeValueAsString(
-                        Map.of("datasets", snapshots, "files", manifest, "rows", totalRows));
+                    Map.of("file", file.getFileName().toString(), "bytes", Files.size(file), "sha256", digest(file)));
+        }
+        String summary = json.writeValueAsString(Map.of("datasets", snapshots, "files", manifest, "rows", totalRows));
         Path result = files.getFirst();
         String contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
         if (files.size() > 1) {
@@ -122,7 +105,9 @@ public class ExcelExportWriter {
             }
         }
         workspace.checkSize();
-        if (Files.size(result) > properties.getMaxBytes()) throw limit();
+        if (Files.size(result) > properties.getMaxBytes()) {
+            throw limit();
+        }
         return new Artifact(result, contentType, digest(result), totalRows, summary);
     }
 
@@ -134,8 +119,12 @@ public class ExcelExportWriter {
         files.add(file);
         workspace.checkSize();
         long size = 0;
-        for (Path part : files) size += Files.size(part);
-        if (size > properties.getMaxBytes()) throw limit();
+        for (Path part : files) {
+            size += Files.size(part);
+        }
+        if (size > properties.getMaxBytes()) {
+            throw limit();
+        }
     }
 
     public static String digest(Path path) throws IOException {
@@ -144,7 +133,9 @@ public class ExcelExportWriter {
             try (var input = Files.newInputStream(path)) {
                 byte[] buffer = new byte[65536];
                 int read;
-                while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
+                while ((read = input.read(buffer)) != -1) {
+                    digest.update(buffer, 0, read);
+                }
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException impossible) {
@@ -153,12 +144,10 @@ public class ExcelExportWriter {
     }
 
     private ExportException limit() {
-        return new ExportException(
-                HttpStatus.CONTENT_TOO_LARGE, "EXPORT_RESOURCE_LIMIT", "导出文件超过预算，请缩小范围");
+        return new ExportException(HttpStatus.CONTENT_TOO_LARGE, "EXPORT_RESOURCE_LIMIT", "导出文件超过预算，请缩小范围");
     }
 
-    public record Artifact(
-            Path path, String contentType, String sha256, int rows, String summary) {}
+    public record Artifact(Path path, String contentType, String sha256, int rows, String summary) {}
 
     private final class Book implements AutoCloseable {
         private final SXSSFWorkbook workbook = new SXSSFWorkbook(100);
@@ -175,16 +164,10 @@ public class ExcelExportWriter {
                     List.of("项目", "说明"),
                     List.of("范围摘要", job.getRequestHash() == null ? "" : job.getRequestHash()));
             append("导出说明", List.of("项目", "说明"), List.of("数据集清单", job.getScopeJson()));
-            append(
-                    "导出说明",
-                    List.of("项目", "说明"),
-                    List.of("范围", "标准个人数据；不含认证凭据、密码库数据、完整卡号、附件和已删除数据"));
+            append("导出说明", List.of("项目", "说明"), List.of("范围", "标准个人数据；不含认证凭据、密码库数据、完整卡号、附件和已删除数据"));
             append("导出说明", List.of("项目", "说明"), List.of("一致性", "PostgreSQL同一读取事务；其他数据源按各自读取区间，非跨源时点备份"));
-            append(
-                    "导出说明",
-                    List.of("项目", "说明"),
-                    List.of("空值和长文本", "空白默认NULL；空字符串和分片原值见特殊值表，按片段序号重组"));
-            for (Snapshot item : snapshots)
+            append("导出说明", List.of("项目", "说明"), List.of("空值和长文本", "空白默认NULL；空字符串和分片原值见特殊值表，按片段序号重组"));
+            for (Snapshot item : snapshots) {
                 append(
                         "数据目录",
                         List.of("数据集", "总行数", "读取开始", "读取结束"),
@@ -193,23 +176,25 @@ public class ExcelExportWriter {
                                 item.rows(),
                                 item.readStartedAt().toString(),
                                 item.readFinishedAt().toString()));
+            }
         }
 
         void describe(ExportDataset dataset) {
-            for (var c : dataset.columns())
-                append(
-                        "字段说明",
-                        List.of("数据集", "字段", "含义", "类型"),
-                        List.of(dataset.key(), c.key(), c.label(), c.type()));
+            for (var c : dataset.columns()) {
+                append("字段说明", List.of("数据集", "字段", "含义", "类型"), List.of(dataset.key(), c.key(), c.label(), c.type()));
+            }
         }
 
         Sheet sheet(String key, List<String> headers) {
             Sheet current = sheets.get(key);
-            if (current != null && current.getLastRowNum() < properties.getSheetRows())
+            if (current != null && current.getLastRowNum() < properties.getSheetRows()) {
                 return current;
+            }
             int part = parts.merge(key, 1, Integer::sum);
             String name = key.replaceAll("[\\[\\]:*?/\\\\]", "_");
-            if (name.length() > 24) name = name.substring(0, 24);
+            if (name.length() > 24) {
+                name = name.substring(0, 24);
+            }
             Sheet created = workbook.createSheet(name + "_" + part);
             var header = created.createRow(0);
             for (int i = 0; i < headers.size(); i++) {
@@ -224,51 +209,52 @@ public class ExcelExportWriter {
         void append(String key, List<String> headers, List<?> values) {
             Sheet target = sheet(key, headers);
             var row = target.createRow(target.getLastRowNum() + 1);
-            for (int i = 0; i < values.size(); i++)
+            for (int i = 0; i < values.size(); i++) {
                 row.createCell(i).setCellValue(String.valueOf(values.get(i)));
+            }
         }
 
         void row(ExportDataset dataset, Map<String, Object> values) {
-            Sheet target =
-                    sheet(
-                            dataset.title(),
-                            dataset.columns().stream()
-                                    .map(c -> c.label() + " [" + c.key() + "]")
-                                    .toList());
+            Sheet target = sheet(
+                    dataset.title(),
+                    dataset.columns().stream()
+                            .map(c -> c.label() + " [" + c.key() + "]")
+                            .toList());
             var row = target.createRow(target.getLastRowNum() + 1);
             for (int i = 0; i < dataset.columns().size(); i++) {
                 var column = dataset.columns().get(i);
                 Object value = values.get(column.key());
                 var cell = row.createCell(i);
-                if (value == null) continue;
+                if (value == null) {
+                    continue;
+                }
                 String text = String.valueOf(value);
                 if (text.isEmpty()
                         || text.length() > 30000
                         || text.chars().filter(c -> c == '\n').count() > 250
                         || !ExportCellWriter.xmlSafe(text)) {
-                    String encoding =
-                            text.isEmpty()
-                                    ? "EMPTY_STRING"
-                                    : ExportCellWriter.xmlSafe(text) ? "TEXT" : "BASE64_UTF16BE";
-                    String encoded =
-                            encoding.equals("BASE64_UTF16BE")
-                                    ? Base64.getEncoder()
-                                            .encodeToString(
-                                                    text.getBytes(StandardCharsets.UTF_16BE))
-                                    : text;
+                    String encoding = text.isEmpty()
+                            ? "EMPTY_STRING"
+                            : ExportCellWriter.xmlSafe(text) ? "TEXT" : "BASE64_UTF16BE";
+                    String encoded = encoding.equals("BASE64_UTF16BE")
+                            ? Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_16BE))
+                            : text;
                     int offset = 0;
                     int index = 1;
                     do {
                         int end = Math.min(offset + 30000, encoded.length());
                         if (end < encoded.length()
                                 && end > offset
-                                && Character.isHighSurrogate(encoded.charAt(end - 1))) end--;
+                                && Character.isHighSurrogate(encoded.charAt(end - 1))) {
+                            end--;
+                        }
                         int lines = 0;
-                        for (int at = offset; at < end; at++)
+                        for (int at = offset; at < end; at++) {
                             if (encoded.charAt(at) == '\n' && ++lines == 250) {
                                 end = at + 1;
                                 break;
                             }
+                        }
                         append(
                                 "特殊值",
                                 List.of("数据集", "记录ID", "字段", "编码", "片段序号", "内容"),
@@ -282,7 +268,9 @@ public class ExcelExportWriter {
                         offset = end;
                     } while (offset < encoded.length());
                     cell.setCellValue("[特殊值:" + column.key() + "]");
-                } else ExportCellWriter.write(cell, column, value);
+                } else {
+                    ExportCellWriter.write(cell, column, value);
+                }
             }
             businessRows++;
         }

@@ -5,7 +5,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.web.CurrentUserId;
@@ -34,14 +39,14 @@ public class MilestoneController {
     @Operation(summary = "查询里程碑")
     @GetMapping
     public ApiResponse<List<MilestoneVO>> queryMilestone(@CurrentUserId String userId) {
-        return ApiResponse.success(RecordApiConvertor.INSTANCE.toMilestoneVOList(
-                milestoneService.listForUser(IdCodec.decode(userId))));
+        return ApiResponse.success(
+                RecordApiConvertor.INSTANCE.toMilestoneVOList(milestoneService.listForUser(IdCodec.decode(userId))));
     }
 
     @Operation(summary = "新增里程碑")
     @PostMapping
-    public ApiResponse<MilestoneVO> createMilestone(@CurrentUserId String userId,
-                                                    @Valid @RequestBody MilestoneCreateReq request) {
+    public ApiResponse<MilestoneVO> createMilestone(
+            @CurrentUserId String userId, @Valid @RequestBody MilestoneCreateReq request) {
         MilestoneEntity entity = RecordApiConvertor.INSTANCE.fromMilestoneCreateReq(request);
         entity = milestoneService.createForUser(IdCodec.decode(userId), entity);
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toMilestoneVO(entity));
@@ -49,16 +54,15 @@ public class MilestoneController {
 
     @Operation(summary = "更新里程碑")
     @PutMapping
-    public ApiResponse<MilestoneVO> updateMilestone(@CurrentUserId String userId,
-                                                    @Valid @RequestBody MilestoneUpdateReq request) {
+    public ApiResponse<MilestoneVO> updateMilestone(
+            @CurrentUserId String userId, @Valid @RequestBody MilestoneUpdateReq request) {
         MilestoneEntity entity = milestoneService.updateForUser(IdCodec.decode(userId), request);
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toMilestoneVO(entity));
     }
 
     @Operation(summary = "批量删除里程碑")
     @PostMapping("/batchDelete")
-    public ApiResponse<Void> deleteMilestone(@CurrentUserId String userId,
-                                             @Valid @RequestBody CommonReq commonReq) {
+    public ApiResponse<Void> deleteMilestone(@CurrentUserId String userId, @Valid @RequestBody CommonReq commonReq) {
         milestoneService.deleteForUser(IdCodec.decode(userId), commonReq.getIdList());
         return ApiResponse.success();
     }

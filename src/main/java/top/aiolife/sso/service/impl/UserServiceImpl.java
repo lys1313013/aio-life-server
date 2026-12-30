@@ -24,20 +24,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
-import top.aiolife.sso.service.SecondaryLockMenuResolver;
 import top.aiolife.core.mybatis.IlikeQuery;
 import top.aiolife.core.query.CommonQuery;
+import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.service.IMailService;
-import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.convertor.UserConvertor;
 import top.aiolife.sso.interceptor.SecondaryLockInterceptor;
-import top.aiolife.sso.util.SecondaryPasswordPolicy;
-import top.aiolife.sso.util.SecondaryLockSession;
 import top.aiolife.sso.mapper.ApiKeyMapper;
 import top.aiolife.sso.mapper.LoginLogMapper;
 import top.aiolife.sso.mapper.UserMapper;
-import top.aiolife.sso.service.UserProfileCache;
 import top.aiolife.sso.mapper.UserSecondaryLockMenuMapper;
 import top.aiolife.sso.pojo.entity.ApiKeyEntity;
 import top.aiolife.sso.pojo.entity.LoginLogEntity;
@@ -53,14 +49,18 @@ import top.aiolife.sso.pojo.vo.UserBasicInfoVO;
 import top.aiolife.sso.pojo.vo.UserInfoVO;
 import top.aiolife.sso.pojo.vo.UserLoginVO;
 import top.aiolife.sso.pojo.vo.UserVO;
-import top.aiolife.sso.service.IUserService;
 import top.aiolife.sso.service.AuthAttemptStore;
 import top.aiolife.sso.service.AuthAttemptStore.EmailPurpose;
-import top.aiolife.sso.service.LoginSessionService;
+import top.aiolife.sso.service.IUserService;
 import top.aiolife.sso.service.LegalPolicyService;
+import top.aiolife.sso.service.LoginSessionService;
+import top.aiolife.sso.service.SecondaryLockMenuResolver;
 import top.aiolife.sso.service.UserAvatarFileService;
+import top.aiolife.sso.service.UserProfileCache;
 import top.aiolife.sso.service.UsernameChangeService;
 import top.aiolife.sso.util.PasswordUtil;
+import top.aiolife.sso.util.SecondaryLockSession;
+import top.aiolife.sso.util.SecondaryPasswordPolicy;
 
 /**
  * 用户服务实现类
@@ -111,7 +111,9 @@ public class UserServiceImpl implements IUserService {
     @Override
     public UserInfoVO getUserInfo(long userId) {
         var profile = profiles.get(userId);
-        if (profile == null) return null;
+        if (profile == null) {
+            return null;
+        }
         var avatar = avatarFiles.render(profile.avatar());
         UserInfoVO vo = new UserInfoVO();
         vo.setId(profile.id());
@@ -133,7 +135,9 @@ public class UserServiceImpl implements IUserService {
     @Override
     public UserBasicInfoVO getUserBasicInfo(long userId) {
         var profile = profiles.get(userId);
-        if (profile == null) return null;
+        if (profile == null) {
+            return null;
+        }
         var avatar = avatarFiles.render(profile.avatar());
         UserBasicInfoVO vo = new UserBasicInfoVO();
         vo.setId(profile.id());
@@ -183,17 +187,20 @@ public class UserServiceImpl implements IUserService {
 
     @Override
     public List<String> listRoleOptions() {
-        List<UserEntity> users = userMapper.selectList(new LambdaQueryWrapper<UserEntity>()
-                .select(UserEntity::getRole)
-                .eq(UserEntity::getIsDeleted, 0));
+        List<UserEntity> users = userMapper.selectList(
+                new LambdaQueryWrapper<UserEntity>().select(UserEntity::getRole).eq(UserEntity::getIsDeleted, 0));
         Set<String> roles = new TreeSet<>();
         roles.add("admin");
         roles.add("user");
         for (UserEntity user : users) {
-            if (user == null || !StringUtils.hasText(user.getRole())) continue;
+            if (user == null || !StringUtils.hasText(user.getRole())) {
+                continue;
+            }
             for (String role : user.getRole().split(",")) {
                 String normalized = role.trim();
-                if (!normalized.isEmpty()) roles.add(normalized);
+                if (!normalized.isEmpty()) {
+                    roles.add(normalized);
+                }
             }
         }
         return List.copyOf(roles);
@@ -213,8 +220,12 @@ public class UserServiceImpl implements IUserService {
         boolean updateEmail = req.hasField("email") || email != null;
         boolean clearIntroduction = req.hasField("introduction") && userEntity.getIntroduction() == null;
         try {
-            if (userEntity.getNickname() != null || userEntity.getIntroduction() != null || clearIntroduction
-                    || username != null || updateEmail || userEntity.getRole() != null) {
+            if (userEntity.getNickname() != null
+                    || userEntity.getIntroduction() != null
+                    || clearIntroduction
+                    || username != null
+                    || updateEmail
+                    || userEntity.getRole() != null) {
                 var update = new LambdaUpdateWrapper<UserEntity>()
                         .eq(UserEntity::getId, userEntity.getId())
                         .set(clearIntroduction, UserEntity::getIntroduction, null);
@@ -222,7 +233,8 @@ public class UserServiceImpl implements IUserService {
                     // 本人登录信息只能通过个人设置中的专用流程更改，包括清空邮箱。
                     if (username != null || updateEmail) {
                         UserEntity current = userMapper.selectForAuthUpdate(userEntity.getId());
-                        if (current == null || (username != null && !username.equals(current.getUsername()))
+                        if (current == null
+                                || (username != null && !username.equals(current.getUsername()))
                                 || (updateEmail && !Objects.equals(email, current.getEmail()))) {
                             throw new IllegalArgumentException("请在个人设置中修改自己的登录账号或邮箱");
                         }
@@ -230,20 +242,27 @@ public class UserServiceImpl implements IUserService {
                 } else {
                     if (username != null) {
                         oldUsername = userMapper.lockUsername(userEntity.getId());
-                        if (oldUsername == null) throw new IllegalArgumentException("账号不存在或已删除");
+                        if (oldUsername == null) {
+                            throw new IllegalArgumentException("账号不存在或已删除");
+                        }
                     }
                     update.set(username != null, UserEntity::getUsername, username)
                             .set(updateEmail, UserEntity::getEmail, email);
                 }
-                if (userMapper.update(userEntity, update) != 1) throw new IllegalArgumentException("账号不存在或已删除");
+                if (userMapper.update(userEntity, update) != 1) {
+                    throw new IllegalArgumentException("账号不存在或已删除");
+                }
             }
         } catch (DuplicateKeyException e) {
             throw new IllegalStateException("用户名或邮箱已被占用");
         }
         if (oldUsername != null && !oldUsername.equals(userEntity.getUsername())) {
-            usernameChanges.recordAdminChange(userEntity.getId(), oldUsername, userEntity.getUsername(), userEntity.getUpdateUser());
+            usernameChanges.recordAdminChange(
+                    userEntity.getId(), oldUsername, userEntity.getUsername(), userEntity.getUpdateUser());
         }
-        if (req.isAvatarFileIdSpecified()) avatarFiles.replace(userEntity.getId(), req.getAvatarFileId());
+        if (req.isAvatarFileIdSpecified()) {
+            avatarFiles.replace(userEntity.getId(), req.getAvatarFileId());
+        }
     }
 
     @Override
@@ -260,7 +279,8 @@ public class UserServiceImpl implements IUserService {
     }
 
     private void replacePassword(long userId, String expected, String password) {
-        if (userMapper.replacePassword(userId, expected, PasswordUtil.hashPassword(password), LocalDateTime.now()) != 1) {
+        if (userMapper.replacePassword(userId, expected, PasswordUtil.hashPassword(password), LocalDateTime.now())
+                != 1) {
             throw new IllegalStateException("登录密码已变更或用户不存在，请重试");
         }
     }
@@ -269,23 +289,27 @@ public class UserServiceImpl implements IUserService {
     public PageResp<UserVO> getUserList(CommonQuery<UserQuery> query) {
         Page<UserEntity> page = new Page<>(query.getPage(), query.getPageSize());
         LambdaQueryWrapper<UserEntity> wrapper = new LambdaQueryWrapper<>();
-        String keyword = query.getCondition() == null ? null : query.getCondition().getKeyword();
+        String keyword =
+                query.getCondition() == null ? null : query.getCondition().getKeyword();
         if (StringUtils.hasText(keyword)) {
-            wrapper.and(where -> IlikeQuery.anyOf(where, keyword.trim(),
-                    UserEntity::getUsername, UserEntity::getNickname, UserEntity::getEmail));
+            wrapper.and(where -> IlikeQuery.anyOf(
+                    where, keyword.trim(), UserEntity::getUsername, UserEntity::getNickname, UserEntity::getEmail));
         }
         wrapper.orderByDesc(UserEntity::getCreateTime);
         userMapper.selectPage(page, wrapper);
 
         Map<Long, LocalDateTime> redisLastActiveMap = buildRedisLastActiveMap(page.getRecords());
-        Map<Long, String> avatarUrls = avatarFiles.publicUrls(page.getRecords().stream().map(UserEntity::getId).toList());
-        List<UserVO> voList = page.getRecords().stream().map(user -> {
-            UserVO vo = UserConvertor.INSTANCE.entity2VO(user);
-            vo.setAvatarUrl(avatarUrls.get(user.getId()));
-            vo.setIsOnline(StpUtil.isLogin(user.getId()));
-            vo.setLastActiveTime(maxTime(vo.getLastActiveTime(), redisLastActiveMap.get(user.getId())));
-            return vo;
-        }).collect(Collectors.toList());
+        Map<Long, String> avatarUrls = avatarFiles.publicUrls(
+                page.getRecords().stream().map(UserEntity::getId).toList());
+        List<UserVO> voList = page.getRecords().stream()
+                .map(user -> {
+                    UserVO vo = UserConvertor.INSTANCE.entity2VO(user);
+                    vo.setAvatarUrl(avatarUrls.get(user.getId()));
+                    vo.setIsOnline(StpUtil.isLogin(user.getId()));
+                    vo.setLastActiveTime(maxTime(vo.getLastActiveTime(), redisLastActiveMap.get(user.getId())));
+                    return vo;
+                })
+                .collect(Collectors.toList());
 
         return new PageResp<>(voList, page.getTotal());
     }
@@ -294,17 +318,14 @@ public class UserServiceImpl implements IUserService {
         if (users == null || users.isEmpty()) {
             return Map.of();
         }
-        List<Long> userIds = users.stream()
-                .map(UserEntity::getId)
-                .filter(Objects::nonNull)
-                .toList();
+        List<Long> userIds =
+                users.stream().map(UserEntity::getId).filter(Objects::nonNull).toList();
         if (userIds.isEmpty()) {
             return Map.of();
         }
 
-        List<String> keys = userIds.stream()
-                .map(id -> LAST_ACTIVE_KEY_PREFIX + id)
-                .toList();
+        List<String> keys =
+                userIds.stream().map(id -> LAST_ACTIVE_KEY_PREFIX + id).toList();
         List<String> values = redisUtil.multiGet(keys);
         if (values == null || values.isEmpty()) {
             return Map.of();
@@ -359,7 +380,9 @@ public class UserServiceImpl implements IUserService {
         } catch (DuplicateKeyException e) {
             throw new IllegalStateException("用户名或邮箱已被占用，请更换后重试");
         }
-        if (avatarFileId != null) avatarFiles.replace(userEntity.getId(), avatarFileId);
+        if (avatarFileId != null) {
+            avatarFiles.replace(userEntity.getId(), avatarFileId);
+        }
     }
 
     @Override
@@ -414,8 +437,8 @@ public class UserServiceImpl implements IUserService {
 
     private void sendEmailCode(EmailPurpose purpose, String email, String ip, String title, String bizType) {
         String code = authAttempts.issueEmailCode(purpose, email, ip);
-        mailService.sendSimpleEmail(email, title,
-                "您的验证码是：" + code + "，有效期" + AuthAttemptStore.CODE_MINUTES + "分钟。", bizType, ip);
+        mailService.sendSimpleEmail(
+                email, title, "您的验证码是：" + code + "，有效期" + AuthAttemptStore.CODE_MINUTES + "分钟。", bizType, ip);
     }
 
     /** 发送验证码前校验邮箱必填且格式有效。 */
@@ -512,8 +535,12 @@ public class UserServiceImpl implements IUserService {
     }
 
     private void replaceSecondaryPassword(UserEntity user, String password) {
-        if (userMapper.replaceSecondaryPassword(user.getId(), user.getSecondaryPassword(),
-                PasswordUtil.hashPassword(password), LocalDateTime.now()) != 1) {
+        if (userMapper.replaceSecondaryPassword(
+                        user.getId(),
+                        user.getSecondaryPassword(),
+                        PasswordUtil.hashPassword(password),
+                        LocalDateTime.now())
+                != 1) {
             throw new IllegalStateException("二级密码已变更或用户不存在，请重试");
         }
     }
@@ -536,11 +563,15 @@ public class UserServiceImpl implements IUserService {
             throw new IllegalArgumentException("菜单路径不能为空");
         }
         String path = menuPath.split("\\?", 2)[0];
-        if (path.startsWith("/api/")) path = path.substring(4);
+        if (path.startsWith("/api/")) {
+            path = path.substring(4);
+        }
         Set<String> paths = secondaryLockMenuResolver.findMatchedPaths(userId, path);
         verifySecondaryPasswordOrThrow(user, password);
         // 一次密码验证同时满足当前菜单及其父级锁，授权仅归当前登录会话。
-        if (paths.isEmpty()) paths = Set.of(menuPath);
+        if (paths.isEmpty()) {
+            paths = Set.of(menuPath);
+        }
         for (String lockedPath : paths) {
             String unlockKey = SecondaryLockSession.unlockKey(userId, sessionHash, lockedPath);
             redisUtil.set(unlockKey, "1", SecondaryLockInterceptor.unlockTtlSeconds(), TimeUnit.SECONDS);
@@ -575,16 +606,23 @@ public class UserServiceImpl implements IUserService {
     @Override
     public Map<String, Integer> getSecondaryUnlocks(long userId) {
         String sessionHash = SecondaryLockSession.currentHash();
-        if (sessionHash == null) return Map.of();
+        if (sessionHash == null) {
+            return Map.of();
+        }
         List<String> paths = List.copyOf(secondaryLockMenuResolver.getLockedPaths(userId));
-        if (paths.isEmpty()) return Map.of();
+        if (paths.isEmpty()) {
+            return Map.of();
+        }
         List<Long> remaining = redisUtil.remainingMillis(paths.stream()
-                .map(path -> SecondaryLockSession.unlockKey(userId, sessionHash, path)).toList());
+                .map(path -> SecondaryLockSession.unlockKey(userId, sessionHash, path))
+                .toList());
         long maxMillis = TimeUnit.SECONDS.toMillis(SecondaryLockInterceptor.unlockTtlSeconds());
         Map<String, Integer> unlocks = new HashMap<>();
         for (int i = 0; i < paths.size(); i++) {
             long millis = remaining.get(i);
-            if (millis > 0 && millis <= maxMillis) unlocks.put(paths.get(i), Math.toIntExact(millis));
+            if (millis > 0 && millis <= maxMillis) {
+                unlocks.put(paths.get(i), Math.toIntExact(millis));
+            }
         }
         return unlocks;
     }

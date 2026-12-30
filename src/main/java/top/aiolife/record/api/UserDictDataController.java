@@ -22,10 +22,10 @@ import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.query.UserDictDataQuery;
-import top.aiolife.record.pojo.req.UserDictDataReSortReq;
-import top.aiolife.record.pojo.vo.UserDictDataSortVO;
 import top.aiolife.record.pojo.req.UserDictDataCreateReq;
+import top.aiolife.record.pojo.req.UserDictDataReSortReq;
 import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
+import top.aiolife.record.pojo.vo.UserDictDataSortVO;
 import top.aiolife.record.pojo.vo.UserDictDataVO;
 import top.aiolife.record.service.UserDictDataService;
 
@@ -47,10 +47,9 @@ public class UserDictDataController {
      */
     @Operation(summary = "分页查询可见用户字典")
     @GetMapping("/query")
-    public ApiResponse<PageResp<UserDictDataVO>> query(@CurrentUserId String userId,
-                                                       @QueryParams CommonQuery<UserDictDataQuery> requestQuery) {
-        CommonQuery<UserDictDataEntity> query = requestQuery.map(
-                RecordApiConvertor.INSTANCE::fromUserDictDataQuery);
+    public ApiResponse<PageResp<UserDictDataVO>> query(
+            @CurrentUserId String userId, @QueryParams CommonQuery<UserDictDataQuery> requestQuery) {
+        CommonQuery<UserDictDataEntity> query = requestQuery.map(RecordApiConvertor.INSTANCE::fromUserDictDataQuery);
         UserDictDataEntity condition = query.getCondition();
         PageResp<UserDictDataEntity> page = userDictDataService.pageVisibleDictData(
                 IdCodec.decode(userId),
@@ -69,10 +68,8 @@ public class UserDictDataController {
      */
     @Operation(summary = "按 ID 查询原始用户字典数据")
     @GetMapping("/{id}")
-    public ApiResponse<UserDictDataVO> getById(@CurrentUserId String userId,
-                                               @PathVariable("id") String id) {
-        UserDictDataEntity entity = userDictDataService.getAccessibleById(
-                IdCodec.decode(userId), IdCodec.decode(id));
+    public ApiResponse<UserDictDataVO> getById(@CurrentUserId String userId, @PathVariable("id") String id) {
+        UserDictDataEntity entity = userDictDataService.getAccessibleById(IdCodec.decode(userId), IdCodec.decode(id));
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toUserDictDataVO(entity));
     }
 
@@ -81,8 +78,8 @@ public class UserDictDataController {
      */
     @Operation(summary = "新增用户字典数据")
     @PostMapping
-    public ApiResponse<Boolean> insert(@CurrentUserId String userId,
-                                       @Valid @RequestBody UserDictDataCreateReq entityReq) {
+    public ApiResponse<Boolean> insert(
+            @CurrentUserId String userId, @Valid @RequestBody UserDictDataCreateReq entityReq) {
         UserDictDataEntity entity = RecordApiConvertor.INSTANCE.fromUserDictDataCreateReq(entityReq);
         userDictDataService.createDictData(entity, IdCodec.decode(userId));
         return ApiResponse.success(true);
@@ -93,18 +90,18 @@ public class UserDictDataController {
      */
     @Operation(summary = "更新用户字典配置")
     @PutMapping
-    public ApiResponse<Boolean> update(@CurrentUserId String userId,
-                                       @Valid @RequestBody UserDictDataUpdateReq entityReq) {
+    public ApiResponse<Boolean> update(
+            @CurrentUserId String userId, @Valid @RequestBody UserDictDataUpdateReq entityReq) {
         userDictDataService.updateDictData(entityReq, IdCodec.decode(userId));
         return ApiResponse.success(true);
     }
 
     @PostMapping("/reSort")
     @Operation(summary = "调整个人运动分类字典顺序", description = "exercise_type 同级移动，position 为 before 或 after，返回该组完整顺序。")
-    public ApiResponse<List<UserDictDataSortVO>> reSort(@CurrentUserId String userId,
-                                                       @Valid @RequestBody UserDictDataReSortReq req) {
-        return ApiResponse.success(userDictDataService.reSortForUser(IdCodec.decode(userId), req.getDictType(),
-                req.getDragId(), req.getTargetId(), req.getPosition()));
+    public ApiResponse<List<UserDictDataSortVO>> reSort(
+            @CurrentUserId String userId, @Valid @RequestBody UserDictDataReSortReq req) {
+        return ApiResponse.success(userDictDataService.reSortForUser(
+                IdCodec.decode(userId), req.getDictType(), req.getDragId(), req.getTargetId(), req.getPosition()));
     }
 
     /**
@@ -112,8 +109,7 @@ public class UserDictDataController {
      */
     @Operation(summary = "删除或隐藏用户字典数据")
     @DeleteMapping("/{id}")
-    public ApiResponse<Boolean> delete(@CurrentUserId String userId,
-                                       @PathVariable("id") String id) {
+    public ApiResponse<Boolean> delete(@CurrentUserId String userId, @PathVariable("id") String id) {
         userDictDataService.deleteDictData(IdCodec.decode(id), IdCodec.decode(userId));
         return ApiResponse.success(true);
     }

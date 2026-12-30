@@ -1,6 +1,5 @@
 package top.aiolife.system.service;
 
-import static top.aiolife.support.MockMatchers.anyPage;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -16,9 +15,17 @@ import top.aiolife.system.mapper.ActivityLogMapper;
 import top.aiolife.system.pojo.entity.ActivityLogEntity;
 import top.aiolife.system.pojo.query.ActivityLogQuery;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static top.aiolife.support.MockMatchers.anyPage;
 
 class ActivityLogServiceTest {
     private final ActivityLogMapper mapper = mock(ActivityLogMapper.class);
@@ -26,7 +33,8 @@ class ActivityLogServiceTest {
 
     @BeforeEach
     void init() {
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), ActivityLogEntity.class);
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), "test"), ActivityLogEntity.class);
     }
 
     @Test
@@ -93,7 +101,9 @@ class ActivityLogServiceTest {
 
     private ActivityLogEntity row(long id) {
         var row = new ActivityLogEntity();
-        row.setId(id); row.setUsername("=SUM(1,2)"); row.setSuccess(true);
+        row.setId(id);
+        row.setUsername("=SUM(1,2)");
+        row.setSuccess(true);
         row.setCreateTime(LocalDate.of(2026, 9, 22).atStartOfDay());
         return row;
     }

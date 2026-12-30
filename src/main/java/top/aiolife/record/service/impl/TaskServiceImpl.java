@@ -50,16 +50,20 @@ public class TaskServiceImpl implements ITaskService {
     @Override
     public PageResp<TaskVO> tasks(Long userId, TaskPageQuery query) {
         query.validatePagination();
-        var page = taskMapper.selectPage(new Page<>(query.getPage(), query.getPageSize()),
+        var page = taskMapper.selectPage(
+                new Page<>(query.getPage(), query.getPageSize()),
                 tasksOf(userId).orderByDesc(TaskEntity::getCreateTime, TaskEntity::getId));
         return PageResp.of(cards(userId, page.getRecords()), page.getTotal());
     }
 
     @Override
     public List<TaskVO> watched(Long userId) {
-        return cards(userId, taskMapper.selectList(tasksOf(userId)
-                .eq(TaskEntity::getIsStarred, 1).ne(TaskEntity::getStatus, DONE)
-                .orderByDesc(TaskEntity::getPriority, TaskEntity::getCreateTime, TaskEntity::getId)));
+        return cards(
+                userId,
+                taskMapper.selectList(tasksOf(userId)
+                        .eq(TaskEntity::getIsStarred, 1)
+                        .ne(TaskEntity::getStatus, DONE)
+                        .orderByDesc(TaskEntity::getPriority, TaskEntity::getCreateTime, TaskEntity::getId)));
     }
 
     @Override
@@ -76,48 +80,72 @@ public class TaskServiceImpl implements ITaskService {
     }
 
     private List<TaskVO> cards(Long userId, List<TaskEntity> tasks) {
-        if (tasks.isEmpty()) return List.of();
+        if (tasks.isEmpty()) {
+            return List.of();
+        }
         var ids = tasks.stream().map(TaskEntity::getId).toList();
-        var steps = stepMapper.selectList(new LambdaQueryWrapper<TaskStepEntity>()
-                .eq(TaskStepEntity::getUserId, userId).in(TaskStepEntity::getTaskId, ids)
-                .orderByAsc(TaskStepEntity::getTaskId, TaskStepEntity::getSortOrder, TaskStepEntity::getId))
-                .stream().collect(Collectors.groupingBy(TaskStepEntity::getTaskId,
+        var steps = stepMapper
+                .selectList(new LambdaQueryWrapper<TaskStepEntity>()
+                        .eq(TaskStepEntity::getUserId, userId)
+                        .in(TaskStepEntity::getTaskId, ids)
+                        .orderByAsc(TaskStepEntity::getTaskId, TaskStepEntity::getSortOrder, TaskStepEntity::getId))
+                .stream()
+                .collect(Collectors.groupingBy(
+                        TaskStepEntity::getTaskId,
                         Collectors.mapping(TaskConvertor.INSTANCE::step, Collectors.toList())));
-        var projects = tasks.stream().map(TaskEntity::getProjectId).filter(Objects::nonNull).distinct().toList();
-        Map<Long, String> names = projects.isEmpty() ? Map.of() : projectMapper.selectList(
-                new LambdaQueryWrapper<TaskProjectEntity>()
-                        .select(TaskProjectEntity::getId, TaskProjectEntity::getName)
-                        .eq(TaskProjectEntity::getUserId, userId).in(TaskProjectEntity::getId, projects))
-                .stream().collect(Collectors.toMap(TaskProjectEntity::getId, TaskProjectEntity::getName));
-        return tasks.stream().map(task -> {
-            var card = TaskConvertor.INSTANCE.task(task);
-            if (task.getProjectId() != null) card.setProjectName(names.get(task.getProjectId()));
-            card.setSteps(steps.getOrDefault(task.getId(), List.of()));
-            return card;
-        }).toList();
+        var projects = tasks.stream()
+                .map(TaskEntity::getProjectId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, String> names = projects.isEmpty()
+                ? Map.of()
+                : projectMapper
+                        .selectList(new LambdaQueryWrapper<TaskProjectEntity>()
+                                .select(TaskProjectEntity::getId, TaskProjectEntity::getName)
+                                .eq(TaskProjectEntity::getUserId, userId)
+                                .in(TaskProjectEntity::getId, projects))
+                        .stream()
+                        .collect(Collectors.toMap(TaskProjectEntity::getId, TaskProjectEntity::getName));
+        return tasks.stream()
+                .map(task -> {
+                    var card = TaskConvertor.INSTANCE.task(task);
+                    if (task.getProjectId() != null) {
+                        card.setProjectName(names.get(task.getProjectId()));
+                    }
+                    card.setSteps(steps.getOrDefault(task.getId(), List.of()));
+                    return card;
+                })
+                .toList();
     }
 
     @Override
     public PageResp<TaskProjectVO> projects(Long userId, TaskProjectPageQuery query) {
         query.validatePagination();
-        var page = projectMapper.selectPage(new Page<>(query.getPage(), query.getPageSize()),
-                new LambdaQueryWrapper<TaskProjectEntity>().eq(TaskProjectEntity::getUserId, userId)
+        var page = projectMapper.selectPage(
+                new Page<>(query.getPage(), query.getPageSize()),
+                new LambdaQueryWrapper<TaskProjectEntity>()
+                        .eq(TaskProjectEntity::getUserId, userId)
                         .orderByDesc(TaskProjectEntity::getCreateTime, TaskProjectEntity::getId));
         return PageResp.of(withProgress(userId, page.getRecords()), page.getTotal());
     }
 
     private List<TaskProjectVO> withProgress(Long userId, List<TaskProjectEntity> projects) {
-        if (projects.isEmpty()) return List.of();
+        if (projects.isEmpty()) {
+            return List.of();
+        }
         var ids = projects.stream().map(TaskProjectEntity::getId).toList();
         var counts = taskMapper.progress(userId, ids).stream()
                 .collect(Collectors.toMap(ITaskMapper.Progress::projectId, Function.identity()));
-        return projects.stream().map(project -> {
-            var vo = TaskConvertor.INSTANCE.project(project);
-            var count = counts.get(project.getId());
-            vo.setTotalCount(count == null ? 0 : Math.toIntExact(count.total()));
-            vo.setCompletedCount(count == null ? 0 : Math.toIntExact(count.completed()));
-            return vo;
-        }).toList();
+        return projects.stream()
+                .map(project -> {
+                    var vo = TaskConvertor.INSTANCE.project(project);
+                    var count = counts.get(project.getId());
+                    vo.setTotalCount(count == null ? 0 : Math.toIntExact(count.total()));
+                    vo.setCompletedCount(count == null ? 0 : Math.toIntExact(count.completed()));
+                    return vo;
+                })
+                .toList();
     }
 
     @Override
@@ -160,16 +188,23 @@ public class TaskServiceImpl implements ITaskService {
         var now = LocalDateTime.now();
         taskMapper.detachProject(userId, id, now);
         projectMapper.update(new LambdaUpdateWrapper<TaskProjectEntity>()
-                .eq(TaskProjectEntity::getUserId, userId).eq(TaskProjectEntity::getId, id)
-                .set(TaskProjectEntity::getIsDeleted, 1).set(TaskProjectEntity::getUpdateTime, now)
-                .set(TaskProjectEntity::getUpdateUser, userId).set(TaskProjectEntity::getVersion, req.getVersion() + 1));
+                .eq(TaskProjectEntity::getUserId, userId)
+                .eq(TaskProjectEntity::getId, id)
+                .set(TaskProjectEntity::getIsDeleted, 1)
+                .set(TaskProjectEntity::getUpdateTime, now)
+                .set(TaskProjectEntity::getUpdateUser, userId)
+                .set(TaskProjectEntity::getVersion, req.getVersion() + 1));
     }
 
     @Override
     @Transactional
     public TaskVO create(Long userId, TaskCreateReq req) {
-        if (req.getProjectId() != null) lockProject(userId, req.getProjectId());
-        if (req.getSteps().stream().anyMatch(step -> step.getId() != null)) throw invalid("新任务不能引用已有步骤");
+        if (req.getProjectId() != null) {
+            lockProject(userId, req.getProjectId());
+        }
+        if (req.getSteps().stream().anyMatch(step -> step.getId() != null)) {
+            throw invalid("新任务不能引用已有步骤");
+        }
         var task = new TaskEntity();
         task.fillCreateCommonField(userId);
         task.setCreateTime(task.getCreateTime().withNano(0));
@@ -186,13 +221,19 @@ public class TaskServiceImpl implements ITaskService {
     public TaskVO update(Long userId, Long id, TaskUpdateReq req) {
         // 先读归属，再按固定顺序锁两个项目，最后锁任务并重新核对版本和归属。
         var previous = find(userId, id).getProjectId();
-        Stream.of(previous, req.getProjectId()).filter(Objects::nonNull).distinct().sorted()
+        Stream.of(previous, req.getProjectId())
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
                 .forEach(projectId -> lockProject(userId, projectId));
         var task = lockTask(userId, id, req.getVersion());
-        if (!Objects.equals(previous, task.getProjectId())) throw conflict();
+        if (!Objects.equals(previous, task.getProjectId())) {
+            throw conflict();
+        }
         applyTask(task, req);
         var current = stepMapper.selectList(new LambdaQueryWrapper<TaskStepEntity>()
-                .eq(TaskStepEntity::getUserId, userId).eq(TaskStepEntity::getTaskId, id));
+                .eq(TaskStepEntity::getUserId, userId)
+                .eq(TaskStepEntity::getTaskId, id));
         replaceSteps(task, req.getSteps(), current);
         return persist(task);
     }
@@ -220,8 +261,11 @@ public class TaskServiceImpl implements ITaskService {
     }
 
     private void changeStatus(TaskEntity task, int status) {
-        if (status != DONE) task.setCompletedAt(null);
-        else if (task.getCompletedAt() == null) task.setCompletedAt(LocalDateTime.now().withNano(0));
+        if (status != DONE) {
+            task.setCompletedAt(null);
+        } else if (task.getCompletedAt() == null) {
+            task.setCompletedAt(LocalDateTime.now().withNano(0));
+        }
         task.setStatus(status);
     }
 
@@ -234,42 +278,62 @@ public class TaskServiceImpl implements ITaskService {
             var title = input.getTitle().strip();
             boolean creating = input.getId() == null;
             var step = creating ? new TaskStepEntity() : remaining.remove(input.getId());
-            if (step == null) throw invalid("步骤不存在、重复或不属于当前任务");
+            if (step == null) {
+                throw invalid("步骤不存在、重复或不属于当前任务");
+            }
             if (creating) {
                 step.fillCreateCommonField(userId);
                 step.setUserId(userId);
                 step.setTaskId(task.getId());
             } else {
-                if (title.equals(step.getTitle()) && input.getIsCompleted().equals(step.getIsCompleted())
-                        && step.getSortOrder() == index) continue;
+                if (title.equals(step.getTitle())
+                        && input.getIsCompleted().equals(step.getIsCompleted())
+                        && step.getSortOrder() == index) {
+                    continue;
+                }
                 step.fillUpdateCommonField(userId);
             }
             step.setTitle(title);
             step.setIsCompleted(input.getIsCompleted());
             step.setSortOrder(index);
-            if (creating) stepMapper.insert(step);
-            else stepMapper.updateById(step);
+            if (creating) {
+                stepMapper.insert(step);
+            } else {
+                stepMapper.updateById(step);
+            }
         }
-        if (!remaining.isEmpty()) stepMapper.update(deleteSteps(task).in(TaskStepEntity::getId, remaining.keySet()));
+        if (!remaining.isEmpty()) {
+            stepMapper.update(deleteSteps(task).in(TaskStepEntity::getId, remaining.keySet()));
+        }
     }
 
     @Override
     @Transactional
     public TaskVO state(Long userId, Long id, TaskStateReq req) {
-        if ((req.getStepId() == null) != (req.getIsCompleted() == null)) throw invalid("请同时指定步骤和完成状态");
+        if ((req.getStepId() == null) != (req.getIsCompleted() == null)) {
+            throw invalid("请同时指定步骤和完成状态");
+        }
         if (req.getStatus() == null && req.getIsStarred() == null && req.getStepId() == null) {
             throw invalid("请指定要修改的状态");
         }
         var task = lockTask(userId, id, req.getVersion());
-        if (req.getStatus() != null) changeStatus(task, req.getStatus());
-        if (req.getIsStarred() != null) task.setIsStarred(req.getIsStarred());
+        if (req.getStatus() != null) {
+            changeStatus(task, req.getStatus());
+        }
+        if (req.getIsStarred() != null) {
+            task.setIsStarred(req.getIsStarred());
+        }
         if (req.getStepId() != null) {
             int updated = stepMapper.update(new LambdaUpdateWrapper<TaskStepEntity>()
-                    .eq(TaskStepEntity::getUserId, userId).eq(TaskStepEntity::getTaskId, id)
+                    .eq(TaskStepEntity::getUserId, userId)
+                    .eq(TaskStepEntity::getTaskId, id)
                     .eq(TaskStepEntity::getId, req.getStepId())
                     .set(TaskStepEntity::getIsCompleted, req.getIsCompleted())
-                    .set(TaskStepEntity::getUpdateUser, userId).set(TaskStepEntity::getUpdateTime, LocalDateTime.now()));
-            if (updated != 1) throw invalid("步骤不存在或不属于当前任务");
+                    .set(TaskStepEntity::getUpdateUser, userId)
+                    .set(TaskStepEntity::getUpdateTime, LocalDateTime.now()));
+            if (updated != 1) {
+                throw invalid("步骤不存在或不属于当前任务");
+            }
         }
         return persist(task);
     }
@@ -287,15 +351,20 @@ public class TaskServiceImpl implements ITaskService {
         var task = lockTask(userId, id, req.getVersion());
         stepMapper.update(deleteSteps(task));
         taskMapper.update(new LambdaUpdateWrapper<TaskEntity>()
-                .eq(TaskEntity::getUserId, userId).eq(TaskEntity::getId, id)
-                .set(TaskEntity::getIsDeleted, 1).set(TaskEntity::getUpdateTime, LocalDateTime.now())
-                .set(TaskEntity::getUpdateUser, userId).set(TaskEntity::getVersion, req.getVersion() + 1));
+                .eq(TaskEntity::getUserId, userId)
+                .eq(TaskEntity::getId, id)
+                .set(TaskEntity::getIsDeleted, 1)
+                .set(TaskEntity::getUpdateTime, LocalDateTime.now())
+                .set(TaskEntity::getUpdateUser, userId)
+                .set(TaskEntity::getVersion, req.getVersion() + 1));
     }
 
     private LambdaUpdateWrapper<TaskStepEntity> deleteSteps(TaskEntity task) {
         return new LambdaUpdateWrapper<TaskStepEntity>()
-                .eq(TaskStepEntity::getUserId, task.getUserId()).eq(TaskStepEntity::getTaskId, task.getId())
-                .set(TaskStepEntity::getIsDeleted, 1).set(TaskStepEntity::getUpdateUser, task.getUserId())
+                .eq(TaskStepEntity::getUserId, task.getUserId())
+                .eq(TaskStepEntity::getTaskId, task.getId())
+                .set(TaskStepEntity::getIsDeleted, 1)
+                .set(TaskStepEntity::getUpdateUser, task.getUserId())
                 .set(TaskStepEntity::getUpdateTime, LocalDateTime.now());
     }
 
@@ -310,11 +379,15 @@ public class TaskServiceImpl implements ITaskService {
     }
 
     private void checkVersion(Integer current, Integer expected) {
-        if (!current.equals(expected)) throw conflict();
+        if (!current.equals(expected)) {
+            throw conflict();
+        }
     }
 
     private <T> T required(T row, String type) {
-        if (row == null) throw invalid(type + "不存在或已删除，请重新加载");
+        if (row == null) {
+            throw invalid(type + "不存在或已删除，请重新加载");
+        }
         return row;
     }
 

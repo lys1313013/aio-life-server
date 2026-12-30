@@ -1,14 +1,13 @@
 package top.aiolife.record.client;
 
-import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Optional;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 
 /** 查询多邻国国际站公开的连胜天数和结束日期。 */
@@ -18,7 +17,8 @@ public class DuolingoClient {
 
     public DuolingoClient() {
         var timeout = Duration.ofSeconds(5);
-        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(timeout).build());
+        var factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(timeout).build());
         factory.setReadTimeout(timeout);
         client = RestClient.builder()
                 .baseUrl("https://www.duolingo.com")
@@ -28,8 +28,13 @@ public class DuolingoClient {
     }
 
     public Optional<Streak> getStreak(String username) {
-        JsonNode result = client.get().uri("/2017-06-30/users?username={username}&fields={fields}",
-                username, "users{streak,streakData{currentStreak{endDate}}}").retrieve().body(JsonNode.class);
+        JsonNode result = client.get()
+                .uri(
+                        "/2017-06-30/users?username={username}&fields={fields}",
+                        username,
+                        "users{streak,streakData{currentStreak{endDate}}}")
+                .retrieve()
+                .body(JsonNode.class);
         return parseStreak(result);
     }
 
@@ -61,6 +66,5 @@ public class DuolingoClient {
         }
     }
 
-    public record Streak(int days, LocalDate endDate) {
-    }
+    public record Streak(int days, LocalDate endDate) {}
 }

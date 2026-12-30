@@ -61,13 +61,20 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
             var ids = UserTagService.ids(condition.getTagIds());
             var mode = condition.getTagMatchMode();
             if (!ids.isEmpty() || mode != null) {
-                if (mode == null) mode = "ANY";
+                if (mode == null) {
+                    mode = "ANY";
+                }
                 boolean presence = "TAGGED".equals(mode) || "UNTAGGED".equals(mode);
-                if (presence != ids.isEmpty() || !List.of("ANY", "ALL", "EXCLUDE", "TAGGED", "UNTAGGED").contains(mode)) {
+                if (presence != ids.isEmpty()
+                        || !List.of("ANY", "ALL", "EXCLUDE", "TAGGED", "UNTAGGED")
+                                .contains(mode)) {
                     throw new ApiException(ResponseCodeConst.PARAM_FAIL, "标签筛选方式与标签集合不匹配");
                 }
-                if (!presence) expenseTags.validateFilter(userId, ids);
-                IExpenseMapper.filterTags(wrapper, userId, ids.stream().map(Object::toString).toList(), mode);
+                if (!presence) {
+                    expenseTags.validateFilter(userId, ids);
+                }
+                IExpenseMapper.filterTags(
+                        wrapper, userId, ids.stream().map(Object::toString).toList(), mode);
             }
             if (SysUtil.isNotEmpty(condition.getExpenseTypeId())) {
                 wrapper.eq(ExpenseEntity::getExpenseTypeId, IdCodec.decode(condition.getExpenseTypeId()));
@@ -80,11 +87,20 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
                 wrapper.ge(ExpenseEntity::getExpenseDate, start).lt(ExpenseEntity::getExpenseDate, start.plusYears(1));
             }
             filterPeriod(wrapper, condition);
-            IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(condition.getRemark()), condition.getRemark(),
+            IlikeQuery.anyOf(
+                    wrapper,
+                    SysUtil.isNotEmpty(condition.getRemark()),
+                    condition.getRemark(),
                     ExpenseEntity::getRemark);
-            IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(condition.getCounterparty()), condition.getCounterparty(),
+            IlikeQuery.anyOf(
+                    wrapper,
+                    SysUtil.isNotEmpty(condition.getCounterparty()),
+                    condition.getCounterparty(),
                     ExpenseEntity::getCounterparty);
-            IlikeQuery.anyOf(wrapper, SysUtil.isNotEmpty(condition.getExpenseDesc()), condition.getExpenseDesc(),
+            IlikeQuery.anyOf(
+                    wrapper,
+                    SysUtil.isNotEmpty(condition.getExpenseDesc()),
+                    condition.getExpenseDesc(),
                     ExpenseEntity::getExpenseDesc);
         }
         ExpensePageVO result = baseMapper.summarize(wrapper);
@@ -107,8 +123,11 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
         }
         boolean ascending = sort == LedgerSort.DATE_ASC;
         wrapper.orderBy(true, ascending, ExpenseEntity::getExpenseDate);
-        if (ascending) QueryOrder.ascNullsLast(wrapper, ExpenseEntity::getExpenseTime);
-        else QueryOrder.descNullsLast(wrapper, ExpenseEntity::getExpenseTime);
+        if (ascending) {
+            QueryOrder.ascNullsLast(wrapper, ExpenseEntity::getExpenseTime);
+        } else {
+            QueryOrder.descNullsLast(wrapper, ExpenseEntity::getExpenseTime);
+        }
         wrapper.orderByDesc(ExpenseEntity::getId);
         Page<ExpenseEntity> details = baseMapper.selectPage(new Page<>(page, pageSize, false), wrapper);
         result.setItems(RecordApiConvertor.INSTANCE.toExpenseVOList(details.getRecords()));
@@ -124,7 +143,8 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
             wrapper.ge(ExpenseEntity::getExpenseDate, date);
             if (!start.toLocalTime().equals(LocalTime.MIDNIGHT)) {
                 wrapper.and(day -> day.gt(ExpenseEntity::getExpenseDate, date)
-                        .or().ge(ExpenseEntity::getExpenseTime, start.toLocalTime()));
+                        .or()
+                        .ge(ExpenseEntity::getExpenseTime, start.toLocalTime()));
             }
         }
         var end = condition.getEndTime();
@@ -133,7 +153,8 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
             wrapper.le(ExpenseEntity::getExpenseDate, date);
             if (end.toLocalTime().isBefore(LocalTime.of(23, 59, 59))) {
                 wrapper.and(day -> day.lt(ExpenseEntity::getExpenseDate, date)
-                        .or().le(ExpenseEntity::getExpenseTime, end.toLocalTime()));
+                        .or()
+                        .le(ExpenseEntity::getExpenseTime, end.toLocalTime()));
             }
         }
         var before = condition.getEndTimeBefore();
@@ -144,7 +165,8 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
             } else {
                 wrapper.le(ExpenseEntity::getExpenseDate, date)
                         .and(day -> day.lt(ExpenseEntity::getExpenseDate, date)
-                                .or().lt(ExpenseEntity::getExpenseTime, before.toLocalTime()));
+                                .or()
+                                .lt(ExpenseEntity::getExpenseTime, before.toLocalTime()));
             }
         }
     }
@@ -156,12 +178,18 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
         boolean checkAmount = request.hasField("transactionAmount") || request.hasField("refundAmount");
         var current = request.hasField("tagIds") ? expenseTags.prepareUpdate(userId, entity) : null;
         if (checkAmount || request.hasField("payTypeId")) {
-            if (current == null) current = baseMapper.lockOwned(userId, request.getId());
-            if (current == null) return false;
+            if (current == null) {
+                current = baseMapper.lockOwned(userId, request.getId());
+            }
+            if (current == null) {
+                return false;
+            }
         }
         if (request.hasField("payTypeId")) {
             Long payment = request.getPayTypeId();
-            if (payment == null) throw new ApiException(ResponseCodeConst.PARAM_FAIL, "支付方式不能为空");
+            if (payment == null) {
+                throw new ApiException(ResponseCodeConst.PARAM_FAIL, "支付方式不能为空");
+            }
             if (payment.equals(current.getPayTypeId())) {
                 // 保留原支付方式，即使它已停用。禁止改选停用项。
                 entity.setPayTypeId(null);
@@ -171,7 +199,9 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
         }
         if (checkAmount) {
             ExpenseRefund.validate(
-                    request.hasField("transactionAmount") ? request.getTransactionAmount() : current.getTransactionAmount(),
+                    request.hasField("transactionAmount")
+                            ? request.getTransactionAmount()
+                            : current.getTransactionAmount(),
                     request.hasField("refundAmount") ? request.getRefundAmount() : current.getRefundAmount());
         }
         entity.setUserId(userId);
@@ -187,26 +217,43 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
             }
         }
         LambdaUpdateWrapper<ExpenseEntity> wrapper = new LambdaUpdateWrapper<>();
-        wrapper.set(request.hasField("expenseTime") && entity.getExpenseTime() == null,
-                ExpenseEntity::getExpenseTime, null);
-        wrapper.set(request.hasField("transactionAmount") && entity.getTransactionAmount() == null,
-                ExpenseEntity::getTransactionAmount, null);
-        wrapper.set(request.hasField("refundAmount") && entity.getRefundAmount() == null,
-                ExpenseEntity::getRefundAmount, null);
-        wrapper.set(request.hasField("counterparty") && entity.getCounterparty() == null,
-                ExpenseEntity::getCounterparty, null);
-        wrapper.set(request.hasField("counterpartyAcct") && entity.getCounterpartyAcct() == null,
-                ExpenseEntity::getCounterpartyAcct, null);
-        wrapper.set(request.hasField("remark") && entity.getRemark() == null,
-                ExpenseEntity::getRemark, null);
-        wrapper.set(request.hasField("transactionId") && entity.getTransactionId() == null,
-                ExpenseEntity::getTransactionId, null);
-        wrapper.set(request.hasField("expenseDesc") && entity.getExpenseDesc() == null,
-                ExpenseEntity::getExpenseDesc, null);
-        wrapper.set(request.hasField("merchantOrderNo") && entity.getMerchantOrderNo() == null,
-                ExpenseEntity::getMerchantOrderNo, null);
-        wrapper.set(request.hasField("transactionStatus") && entity.getTransactionStatus() == null,
-                ExpenseEntity::getTransactionStatus, null);
+        wrapper.set(
+                request.hasField("expenseTime") && entity.getExpenseTime() == null,
+                ExpenseEntity::getExpenseTime,
+                null);
+        wrapper.set(
+                request.hasField("transactionAmount") && entity.getTransactionAmount() == null,
+                ExpenseEntity::getTransactionAmount,
+                null);
+        wrapper.set(
+                request.hasField("refundAmount") && entity.getRefundAmount() == null,
+                ExpenseEntity::getRefundAmount,
+                null);
+        wrapper.set(
+                request.hasField("counterparty") && entity.getCounterparty() == null,
+                ExpenseEntity::getCounterparty,
+                null);
+        wrapper.set(
+                request.hasField("counterpartyAcct") && entity.getCounterpartyAcct() == null,
+                ExpenseEntity::getCounterpartyAcct,
+                null);
+        wrapper.set(request.hasField("remark") && entity.getRemark() == null, ExpenseEntity::getRemark, null);
+        wrapper.set(
+                request.hasField("transactionId") && entity.getTransactionId() == null,
+                ExpenseEntity::getTransactionId,
+                null);
+        wrapper.set(
+                request.hasField("expenseDesc") && entity.getExpenseDesc() == null,
+                ExpenseEntity::getExpenseDesc,
+                null);
+        wrapper.set(
+                request.hasField("merchantOrderNo") && entity.getMerchantOrderNo() == null,
+                ExpenseEntity::getMerchantOrderNo,
+                null);
+        wrapper.set(
+                request.hasField("transactionStatus") && entity.getTransactionStatus() == null,
+                ExpenseEntity::getTransactionStatus,
+                null);
         wrapper.eq(ExpenseEntity::getId, entity.getId());
         wrapper.eq(ExpenseEntity::getUserId, userId);
         return baseMapper.update(entity, wrapper) > 0;
@@ -216,8 +263,8 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
     public List<ExpStaticByYearVO> statisticsByYear(long userId) {
         List<ExpStaByYearVO> list = baseMapper.statisticsByYear(userId);
         Map<Long, String> dictMap = expenseTypeNames(userId);
-        Map<Integer, List<ExpStaByYearVO>> grouped = list.stream()
-                .collect(Collectors.groupingBy(ExpStaByYearVO::getYear));
+        Map<Integer, List<ExpStaByYearVO>> grouped =
+                list.stream().collect(Collectors.groupingBy(ExpStaByYearVO::getYear));
         List<ExpStaticByYearVO> result = new ArrayList<>();
         for (Map.Entry<Integer, List<ExpStaByYearVO>> entry : grouped.entrySet()) {
             ExpStaticByYearVO year = new ExpStaticByYearVO();
@@ -251,8 +298,8 @@ public class ExpenseServiceImpl extends ServiceImpl<IExpenseMapper, ExpenseEntit
     }
 
     private Map<Long, String> expenseTypeNames(long userId) {
-        List<UserDictDataEntity> dictDataList = userDictDataService.listUserVisibleDictData(
-                userId, DictTypeEnum.EXP_TYPE.getValue());
+        List<UserDictDataEntity> dictDataList =
+                userDictDataService.listUserVisibleDictData(userId, DictTypeEnum.EXP_TYPE.getValue());
         return dictDataList.stream()
                 .filter(row -> row.getDictLabel() != null && !row.getDictLabel().isBlank())
                 .collect(Collectors.toMap(UserDictDataEntity::getId, UserDictDataEntity::getDictLabel));

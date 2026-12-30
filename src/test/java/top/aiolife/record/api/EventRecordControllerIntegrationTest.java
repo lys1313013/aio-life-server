@@ -11,7 +11,12 @@ import top.aiolife.record.pojo.entity.EventRecordEntity;
 import top.aiolife.record.pojo.req.EventRecordCreateReq;
 import top.aiolife.record.pojo.req.EventRecordUpdateReq;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * EventRecordController 集成测试
@@ -42,7 +47,8 @@ class EventRecordControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void testCreate_新增活动记录() {
         EventRecordEntity entity = createEventRecord(null);
-        var response = eventRecordController.createEventRecord(String.valueOf(TEST_USER_ID), ApiRequestFixtures.request(entity, EventRecordCreateReq.class));
+        var response = eventRecordController.createEventRecord(
+                String.valueOf(TEST_USER_ID), ApiRequestFixtures.request(entity, EventRecordCreateReq.class));
         var created = assertSuccessWithData(response);
         assertNotNull(created.getId());
 
@@ -65,7 +71,8 @@ class EventRecordControllerIntegrationTest extends BaseIntegrationTest {
         updateParam.setId(recordId);
         updateParam.setTitle("改名后的活动");
         updateParam.setCity("上海");
-        var response = eventRecordController.updateEventRecord(String.valueOf(TEST_USER_ID), ApiRequestFixtures.request(updateParam, EventRecordUpdateReq.class));
+        var response = eventRecordController.updateEventRecord(
+                String.valueOf(TEST_USER_ID), ApiRequestFixtures.request(updateParam, EventRecordUpdateReq.class));
         assertSuccess(response);
 
         EventRecordEntity dbEntity = eventRecordMapper.selectById(recordId);
@@ -86,7 +93,8 @@ class EventRecordControllerIntegrationTest extends BaseIntegrationTest {
         update.setId(original.getId());
         update.setRating(null);
         update.setDurationMinutes(0);
-        var saved = assertSuccessWithData(eventRecordController.updateEventRecord(String.valueOf(TEST_USER_ID), update));
+        var saved =
+                assertSuccessWithData(eventRecordController.updateEventRecord(String.valueOf(TEST_USER_ID), update));
         assertEquals(original.getTitle(), saved.getTitle());
         assertNull(saved.getRating());
         assertEquals(0, saved.getDurationMinutes());
@@ -114,13 +122,16 @@ class EventRecordControllerIntegrationTest extends BaseIntegrationTest {
         owned.setCreateTime(LocalDateTime.of(2026, 1, 2, 3, 4, 5, 750_000_000));
         eventRecordMapper.insert(owned);
         // 创建审计是否被更新应比较持久化前后值，而非截断小数秒的内存值。
-        LocalDateTime persistedCreateTime = eventRecordMapper.selectById(owned.getId()).getCreateTime();
+        LocalDateTime persistedCreateTime =
+                eventRecordMapper.selectById(owned.getId()).getCreateTime();
         assertNotNull(persistedCreateTime);
         EventRecordEntity other = createEventRecord(null);
         other.setUserId(2L); // 当前用户创建，但属于别人。
         eventRecordMapper.insert(other);
 
-        var records = assertSuccessWithData(eventRecordController.queryEventRecords(String.valueOf(TEST_USER_ID), 1, 100)).getItems();
+        var records = assertSuccessWithData(
+                        eventRecordController.queryEventRecords(String.valueOf(TEST_USER_ID), 1, 100))
+                .getItems();
         assertTrue(records.stream().anyMatch(record -> owned.getId().equals(record.getId())));
         assertFalse(records.stream().anyMatch(record -> other.getId().equals(record.getId())));
 
@@ -136,10 +147,14 @@ class EventRecordControllerIntegrationTest extends BaseIntegrationTest {
         assertEquals("所属用户编辑", stored.getTitle());
 
         update.setId(other.getId());
-        assertThrows(IllegalArgumentException.class, () -> eventRecordController.updateEventRecord(String.valueOf(TEST_USER_ID), update));
-        assertFalse(assertSuccessWithData(eventRecordController.deleteEventRecord(String.valueOf(TEST_USER_ID), String.valueOf(other.getId()))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> eventRecordController.updateEventRecord(String.valueOf(TEST_USER_ID), update));
+        assertFalse(assertSuccessWithData(
+                eventRecordController.deleteEventRecord(String.valueOf(TEST_USER_ID), String.valueOf(other.getId()))));
         assertEquals("测试活动", eventRecordMapper.selectById(other.getId()).getTitle());
-        assertTrue(assertSuccessWithData(eventRecordController.deleteEventRecord(String.valueOf(TEST_USER_ID), String.valueOf(owned.getId()))));
+        assertTrue(assertSuccessWithData(
+                eventRecordController.deleteEventRecord(String.valueOf(TEST_USER_ID), String.valueOf(owned.getId()))));
         assertNull(eventRecordMapper.selectById(owned.getId()));
     }
 

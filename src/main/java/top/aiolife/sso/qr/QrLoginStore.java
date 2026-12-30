@@ -1,17 +1,16 @@
 package top.aiolife.sso.qr;
 
 import cn.hutool.crypto.SecureUtil;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
+import java.time.Duration;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
-
-import java.time.Duration;
-import java.util.List;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /** 使用完整快照 CAS，跨实例的扫码、确认、取消与兑换均只能有一个胜者。 */
 @Component
@@ -27,7 +26,8 @@ public class QrLoginStore {
             return 1
             """, Long.class);
     private static final DefaultRedisScript<Long> RATE = new DefaultRedisScript<>(
-            "local n=redis.call('incr',KEYS[1]); if n==1 then redis.call('expire',KEYS[1],60) end; return n", Long.class);
+            "local n=redis.call('incr',KEYS[1]); if n==1 then redis.call('expire',KEYS[1],60) end; return n",
+            Long.class);
 
     public record Snapshot(String raw, QrLoginModels.Ticket ticket) {}
 
@@ -39,7 +39,9 @@ public class QrLoginStore {
 
     public Snapshot read(String id) {
         String raw = redis.opsForValue().get(key(id));
-        if (raw == null) return null;
+        if (raw == null) {
+            return null;
+        }
         try {
             return new Snapshot(raw, mapper.readValue(raw, QrLoginModels.Ticket.class));
         } catch (JacksonException e) {
@@ -48,8 +50,13 @@ public class QrLoginStore {
     }
 
     public boolean replace(String id, Snapshot previous, QrLoginModels.Ticket next, int ttl) {
-        return Long.valueOf(1).equals(redis.execute(CAS, List.of(key(id)), previous.raw(),
-                next == null ? "" : encode(next), Integer.toString(ttl)));
+        return Long.valueOf(1)
+                .equals(redis.execute(
+                        CAS,
+                        List.of(key(id)),
+                        previous.raw(),
+                        next == null ? "" : encode(next),
+                        Integer.toString(ttl)));
     }
 
     public void rateLimit(String operation, String subject, int limit) {
@@ -67,7 +74,10 @@ public class QrLoginStore {
     }
 
     private String encode(QrLoginModels.Ticket ticket) {
-        try { return mapper.writeValueAsString(ticket); }
-        catch (JacksonException e) { throw new IllegalStateException("无法保存扫码登录状态"); }
+        try {
+            return mapper.writeValueAsString(ticket);
+        } catch (JacksonException e) {
+            throw new IllegalStateException("无法保存扫码登录状态");
+        }
     }
 }

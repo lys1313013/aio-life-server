@@ -19,6 +19,38 @@ env:
     -Daether.connector.http.retryHandler.interval=15000
 
 jobs:
+  lint:
+    name: Java lint (Spotless & Checkstyle)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+          cache-dependency-path: pom.xml
+      - name: Check application and Flyway Java sources
+        id: lint
+        run: ./lint.sh
+      # Spotless 会截断控制台差异，失败时额外保留每个文件的完整报告。
+      - name: Render full formatting diff
+        if: failure() && steps.lint.outcome == 'failure'
+        run: mvn -B -ntp spotless:report -Dspotless.report.maxDiffLines=0
+      - name: Upload lint reports
+        if: failure() && steps.lint.outcome == 'failure'
+        uses: actions/upload-artifact@v6
+        with:
+          name: java-lint-${{ github.sha }}
+          path: |
+            target/site/
+            target/checkstyle-result.xml
+          if-no-files-found: warn
+          retention-days: 7
+
   flyway-migrations:
     name: Verify Flyway on PostgreSQL 18
     runs-on: ubuntu-latest
@@ -39,7 +71,9 @@ jobs:
         env: &test-jvm
           JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1
         run: mvn -B -ntp -f tools/flyway/pom.xml verify
-      - name: Upload schema contracts and JUnit reports
+      - name: Verify Flyway SpotBugs coverage
+        run: python3 scripts/verify-spotbugs-report.py tools/flyway/target
+      - name: Upload schema contracts, JUnit and SpotBugs reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
@@ -48,6 +82,7 @@ jobs:
             tools/flyway/target/schema/
             tools/flyway/target/surefire-reports/
             tools/flyway/target/failsafe-reports/
+            tools/flyway/target/spotbugsXml.xml
           if-no-files-found: error
           retention-days: 30
 
@@ -259,6 +294,42 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  spotbugs:
+    name: SpotBugs (production bytecode)
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - *checkout
+      - *jdk
+      - name: Cache SpotBugs and application dependencies
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-${{ runner.arch }}-maven-spotbugs-${{ hashFiles('pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-maven-spotbugs-
+            ${{ runner.os }}-${{ runner.arch }}-maven-package-
+      - *download-classes
+      # 只解出本次打包用的主类。直接调用插件，避免重新进入 Maven 编译生命周期。
+      - name: Analyze packaged classes
+        run: |
+          tar --zstd -xf "$RUNNER_TEMP/test-classes.tar.zst" target/classes
+          test -s target/classes/top/aiolife/AioLifeMain.class
+          mvn -B -ntp spotbugs:check
+          python3 scripts/verify-spotbugs-report.py target
+      - name: Upload SpotBugs report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: spotbugs-${{ github.sha }}
+          path: target/spotbugsXml.xml
+          if-no-files-found: error
+          retention-days: 7
+
   integration-test:
     name: Integration tests (Testcontainers, ${{ matrix.shard }})
     strategy:
@@ -439,7 +510,7 @@ jobs:
   build-and-push:
     name: Build & Push Docker Image
     if: github.event_name != 'pull_request'
-    needs: [package, image, image-check, test, integration-test, flyway-migrations]
+    needs: [lint, package, spotbugs, image, image-check, test, integration-test, flyway-migrations]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

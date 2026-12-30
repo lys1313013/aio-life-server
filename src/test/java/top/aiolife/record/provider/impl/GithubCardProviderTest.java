@@ -1,13 +1,11 @@
 package top.aiolife.record.provider.impl;
 
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import top.aiolife.record.pojo.vo.DashboardCardVO;
 import top.aiolife.record.service.IUserThirdPartyAccountService;
-import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
-import com.alibaba.fastjson2.JSONObject;
 
 @Tag("external")
 @SpringBootTest

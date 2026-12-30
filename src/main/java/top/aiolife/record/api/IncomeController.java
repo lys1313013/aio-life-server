@@ -45,8 +45,8 @@ public class IncomeController {
 
     @Operation(summary = "分页查询收入记录")
     @GetMapping("/query")
-    public ApiResponse<IncomePageVO> query(@CurrentUserId String userId,
-            @QueryParams CommonQuery<IncomeQuery> requestQuery) {
+    public ApiResponse<IncomePageVO> query(
+            @CurrentUserId String userId, @QueryParams CommonQuery<IncomeQuery> requestQuery) {
         return ApiResponse.success(incomeService.pageForUser(
                 IdCodec.decode(userId), requestQuery.getCondition(),
                 requestQuery.getPage(), requestQuery.getPageSize()));
@@ -54,16 +54,17 @@ public class IncomeController {
 
     @Operation(summary = "新增收入记录")
     @PostMapping
-    public ApiResponse<Boolean> add(@CurrentUserId String userId,
-                                    @Valid @RequestBody IncomeCreateReq entityReq) {
+    public ApiResponse<Boolean> add(@CurrentUserId String userId, @Valid @RequestBody IncomeCreateReq entityReq) {
         IncomeEntity entity = RecordApiConvertor.INSTANCE.fromIncomeCreateReq(entityReq);
         return ApiResponse.success(incomeService.createForUser(IdCodec.decode(userId), entity));
     }
 
     @Operation(summary = "更新收入记录")
     @PutMapping("/{incomeId}")
-    public ApiResponse<Boolean> update(@CurrentUserId String userId, @PathVariable String incomeId,
-                                       @Valid @RequestBody IncomeUpdateReq entityReq) {
+    public ApiResponse<Boolean> update(
+            @CurrentUserId String userId,
+            @PathVariable String incomeId,
+            @Valid @RequestBody IncomeUpdateReq entityReq) {
         if (!incomeService.updateForUser(IdCodec.decode(userId), IdCodec.decode(incomeId), entityReq)) {
             throw new ApiException(ResponseCodeConst.COMMON_FAIL, "收入记录不存在或已删除");
         }
@@ -73,8 +74,7 @@ public class IncomeController {
     @Operation(summary = "删除收入记录")
     @DeleteMapping("/{incomeId}")
     public ApiResponse<Boolean> delete(@CurrentUserId String userId, @PathVariable String incomeId) {
-        return ApiResponse.success(incomeService.deleteForUser(
-                IdCodec.decode(userId), IdCodec.decode(incomeId)));
+        return ApiResponse.success(incomeService.deleteForUser(IdCodec.decode(userId), IdCodec.decode(incomeId)));
     }
 
     @Operation(summary = "按年度和分类统计收入", description = "统计当前用户全部历史，返回分类名称和金额。")

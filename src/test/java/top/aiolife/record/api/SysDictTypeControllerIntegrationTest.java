@@ -1,9 +1,9 @@
 package top.aiolife.record.api;
 
-import top.aiolife.config.JsonConfig;
-import tools.jackson.databind.exc.InvalidNullException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.exc.InvalidNullException;
+import top.aiolife.config.JsonConfig;
 import top.aiolife.record.mapper.ISysDictDataMapper;
 import top.aiolife.record.mapper.ISysDictTypeMapper;
 import top.aiolife.record.pojo.entity.SysDictDataEntity;
@@ -12,7 +12,10 @@ import top.aiolife.record.pojo.req.SysDictDataUpdateReq;
 import top.aiolife.record.pojo.req.SysDictTypeUpdateReq;
 import top.aiolife.record.service.ISysDictService;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * SysDictTypeController 集成测试
@@ -29,8 +32,11 @@ class SysDictTypeControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ISysDictTypeMapper sysDictTypeMapper;
 
-    @Autowired private ISysDictDataMapper dataMapper;
-    @Autowired private ISysDictService service;
+    @Autowired
+    private ISysDictDataMapper dataMapper;
+
+    @Autowired
+    private ISysDictService service;
 
     @Test
     void 字典更新区分省略和显式清空并拒绝非空列的空值() throws Exception {

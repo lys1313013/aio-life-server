@@ -2,12 +2,10 @@ package top.aiolife.capture.pojo.dto;
 
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
-
+import java.util.List;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import top.aiolife.core.id.AttachmentKey;
-
-import java.util.List;
 
 /** OpenAPI 的完整采集契约。运行时采用字段白名单解析，以区别未提供与显式 null。 */
 public final class CaptureSchemas {
@@ -51,23 +49,19 @@ public final class CaptureSchemas {
         @Schema(maxLength = 1000)
         private String remark;
 
-        @Schema(
-                description = "个人影视评分1..5；null清空，不是豆瓣公共评分",
-                minimum = "1",
-                maximum = "5",
-                nullable = true)
+        @Schema(description = "个人影视评分1..5；null清空，不是豆瓣公共评分", minimum = "1", maximum = "5", nullable = true)
         private Integer rating;
 
-        @Schema(description = "本人上传的 read_cover 或 movie_cover 图片 UUIDv4，空字符串或 null 清空，省略保留原图",
-                pattern = "^(?:" + AttachmentKey.PATTERN + ")?$", nullable = true)
+        @Schema(
+                description = "本人上传的 read_cover 或 movie_cover 图片 UUIDv4，空字符串或 null 清空，省略保留原图",
+                pattern = "^(?:" + AttachmentKey.PATTERN + ")?$",
+                nullable = true)
         private String fileId;
     }
 
     @Data
     public static class DoubanPreviewRequest {
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "https://book.douban.com/subject/12345/")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, example = "https://book.douban.com/subject/12345/")
         private String url;
 
         private DoubanMetadata metadata;
@@ -92,9 +86,7 @@ public final class CaptureSchemas {
         @Schema(description = "更新必填，preview.existing.version原样传回")
         private String version;
 
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "更新只修改显式提供的属性；创建需title/type")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "更新只修改显式提供的属性；创建需title/type")
         private MediaFields fields;
     }
 
@@ -202,10 +194,7 @@ public final class CaptureSchemas {
 
     @Data
     public static class PurchaseItem {
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                maxLength = 128,
-                description = "订单内唯一商品行标识，按件查重时与件序号共同使用")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 128, description = "订单内唯一商品行标识，按件查重时与件序号共同使用")
         private String sourceItemId;
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 255)
@@ -213,6 +202,7 @@ public final class CaptureSchemas {
 
         @Schema(maxLength = 100, description = "来源商品ID，选中保存的商品必填，保持字符串")
         private String sku;
+
         private String spec;
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", maximum = "100")
@@ -237,24 +227,14 @@ public final class CaptureSchemas {
         @Schema(maxLength = 100, description = "原始订单ID，订单提交必填，淘宝商品详情页不传")
         private String orderNo;
 
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "平台https订单地址，或仅带id的淘宝或天猫商品详情地址（单件，id与sku一致）")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "平台https订单地址，或仅带id的淘宝或天猫商品详情地址（单件，id与sku一致）")
         private String sourceUrl;
 
         private String shopName;
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                allowableValues = {
-                    "paid",
-                    "completed",
-                    "unpaid",
-                    "refunded",
-                    "partial_refund",
-                    "presale",
-                    "unknown"
-                })
+                allowableValues = {"paid", "completed", "unpaid", "refunded", "partial_refund", "presale", "unknown"})
         private String orderStatus;
 
         @Schema(description = "订单实付金额（元），订单提交必填，淘宝商品页可省略。多行订单须与各行实付合计一致", example = "100.01")
@@ -272,10 +252,7 @@ public final class CaptureSchemas {
         @Schema(description = "元，十进制字符串")
         private String discount;
 
-        @ArraySchema(
-                minItems = 1,
-                maxItems = 100,
-                schema = @Schema(implementation = PurchaseItem.class))
+        @ArraySchema(minItems = 1, maxItems = 100, schema = @Schema(implementation = PurchaseItem.class))
         private List<PurchaseItem> items;
     }
 
@@ -284,29 +261,38 @@ public final class CaptureSchemas {
         @Schema(description = "设备最多255字，衣物和生活用品最多100字")
         private String name;
 
-        @Schema(description = "本人上传的 device_cover、wardrobe_item_cover 或 household_item_cover 图片 UUIDv4，可不填",
-                pattern = "^(?:" + AttachmentKey.PATTERN + ")?$", nullable = true)
+        @Schema(
+                description = "本人上传的 device_cover、wardrobe_item_cover 或 household_item_cover 图片 UUIDv4，可不填",
+                pattern = "^(?:" + AttachmentKey.PATTERN + ")?$",
+                nullable = true)
         private String fileId;
 
         @Schema(description = "设备类型，options.deviceTypes.id")
         private String type;
 
-        @Schema(description = "设备为字符串 1 使用中/2 已损坏/3 已送人/4 吃灰中。生活用品为整数 0 未使用（默认）/1 使用中/2 已用完/3 已丢弃。",
+        @Schema(
+                description = "设备为字符串 1 使用中/2 已损坏/3 已送人/4 吃灰中。生活用品为整数 0 未使用（默认）/1 使用中/2 已用完/3 已丢弃。",
                 oneOf = {String.class, Integer.class})
         private Object status;
 
         @Schema(description = "生活用品分类，options.householdTypes 中的一级或二级 ID")
         private String typeId;
+
         @Schema(description = "生活用品存放位置", maxLength = 100)
         private String location;
+
         @Schema(description = "开始使用日期", format = "date")
         private String startDate;
+
         @Schema(description = "结束使用日期", format = "date")
         private String endDate;
+
         @Schema(description = "包装到期日", format = "date")
         private String expiryDate;
+
         @Schema(description = "开封后有效月数", minimum = "1", maximum = "1200")
         private Integer afterOpenMonths;
+
         @Schema(description = "建议更换天数", minimum = "1", maximum = "36525")
         private Integer replacementDays;
 
@@ -351,10 +337,7 @@ public final class CaptureSchemas {
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "必须显式true，确认物品购买价格")
         private Boolean amountConfirmed;
 
-        @ArraySchema(
-                minItems = 1,
-                maxItems = 500,
-                schema = @Schema(implementation = AssetAction.class))
+        @ArraySchema(minItems = 1, maxItems = 500, schema = @Schema(implementation = AssetAction.class))
         private List<AssetAction> assets;
     }
 
@@ -362,8 +345,10 @@ public final class CaptureSchemas {
     public static class AssetLink {
         private String sourceItemId;
         private Integer unitIndex;
+
         @Schema(allowableValues = {"device", "wardrobe", "household"})
         private String kind;
+
         private String id;
     }
 

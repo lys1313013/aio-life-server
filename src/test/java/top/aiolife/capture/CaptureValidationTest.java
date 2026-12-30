@@ -1,22 +1,24 @@
 package top.aiolife.capture;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mock;
-
+import java.math.BigDecimal;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
-
-import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
-
 import top.aiolife.capture.service.CaptureRequests;
 import top.aiolife.capture.service.CaptureValues;
 import top.aiolife.capture.service.PurchaseCaptureService;
 import top.aiolife.capture.service.PurchaseSourceGuard;
 
-import java.math.BigDecimal;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 class CaptureValidationTest {
     private final ObjectMapper json = JsonMapper.builderWithJackson2Defaults().build();
@@ -24,9 +26,7 @@ class CaptureValidationTest {
             new PurchaseCaptureService(null, null, null, null, null, json, mock(PurchaseSourceGuard.class), null);
 
     private ObjectNode order() throws Exception {
-        return (ObjectNode)
-                json.readTree(
-                        """
+        return (ObjectNode) json.readTree("""
                         {"platform":"jd","orderNo":"1234","sourceUrl":"https://details.jd.com/normal/item.action?orderid=1234&PassKey=PRIVATE#private","orderStatus":"paid","paidAmount":"10.01","paidAt":"2026-10-22 12:30:00","items":[{"sourceItemId":"line1","title":"模拟商品","quantity":3,"paidAmount":"10.01"}]}
                         """);
     }
@@ -71,11 +71,16 @@ class CaptureValidationTest {
         var input = order();
         var line = (ObjectNode) input.path("items").get(0);
         input.put("paidAmount", "0.00");
-        assertEquals("0.00", service.normalize(input, true).at("/items/0/paidAmount").asString());
+        assertEquals(
+                "0.00", service.normalize(input, true).at("/items/0/paidAmount").asString());
         line.remove("paidAmount");
         input.put("paidAmount", "14.56");
-        assertEquals("14.56", service.normalize(input, false).at("/items/0/paidAmount").asString());
-        assertEquals("14.56", service.normalize(input, true).at("/items/0/paidAmount").asString());
+        assertEquals(
+                "14.56",
+                service.normalize(input, false).at("/items/0/paidAmount").asString());
+        assertEquals(
+                "14.56",
+                service.normalize(input, true).at("/items/0/paidAmount").asString());
         input.remove("paidAmount");
         assertThrows(ResponseStatusException.class, () -> service.normalize(input, true));
     }
@@ -90,8 +95,12 @@ class CaptureValidationTest {
         assertFalse(single.path("warnings").toString().contains("分摊"));
 
         input.put("paidAmount", "10.01");
-        ((ArrayNode) input.get("items")).addObject()
-                .put("sourceItemId", "line2").put("title", "另一件商品").put("quantity", 1).put("paidAmount", "0.01");
+        ((ArrayNode) input.get("items"))
+                .addObject()
+                .put("sourceItemId", "line2")
+                .put("title", "另一件商品")
+                .put("quantity", 1)
+                .put("paidAmount", "0.01");
         assertTrue(service.preview(1L, input).path("warnings").toString().contains("分摊"));
         input.put("paidAmount", "10.02");
         assertFalse(service.preview(1L, input).path("warnings").toString().contains("分摊"));
@@ -100,30 +109,27 @@ class CaptureValidationTest {
     @Test
     void 重复商品身份和分摊不匹配被拒绝() throws Exception {
         var input = order();
-        ((ArrayNode) input.get("items"))
-                .add(input.get("items").get(0).deepCopy());
+        ((ArrayNode) input.get("items")).add(input.get("items").get(0).deepCopy());
         assertThrows(RuntimeException.class, () -> service.normalize(input, true));
         var other = order();
-        var second = ((ArrayNode) other.get("items")).addObject()
-                .put("sourceItemId", "line2").put("title", "另一件商品").put("quantity", 1);
+        var second = ((ArrayNode) other.get("items"))
+                .addObject()
+                .put("sourceItemId", "line2")
+                .put("title", "另一件商品")
+                .put("quantity", 1);
         assertThrows(ResponseStatusException.class, () -> service.normalize(other, true));
         second.put("paidAmount", "0.01");
         assertThrows(ResponseStatusException.class, () -> service.normalize(other, true));
         other.put("paidAmount", "10.02");
-        assertEquals("0.01", service.normalize(other, true).at("/items/1/paidAmount").asString());
+        assertEquals(
+                "0.01", service.normalize(other, true).at("/items/1/paidAmount").asString());
     }
 
     @Test
     void 逐件尾差相加保持订单精确到分() {
-        assertEquals(
-                new BigDecimal("3.34"),
-                PurchaseCaptureService.unitPrice(new BigDecimal("10.01"), 3, 1));
-        assertEquals(
-                new BigDecimal("3.34"),
-                PurchaseCaptureService.unitPrice(new BigDecimal("10.01"), 3, 2));
-        assertEquals(
-                new BigDecimal("3.33"),
-                PurchaseCaptureService.unitPrice(new BigDecimal("10.01"), 3, 3));
+        assertEquals(new BigDecimal("3.34"), PurchaseCaptureService.unitPrice(new BigDecimal("10.01"), 3, 1));
+        assertEquals(new BigDecimal("3.34"), PurchaseCaptureService.unitPrice(new BigDecimal("10.01"), 3, 2));
+        assertEquals(new BigDecimal("3.33"), PurchaseCaptureService.unitPrice(new BigDecimal("10.01"), 3, 3));
     }
 
     @Test
@@ -134,14 +140,13 @@ class CaptureValidationTest {
 
     @Test
     void 来源只能是所选平台且拒绝凭据与端口() throws Exception {
-        for (String url :
-                new String[] {
-                    "https://evil.example/x",
-                    "https://jd.com.evil.example/x",
-                    "https://user:pass@details.jd.com/x",
-                    "https://details.jd.com:8443/x",
-                    "http://details.jd.com/x"
-                }) {
+        for (String url : new String[] {
+            "https://evil.example/x",
+            "https://jd.com.evil.example/x",
+            "https://user:pass@details.jd.com/x",
+            "https://details.jd.com:8443/x",
+            "http://details.jd.com/x"
+        }) {
             var n = order();
             n.put("sourceUrl", url);
             assertThrows(RuntimeException.class, () -> service.normalize(n, true));
@@ -152,9 +157,7 @@ class CaptureValidationTest {
     void 幂等指纹忽略对象键顺序保留数组顺序() throws Exception {
         var requests = new CaptureRequests(null, json);
         assertEquals(
-                requests.hash(json.readTree("{\"a\":1,\"b\":2}")),
-                requests.hash(json.readTree("{\"b\":2,\"a\":1}")));
-        assertNotEquals(
-                requests.hash(json.readTree("[1,2]")), requests.hash(json.readTree("[2,1]")));
+                requests.hash(json.readTree("{\"a\":1,\"b\":2}")), requests.hash(json.readTree("{\"b\":2,\"a\":1}")));
+        assertNotEquals(requests.hash(json.readTree("[1,2]")), requests.hash(json.readTree("[2,1]")));
     }
 }

@@ -1,11 +1,10 @@
 package top.aiolife.system.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import java.time.LocalDate;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import top.aiolife.system.pojo.entity.WorkCalendarEntity;
-
-import java.time.LocalDate;
 
 /** 工作日历只读查询。 */
 public interface IWorkCalendarMapper extends BaseMapper<WorkCalendarEntity> {
@@ -23,14 +22,12 @@ public interface IWorkCalendarMapper extends BaseMapper<WorkCalendarEntity> {
             ORDER BY calendar_date DESC
             LIMIT 1
             """)
-    LocalDate selectPreviousComparableDate(@Param("date") LocalDate date,
-                                           @Param("workday") boolean workday);
+    LocalDate selectPreviousComparableDate(@Param("date") LocalDate date, @Param("workday") boolean workday);
 
     /** 检查候选日期到目标日期之间是否存在未导入的日期（含起始，不含结束）。 */
     @Select("""
             SELECT COUNT(*) FROM sys_work_calendar
             WHERE calendar_date >= #{startDate} AND calendar_date < #{endDate}
             """)
-    long countDatesBetween(@Param("startDate") LocalDate startDate,
-                           @Param("endDate") LocalDate endDate);
+    long countDatesBetween(@Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
 }

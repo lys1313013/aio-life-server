@@ -11,14 +11,24 @@ import lombok.Data;
 /** 平台管理完整保存请求。 */
 @Data
 public class MembershipProviderReq {
-    @NotBlank @Size(max = 100)
+    @NotBlank
+    @Size(max = 100)
     private String name;
-    @NotBlank @Pattern(regexp = "video|music|shopping|lifestyle|cloud|reading|study|tool|game|AI|other")
+
+    @NotBlank
+    @Pattern(regexp = "video|music|shopping|lifestyle|cloud|reading|study|tool|game|AI|other")
     private String category;
+
     @Size(max = 64)
     private String iconKey;
-    @NotNull @Min(0) @Max(999999)
+
+    @NotNull
+    @Min(0)
+    @Max(999999)
     private Integer sortOrder = 0;
-    @NotNull @Min(0) @Max(1)
+
+    @NotNull
+    @Min(0)
+    @Max(1)
     private Integer isEnabled = 1;
 }

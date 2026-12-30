@@ -3,9 +3,9 @@ package top.aiolife.record.pojo.req;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -95,12 +95,35 @@ public class UserDictDataUpdateReq extends UpdateFields {
      */
     private String remark;
 
-    public void setParentId(Long parentId) { this.parentId = provided("parentId", parentId); }
-    public void setDictLabel(String dictLabel) { this.dictLabel = provided("dictLabel", dictLabel); }
-    public void setDictValue(String dictValue) { this.dictValue = provided("dictValue", dictValue); }
-    public void setColor(String color) { this.color = provided("color", color); }
-    public void setIcon(String icon) { this.icon = provided("icon", icon); }
-    public void setExtraData(String extraData) { this.extraData = provided("extraData", extraData); }
-    public void setIsEnabled(Integer isEnabled) { this.isEnabled = provided("isEnabled", isEnabled); }
-    public void setRemark(String remark) { this.remark = provided("remark", remark); }
+    public void setParentId(Long parentId) {
+        this.parentId = provided("parentId", parentId);
+    }
+
+    public void setDictLabel(String dictLabel) {
+        this.dictLabel = provided("dictLabel", dictLabel);
+    }
+
+    public void setDictValue(String dictValue) {
+        this.dictValue = provided("dictValue", dictValue);
+    }
+
+    public void setColor(String color) {
+        this.color = provided("color", color);
+    }
+
+    public void setIcon(String icon) {
+        this.icon = provided("icon", icon);
+    }
+
+    public void setExtraData(String extraData) {
+        this.extraData = provided("extraData", extraData);
+    }
+
+    public void setIsEnabled(Integer isEnabled) {
+        this.isEnabled = provided("isEnabled", isEnabled);
+    }
+
+    public void setRemark(String remark) {
+        this.remark = provided("remark", remark);
+    }
 }

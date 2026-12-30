@@ -1,10 +1,9 @@
 package top.aiolife.record.pojo.req;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import java.time.LocalDate;
 import lombok.Data;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
-
-import java.time.LocalDate;
 
 /**
  * 豆瓣阅读 Excel 中的一行记录。

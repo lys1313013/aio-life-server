@@ -24,17 +24,18 @@ class VerificationCodeConfigTest {
             assertEquals(20, code.getEmailLimitDay());
             assertEquals(1000, code.getTotalLimitDay());
         });
-        contextRunner.withPropertyValues(
-                "aio.life.server.auth.code.interval-seconds=42",
-                "aio.life.server.auth.code.ip-limit-day=43",
-                "aio.life.server.auth.code.email-limit-day=44",
-                "aio.life.server.auth.code.total-limit-day=45"
-        ).run(context -> {
-            var code = context.getBean(AuthAbuseProperties.class).getCode();
-            assertEquals(42, code.getIntervalSeconds());
-            assertEquals(43, code.getIpLimitDay());
-            assertEquals(44, code.getEmailLimitDay());
-            assertEquals(45, code.getTotalLimitDay());
-        });
+        contextRunner
+                .withPropertyValues(
+                        "aio.life.server.auth.code.interval-seconds=42",
+                        "aio.life.server.auth.code.ip-limit-day=43",
+                        "aio.life.server.auth.code.email-limit-day=44",
+                        "aio.life.server.auth.code.total-limit-day=45")
+                .run(context -> {
+                    var code = context.getBean(AuthAbuseProperties.class).getCode();
+                    assertEquals(42, code.getIntervalSeconds());
+                    assertEquals(43, code.getIpLimitDay());
+                    assertEquals(44, code.getEmailLimitDay());
+                    assertEquals(45, code.getTotalLimitDay());
+                });
     }
 }

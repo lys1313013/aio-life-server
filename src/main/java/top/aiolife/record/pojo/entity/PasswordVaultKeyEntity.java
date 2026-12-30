@@ -13,6 +13,7 @@ import top.aiolife.core.pojo.entity.IdentityEntity;
 public class PasswordVaultKeyEntity extends IdentityEntity {
     @TableId(type = IdType.INPUT)
     private Long userId;
+
     private String wrappedKey;
 
     @Override

@@ -11,7 +11,7 @@ import top.aiolife.record.enums.LedgerSort;
  */
 @Data
 public class IncomeQuery {
-     /**
+    /**
      * 收入分类id
      */
     private String incomeTypeId;

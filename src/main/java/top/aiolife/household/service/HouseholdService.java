@@ -1,28 +1,28 @@
 package top.aiolife.household.service;
 
-import lombok.RequiredArgsConstructor;
-import top.aiolife.core.order.ItemOrder;
-import top.aiolife.core.pojo.req.ItemMoveReq;
-import top.aiolife.core.query.CommonQuery;
-import top.aiolife.core.resq.PageResp;
-import top.aiolife.household.pojo.query.HouseholdQuery;
-import top.aiolife.household.pojo.req.HouseholdCreateReq;
-import top.aiolife.household.pojo.req.HouseholdItemReq;
-import top.aiolife.household.pojo.vo.HouseholdItemVO;
-import java.util.List;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import top.aiolife.core.mybatis.IlikeQuery;
+import top.aiolife.core.order.ItemOrder;
+import top.aiolife.core.pojo.req.ItemMoveReq;
+import top.aiolife.core.query.CommonQuery;
+import top.aiolife.core.resq.PageResp;
 import top.aiolife.household.convertor.HouseholdConvertor;
 import top.aiolife.household.mapper.HouseholdItemMapper;
 import top.aiolife.household.pojo.entity.HouseholdItemEntity;
+import top.aiolife.household.pojo.query.HouseholdQuery;
+import top.aiolife.household.pojo.req.HouseholdCreateReq;
+import top.aiolife.household.pojo.req.HouseholdItemReq;
+import top.aiolife.household.pojo.vo.HouseholdItemVO;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.enums.DictTypeEnum;
 import top.aiolife.record.mapper.UserDictDataMapper;
@@ -52,7 +52,9 @@ public class HouseholdService {
         if (row.getStartDate() != null) {
             if (row.getAfterOpenMonths() != null) {
                 var opened = row.getStartDate().plusMonths(row.getAfterOpenMonths());
-                if (expiry == null || opened.isBefore(expiry)) expiry = opened;
+                if (expiry == null || opened.isBefore(expiry)) {
+                    expiry = opened;
+                }
             }
             if (row.getReplacementDays() != null) {
                 result.setReplacementDate(row.getStartDate().plusDays(row.getReplacementDays()));
@@ -69,20 +71,32 @@ public class HouseholdService {
 
     public PageResp<HouseholdItemVO> page(long user, CommonQuery<HouseholdQuery> request) {
         var types = labels(user);
-        var query = new LambdaQueryWrapper<HouseholdItemEntity>().eq(HouseholdItemEntity::getUserId, user)
-                .orderByAsc(HouseholdItemEntity::getSortOrder).orderByDesc(HouseholdItemEntity::getId);
+        var query = new LambdaQueryWrapper<HouseholdItemEntity>()
+                .eq(HouseholdItemEntity::getUserId, user)
+                .orderByAsc(HouseholdItemEntity::getSortOrder)
+                .orderByDesc(HouseholdItemEntity::getId);
         var filter = request.getCondition();
         if (filter != null) {
             query.eq(filter.getStatus() != null, HouseholdItemEntity::getStatus, filter.getStatus());
             if (filter.getTypeId() != null) {
-                var ids = types.values().stream().filter(t -> filter.getTypeId().equals(t.getId())
-                        || filter.getTypeId().equals(t.getParentId())).map(UserDictDataEntity::getId).toList();
-                if (ids.isEmpty()) return PageResp.of(List.of(), 0);
+                var ids = types.values().stream()
+                        .filter(t -> filter.getTypeId().equals(t.getId())
+                                || filter.getTypeId().equals(t.getParentId()))
+                        .map(UserDictDataEntity::getId)
+                        .toList();
+                if (ids.isEmpty()) {
+                    return PageResp.of(List.of(), 0);
+                }
                 query.in(HouseholdItemEntity::getTypeId, ids);
             }
             if (filter.getKeyword() != null && !filter.getKeyword().isBlank()) {
-                IlikeQuery.anyOf(query, filter.getKeyword().strip(), HouseholdItemEntity::getName,
-                        HouseholdItemEntity::getBrand, HouseholdItemEntity::getSpec, HouseholdItemEntity::getLocation);
+                IlikeQuery.anyOf(
+                        query,
+                        filter.getKeyword().strip(),
+                        HouseholdItemEntity::getName,
+                        HouseholdItemEntity::getBrand,
+                        HouseholdItemEntity::getSpec,
+                        HouseholdItemEntity::getLocation);
             }
         }
         var page = items.selectPage(new Page<>(request.getPage(), request.getPageSize()), query);
@@ -93,21 +107,28 @@ public class HouseholdService {
 
     public HouseholdItemVO detail(long user, long id) {
         var row = items.selectOne(new LambdaQueryWrapper<HouseholdItemEntity>()
-                .eq(HouseholdItemEntity::getUserId, user).eq(HouseholdItemEntity::getId, id));
-        if (row == null) throw new IllegalArgumentException("生活用品不存在或无权操作");
+                .eq(HouseholdItemEntity::getUserId, user)
+                .eq(HouseholdItemEntity::getId, id));
+        if (row == null) {
+            throw new IllegalArgumentException("生活用品不存在或无权操作");
+        }
         var result = view(row, labels(user));
         images.fill(user, COVER, List.of(result), HouseholdItemVO::getId, HouseholdItemVO::setFileId);
         return result;
     }
 
     private void validate(long user, HouseholdItemReq form, Long previousType) {
-        if (form.getStartDate() != null && form.getEndDate() != null && form.getEndDate().isBefore(form.getStartDate())) {
+        if (form.getStartDate() != null
+                && form.getEndDate() != null
+                && form.getEndDate().isBefore(form.getStartDate())) {
             throw new IllegalArgumentException("结束日期不能早于开始使用日期");
         }
         Long type = form.getTypeId();
-        if (type != null && !Objects.equals(type, previousType)
-                && (categories.lockCategory(type) == null || dictionaries.listUserVisibleDictData(user, TYPE)
-                    .stream().noneMatch(t -> type.equals(t.getId())))) {
+        if (type != null
+                && !Objects.equals(type, previousType)
+                && (categories.lockCategory(type) == null
+                        || dictionaries.listUserVisibleDictData(user, TYPE).stream()
+                                .noneMatch(t -> type.equals(t.getId())))) {
             throw new IllegalArgumentException("请选择有效的生活用品分类");
         }
     }
@@ -159,7 +180,9 @@ public class HouseholdService {
 
     private HouseholdItemEntity owned(long user, long id) {
         var row = items.lockOwned(user, id);
-        if (row == null) throw new IllegalArgumentException("生活用品不存在或无权操作");
+        if (row == null) {
+            throw new IllegalArgumentException("生活用品不存在或无权操作");
+        }
         return row;
     }
 
@@ -189,7 +212,6 @@ public class HouseholdService {
         if (request.targetId() == null || request.isPinned() != null) {
             throw new IllegalArgumentException("生活用品须指定目标记录，不支持固定分组");
         }
-        return ItemOrder.move(items.lockOrder(userId), request,
-                changes -> items.updateOrder(userId, changes));
+        return ItemOrder.move(items.lockOrder(userId), request, changes -> items.updateOrder(userId, changes));
     }
 }

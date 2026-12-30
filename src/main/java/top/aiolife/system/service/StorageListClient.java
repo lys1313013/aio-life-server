@@ -10,14 +10,17 @@ import top.aiolife.config.MinioConfig;
 @Component
 public class StorageListClient extends MinioAsyncClient {
     public StorageListClient(MinioConfig config) {
-        super(MinioAsyncClient.builder().endpoint(config.getEndpoint())
-                .credentials(config.getAccessKey(), config.getSecretKey()).build());
+        super(MinioAsyncClient.builder()
+                .endpoint(config.getEndpoint())
+                .credentials(config.getAccessKey(), config.getSecretKey())
+                .build());
     }
 
     public ListBucketResultV2 page(String bucket, String prefix, String cursor, int size) throws Exception {
         try {
-            return listObjectsV2Async(bucket, null, "/", "url", null, size, prefix,
-                    cursor, false, false, null, null).get().result();
+            return listObjectsV2Async(bucket, null, "/", "url", null, size, prefix, cursor, false, false, null, null)
+                    .get()
+                    .result();
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw exception;

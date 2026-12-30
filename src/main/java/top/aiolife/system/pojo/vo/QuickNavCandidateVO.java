@@ -1,8 +1,7 @@
 package top.aiolife.system.pojo.vo;
 
-import lombok.Data;
-
 import java.util.List;
+import lombok.Data;
 
 /**
  * 快捷导航候选菜单返回对象（用于"添加"弹窗中的菜单树）

@@ -1,68 +1,105 @@
 package top.aiolife.sso.wechat;
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
-import top.aiolife.AioLifeMain;
-import top.aiolife.record.service.IMailService;
-
 import java.time.Year;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import top.aiolife.sso.service.UsernameChangeService;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import top.aiolife.AioLifeMain;
+import top.aiolife.record.service.IMailService;
+import top.aiolife.sso.mapper.UserMapper;
+import top.aiolife.sso.pojo.entity.UserEntity;
 import top.aiolife.sso.pojo.req.ChangeUsernameReq;
 import top.aiolife.sso.pojo.req.UpdateUserReq;
-import top.aiolife.sso.pojo.entity.UserEntity;
-import top.aiolife.sso.mapper.UserMapper;
-import top.aiolife.sso.service.IUserService;
 import top.aiolife.sso.service.AuthAttemptStore;
+import top.aiolife.sso.service.IUserService;
+import top.aiolife.sso.service.UsernameChangeService;
 import top.aiolife.sso.util.PasswordUtil;
-import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.isNull;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 真实路由、认证拦截器、PostgreSQL、Redis、Sa-Token 与 JSON；只模拟微信和邮件外部接口。 */
 @ActiveProfiles("test")
-@SpringBootTest(classes = AioLifeMain.class, properties = {
-        "aio.life.neo4j.enabled=false", "aio.life.auth.wechat-mini.enabled=true", "aio.life.auth.wechat-mini.app-id=wx_fixture",
-        "aio.life.auth.wechat-mini.app-secret=fixture", "aio.life.auth.wechat-mini.web-scan-enabled=true"})
+@SpringBootTest(
+        classes = AioLifeMain.class,
+        properties = {
+            "aio.life.neo4j.enabled=false",
+            "aio.life.auth.wechat-mini.enabled=true",
+            "aio.life.auth.wechat-mini.app-id=wx_fixture",
+            "aio.life.auth.wechat-mini.app-secret=fixture",
+            "aio.life.auth.wechat-mini.web-scan-enabled=true"
+        })
 @AutoConfigureMockMvc
 @Transactional
 class WechatAuthHttpIntegrationTest {
-    @Autowired MockMvc mvc;
-    @Autowired ObjectMapper json;
-    @MockitoBean WechatMiniClient client;
-    @MockitoBean IMailService mail;
+    @Autowired
+    MockMvc mvc;
 
-    @Autowired JdbcTemplate jdbc;
-    @Autowired UsernameChangeService usernames;
+    @Autowired
+    ObjectMapper json;
 
-    @Autowired UserMapper users;
-    @Autowired IUserService userService;
+    @MockitoBean
+    WechatMiniClient client;
 
-    @Test void 普通实体更新不能还原旧账号且管理端不能绕过本人次数限制() {
+    @MockitoBean
+    IMailService mail;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    UsernameChangeService usernames;
+
+    @Autowired
+    UserMapper users;
+
+    @Autowired
+    IUserService userService;
+
+    @Test
+    void 普通实体更新不能还原旧账号且管理端不能绕过本人次数限制() {
         long id = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
         String old = "original_" + id, renamed = "renamed_" + id;
         jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (?,?,?)", id, old, "fixture");
@@ -100,8 +137,12 @@ class WechatAuthHttpIntegrationTest {
         String original = "original_" + id;
         jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (?,?,?)", id, original, "fixture");
         try {
-            jdbc.update("INSERT INTO username_change_log(id,user_id,create_user,change_year) VALUES (?,?,?,?)",
-                    -id, id, id, Year.now(ZoneId.of("Asia/Shanghai")).getValue());
+            jdbc.update(
+                    "INSERT INTO username_change_log(id,user_id,create_user,change_year) VALUES (?,?,?,?)",
+                    -id,
+                    id,
+                    id,
+                    Year.now(ZoneId.of("Asia/Shanghai")).getValue());
             UserEntity edit = new UserEntity();
             edit.setId(id);
             edit.setUsername("admin_" + id);
@@ -112,20 +153,35 @@ class WechatAuthHttpIntegrationTest {
             assertThrows(IllegalArgumentException.class, () -> userService.updateUser(edit, request));
             assertEquals(original, usernames.status(id).accountUsername());
             assertEquals(1, usernames.status(id).remainingChanges());
-            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM username_change_log WHERE user_id=?", Integer.class, id));
-            assertEquals(0, usernames.change(id, new ChangeUsernameReq(original, "self_" + id)).remainingChanges());
+            assertEquals(
+                    1,
+                    jdbc.queryForObject("SELECT COUNT(*) FROM username_change_log WHERE user_id=?", Integer.class, id));
+            assertEquals(
+                    0,
+                    usernames
+                            .change(id, new ChangeUsernameReq(original, "self_" + id))
+                            .remainingChanges());
         } finally {
             jdbc.update("DELETE FROM username_change_log WHERE user_id=?", id);
             jdbc.update("DELETE FROM sys_user WHERE id=?", id);
         }
     }
 
-    @Test void 微信账号可在设密前修改且跨年只重置账号次数() throws Exception {
+    @Test
+    void 微信账号可在设密前修改且跨年只重置账号次数() throws Exception {
         var identity = new WechatMiniClient.Identity("rename_" + UUID.randomUUID(), null);
         when(client.exchangeLogin("rename-code")).thenReturn(identity);
         JsonNode pending = postJson("/auth/wechat/mini/login", Map.of("loginCode", "rename-code"), null);
-        JsonNode login = postJson("/auth/wechat/mini/register", Map.of("loginTicket", pending.path("loginTicket").asString(),
-                "agreedPolicy", true, "policyVersion", "2026-10-27"), null);
+        JsonNode login = postJson(
+                "/auth/wechat/mini/register",
+                Map.of(
+                        "loginTicket",
+                        pending.path("loginTicket").asString(),
+                        "agreedPolicy",
+                        true,
+                        "policyVersion",
+                        "2026-10-27"),
+                null);
         String token = login.path("accessToken").asString();
         String bearer = "Bearer " + token;
         long id = login.path("id").asLong();
@@ -139,42 +195,68 @@ class WechatAuthHttpIntegrationTest {
         String old = login.path("accountUsername").asString();
         String first = "first_" + id, second = "second_" + id;
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
-        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(new ChangeUsernameReq(old, first)))).andExpect(status().isUnauthorized());
-        mvc.perform(get(path).header("Authorization", bearer)).andExpect(jsonPath("$.data.year").value(year))
+        mvc.perform(put(path)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(new ChangeUsernameReq(old, first))))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.year").value(year))
                 .andExpect(jsonPath("$.data.accountUsername").value(old))
                 .andExpect(jsonPath("$.data.remainingChanges").value(2));
-        mvc.perform(get("/user/info").header("Authorization", bearer)).andExpect(jsonPath("$.data.accountUsername").value(old));
-        mvc.perform(put(path).header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(new ChangeUsernameReq(old, old.toUpperCase(Locale.ROOT)))))
+        mvc.perform(get("/user/info").header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.accountUsername").value(old));
+        mvc.perform(put(path)
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(new ChangeUsernameReq(old, old.toUpperCase(Locale.ROOT)))))
                 .andExpect(status().isBadRequest());
-        mvc.perform(put(path).header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(new ChangeUsernameReq(old, "bad name"))))
+        mvc.perform(put(path)
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(new ChangeUsernameReq(old, "bad name"))))
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
-        mvc.perform(put(path).header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(new ChangeUsernameReq(old, first))))
+        mvc.perform(put(path)
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(new ChangeUsernameReq(old, first))))
                 .andExpect(jsonPath("$.data.remainingChanges").value(1));
-        mvc.perform(put(path).header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(new ChangeUsernameReq(old, second)))).andExpect(status().isConflict());
-        mvc.perform(put(path).header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(new ChangeUsernameReq(first, second))))
+        mvc.perform(put(path)
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(new ChangeUsernameReq(old, second))))
+                .andExpect(status().isConflict());
+        mvc.perform(put(path)
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(new ChangeUsernameReq(first, second))))
                 .andExpect(jsonPath("$.data.remainingChanges").value(0));
-        mvc.perform(put(path).header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(new ChangeUsernameReq(second, old)))).andExpect(status().isConflict());
+        mvc.perform(put(path)
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(new ChangeUsernameReq(second, old))))
+                .andExpect(status().isConflict());
         mvc.perform(get("/user/info").header("Authorization", bearer))
                 .andExpect(jsonPath("$.data.accountUsername").value(second))
                 .andExpect(jsonPath("$.data.id").value(login.path("id").asString()))
                 .andExpect(jsonPath("$.data.hasPassword").value(false))
                 .andExpect(jsonPath("$.data.extraData").doesNotExist());
-        assertTrue(jdbc.queryForObject("SELECT extra_data=jsonb_build_object('other', 'preserved') FROM sys_user WHERE id=?",
-                Boolean.class, id));
-        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM username_change_log WHERE user_id=?", Integer.class, id));
-        assertEquals(List.of(List.of(old, first), List.of(first, second)), jdbc.query("""
+        assertTrue(jdbc.queryForObject(
+                "SELECT extra_data=jsonb_build_object('other', 'preserved') FROM sys_user WHERE id=?",
+                Boolean.class,
+                id));
+        assertEquals(
+                4, jdbc.queryForObject("SELECT COUNT(*) FROM username_change_log WHERE user_id=?", Integer.class, id));
+        assertEquals(
+                List.of(List.of(old, first), List.of(first, second)),
+                jdbc.query("""
                 SELECT old_username, new_username FROM username_change_log
                 WHERE user_id=? AND create_user=? AND change_year=? AND change_time IS NOT NULL
                 ORDER BY change_time, id
                 """, (rs, row) -> List.of(rs.getString(1), rs.getString(2)), id, id, year));
-        postJson("/auth/wechat/mini/password", Map.of("loginCode", "rename-code", "newPassword", "fixture-password"), token);
+        postJson(
+                "/auth/wechat/mini/password",
+                Map.of("loginCode", "rename-code", "newPassword", "fixture-password"),
+                token);
         JsonNode signedIn = postJson("/auth/login", Map.of("username", second, "password", "fixture-password"), null);
         assertEquals(login.path("id"), signedIn.path("id"));
     }
@@ -184,11 +266,18 @@ class WechatAuthHttpIntegrationTest {
     void 账号占用不扣次数且并发修改只消耗一次() throws Exception {
         long id = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
         String old = "original_" + id, occupied = "taken_" + id;
-        jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (?,?,?),(?,?,?)",
-                id, old, "fixture", id - 1, occupied, "fixture");
+        jdbc.update(
+                "INSERT INTO sys_user(id,username,nickname) VALUES (?,?,?),(?,?,?)",
+                id,
+                old,
+                "fixture",
+                id - 1,
+                occupied,
+                "fixture");
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var failure = assertThrows(ResponseStatusException.class, () -> usernames.change(id,
-                    new ChangeUsernameReq(old, occupied.toUpperCase(Locale.ROOT))));
+            var failure = assertThrows(
+                    ResponseStatusException.class,
+                    () -> usernames.change(id, new ChangeUsernameReq(old, occupied.toUpperCase(Locale.ROOT))));
             assertEquals(409, failure.getStatusCode().value());
             assertEquals(2, usernames.status(id).remainingChanges());
             var start = new CountDownLatch(1);
@@ -199,8 +288,13 @@ class WechatAuthHttpIntegrationTest {
             assertEquals(1, usernames.status(id).remainingChanges());
             assertEquals("fixture", jdbc.queryForObject("SELECT nickname FROM sys_user WHERE id=?", String.class, id));
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM sys_user WHERE username=?", Integer.class, old));
-            assertEquals(List.of(usernames.status(id).accountUsername()), jdbc.queryForList(
-                    "SELECT new_username FROM username_change_log WHERE user_id=? AND old_username=?", String.class, id, old));
+            assertEquals(
+                    List.of(usernames.status(id).accountUsername()),
+                    jdbc.queryForList(
+                            "SELECT new_username FROM username_change_log WHERE user_id=? AND old_username=?",
+                            String.class,
+                            id,
+                            old));
         } finally {
             jdbc.update("DELETE FROM username_change_log WHERE user_id=?", id);
             jdbc.update("DELETE FROM sys_user WHERE id IN (?,?)", id, id - 1);
@@ -218,7 +312,8 @@ class WechatAuthHttpIntegrationTest {
         }
     }
 
-    @Autowired AuthAttemptStore attempts;
+    @Autowired
+    AuthAttemptStore attempts;
 
     private String mailCode(String email, String purpose) {
         var content = ArgumentCaptor.forClass(String.class);
@@ -240,15 +335,22 @@ class WechatAuthHttpIntegrationTest {
             usernames.change(id, new ChangeUsernameReq("before_" + id, "during_" + id));
             usernames.change(id, new ChangeUsernameReq("during_" + id, name));
             String token = postJson("/auth/login", Map.of("username", name, "password", password), null)
-                    .path("accessToken").asString();
+                    .path("accessToken")
+                    .asString();
             String bearer = "Bearer " + token;
             when(client.exchangeLogin("owner-code")).thenReturn(new WechatMiniClient.Identity(name, null));
             when(client.exchangeLogin("wrong-code")).thenReturn(new WechatMiniClient.Identity("other", null));
             when(client.webLoginQrCode(any(), anyString())).thenReturn("data:image/png;base64,fixture");
-            mvc.perform(post(path + "/verify").header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
-                    .content(json.writeValueAsBytes(Map.of("loginCode", "wrong-code")))).andExpect(status().isForbidden());
-            mvc.perform(post(path + "/code").header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
-                    .content(json.writeValueAsBytes(Map.of("email", "other@example.test", "password", password))))
+            mvc.perform(post(path + "/verify")
+                            .header("Authorization", bearer)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsBytes(Map.of("loginCode", "wrong-code"))))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(path + "/code")
+                            .header("Authorization", bearer)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsBytes(
+                                    Map.of("email", "other@example.test", "password", password))))
                     .andExpect(status().isConflict());
             verifyNoInteractions(mail);
             for (int step = 0; step < 3; step++) {
@@ -263,31 +365,63 @@ class WechatAuthHttpIntegrationTest {
                 } else {
                     JsonNode challenge = postJson("/auth/wechat/web/email-challenges", Map.of(), token);
                     String scene = challenge.path("scene").asString();
-                    assertEquals("CHANGE_EMAIL", postJson("/auth/wechat/web/scan", Map.of("scene", scene), token).path("purpose").asString());
-                    postJson("/auth/wechat/web/confirm", Map.of("scene", scene, "purpose", "CHANGE_EMAIL", "loginCode", "owner-code"), token);
-                    proof = Map.of("scene", scene, "browserSecret", challenge.path("browserSecret").asString());
+                    assertEquals(
+                            "CHANGE_EMAIL",
+                            postJson("/auth/wechat/web/scan", Map.of("scene", scene), token)
+                                    .path("purpose")
+                                    .asString());
+                    postJson(
+                            "/auth/wechat/web/confirm",
+                            Map.of("scene", scene, "purpose", "CHANGE_EMAIL", "loginCode", "owner-code"),
+                            token);
+                    proof = Map.of(
+                            "scene",
+                            scene,
+                            "browserSecret",
+                            challenge.path("browserSecret").asString());
                 }
                 String ticket = postJson(path + "/verify", proof, token).asString();
                 assertTrue(ticket.matches("[a-f0-9]{32}"));
-                if (step == 0) mvc.perform(post(path + "/code").header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsBytes(Map.of("email", current.toUpperCase(Locale.ROOT), "verificationTicket", ticket))))
-                        .andExpect(status().isBadRequest());
-                if (step > 0) clearInvocations(mail);
-                assertTrue(postJson(path + "/code", Map.of("email", next, "verificationTicket", ticket), token).asInt() > 0);
+                if (step == 0) {
+                    mvc.perform(post(path + "/code")
+                                    .header("Authorization", bearer)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(json.writeValueAsBytes(Map.of(
+                                            "email", current.toUpperCase(Locale.ROOT), "verificationTicket", ticket))))
+                            .andExpect(status().isBadRequest());
+                }
+                if (step > 0) {
+                    clearInvocations(mail);
+                }
+                assertTrue(postJson(path + "/code", Map.of("email", next, "verificationTicket", ticket), token)
+                                .asInt()
+                        > 0);
                 String code = mailCode(next, "change_email");
-                mvc.perform(post(path).header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsBytes(Map.of("email", next, "code", code.equals("000000") ? "000001" : "000000",
-                                "verificationTicket", ticket)))).andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
-                mvc.perform(get("/user/info").header("Authorization", bearer)).andExpect(jsonPath("$.data.email").value(current));
+                mvc.perform(post(path)
+                                .header("Authorization", bearer)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsBytes(Map.of(
+                                        "email",
+                                        next,
+                                        "code",
+                                        code.equals("000000") ? "000001" : "000000",
+                                        "verificationTicket",
+                                        ticket))))
+                        .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
+                mvc.perform(get("/user/info").header("Authorization", bearer))
+                        .andExpect(jsonPath("$.data.email").value(current));
                 postJson(path, Map.of("email", next, "code", code, "verificationTicket", ticket), token);
                 verify(mail).sendSimpleEmail(eq(current), anyString(), anyString(), eq("email_changed"), isNull());
-                mvc.perform(get("/user/info").header("Authorization", bearer)).andExpect(jsonPath("$.data.email").value(next));
+                mvc.perform(get("/user/info").header("Authorization", bearer))
+                        .andExpect(jsonPath("$.data.email").value(next));
                 String previous = current;
                 assertThrows(ResponseStatusException.class, () -> attempts.requireEmailChange(id, previous, ticket));
                 current = next;
             }
             assertEquals(0, usernames.status(id).remainingChanges());
-            assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM username_change_log WHERE user_id=?", Integer.class, id));
+            assertEquals(
+                    2,
+                    jdbc.queryForObject("SELECT COUNT(*) FROM username_change_log WHERE user_id=?", Integer.class, id));
         } finally {
             jdbc.update("DELETE FROM username_change_log WHERE user_id=?", id);
             jdbc.update("DELETE FROM login_log WHERE user_id=?", id);
@@ -303,8 +437,16 @@ class WechatAuthHttpIntegrationTest {
         when(client.exchangeLogin("verify-code")).thenReturn(identity);
         when(client.webLoginQrCode(any(), anyString())).thenReturn("data:image/png;base64,fixture");
         JsonNode pending = postJson("/auth/wechat/mini/login", Map.of("loginCode", "register-code"), null);
-        JsonNode login = postJson("/auth/wechat/mini/register", Map.of("loginTicket", pending.path("loginTicket").asString(),
-                "agreedPolicy", true, "policyVersion", "2026-10-27"), null);
+        JsonNode login = postJson(
+                "/auth/wechat/mini/register",
+                Map.of(
+                        "loginTicket",
+                        pending.path("loginTicket").asString(),
+                        "agreedPolicy",
+                        true,
+                        "policyVersion",
+                        "2026-10-27"),
+                null);
         String token = login.path("accessToken").asString();
         String email = UUID.randomUUID() + "@example.test";
         String path = "/auth/email-binding";
@@ -314,122 +456,199 @@ class WechatAuthHttpIntegrationTest {
             String scene = challenge.path("scene").asString();
             JsonNode scan = postJson("/auth/wechat/web/scan", Map.of("scene", scene), token);
             assertEquals("EMAIL", scan.path("purpose").asString());
-            postJson("/auth/wechat/web/confirm", Map.of("scene", scene, "purpose", "EMAIL", "loginCode", "verify-code"), token);
-            body = Map.of("email", email, "scene", scene, "browserSecret", challenge.path("browserSecret").asString());
+            postJson(
+                    "/auth/wechat/web/confirm",
+                    Map.of("scene", scene, "purpose", "EMAIL", "loginCode", "verify-code"),
+                    token);
+            body = Map.of(
+                    "email",
+                    email,
+                    "scene",
+                    scene,
+                    "browserSecret",
+                    challenge.path("browserSecret").asString());
         } else if (method.equals("mini")) {
             body = Map.of("email", email, "loginCode", "verify-code");
         } else {
-            postJson("/auth/wechat/mini/password", Map.of("loginCode", "verify-code", "newPassword", "fixture-password"), token);
+            postJson(
+                    "/auth/wechat/mini/password",
+                    Map.of("loginCode", "verify-code", "newPassword", "fixture-password"),
+                    token);
             body = Map.of("email", email, "password", "fixture-password");
         }
-        mvc.perform(post(path + "/code").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(Map.of("email", email)))).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/code")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(Map.of("email", email))))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(mail);
         assertTrue(postJson(path + "/code", body, token).asInt() > 0);
         var content = ArgumentCaptor.forClass(String.class);
         verify(mail).sendSimpleEmail(eq(email), anyString(), content.capture(), eq("bind_email"), anyString());
         String code = content.getValue().replaceAll("[^0-9]", "").substring(0, 6);
         String wrong = code.equals("000000") ? "000001" : "000000";
-        mvc.perform(post(path).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(Map.of("email", email, "code", wrong))))
+        mvc.perform(post(path)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(Map.of("email", email, "code", wrong))))
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
         postJson(path, Map.of("email", email, "code", code), token);
         mvc.perform(get("/user/info").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.data.email").value(email))
                 .andExpect(jsonPath("$.data.hasPassword").value(method.equals("password")));
-        mvc.perform(post(path).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(Map.of("email", "other@example.test", "code", code))))
+        mvc.perform(post(path)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(Map.of("email", "other@example.test", "code", code))))
                 .andExpect(status().isConflict());
 
         if (method.equals("mini")) {
-            when(client.exchangeLogin("other-code")).thenReturn(new WechatMiniClient.Identity("other_" + UUID.randomUUID(), null));
+            when(client.exchangeLogin("other-code"))
+                    .thenReturn(new WechatMiniClient.Identity("other_" + UUID.randomUUID(), null));
             JsonNode other = postJson("/auth/wechat/mini/login", Map.of("loginCode", "other-code"), null);
-            JsonNode registered = postJson("/auth/wechat/mini/register", Map.of("loginTicket", other.path("loginTicket").asString(),
-                    "agreedPolicy", true, "policyVersion", "2026-10-27"), null);
-            mvc.perform(post(path + "/code").header("Authorization", "Bearer " + registered.path("accessToken").asString())
-                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(
-                            Map.of("email", email.toUpperCase(java.util.Locale.ROOT), "loginCode", "other-code"))))
+            JsonNode registered = postJson(
+                    "/auth/wechat/mini/register",
+                    Map.of(
+                            "loginTicket",
+                            other.path("loginTicket").asString(),
+                            "agreedPolicy",
+                            true,
+                            "policyVersion",
+                            "2026-10-27"),
+                    null);
+            mvc.perform(post(path + "/code")
+                            .header(
+                                    "Authorization",
+                                    "Bearer " + registered.path("accessToken").asString())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsBytes(Map.of(
+                                    "email", email.toUpperCase(java.util.Locale.ROOT), "loginCode", "other-code"))))
                     .andExpect(status().isConflict());
             verifyNoMoreInteractions(mail);
         }
     }
 
-    @Test void 绑定邮箱与发送验证码都必须登录() throws Exception {
-        for (String path : new String[]{"/auth/email-binding", "/auth/email-binding/code", "/auth/email-binding/verify", "/auth/email-binding/current-code"}) {
-            mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+    @Test
+    void 绑定邮箱与发送验证码都必须登录() throws Exception {
+        for (String path : new String[] {
+            "/auth/email-binding",
+            "/auth/email-binding/code",
+            "/auth/email-binding/verify",
+            "/auth/email-binding/current-code"
+        }) {
+            mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isUnauthorized());
         }
         verifyNoInteractions(mail);
     }
 
-
-    @Test void 注册到业务访问及首次设密的完整接口契约() throws Exception {
+    @Test
+    void 注册到业务访问及首次设密的完整接口契约() throws Exception {
         String openid = "http_" + UUID.randomUUID();
         when(client.enabled()).thenReturn(true);
         when(client.exchangeLogin("http-login-code")).thenReturn(new WechatMiniClient.Identity(openid, null));
-        mvc.perform(get("/auth/wechat/mini/capabilities")).andExpect(status().isOk())
+        mvc.perform(get("/auth/wechat/mini/capabilities"))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.enabled").value(true));
         JsonNode pending = postJson("/auth/wechat/mini/login", Map.of("loginCode", "http-login-code"), null);
         assertEquals("REGISTRATION_REQUIRED", pending.path("status").asString());
         assertTrue(pending.path("expiresIn").isInt(), "期限必须是数字，不能被全局 Long 序列化器转换成字符串");
         assertTrue(pending.path("accessToken").isNull());
         String ticket = pending.path("loginTicket").asString();
-        mvc.perform(get("/user/info").header("Authorization", "Bearer " + ticket)).andExpect(status().isUnauthorized());
-        JsonNode login = postJson("/auth/wechat/mini/register", Map.of("loginTicket", ticket, "agreedPolicy", true, "policyVersion", "2026-10-27"), null);
+        mvc.perform(get("/user/info").header("Authorization", "Bearer " + ticket))
+                .andExpect(status().isUnauthorized());
+        JsonNode login = postJson(
+                "/auth/wechat/mini/register",
+                Map.of("loginTicket", ticket, "agreedPolicy", true, "policyVersion", "2026-10-27"),
+                null);
         assertEquals("LOGGED_IN", login.path("status").asString());
         assertTrue(login.path("id").isString());
         assertFalse(login.path("hasPassword").asBoolean());
         String token = login.path("accessToken").asString();
         mvc.perform(get("/user/info").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.wechatBound").value(true))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wechatBound").value(true))
                 .andExpect(jsonPath("$.data.hasPassword").value(false))
                 .andExpect(jsonPath("$.data.phone").doesNotExist())
                 .andExpect(jsonPath("$.data.wechatOpenid").doesNotExist());
-        postJson("/auth/wechat/mini/password", Map.of("loginCode", "http-login-code", "newPassword", "fixture-new-password"), token);
+        postJson(
+                "/auth/wechat/mini/password",
+                Map.of("loginCode", "http-login-code", "newPassword", "fixture-new-password"),
+                token);
         mvc.perform(get("/user/info").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.data.hasPassword").value(true));
         JsonNode repeated = postJson("/auth/wechat/mini/login", Map.of("loginCode", "http-login-code"), null);
         assertEquals(login.path("id"), repeated.path("id"));
         assertTrue(repeated.path("hasPassword").asBoolean());
-        mvc.perform(post("/auth/wechat/mini/register").contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(Map.of("loginTicket", ticket, "agreedPolicy", true, "policyVersion", "2026-10-27"))))
+        mvc.perform(post("/auth/wechat/mini/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(
+                                Map.of("loginTicket", ticket, "agreedPolicy", true, "policyVersion", "2026-10-27"))))
                 .andExpect(status().isBadRequest());
     }
 
-    @Test void 微信注册跳过设密后网页扫码设密并使用账号密码登录() throws Exception {
+    @Test
+    void 微信注册跳过设密后网页扫码设密并使用账号密码登录() throws Exception {
         var identity = new WechatMiniClient.Identity("web_" + UUID.randomUUID(), null);
         when(client.exchangeLogin("register-code")).thenReturn(identity);
         when(client.exchangeLogin("fresh-code")).thenReturn(identity);
         when(client.webLoginQrCode(any(), anyString())).thenReturn("data:image/png;base64,fixture");
         JsonNode pending = postJson("/auth/wechat/mini/login", Map.of("loginCode", "register-code"), null);
-        JsonNode login = postJson("/auth/wechat/mini/register", Map.of("loginTicket", pending.path("loginTicket").asString(),
-                "agreedPolicy", true, "policyVersion", "2026-10-27"), null);
+        JsonNode login = postJson(
+                "/auth/wechat/mini/register",
+                Map.of(
+                        "loginTicket",
+                        pending.path("loginTicket").asString(),
+                        "agreedPolicy",
+                        true,
+                        "policyVersion",
+                        "2026-10-27"),
+                null);
         String token = login.path("accessToken").asString();
         JsonNode challenge = postJson("/auth/wechat/web/password-challenges", Map.of(), token);
         String scene = challenge.path("scene").asString();
         JsonNode scan = postJson("/auth/wechat/web/scan", Map.of("scene", scene), token);
         assertEquals("PASSWORD", scan.path("purpose").asString());
         assertEquals("SCANNED", scan.path("status").asString());
-        postJson("/auth/wechat/web/confirm", Map.of("scene", scene, "purpose", "PASSWORD", "loginCode", "fresh-code"), token);
+        postJson(
+                "/auth/wechat/web/confirm",
+                Map.of("scene", scene, "purpose", "PASSWORD", "loginCode", "fresh-code"),
+                token);
         String password = "fixture-new-password";
-        postJson("/auth/wechat/web/password", Map.of("scene", scene, "browserSecret", challenge.path("browserSecret").asString(),
-                "newPassword", password), token);
+        postJson(
+                "/auth/wechat/web/password",
+                Map.of(
+                        "scene",
+                        scene,
+                        "browserSecret",
+                        challenge.path("browserSecret").asString(),
+                        "newPassword",
+                        password),
+                token);
         mvc.perform(get("/user/info").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.data.hasPassword").value(true));
-        JsonNode signedIn = postJson("/auth/login", Map.of("username", login.path("accountUsername").asString(), "password", password), null);
+        JsonNode signedIn = postJson(
+                "/auth/login",
+                Map.of("username", login.path("accountUsername").asString(), "password", password),
+                null);
         assertEquals(login.path("id"), signedIn.path("id"));
     }
 
-    @Test void 绑定和设密接口不能匿名访问() throws Exception {
-        mvc.perform(post("/auth/wechat/mini/bind").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginTicket\":\"ticket\",\"password\":\"password\"}"))
+    @Test
+    void 绑定和设密接口不能匿名访问() throws Exception {
+        mvc.perform(post("/auth/wechat/mini/bind")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"loginTicket\":\"ticket\",\"password\":\"password\"}"))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(post("/auth/wechat/mini/password").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginCode\":\"code\",\"newPassword\":\"password\"}"))
+        mvc.perform(post("/auth/wechat/mini/password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"loginCode\":\"code\",\"newPassword\":\"password\"}"))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(client);
     }
 
-    @Test void 无手机号权限也可微信注册访问业务并再次登录同一账号() throws Exception {
+    @Test
+    void 无手机号权限也可微信注册访问业务并再次登录同一账号() throws Exception {
         String openid = "no_phone_" + UUID.randomUUID();
         when(client.enabled()).thenReturn(true);
         when(client.exchangeLogin("register-code")).thenReturn(new WechatMiniClient.Identity(openid, null));
@@ -437,29 +656,45 @@ class WechatAuthHttpIntegrationTest {
                 .andExpect(jsonPath("$.data.registrationEnabled").value(true));
         JsonNode pending = postJson("/auth/wechat/mini/login", Map.of("loginCode", "register-code"), null);
         String ticket = pending.path("loginTicket").asString();
-        JsonNode login = postJson("/auth/wechat/mini/register", Map.of("loginTicket", ticket, "agreedPolicy", true, "policyVersion", "2026-10-27"), null);
+        JsonNode login = postJson(
+                "/auth/wechat/mini/register",
+                Map.of("loginTicket", ticket, "agreedPolicy", true, "policyVersion", "2026-10-27"),
+                null);
         assertEquals("LOGGED_IN", login.path("status").asString());
         assertTrue(login.path("newUser").asBoolean());
         assertTrue(login.path("id").isString());
-        mvc.perform(get("/user/info").header("Authorization", "Bearer " + login.path("accessToken").asString()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.wechatBound").value(true))
+        mvc.perform(get("/user/info")
+                        .header(
+                                "Authorization",
+                                "Bearer " + login.path("accessToken").asString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wechatBound").value(true))
                 .andExpect(jsonPath("$.data.phoneMasked").isEmpty());
         JsonNode repeated = postJson("/auth/wechat/mini/login", Map.of("loginCode", "register-code"), null);
         assertEquals(login.path("id"), repeated.path("id"));
         assertFalse(repeated.path("newUser").asBoolean());
-        mvc.perform(post("/auth/wechat/mini/register").contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(Map.of("loginTicket", ticket, "agreedPolicy", true, "policyVersion", "2026-10-27"))))
+        mvc.perform(post("/auth/wechat/mini/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(
+                                Map.of("loginTicket", ticket, "agreedPolicy", true, "policyVersion", "2026-10-27"))))
                 .andExpect(status().isBadRequest());
-        mvc.perform(post("/auth/wechat/mini/register").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginTicket\":\"\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(100400));
+        mvc.perform(post("/auth/wechat/mini/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"loginTicket\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(100400));
     }
 
     private JsonNode postJson(String path, Object body, String token) throws Exception {
         var request = post(path).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body));
-        if (token != null) request.header("Authorization", "Bearer " + token);
-        JsonNode response = json.readTree(mvc.perform(request).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsByteArray());
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        JsonNode response = json.readTree(mvc.perform(request)
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray());
         assertEquals(0, response.path("code").intValue(), response.toString());
         return response.path("data");
     }

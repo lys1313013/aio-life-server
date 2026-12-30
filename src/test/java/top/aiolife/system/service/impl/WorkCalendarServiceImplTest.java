@@ -1,13 +1,5 @@
 package top.aiolife.system.service.impl;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
-import top.aiolife.system.mapper.IWorkCalendarMapper;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,16 +9,36 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import top.aiolife.system.mapper.IWorkCalendarMapper;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyBoolean;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class WorkCalendarServiceImplTest {
     private final IWorkCalendarMapper mapper = mock(IWorkCalendarMapper.class);
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
+
     @SuppressWarnings("unchecked")
     private final ValueOperations<String, String> values = mock(ValueOperations.class);
+
     private final Map<String, String> cache = new HashMap<>();
     private final TreeMap<LocalDate, Integer> days = new TreeMap<>();
     private WorkCalendarServiceImpl service;
@@ -34,37 +46,42 @@ class WorkCalendarServiceImplTest {
     @BeforeEach
     void setUp() throws IOException {
         var pattern = Pattern.compile("\\('([0-9-]+)', ([0-3]),");
-        var matcher = pattern.matcher(Files.readString(Path.of("sql/migrations/V20261110_02_007__work_calendar_2026.sql")));
+        var matcher =
+                pattern.matcher(Files.readString(Path.of("sql/migrations/V20261110_02_007__work_calendar_2026.sql")));
         while (matcher.find()) {
             days.put(LocalDate.parse(matcher.group(1)), Integer.parseInt(matcher.group(2)));
         }
         assertEquals(365, days.size());
         when(mapper.selectDayType(any())).thenAnswer(inv -> days.get(inv.getArgument(0)));
-        when(mapper.selectPreviousComparableDate(any(), anyBoolean())).thenAnswer(inv ->
-                days.headMap(inv.getArgument(0), false).descendingMap().entrySet().stream()
+        when(mapper.selectPreviousComparableDate(any(), anyBoolean()))
+                .thenAnswer(inv -> days.headMap(inv.getArgument(0), false).descendingMap().entrySet().stream()
                         .filter(e -> (e.getValue() == 0 || e.getValue() == 3) == (boolean) inv.getArgument(1))
-                        .map(Map.Entry::getKey).findFirst().orElse(null));
-        when(mapper.countDatesBetween(any(), any())).thenAnswer(inv ->
-                (long) days.subMap(inv.getArgument(0), true, inv.getArgument(1), false).size());
+                        .map(Map.Entry::getKey)
+                        .findFirst()
+                        .orElse(null));
+        when(mapper.countDatesBetween(any(), any())).thenAnswer(inv -> (long)
+                days.subMap(inv.getArgument(0), true, inv.getArgument(1), false).size());
         when(redis.opsForValue()).thenReturn(values);
         when(values.get(anyString())).thenAnswer(inv -> cache.get(inv.getArgument(0)));
         doAnswer(inv -> {
-            cache.put(inv.getArgument(0), inv.getArgument(1));
-            return null;
-        }).when(values).set(anyString(), anyString(), any(Duration.class));
+                    cache.put(inv.getArgument(0), inv.getArgument(1));
+                    return null;
+                })
+                .when(values)
+                .set(anyString(), anyString(), any(Duration.class));
         when(redis.delete(anyString())).thenAnswer(inv -> cache.remove(inv.getArgument(0)) != null);
         service = new WorkCalendarServiceImpl(mapper, redis);
     }
 
     @ParameterizedTest
     @CsvSource({
-            "2026-09-21,2026-09-20,true", "2026-09-20,2026-09-18,true",
-            "2026-09-25,2026-09-19,false", "2026-09-26,2026-09-25,false",
-            "2026-09-27,2026-09-26,false", "2026-10-08,2026-09-30,true",
-            "2026-10-10,2026-10-09,true", "2026-10-11,2026-10-07,false",
-            "2026-02-14,2026-02-13,true", "2026-02-15,2026-02-08,false",
-            "2026-02-24,2026-02-14,true", "2026-01-03,2026-01-02,false",
-            "2026-09-22,2026-09-21,true", "2026-09-19,2026-09-13,false"
+        "2026-09-21,2026-09-20,true", "2026-09-20,2026-09-18,true",
+        "2026-09-25,2026-09-19,false", "2026-09-26,2026-09-25,false",
+        "2026-09-27,2026-09-26,false", "2026-10-08,2026-09-30,true",
+        "2026-10-10,2026-10-09,true", "2026-10-11,2026-10-07,false",
+        "2026-02-14,2026-02-13,true", "2026-02-15,2026-02-08,false",
+        "2026-02-24,2026-02-14,true", "2026-01-03,2026-01-02,false",
+        "2026-09-22,2026-09-21,true", "2026-09-19,2026-09-13,false"
     })
     void testComparableDate_使用实际年度日历处理放假和补班(String date, String previous, boolean workday) {
         assertEquals(workday, service.isWorkday(LocalDate.parse(date)));

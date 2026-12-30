@@ -19,11 +19,16 @@ public class BankCardTagUpdateReq extends UpdateFields {
     @JsonSetter(nulls = Nulls.FAIL)
     @Size(max = 20)
     private String name;
+
     @Pattern(regexp = "#[0-9a-fA-F]{6}")
     private String color;
+
     @JsonSetter(nulls = Nulls.FAIL)
-    @Min(0) @Max(1)
+    @Min(0)
+    @Max(1)
     private Integer isEnabled;
 
-    public void setColor(String value) { color = provided("color", value); }
+    public void setColor(String value) {
+        color = provided("color", value);
+    }
 }

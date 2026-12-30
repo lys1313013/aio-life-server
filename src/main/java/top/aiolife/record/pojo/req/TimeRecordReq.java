@@ -1,17 +1,16 @@
 package top.aiolife.record.pojo.req;
 
-import top.aiolife.core.web.UpdateFields;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import top.aiolife.mcp.annotation.McpDescription;
+import java.time.LocalDate;
+import java.util.List;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.time.LocalDate;
-import java.util.List;
+import top.aiolife.core.web.UpdateFields;
+import top.aiolife.mcp.annotation.McpDescription;
 
 /**
  * 时间记录请求体类
@@ -87,10 +86,27 @@ public class TimeRecordReq extends UpdateFields {
     @McpDescription("关联的练习记录列表")
     List<ExerciseRecordReq> exercises;
 
-    public void setCategoryId(String value) { this.categoryId = provided("categoryId", value); }
-    public void setTitle(String value) { this.title = provided("title", value); }
-    public void setDescription(String value) { this.description = provided("description", value); }
-    public void setRelateType(Integer value) { this.relateType = provided("relateType", value); }
-    public void setRelateId(Long value) { this.relateId = provided("relateId", value); }
-    public void setExercises(List<ExerciseRecordReq> value) { this.exercises = provided("exercises", value); }
+    public void setCategoryId(String value) {
+        this.categoryId = provided("categoryId", value);
+    }
+
+    public void setTitle(String value) {
+        this.title = provided("title", value);
+    }
+
+    public void setDescription(String value) {
+        this.description = provided("description", value);
+    }
+
+    public void setRelateType(Integer value) {
+        this.relateType = provided("relateType", value);
+    }
+
+    public void setRelateId(Long value) {
+        this.relateId = provided("relateId", value);
+    }
+
+    public void setExercises(List<ExerciseRecordReq> value) {
+        this.exercises = provided("exercises", value);
+    }
 }

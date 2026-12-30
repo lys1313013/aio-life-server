@@ -1,12 +1,11 @@
 package top.aiolife.database;
 
-import org.junit.jupiter.api.Test;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,9 +34,14 @@ class PersistenceArchitectureTest {
                 String source = Files.readString(file);
                 // MyBatis 类型转换只读写绑定参数，不获取连接或执行 SQL。
                 boolean typeHandler = source.contains("extends BaseTypeHandler<")
-                        && !Pattern.compile("\\b(?:getConnection|execute|executeQuery|executeUpdate|prepareStatement)\\s*\\(").matcher(source).find()
+                        && !Pattern.compile(
+                                        "\\b(?:getConnection|execute|executeQuery|executeUpdate|prepareStatement)\\s*\\(")
+                                .matcher(source)
+                                .find()
                         && !SQL.matcher(source).find();
-                if (!typeHandler && DIRECT_JDBC.matcher(source).find()) violations.add(file.toString());
+                if (!typeHandler && DIRECT_JDBC.matcher(source).find()) {
+                    violations.add(file.toString());
+                }
             }
         }
         assertTrue(violations.isEmpty(), "业务数据库访问必须使用 Mapper：" + violations);
@@ -47,12 +51,19 @@ class PersistenceArchitectureTest {
     void 业务SQL必须放入Mapper() throws Exception {
         var violations = new ArrayList<String>();
         try (var paths = Files.walk(SOURCE)) {
-            for (var file : paths.filter(path -> path.toString().endsWith(".java")).toList()) {
-                if (file.toString().contains("/mapper/")) continue;
+            for (var file :
+                    paths.filter(path -> path.toString().endsWith(".java")).toList()) {
+                if (file.toString().contains("/mapper/")) {
+                    continue;
+                }
                 // core/mybatis 是 Wrapper 条件拼装层，属于持久化边界，不属于 Service / Guard。
-                if (file.toString().contains("/core/mybatis/")) continue;
+                if (file.toString().contains("/core/mybatis/")) {
+                    continue;
+                }
                 String source = Files.readString(file);
-                if (SQL.matcher(source).find() || WRAPPER_SQL.matcher(source).find()) violations.add(file.toString());
+                if (SQL.matcher(source).find() || WRAPPER_SQL.matcher(source).find()) {
+                    violations.add(file.toString());
+                }
             }
         }
         assertTrue(violations.isEmpty(), "将 SQL 移至 Mapper，Service / Guard 只编排业务：" + violations);
@@ -64,7 +75,9 @@ class PersistenceArchitectureTest {
         for (var root : List.of(SOURCE, Path.of("src/main/resources/mapper"))) {
             try (var paths = Files.walk(root)) {
                 for (var file : paths.filter(Files::isRegularFile).toList()) {
-                    if (LEGACY_SQL_FUNCTION.matcher(Files.readString(file)).find()) violations.add(file.toString());
+                    if (LEGACY_SQL_FUNCTION.matcher(Files.readString(file)).find()) {
+                        violations.add(file.toString());
+                    }
                 }
             }
         }

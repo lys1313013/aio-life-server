@@ -14,9 +14,12 @@ public class TaskStepReq {
     @Positive
     private Long id;
 
-    @NotBlank @Size(max = 100)
+    @NotBlank
+    @Size(max = 100)
     private String title;
 
-    @NotNull @Min(0) @Max(1)
+    @NotNull
+    @Min(0)
+    @Max(1)
     private Integer isCompleted;
 }

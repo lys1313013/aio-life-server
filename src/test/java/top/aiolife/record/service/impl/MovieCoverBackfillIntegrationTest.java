@@ -14,16 +14,39 @@ import top.aiolife.record.service.CreativeWorkService;
 import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.MovieCoverBackfillService;
 import top.aiolife.record.service.VideoCoverDownloader;
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class MovieCoverBackfillIntegrationTest extends BaseIntegrationTest {
-    @Autowired JdbcTemplate jdbc;
-    @Autowired MovieCoverBackfillService covers;
-    @Autowired MovieCoverBackfillMapper jobs;
-    @Autowired IMovieService movies;
-    @Autowired CreativeWorkService catalog;
-    @MockitoBean VideoCoverDownloader downloader;
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    MovieCoverBackfillService covers;
+
+    @Autowired
+    MovieCoverBackfillMapper jobs;
+
+    @Autowired
+    IMovieService movies;
+
+    @Autowired
+    CreativeWorkService catalog;
+
+    @MockitoBean
+    VideoCoverDownloader downloader;
 
     private static final String POSTER = "https://img1.doubanio.com/view/photo/l/public/p99668844.jpg";
 
@@ -74,7 +97,9 @@ class MovieCoverBackfillIntegrationTest extends BaseIntegrationTest {
         assertEquals(1, covers.enqueue(1, List.of("97000660")));
         assertEquals(655, covers.enqueue(1, null));
         assertEquals(0, covers.enqueue(1, null));
-        assertEquals(656, jdbc.queryForObject("SELECT count(*) FROM movie WHERE cover_backfill_at IS NOT NULL", Integer.class));
+        assertEquals(
+                656,
+                jdbc.queryForObject("SELECT count(*) FROM movie WHERE cover_backfill_at IS NOT NULL", Integer.class));
         verifyNoInteractions(downloader);
     }
 
@@ -108,7 +133,8 @@ class MovieCoverBackfillIntegrationTest extends BaseIntegrationTest {
         seedMovies(2);
         var unavailable = mock(IMovieService.class);
         doThrow(new IllegalArgumentException("测试来源暂不可用"))
-                .when(unavailable).ensureDoubanCover("https://movie.douban.com/subject/97000001/", 1);
+                .when(unavailable)
+                .ensureDoubanCover("https://movie.douban.com/subject/97000001/", 1);
         var worker = new MovieCoverBackfillService(jobs, catalog, unavailable);
         assertEquals(2, covers.enqueue(1, null));
         worker.processNext();

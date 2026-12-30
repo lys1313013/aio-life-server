@@ -23,7 +23,9 @@ public final class CurrentSchema {
     public static String table(String name) throws IOException {
         var table = Pattern.compile("(?ms)^CREATE TABLE \"" + Pattern.quote(name) + "\" \\(\\n.*?^\\);")
                 .matcher(baselineDdl());
-        if (!table.find()) throw new IllegalArgumentException("基线缺少表：" + name);
+        if (!table.find()) {
+            throw new IllegalArgumentException("基线缺少表：" + name);
+        }
         return table.group();
     }
 
@@ -33,7 +35,9 @@ public final class CurrentSchema {
         String baseline = baselineDdl();
         transaction.executeWithoutResult(status -> jdbc.execute(baseline));
         try (var paths = Files.list(MIGRATIONS)) {
-            for (var path : paths.filter(file -> file.getFileName().toString().matches("V\\d.*\\.sql")).sorted().toList()) {
+            for (var path : paths.filter(file -> file.getFileName().toString().matches("V\\d.*\\.sql"))
+                    .sorted()
+                    .toList()) {
                 String filename = path.getFileName().toString();
                 String version = filename.substring(1, filename.indexOf("__"));
                 if (version.compareTo(CONSOLIDATED_THROUGH) > 0) {

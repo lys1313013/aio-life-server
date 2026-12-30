@@ -2,7 +2,6 @@ package top.aiolife.record.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -22,11 +21,15 @@ public class TencentMapProxyController {
     private final TencentMapProxyClient client;
 
     @Operation(summary = "代理足迹地图请求")
-    @GetMapping({TencentMapProxySessionFilter.PATH, TencentMapProxySessionFilter.PATH + "/checkKey",
-            TencentMapProxySessionFilter.PATH + "/oversea"})
-    public ResponseEntity<byte[]> proxy(HttpServletRequest request, @RequestParam MultiValueMap<String, String> parameters) {
-        String path = request.getRequestURI().substring(request.getContextPath().length()
-                + TencentMapProxySessionFilter.PATH.length());
+    @GetMapping({
+        TencentMapProxySessionFilter.PATH,
+        TencentMapProxySessionFilter.PATH + "/checkKey",
+        TencentMapProxySessionFilter.PATH + "/oversea"
+    })
+    public ResponseEntity<byte[]> proxy(
+            HttpServletRequest request, @RequestParam MultiValueMap<String, String> parameters) {
+        String path = request.getRequestURI()
+                .substring(request.getContextPath().length() + TencentMapProxySessionFilter.PATH.length());
         return client.forward(RequestLoginContext.requireUserId(), path, parameters);
     }
 }

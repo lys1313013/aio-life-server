@@ -27,31 +27,42 @@ public class AchievementMediaReader {
     private final AchievementMediaMapper mapper;
 
     /** 完成日期按作品首次已知完成日升序排列，不同作品同一天完成时保留重复日期。 */
-    public record MediaHistory(Map<LocalDate, Integer> readingMinutes, List<LocalDate> finishedBooks,
-                               List<LocalDate> finishedMovies) {}
+    public record MediaHistory(
+            Map<LocalDate, Integer> readingMinutes, List<LocalDate> finishedBooks, List<LocalDate> finishedMovies) {}
 
     public MediaHistory read(long userId, LocalDate today) {
         Statistics stats = statistics(userId, today);
-        return new MediaHistory(stats.minutes(), dated(stats.books().values()), dated(stats.films().values()));
+        return new MediaHistory(
+                stats.minutes(),
+                dated(stats.books().values()),
+                dated(stats.films().values()));
     }
 
     record Work(String platform, String key, Long recordId) {
         static Work of(String platform, String key, long id) {
             return platform != null && !platform.isBlank() && key != null && !key.isBlank()
-                    ? new Work(platform, key, null) : new Work(null, null, id);
+                    ? new Work(platform, key, null)
+                    : new Work(null, null, id);
         }
     }
 
-    record Statistics(Map<Work, LocalDate> books, Map<Work, LocalDate> films, Map<Work, LocalDate> series,
-                      LocalDate longRead, NavigableMap<LocalDate, Integer> minutes,
-                      List<LocalDate> nights, Map<Work, List<LocalDate>> bookDays) {}
+    record Statistics(
+            Map<Work, LocalDate> books,
+            Map<Work, LocalDate> films,
+            Map<Work, LocalDate> series,
+            LocalDate longRead,
+            NavigableMap<LocalDate, Integer> minutes,
+            List<LocalDate> nights,
+            Map<Work, List<LocalDate>> bookDays) {}
 
     static List<LocalDate> dated(Collection<LocalDate> dates) {
         return dates.stream().filter(Objects::nonNull).sorted().toList();
     }
 
     Statistics statistics(long userId, LocalDate today) {
-        return summarize(mapper.completions(userId, today), mapper.readingSpans(userId, today),
+        return summarize(
+                mapper.completions(userId, today),
+                mapper.readingSpans(userId, today),
                 LocalDateTime.now(BUSINESS_ZONE));
     }
 
@@ -73,7 +84,9 @@ public class AchievementMediaReader {
             if (previous == null || date != null && date.isBefore(previous)) {
                 works.put(key, date);
             }
-            if (works == books && date != null && row.startDate() != null
+            if (works == books
+                    && date != null
+                    && row.startDate() != null
                     && ChronoUnit.DAYS.between(row.startDate(), date) >= 365
                     && (longRead == null || date.isBefore(longRead))) {
                 longRead = date;
@@ -87,22 +100,31 @@ public class AchievementMediaReader {
         int i = 0;
         while (i < spans.size()) {
             LocalDate day = spans.get(i).date();
-            int limit = day.isBefore(now.toLocalDate()) ? 1440
+            int limit = day.isBefore(now.toLocalDate())
+                    ? 1440
                     : day.isEqual(now.toLocalDate()) ? now.getHour() * 60 + now.getMinute() : 0;
             BitSet all = new BitSet(1440);
             Map<Work, BitSet> byBook = new HashMap<>();
             while (i < spans.size() && day.equals(spans.get(i).date())) {
                 ReadingSpan span = spans.get(i++);
                 int endExclusive = Math.min(limit, span.endMinute() + 1);
-                if (endExclusive <= span.startMinute()) continue;
+                if (endExclusive <= span.startMinute()) {
+                    continue;
+                }
                 all.set(span.startMinute(), endExclusive);
                 Work key = Work.of(span.platform(), span.externalKey(), span.id());
                 byBook.computeIfAbsent(key, ignored -> new BitSet(1440)).set(span.startMinute(), endExclusive);
             }
-            if (!all.isEmpty()) minutes.put(day, all.cardinality());
-            if (all.get(21 * 60, 1440).cardinality() >= 15) nights.add(day);
+            if (!all.isEmpty()) {
+                minutes.put(day, all.cardinality());
+            }
+            if (all.get(21 * 60, 1440).cardinality() >= 15) {
+                nights.add(day);
+            }
             byBook.forEach((work, bits) -> {
-                if (bits.cardinality() >= 10) bookDays.computeIfAbsent(work, ignored -> new ArrayList<>()).add(day);
+                if (bits.cardinality() >= 10) {
+                    bookDays.computeIfAbsent(work, ignored -> new ArrayList<>()).add(day);
+                }
             });
         }
         return new Statistics(books, films, series, longRead, minutes, nights, bookDays);

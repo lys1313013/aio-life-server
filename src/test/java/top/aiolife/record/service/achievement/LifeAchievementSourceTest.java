@@ -1,6 +1,5 @@
 package top.aiolife.record.service.achievement;
 
-import tools.jackson.databind.json.JsonMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.time.LocalDate;
@@ -11,13 +10,14 @@ import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.record.mapper.DeviceAchievementMapper;
 import top.aiolife.record.mapper.IGoalMapper;
 import top.aiolife.record.mapper.LifeAchievementMapper;
 import top.aiolife.record.mapper.WardrobeAchievementMapper;
 import top.aiolife.record.pojo.entity.GoalEntity;
-import top.aiolife.record.pojo.req.GoalUpdateReq;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
+import top.aiolife.record.pojo.req.GoalUpdateReq;
 import top.aiolife.record.service.GoalProgressEvaluator;
 import top.aiolife.record.service.impl.GoalServiceImpl;
 import top.aiolife.support.PostgresFixture;
@@ -136,7 +136,8 @@ class LifeAchievementSourceTest {
     @Test
     void 客户端完成与重开目标同步完成时间编辑已完成目标不改达成日期() {
         jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (50,'goal50','goal50')");
-        var service = new GoalServiceImpl(new GoalProgressEvaluator(JsonMapper.builderWithJackson2Defaults().build(), null));
+        var service = new GoalServiceImpl(new GoalProgressEvaluator(
+                JsonMapper.builderWithJackson2Defaults().build(), null));
         ReflectionTestUtils.setField(service, "baseMapper", goals);
         var goal = new GoalEntity();
         goal.setTitle("累计记录");

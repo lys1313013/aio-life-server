@@ -40,10 +40,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DailyStatusRecordTest {
     private static final LocalDate DAY = LocalDate.of(2026, 12, 31);
     private static final long USER = 9988661;
-    @Autowired private DailyStatusService service;
-    @Autowired private MockMvc mvc;
-    @Autowired private ObjectMapper json;
-    @Autowired private JdbcTemplate jdbc;
+
+    @Autowired
+    private DailyStatusService service;
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private ObjectMapper json;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private DailyStatusRecordVO create(long user, LocalDate date, String text, String sticker) {
         var req = new DailyStatusCreateReq();
@@ -68,7 +76,9 @@ class DailyStatusRecordTest {
         var days = service.list(USER, DAY, DAY.plusDays(1));
         assertEquals("remote", days.getFirst().getStickerKey());
         assertEquals("work", days.getLast().getStickerKey());
-        assertEquals(List.of("上班", "休息"), recent().stream().map(DailyStatusOptionVO::getStatusText).toList());
+        assertEquals(
+                List.of("上班", "休息"),
+                recent().stream().map(DailyStatusOptionVO::getStatusText).toList());
         assertEquals("remote", recent().getFirst().getStickerKey());
         var rename = new DailyStatusUpdateReq();
         rename.setStatusText("远程办公");
@@ -99,8 +109,11 @@ class DailyStatusRecordTest {
         var result = service.batch(USER, batch);
         assertEquals(2, result.getInsertedCount());
         assertEquals(1, result.getSkippedCount());
-        assertEquals(List.of("flight", "leave", "flight"),
-                result.getRecords().stream().map(DailyStatusRecordVO::getStickerKey).toList());
+        assertEquals(
+                List.of("flight", "leave", "flight"),
+                result.getRecords().stream()
+                        .map(DailyStatusRecordVO::getStickerKey)
+                        .toList());
         batch.setStatusText("未保存");
         assertEquals(0, service.batch(USER, batch).getInsertedCount());
         assertEquals(2, recent().size());
@@ -126,8 +139,11 @@ class DailyStatusRecordTest {
     }
 
     private JsonNode response(MockHttpServletRequestBuilder request, int expectedCode) throws Exception {
-        var result = json.readTree(mvc.perform(request).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsByteArray());
+        var result = json.readTree(mvc.perform(request)
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray());
         assertTrue(result.path("code").isInt());
         assertEquals(expectedCode, result.path("code").asInt());
         return result.path("data");
@@ -138,50 +154,94 @@ class DailyStatusRecordTest {
         long user = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
         String username = "day" + user;
         String password = UUID.randomUUID().toString();
-        jdbc.update("INSERT INTO sys_user(id,username,nickname,password,role) VALUES (?,?,?,?,?)",
-                user, username, "测试用户", PasswordUtil.hashPassword(password), "user");
-        var login = response(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(Map.of("username", username, "password", password))), 0);
+        jdbc.update(
+                "INSERT INTO sys_user(id,username,nickname,password,role) VALUES (?,?,?,?,?)",
+                user,
+                username,
+                "测试用户",
+                PasswordUtil.hashPassword(password),
+                "user");
+        var login = response(
+                post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(Map.of("username", username, "password", password))),
+                0);
         String auth = "Bearer " + login.path("accessToken").asString();
         String path = "/daily-status-records";
         String body = """
                 {"statusDate":"2028-02-29","statusText":"上班","stickerKey":"work"}
                 """;
-        var record = response(post(path).header("Authorization", auth)
-                .contentType(MediaType.APPLICATION_JSON).content(body), 0);
+        var record = response(
+                post(path)
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body),
+                0);
         assertTrue(record.path("id").isString());
         String item = path + "/" + record.path("id").asString();
-        var saved = response(put(item).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"stickerKey\":null}"), 0);
+        var saved = response(
+                put(item)
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stickerKey\":null}"),
+                0);
         assertEquals("上班", saved.path("statusText").asString());
         assertTrue(saved.path("stickerKey").isNull());
-        var list = response(get(path).header("Authorization", auth).param("startDate", "2028-01-01")
-                .param("endDate", "2028-12-31"), 0);
+        var list = response(
+                get(path)
+                        .header("Authorization", auth)
+                        .param("startDate", "2028-01-01")
+                        .param("endDate", "2028-12-31"),
+                0);
         assertEquals("2028-02-29", list.path(0).path("statusDate").asString());
-        var page = response(get(path + "/options").header("Authorization", auth)
-                .param("page", "1").param("pageSize", "30"), 0);
+        var page = response(
+                get(path + "/options")
+                        .header("Authorization", auth)
+                        .param("page", "1")
+                        .param("pageSize", "30"),
+                0);
         assertTrue(page.path("total").isInt());
         assertEquals("上班", page.path("items").path(0).path("statusText").asString());
-        response(post(path).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-                .content(body.replace("2028", "2027")), ResponseCodeConst.PARAM_FAIL);
-        response(put(item).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"statusText\":null}"), ResponseCodeConst.PARAM_FAIL);
+        response(
+                post(path)
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("2028", "2027")),
+                ResponseCodeConst.PARAM_FAIL);
+        response(
+                put(item)
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"statusText\":null}"),
+                ResponseCodeConst.PARAM_FAIL);
         String batch = """
                 {"startDate":"2028-02-28","endDate":"2028-03-01","statusText":"出差","stickerKey":"flight"}
                 """;
-        var filled = response(post(path + "/batch").header("Authorization", auth)
-                .contentType(MediaType.APPLICATION_JSON).content(batch), 0);
+        var filled = response(
+                post(path + "/batch")
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(batch),
+                0);
         assertEquals(2, filled.path("insertedCount").asInt());
         assertEquals(1, filled.path("skippedCount").asInt());
         assertEquals("上班", filled.path("records").path(1).path("statusText").asString());
 
         jdbc.update("INSERT INTO user_secondary_lock_menu(id,user_id,menu_id) VALUES(?,?,1500)", user, user);
         int blocked = ResponseCodeConst.SECONDARY_LOCK_REQUIRED;
-        response(get(path).header("Authorization", auth).param("startDate", "2028-02-01")
-                .param("endDate", "2028-02-29"), blocked);
+        response(
+                get(path)
+                        .header("Authorization", auth)
+                        .param("startDate", "2028-02-01")
+                        .param("endDate", "2028-02-29"),
+                blocked);
         response(get(path + "/options").header("Authorization", auth), blocked);
-        response(post(path + "/batch").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-                .content(batch), blocked);
+        response(
+                post(path + "/batch")
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(batch),
+                blocked);
         response(delete(item).header("Authorization", auth), blocked);
     }
 }

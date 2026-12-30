@@ -9,5 +9,4 @@ import top.aiolife.record.pojo.entity.SysDictTypeEntity;
  * @author Lys
  * @date 2025/04/05 23:17
  */
-public interface ISysDictTypeMapper extends BaseMapper<SysDictTypeEntity> {
-}
+public interface ISysDictTypeMapper extends BaseMapper<SysDictTypeEntity> {}

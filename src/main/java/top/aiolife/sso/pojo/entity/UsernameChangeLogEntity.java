@@ -15,6 +15,7 @@ import top.aiolife.core.pojo.entity.IdentityEntity;
 public class UsernameChangeLogEntity extends IdentityEntity {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
+
     private Long userId;
     private String oldUsername;
     private String newUsername;

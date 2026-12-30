@@ -9,6 +9,4 @@ import top.aiolife.record.pojo.entity.HonorRecordEntity;
  * @author Lys
  * @date 2026/04/11
  */
-public interface IHonorRecordMapper extends BaseMapper<HonorRecordEntity> {
-    
-}
+public interface IHonorRecordMapper extends BaseMapper<HonorRecordEntity> {}

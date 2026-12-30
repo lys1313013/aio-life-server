@@ -1,12 +1,11 @@
 package top.aiolife.record.pojo.enums;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.Getter;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.Getter;
 
 /**
  * 时迹关联业务类型枚举

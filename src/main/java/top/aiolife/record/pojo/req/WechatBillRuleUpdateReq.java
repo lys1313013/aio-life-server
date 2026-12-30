@@ -15,15 +15,24 @@ import top.aiolife.core.web.UpdateFields;
 public class WechatBillRuleUpdateReq extends UpdateFields {
     @Size(max = 100)
     private String keyword;
+
     @Size(max = 100)
     private String goodsKeyword;
+
     @Size(max = 100)
     private String transactionTypeKeyword;
+
     @JsonSetter(nulls = Nulls.FAIL)
     private Long expenseTypeId;
 
-    public void setKeyword(String value) { keyword = provided("keyword", value); }
-    public void setGoodsKeyword(String value) { goodsKeyword = provided("goodsKeyword", value); }
+    public void setKeyword(String value) {
+        keyword = provided("keyword", value);
+    }
+
+    public void setGoodsKeyword(String value) {
+        goodsKeyword = provided("goodsKeyword", value);
+    }
+
     public void setTransactionTypeKeyword(String value) {
         transactionTypeKeyword = provided("transactionTypeKeyword", value);
     }

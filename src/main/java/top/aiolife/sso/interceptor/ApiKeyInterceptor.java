@@ -6,17 +6,16 @@ import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.StrUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 import top.aiolife.sso.pojo.entity.ApiKeyEntity;
+import top.aiolife.sso.service.AccountStatusGuard;
 import top.aiolife.sso.service.IApiKeyLogService;
 import top.aiolife.sso.service.IApiKeyService;
-import top.aiolife.sso.service.AccountStatusGuard;
-
-import java.time.LocalDateTime;
 
 /**
  * API Key 认证拦截器
@@ -33,7 +32,9 @@ public class ApiKeyInterceptor implements HandlerInterceptor {
     private final AccountStatusGuard accountStatusGuard;
 
     @Override
-    public boolean preHandle(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response, @NonNull Object handler) throws Exception {
+    public boolean preHandle(
+            @NonNull HttpServletRequest request, @NonNull HttpServletResponse response, @NonNull Object handler)
+            throws Exception {
         // 1. 获取 Authorization 头
         String authHeader = request.getHeader("Authorization");
         if (StrUtil.isBlank(authHeader)) {
@@ -61,16 +62,21 @@ public class ApiKeyInterceptor implements HandlerInterceptor {
 
         // 5. 临时身份切换 (仅限本次请求上下文，不产生真实会话)
         StpUtil.switchTo(apiKeyEntity.getUserId());
-        
+
         // 6. 将认证信息存入 SaStorage，以便后续 SaInterceptor 跳过校验
         SaHolder.getStorage().set("API_KEY_ID", apiKeyEntity.getId());
         SaHolder.getStorage().set("IS_API_KEY_AUTH", true);
-        
+
         return true;
     }
 
     @Override
-    public void afterCompletion(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response, @NonNull Object handler, @Nullable Exception ex) throws Exception {
+    public void afterCompletion(
+            @NonNull HttpServletRequest request,
+            @NonNull HttpServletResponse response,
+            @NonNull Object handler,
+            @Nullable Exception ex)
+            throws Exception {
         Boolean isApiKeyAuth = (Boolean) SaHolder.getStorage().get("IS_API_KEY_AUTH");
         if (Boolean.TRUE.equals(isApiKeyAuth)) {
             Long apiKeyId = (Long) SaHolder.getStorage().get("API_KEY_ID");
@@ -80,8 +86,7 @@ public class ApiKeyInterceptor implements HandlerInterceptor {
                     request.getRequestURI(),
                     request.getMethod(),
                     response.getStatus(),
-                    request.getRemoteAddr()
-            );
+                    request.getRemoteAddr());
             // 本次请求结束，结束身份切换，保持会话清洁
             StpUtil.endSwitch();
         }

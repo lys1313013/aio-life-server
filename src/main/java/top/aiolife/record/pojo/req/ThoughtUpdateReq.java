@@ -21,7 +21,8 @@ public class ThoughtUpdateReq {
     private String remark;
 
     @JsonSetter(nulls = Nulls.FAIL)
-    @Min(0) @Max(1)
+    @Min(0)
+    @Max(1)
     private Integer isPinned;
 
     @JsonSetter(nulls = Nulls.FAIL)

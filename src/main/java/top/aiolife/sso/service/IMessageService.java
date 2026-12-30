@@ -2,18 +2,20 @@ package top.aiolife.sso.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.service.IService;
+import java.util.List;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.sso.pojo.entity.MessageEntity;
 import top.aiolife.sso.pojo.vo.MessageConversationVO;
 
-import java.util.List;
-
 public interface IMessageService extends IService<MessageEntity> {
 
-    PageResp<MessageConversationVO> conversations(long userId, int page, int pageSize,
-            boolean unreadOnly, String keyword);
+    PageResp<MessageConversationVO> conversations(
+            long userId, int page, int pageSize, boolean unreadOnly, String keyword);
+
     List<MessageEntity> conversation(long userId, Long peer, Long beforeId, Long afterId, int pageSize);
+
     void markConversationRead(long userId, Long peer, Long throughId);
+
     void deleteConversation(long userId, Long peer);
 
     List<MessageEntity> listByUserId(Long userId, Boolean isRead);

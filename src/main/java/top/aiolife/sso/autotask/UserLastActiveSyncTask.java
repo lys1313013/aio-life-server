@@ -1,18 +1,17 @@
 package top.aiolife.sso.autotask;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import top.aiolife.sso.service.UserLastActiveStore;
-import top.aiolife.sso.mapper.UserMapper;
-import top.aiolife.sso.pojo.entity.UserEntity;
-
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import top.aiolife.sso.mapper.UserMapper;
+import top.aiolife.sso.pojo.entity.UserEntity;
+import top.aiolife.sso.service.UserLastActiveStore;
 
 /**
  * 将 Redis 中的最后活跃时间批量同步到 DB（降低写库频率）
@@ -39,9 +38,13 @@ public class UserLastActiveSyncTask {
             }
 
             List<String> userIds = active.pending(count);
-            if (userIds == null || userIds.isEmpty()) return;
+            if (userIds == null || userIds.isEmpty()) {
+                return;
+            }
             List<String> values = active.timestamps(userIds);
-            if (values == null || values.size() != userIds.size()) return;
+            if (values == null || values.size() != userIds.size()) {
+                return;
+            }
 
             ZoneId zoneId = ZoneId.systemDefault();
             for (int i = 0; i < userIds.size(); i++) {
@@ -65,8 +68,8 @@ public class UserLastActiveSyncTask {
             LocalDateTime time = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), zoneId);
             userMapper.update(Wrappers.<UserEntity>lambdaUpdate()
                     .eq(UserEntity::getId, userId)
-                    .and(query -> query.isNull(UserEntity::getLastActiveTime)
-                            .or().lt(UserEntity::getLastActiveTime, time))
+                    .and(query ->
+                            query.isNull(UserEntity::getLastActiveTime).or().lt(UserEntity::getLastActiveTime, time))
                     .set(UserEntity::getLastActiveTime, time));
         }
         active.acknowledge(id, value);
@@ -83,4 +86,3 @@ public class UserLastActiveSyncTask {
         }
     }
 }
-

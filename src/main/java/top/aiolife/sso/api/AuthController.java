@@ -2,18 +2,20 @@ package top.aiolife.sso.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.sso.pojo.req.RegisterReq;
-import top.aiolife.sso.pojo.req.SendEmailCodeReq;
 import top.aiolife.sso.pojo.req.ResetPasswordReq;
+import top.aiolife.sso.pojo.req.SendEmailCodeReq;
 import top.aiolife.sso.service.IUserService;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.validation.Valid;
 
 /**
  * 认证控制器
@@ -39,7 +41,8 @@ public class AuthController {
 
     @Operation(summary = "发送密码重置邮箱验证码")
     @PostMapping("/sendResetPasswordCode")
-    public ApiResponse<Void> sendResetPasswordCode(@Valid @RequestBody SendEmailCodeReq body, HttpServletRequest request) {
+    public ApiResponse<Void> sendResetPasswordCode(
+            @Valid @RequestBody SendEmailCodeReq body, HttpServletRequest request) {
         requireEmail(body);
         userService.sendResetPasswordCode(body.getEmail(), request.getRemoteAddr());
         return ApiResponse.success();

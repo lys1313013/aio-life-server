@@ -35,12 +35,12 @@ public interface CreativeWorkMapper extends BaseMapper<CreativeWorkEntity> {
         </foreach>
         </script>
         """)
-    List<CreativeWorkEntity> findSources(@Param("resourceType") String resourceType,
-                                         @Param("sources") Collection<Source> sources);
+    List<CreativeWorkEntity> findSources(
+            @Param("resourceType") String resourceType, @Param("sources") Collection<Source> sources);
 
     record Source(String platform, String externalKey) {}
 
     @Select("SELECT * FROM creative_work WHERE id=#{id} AND is_deleted=0 FOR UPDATE")
-    @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     CreativeWorkEntity lock(long id);
 }

@@ -89,5 +89,6 @@ public interface UserAchievementMapper extends BaseMapper<UserAchievementEntity>
                 <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
             </script>
             """)
-    int markSeen(@Param("userId") long userId, @Param("codes") List<String> badgeCodes, @Param("now") LocalDateTime now);
+    int markSeen(
+            @Param("userId") long userId, @Param("codes") List<String> badgeCodes, @Param("now") LocalDateTime now);
 }

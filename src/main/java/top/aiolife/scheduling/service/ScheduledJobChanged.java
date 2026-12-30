@@ -1,3 +1,3 @@
 package top.aiolife.scheduling.service;
 
-public record ScheduledJobChanged(Long jobId) { }
+public record ScheduledJobChanged(Long jobId) {}

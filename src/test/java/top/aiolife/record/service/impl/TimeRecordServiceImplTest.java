@@ -1,10 +1,14 @@
 package top.aiolife.record.service.impl;
 
-import static top.aiolife.support.MockMatchers.anyWrapper;
+import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import cn.dev33.satoken.stp.StpUtil;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,17 +30,19 @@ import top.aiolife.record.service.TimeRecordDayCache;
 import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.system.service.IWorkCalendarService;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+import static top.aiolife.support.MockMatchers.anyWrapper;
 
 @ExtendWith(MockitoExtension.class)
 class TimeRecordServiceImplTest {
@@ -78,8 +84,7 @@ class TimeRecordServiceImplTest {
         LocalDate date = LocalDate.of(2020, 9, 20);
         when(calendar.findPreviousComparableDate(date)).thenReturn(date.minusDays(2));
         visibleCategories(104L);
-        when(dayCache.queryDay(1L, LocalDate.of(2020, 9, 18)))
-                .thenReturn(List.of(referenceRecord(104L)));
+        when(dayCache.queryDay(1L, LocalDate.of(2020, 9, 18))).thenReturn(List.of(referenceRecord(104L)));
         assertEquals(104L, timeRecordService.recommendType(1L, date.toString(), 600));
         verify(dayCache).queryDay(1L, date.minusDays(2));
         verifyNoMoreInteractions(mapper);
@@ -88,8 +93,7 @@ class TimeRecordServiceImplTest {
     @Test
     void testRecommendType_隐藏删除分类不能回退且无可用记录时返回空() {
         visibleCategories(104L);
-        when(dayCache.queryDay(1L, LocalDate.of(2020, 9, 18)))
-                .thenReturn(List.of(referenceRecord(999L)));
+        when(dayCache.queryDay(1L, LocalDate.of(2020, 9, 18))).thenReturn(List.of(referenceRecord(999L)));
         assertNull(referenceFallback());
     }
 
@@ -126,10 +130,10 @@ class TimeRecordServiceImplTest {
     @Test
     void testRecommendType_未来参考日或不早于目标日均不读取() {
         var now = LocalDateTime.of(2020, 9, 19, 12, 0);
-        assertNull(timeRecordService.recommendFromReferenceDay(1L, LocalDate.of(2020, 9, 22),
-                600, LocalDate.of(2020, 9, 21), now));
-        assertNull(timeRecordService.recommendFromReferenceDay(1L, LocalDate.of(2020, 9, 18),
-                600, LocalDate.of(2020, 9, 18), now));
+        assertNull(timeRecordService.recommendFromReferenceDay(
+                1L, LocalDate.of(2020, 9, 22), 600, LocalDate.of(2020, 9, 21), now));
+        assertNull(timeRecordService.recommendFromReferenceDay(
+                1L, LocalDate.of(2020, 9, 18), 600, LocalDate.of(2020, 9, 18), now));
         verifyNoInteractions(mapper, categories, dayCache);
     }
 
@@ -142,7 +146,9 @@ class TimeRecordServiceImplTest {
         record.setEndMinute(720);
         when(dayCache.queryDay(1L, now.toLocalDate())).thenReturn(List.of(record));
         assertNull(timeRecordService.recommendFromReferenceDay(1L, date, 600, now.toLocalDate(), now));
-        assertEquals(104L, timeRecordService.recommendFromReferenceDay(1L, date, 600, now.toLocalDate(), now.plusMinutes(1)));
+        assertEquals(
+                104L,
+                timeRecordService.recommendFromReferenceDay(1L, date, 600, now.toLocalDate(), now.plusMinutes(1)));
         assertNull(timeRecordService.recommendFromReferenceDay(1L, date, 720, now.toLocalDate(), now));
         verify(dayCache, times(2)).queryDay(1L, now.toLocalDate());
         verifyNoMoreInteractions(mapper);
@@ -151,16 +157,17 @@ class TimeRecordServiceImplTest {
     @Test
     void testRecommendNext_实际查询字段包含上一分类() {
         TableInfoHelper.initTableInfo(
-                new MapperBuilderAssistant(new MybatisConfiguration(), ""),
-                TimeRecordEntity.class);
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""), TimeRecordEntity.class);
         ReflectionTestUtils.setField(timeRecordService, "timeRecordDayCache", new TimeRecordDayCache(mapper));
         var previous = createRecord(0, 599);
         previous.setCategoryId(104L);
         doAnswer(invocation -> {
-            var query = invocation.<LambdaQueryWrapper<TimeRecordEntity>>getArgument(0);
-            assertTrue(query.getSqlSelect().contains("category_id"), "必须查询分类供 Controller 读取");
-            return List.of(previous);
-        }).when(mapper).selectList(anyWrapper());
+                    var query = invocation.<LambdaQueryWrapper<TimeRecordEntity>>getArgument(0);
+                    assertTrue(query.getSqlSelect().contains("category_id"), "必须查询分类供 Controller 读取");
+                    return List.of(previous);
+                })
+                .when(mapper)
+                .selectList(anyWrapper());
         var result = timeRecordService.recommendNext(1L, "2020-09-19");
         assertEquals(600, result.getRecommend().getStartMinute());
         assertEquals(104L, result.getRecords().getFirst().getCategoryId());
@@ -186,17 +193,19 @@ class TimeRecordServiceImplTest {
     }
 
     private Long referenceFallback() {
-        return timeRecordService.recommendFromReferenceDay(1L, LocalDate.of(2020, 9, 20), 600,
-                LocalDate.of(2020, 9, 18), LocalDateTime.of(2020, 9, 21, 12, 0));
+        return timeRecordService.recommendFromReferenceDay(
+                1L, LocalDate.of(2020, 9, 20), 600, LocalDate.of(2020, 9, 18), LocalDateTime.of(2020, 9, 21, 12, 0));
     }
 
     private void visibleCategories(Long... ids) {
-        var visible = Arrays.stream(ids).map(id -> {
-            var category = new TimeTrackerCategoryEntity();
-            category.setId(id);
-            category.setName("分类" + id);
-            return category;
-        }).toList();
+        var visible = Arrays.stream(ids)
+                .map(id -> {
+                    var category = new TimeTrackerCategoryEntity();
+                    category.setId(id);
+                    category.setName("分类" + id);
+                    return category;
+                })
+                .toList();
         when(categories.listUserVisibleCategories(1L)).thenReturn(visible);
     }
 
@@ -216,12 +225,14 @@ class TimeRecordServiceImplTest {
         req.setStartMinute(540);
         req.setEndMinute(569);
         Mockito.doAnswer(invocation -> {
-            TimeRecordEntity entity = invocation.getArgument(0);
-            assertNull(entity.getId());
-            assertEquals(30, entity.getDurationMinutes());
-            entity.setId(2099999999999999999L);
-            return true;
-        }).when(service).save(ArgumentMatchers.any(TimeRecordEntity.class));
+                    TimeRecordEntity entity = invocation.getArgument(0);
+                    assertNull(entity.getId());
+                    assertEquals(30, entity.getDurationMinutes());
+                    entity.setId(2099999999999999999L);
+                    return true;
+                })
+                .when(service)
+                .save(ArgumentMatchers.any(TimeRecordEntity.class));
         try (var stp = Mockito.mockStatic(StpUtil.class)) {
             stp.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
             assertEquals("2099999999999999999", service.saveTimeRecord(1L, req));
@@ -235,8 +246,7 @@ class TimeRecordServiceImplTest {
         req.setStartMinute(540);
         req.setEndMinute(569);
         req.setRelateType(1);
-        var exception = assertThrows(IllegalArgumentException.class,
-                () -> service.saveTimeRecord(1L, req));
+        var exception = assertThrows(IllegalArgumentException.class, () -> service.saveTimeRecord(1L, req));
         assertTrue(exception.getMessage().contains("同时提交"));
         verify(service, never()).save(ArgumentMatchers.any(TimeRecordEntity.class));
     }
@@ -248,8 +258,7 @@ class TimeRecordServiceImplTest {
         req.setStartMinute(540);
         req.setEndMinute(569);
         req.setRelateId(123L);
-        var exception = assertThrows(IllegalArgumentException.class,
-                () -> service.saveTimeRecord(1L, req));
+        var exception = assertThrows(IllegalArgumentException.class, () -> service.saveTimeRecord(1L, req));
         assertTrue(exception.getMessage().contains("同时提交"));
         verify(service, never()).save(ArgumentMatchers.any(TimeRecordEntity.class));
     }
@@ -338,8 +347,7 @@ class TimeRecordServiceImplTest {
 
     @Test
     void testRecommendNext_今日多条连续记录占满全天时无推荐() {
-        List<TimeRecordEntity> records = new ArrayList<>(List.of(
-                createRecord(720, 1439), createRecord(0, 719)));
+        List<TimeRecordEntity> records = new ArrayList<>(List.of(createRecord(720, 1439), createRecord(0, 719)));
 
         assertNull(timeRecordService.calculateRecommendNext(records, LocalDate.now()));
     }
@@ -357,8 +365,7 @@ class TimeRecordServiceImplTest {
 
     @Test
     void testRecommendNext_末尾已满但中间有一分钟空隙时仍可推荐() {
-        List<TimeRecordEntity> records = new ArrayList<>(List.of(
-                createRecord(601, 1439), createRecord(0, 599)));
+        List<TimeRecordEntity> records = new ArrayList<>(List.of(createRecord(601, 1439), createRecord(0, 599)));
 
         TimeRecordEntity result = timeRecordService.calculateRecommendNext(records, LocalDate.now());
 

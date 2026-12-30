@@ -14,7 +14,7 @@ class ThirdPartyRestClientConfigTest {
     void 力扣和MBTI共享的连接和读取超时均生效() throws Exception {
         var builder = ThirdPartyRestClientConfig.builder();
         var factory = (SimpleClientHttpRequestFactory) ReflectionTestUtils.getField(builder, "requestFactory");
-        for (var method : new HttpMethod[]{HttpMethod.GET, HttpMethod.POST}) {
+        for (var method : new HttpMethod[] {HttpMethod.GET, HttpMethod.POST}) {
             var request = factory.createRequest(URI.create("https://example.invalid/"), method);
             var connection = (HttpURLConnection) ReflectionTestUtils.getField(request, "connection");
             assertEquals(3_000, connection.getConnectTimeout());

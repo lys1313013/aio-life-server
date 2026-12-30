@@ -8,6 +8,7 @@ import lombok.Setter;
 @Setter
 public class VaultKeyReq {
     private String previousKey;
+
     @NotBlank
     private String wrappedKey;
 }

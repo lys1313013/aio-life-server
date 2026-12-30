@@ -1,6 +1,8 @@
 package top.aiolife.record.client;
 
 import cn.hutool.core.util.RandomUtil;
+import java.io.IOException;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Connection;
 import org.jsoup.Jsoup;
@@ -8,9 +10,6 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.springframework.stereotype.Component;
 import top.aiolife.record.pojo.vo.DoubanAccountVO;
-
-import java.io.IOException;
-import java.util.regex.Pattern;
 
 /**
  * 查询豆瓣公开个人主页信息。
@@ -45,8 +44,7 @@ public class DoubanAccountClient {
                 throw new IllegalArgumentException("未找到该豆瓣账号，请检查账号 ID");
             }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                log.warn("豆瓣账号验证请求失败，accountId={}, status={}",
-                        normalizedAccountId, response.statusCode());
+                log.warn("豆瓣账号验证请求失败，accountId={}, status={}", normalizedAccountId, response.statusCode());
                 throw new IllegalStateException("豆瓣暂时无法访问，请稍后重试");
             }
 
@@ -101,10 +99,12 @@ public class DoubanAccountClient {
     private static String normalizeNickname(String value) {
         String nickname = value == null ? "" : value.trim();
         if (nickname.endsWith(" - 豆瓣")) {
-            nickname = nickname.substring(0, nickname.length() - " - 豆瓣".length()).trim();
+            nickname =
+                    nickname.substring(0, nickname.length() - " - 豆瓣".length()).trim();
         }
         if (nickname.endsWith("的个人主页")) {
-            nickname = nickname.substring(0, nickname.length() - "的个人主页".length()).trim();
+            nickname =
+                    nickname.substring(0, nickname.length() - "的个人主页".length()).trim();
         }
         return nickname;
     }

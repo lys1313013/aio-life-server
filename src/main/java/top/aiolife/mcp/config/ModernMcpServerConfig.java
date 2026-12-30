@@ -16,11 +16,12 @@ import top.aiolife.mcp.skill.SkillsFeature;
 @Configuration(proxyBeanMethods = false)
 public class ModernMcpServerConfig {
     @Bean(destroyMethod = "closeGracefully")
-    public McpServer modernMcpServer(McpJsonMapper mapper, ModernMcpToolAdapter tools,
-                                     SkillResourceRepository resources, SkillsFeature skills) {
+    public McpServer modernMcpServer(
+            McpJsonMapper mapper, ModernMcpToolAdapter tools, SkillResourceRepository resources, SkillsFeature skills) {
         return McpServer.builder()
-                .serverInfo(McpSchema.Implementation.builder(McpServerConfig.SERVER_NAME,
-                        McpServerConfig.SERVER_VERSION).build())
+                .serverInfo(
+                        McpSchema.Implementation.builder(McpServerConfig.SERVER_NAME, McpServerConfig.SERVER_VERSION)
+                                .build())
                 .instructions(McpServerConfig.INSTRUCTIONS)
                 .jsonMapper(mapper)
                 .feature(ToolsFeature.ofSync(tools))

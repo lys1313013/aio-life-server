@@ -15,9 +15,9 @@ import top.aiolife.record.mcp.req.DoubanWishlistAddMcpReq;
 import top.aiolife.record.mcp.vo.DoubanWishlistAddMcpVO;
 import top.aiolife.record.pojo.entity.MovieEntity;
 import top.aiolife.record.pojo.entity.ReadRecordEntity;
+import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.pojo.req.MovieReq;
 import top.aiolife.record.pojo.req.ReadRecordReq;
-import top.aiolife.record.pojo.enums.ProgressStatusEnum;
 import top.aiolife.record.service.IMovieService;
 import top.aiolife.record.service.IReadRecordService;
 import top.aiolife.sso.service.SecondaryLockGuard;
@@ -42,6 +42,7 @@ class DoubanWishlistMcpToolsTest {
 
     @Mock
     private SecondaryLockGuard secondaryLockGuard;
+
     private MockedStatic<StpUtil> login;
 
     @BeforeEach
@@ -51,7 +52,9 @@ class DoubanWishlistMcpToolsTest {
     }
 
     @AfterEach
-    void logout() { login.close(); }
+    void logout() {
+        login.close();
+    }
 
     @InjectMocks
     private DoubanWishlistMcpTools tools;
@@ -63,7 +66,8 @@ class DoubanWishlistMcpToolsTest {
         parsed.setTitle("测试电影");
         parsed.setFileId("movie-cover-file-id");
         parsed.setCurrentProgress(null);
-        when(movieService.parseDouban("https://movie.douban.com/subject/36354085/")).thenReturn(parsed);
+        when(movieService.parseDouban("https://movie.douban.com/subject/36354085/"))
+                .thenReturn(parsed);
         when(movieService.saveRecord(any(MovieReq.class))).thenReturn(1001L);
 
         DoubanWishlistAddMcpVO result = tools.douban_wishlist_add(req);
@@ -77,7 +81,8 @@ class DoubanWishlistMcpToolsTest {
 
         ArgumentCaptor<MovieReq> captor = ArgumentCaptor.forClass(MovieReq.class);
         verify(movieService).saveRecord(captor.capture());
-        assertEquals("https://movie.douban.com/subject/36354085/", captor.getValue().getUrl());
+        assertEquals(
+                "https://movie.douban.com/subject/36354085/", captor.getValue().getUrl());
         assertEquals(ProgressStatusEnum.NOT_STARTED, captor.getValue().getStatus());
         assertEquals(0, captor.getValue().getCurrentProgress());
         verify(readRecordService, never()).parseDouban(any());
@@ -92,8 +97,8 @@ class DoubanWishlistMcpToolsTest {
         existing.setFileId("existing-movie-cover");
         when(movieService.findByDoubanSubjectId("36354085")).thenReturn(existing);
 
-        DoubanWishlistAddMcpVO result = tools.douban_wishlist_add(
-                request("https://movie.douban.com/subject/36354085/"));
+        DoubanWishlistAddMcpVO result =
+                tools.douban_wishlist_add(request("https://movie.douban.com/subject/36354085/"));
 
         assertFalse(result.isCreated());
         assertEquals(1002L, result.getId());
@@ -108,11 +113,11 @@ class DoubanWishlistMcpToolsTest {
         ReadRecordReq parsed = new ReadRecordReq();
         parsed.setTitle("测试书籍");
         parsed.setFileId("book-cover-file-id");
-        when(readRecordService.parseDouban("https://book.douban.com/subject/4913064/")).thenReturn(parsed);
+        when(readRecordService.parseDouban("https://book.douban.com/subject/4913064/"))
+                .thenReturn(parsed);
         when(readRecordService.saveRecord(any(ReadRecordReq.class))).thenReturn(2001L);
 
-        DoubanWishlistAddMcpVO result = tools.douban_wishlist_add(
-                request("https://book.douban.com/subject/4913064/"));
+        DoubanWishlistAddMcpVO result = tools.douban_wishlist_add(request("https://book.douban.com/subject/4913064/"));
 
         assertTrue(result.isCreated());
         assertEquals("book", result.getMediaType());
@@ -123,7 +128,8 @@ class DoubanWishlistMcpToolsTest {
 
         ArgumentCaptor<ReadRecordReq> captor = ArgumentCaptor.forClass(ReadRecordReq.class);
         verify(readRecordService).saveRecord(captor.capture());
-        assertEquals("https://book.douban.com/subject/4913064/", captor.getValue().getUrl());
+        assertEquals(
+                "https://book.douban.com/subject/4913064/", captor.getValue().getUrl());
         assertEquals(ProgressStatusEnum.NOT_STARTED, captor.getValue().getStatus());
         assertEquals(0, captor.getValue().getCurrentProgress());
         verify(movieService, never()).parseDouban(any());
@@ -138,8 +144,7 @@ class DoubanWishlistMcpToolsTest {
         existing.setFileId("existing-book-cover");
         when(readRecordService.findByDoubanSubjectId("4913064")).thenReturn(existing);
 
-        DoubanWishlistAddMcpVO result = tools.douban_wishlist_add(
-                request("https://book.douban.com/subject/4913064/"));
+        DoubanWishlistAddMcpVO result = tools.douban_wishlist_add(request("https://book.douban.com/subject/4913064/"));
 
         assertFalse(result.isCreated());
         assertEquals(2002L, result.getId());
@@ -151,7 +156,8 @@ class DoubanWishlistMcpToolsTest {
 
     @Test
     void add_非法地址在访问业务服务前被拒绝() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> tools.douban_wishlist_add(request("https://example.com/subject/36354085/")));
         verify(movieService, never()).findByDoubanSubjectId(any());
         verify(readRecordService, never()).findByDoubanSubjectId(any());
@@ -166,10 +172,11 @@ class DoubanWishlistMcpToolsTest {
         when(movieService.findByDoubanSubjectId("36354085")).thenReturn(existing);
         MovieReq parsed = new MovieReq();
         parsed.setFileId("repaired-cover-file-id");
-        when(movieService.parseDouban("https://movie.douban.com/subject/36354085/")).thenReturn(parsed);
+        when(movieService.parseDouban("https://movie.douban.com/subject/36354085/"))
+                .thenReturn(parsed);
 
-        DoubanWishlistAddMcpVO result = tools.douban_wishlist_add(
-                request("https://movie.douban.com/subject/36354085/"));
+        DoubanWishlistAddMcpVO result =
+                tools.douban_wishlist_add(request("https://movie.douban.com/subject/36354085/"));
 
         assertFalse(result.isCreated());
         assertEquals("repaired-cover-file-id", result.getFileId());
@@ -181,9 +188,11 @@ class DoubanWishlistMcpToolsTest {
     void add_封面尚未就绪时不保存无图记录() {
         MovieReq parsed = new MovieReq();
         parsed.setTitle("无封面电影");
-        when(movieService.parseDouban("https://movie.douban.com/subject/36354085/")).thenReturn(parsed);
+        when(movieService.parseDouban("https://movie.douban.com/subject/36354085/"))
+                .thenReturn(parsed);
 
-        IllegalStateException exception = assertThrows(IllegalStateException.class,
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
                 () -> tools.douban_wishlist_add(request("https://movie.douban.com/subject/36354085/")));
 
         assertTrue(exception.getMessage().contains("封面尚未就绪"));

@@ -1,5 +1,7 @@
 package top.aiolife.record.service;
 
+import java.time.LocalDate;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,19 +14,29 @@ import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import top.aiolife.core.redis.RedisUtil;
+import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.provider.CardUnavailableException;
 import top.aiolife.record.provider.impl.GithubCardProvider;
 import top.aiolife.scheduling.service.ScheduledJobRules;
 import top.aiolife.sso.service.SecondaryLockPolicy;
-import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 
-import java.time.LocalDate;
-import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class CodingPlatformServiceTest {
     private final IUserThirdPartyAccountService bindings = mock(IUserThirdPartyAccountService.class);
@@ -47,7 +59,8 @@ class CodingPlatformServiceTest {
     void github_按当前绑定分页并保留大整数ID与数字计数() {
         server.expect(requestTo("https://api.github.com/users/fixture-user/repos?sort=pushed&per_page=100&page=2"))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer fixture-platform-token"))
-                .andRespond(withSuccess("[{\"id\":9223372036854775806,\"stargazers_count\":4}]", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(
+                        "[{\"id\":9223372036854775806,\"stargazers_count\":4}]", MediaType.APPLICATION_JSON));
         var rows = service.githubRepos(11L, 2);
         assertEquals("9223372036854775806", rows.get(0).get("id").stringValue());
         assertTrue(rows.get(0).get("stargazers_count").isNumber());
@@ -60,8 +73,14 @@ class CodingPlatformServiceTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer fixture-platform-token"))
                 .andExpect(jsonPath("$.variables.login").value("fixture-user"))
-                .andRespond(withSuccess("{\"data\":{\"user\":{\"contributionsCollection\":{\"contributionCalendar\":{\"weeks\":[],\"totalContributions\":0}}}}}", MediaType.APPLICATION_JSON));
-        assertEquals(0, service.githubCalendar(11L).at("/data/user/contributionsCollection/contributionCalendar/totalContributions").asInt());
+                .andRespond(withSuccess(
+                        "{\"data\":{\"user\":{\"contributionsCollection\":{\"contributionCalendar\":{\"weeks\":[],\"totalContributions\":0}}}}}",
+                        MediaType.APPLICATION_JSON));
+        assertEquals(
+                0,
+                service.githubCalendar(11L)
+                        .at("/data/user/contributionsCollection/contributionCalendar/totalContributions")
+                        .asInt());
         server.verify();
     }
 
@@ -83,8 +102,14 @@ class CodingPlatformServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", ",{\"date\":\"%s\"}", ",{\"date\":\"%s\",\"contributionCount\":null}",
-            ",{\"date\":\"%s\",\"contributionCount\":-1}", ",{\"date\":\"%s\",\"contributionCount\":\"0\"}"})
+    @ValueSource(
+            strings = {
+                "",
+                ",{\"date\":\"%s\"}",
+                ",{\"date\":\"%s\",\"contributionCount\":null}",
+                ",{\"date\":\"%s\",\"contributionCount\":-1}",
+                ",{\"date\":\"%s\",\"contributionCount\":\"0\"}"
+            })
     void github_今日缺失或计数无效不沿用昨日贡献也不提醒(String extra) {
         var today = LocalDate.now(ScheduledJobRules.ZONE);
         var provider = githubCardWithDays("""
@@ -137,7 +162,9 @@ class CodingPlatformServiceTest {
     void github_仓库信息固定在本人账号下(String section) {
         String suffix = section.equals("info") ? "" : "/contributors?per_page=100";
         server.expect(requestTo("https://api.github.com/repos/fixture-user/aio-life" + suffix))
-                .andRespond(withSuccess(section.equals("info") ? "{\"parent\":{\"stargazers_count\":9}}" : "[]", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(
+                        section.equals("info") ? "{\"parent\":{\"stargazers_count\":9}}" : "[]",
+                        MediaType.APPLICATION_JSON));
         assertNotNull(service.githubRepository(11L, "aio-life", section));
         server.verify();
     }
@@ -151,11 +178,17 @@ class CodingPlatformServiceTest {
                 .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
                 .andExpect(header(HttpHeaders.REFERER, "https://leetcode.cn/"))
                 .andExpect(jsonPath("$.query").isString())
-                .andExpect(section.equals("daily") ? jsonPath("$.variables").isEmpty()
-                        : jsonPath("$.variables.userSlug").value("fixture-user"))
-                .andRespond(withSuccess("{\"data\":{\"recentACSubmissions\":[{\"submissionId\":9223372036854775806,\"submitTime\":123}]}}", MediaType.APPLICATION_JSON));
+                .andExpect(
+                        section.equals("daily")
+                                ? jsonPath("$.variables").isEmpty()
+                                : jsonPath("$.variables.userSlug").value("fixture-user"))
+                .andRespond(withSuccess(
+                        "{\"data\":{\"recentACSubmissions\":[{\"submissionId\":9223372036854775806,\"submitTime\":123}]}}",
+                        MediaType.APPLICATION_JSON));
         var data = service.leetcode(11L, section);
-        assertEquals("9223372036854775806", data.at("/recentACSubmissions/0/submissionId").stringValue());
+        assertEquals(
+                "9223372036854775806",
+                data.at("/recentACSubmissions/0/submissionId").stringValue());
         assertTrue(data.at("/recentACSubmissions/0/submitTime").isNumber());
         server.verify();
     }
@@ -184,14 +217,18 @@ class CodingPlatformServiceTest {
     void 上游失败提供可重试错误() {
         server.expect(requestTo("https://api.github.com/users/fixture-user/repos?sort=pushed&per_page=100&page=1"))
                 .andRespond(withStatus(HttpStatus.FORBIDDEN).body("private upstream error"));
-        assertEquals("GitHub 数据请求失败，请稍后重试",
-                assertThrows(IllegalStateException.class, () -> service.githubRepos(11L, 1)).getMessage());
+        assertEquals(
+                "GitHub 数据请求失败，请稍后重试",
+                assertThrows(IllegalStateException.class, () -> service.githubRepos(11L, 1))
+                        .getMessage());
         server.verify();
     }
 
     @Test
     void 新接口均保留业务菜单锁() {
-        for (String path : new String[]{"/github/repos", "/github/calendar", "/github/repository/info", "/github/repository/contributors"}) {
+        for (String path : new String[] {
+            "/github/repos", "/github/calendar", "/github/repository/info", "/github/repository/contributors"
+        }) {
             assertEquals(Set.of("/coding/github"), SecondaryLockPolicy.requestMenus(path));
         }
         assertEquals(Set.of("/coding/leetcode"), SecondaryLockPolicy.requestMenus("/leetcode/data/profile"));

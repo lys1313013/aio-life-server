@@ -2,6 +2,7 @@ package top.aiolife.record.service.impl;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import java.util.List;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,23 +11,31 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.core.lock.DistributedLockExecutor;
+import top.aiolife.record.mapper.IExpenseMapper;
+import top.aiolife.record.mapper.IIncomeMapper;
 import top.aiolife.record.mapper.UserDictDataMapper;
 import top.aiolife.record.pojo.entity.UserDictDataEntity;
 import top.aiolife.record.pojo.req.UserDictDataAdminUpdateReq;
 import top.aiolife.record.pojo.req.UserDictDataUpdateReq;
-import top.aiolife.record.service.UserDictDataCache;
-import top.aiolife.record.service.ExpenseTagService;
-import top.aiolife.record.service.UserDictDataService;
-import top.aiolife.record.mapper.IExpenseMapper;
-import top.aiolife.record.mapper.IIncomeMapper;
 import top.aiolife.record.pojo.vo.ExpStaByYearVO;
 import top.aiolife.record.pojo.vo.IncStaByYearVO;
+import top.aiolife.record.service.ExpenseTagService;
+import top.aiolife.record.service.UserDictDataCache;
+import top.aiolife.record.service.UserDictDataService;
 
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static top.aiolife.support.MockMatchers.anyWrapper;
 
 /** 公共字典覆盖写入由 Redisson 锁串行化，锁忙时拒绝写入而不是依赖唯一索引兜底。 */
@@ -42,7 +51,8 @@ class UserDictDataOverrideLockTest {
     @BeforeEach
     void setup() {
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "dict"), UserDictDataEntity.class);
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), "dict"), UserDictDataEntity.class);
         when(mapper.lockCategory(7L)).thenAnswer(call -> service.getById(7L));
         when(locks.tryRun(anyString(), any(Runnable.class))).thenAnswer(invocation -> {
             invocation.getArgument(1, Runnable.class).run();
@@ -102,10 +112,18 @@ class UserDictDataOverrideLockTest {
         when(in.statisticsByMonth(1L)).thenReturn(List.of(credit));
         when(out.statisticsByYear(1L)).thenReturn(List.of(debit));
         when(out.statisticsByMonth(1L)).thenReturn(List.of(debit));
-        assertEquals("未命名分类", income.statisticsByYear(1L).getFirst().getDetail().getFirst().getTypeName());
-        assertEquals("未命名分类", income.statisticsByMonth(1L).getFirst().getDetail().getFirst().getTypeName());
-        assertEquals("未命名分类", expenses.statisticsByYear(1L).getFirst().getDetail().getFirst().getTypeName());
-        assertEquals("未命名分类", expenses.statisticsByMonth(1L).getFirst().getDetail().getFirst().getTypeName());
+        assertEquals(
+                "未命名分类",
+                income.statisticsByYear(1L).getFirst().getDetail().getFirst().getTypeName());
+        assertEquals(
+                "未命名分类",
+                income.statisticsByMonth(1L).getFirst().getDetail().getFirst().getTypeName());
+        assertEquals(
+                "未命名分类",
+                expenses.statisticsByYear(1L).getFirst().getDetail().getFirst().getTypeName());
+        assertEquals(
+                "未命名分类",
+                expenses.statisticsByMonth(1L).getFirst().getDetail().getFirst().getTypeName());
     }
 
     @Test
@@ -132,13 +150,22 @@ class UserDictDataOverrideLockTest {
         parent.setParentId(null);
         when(cache.list(null, "exercise_type")).thenReturn(List.of(parent, preset));
         when(cache.list(1L, "exercise_type")).thenReturn(List.of(personal));
-        assertEquals("{\"keep\":7,\"measureInMinutes\":true}",
+        assertEquals(
+                "{\"keep\":7,\"measureInMinutes\":true}",
                 service.listUserVisibleDictData(1L, "exercise_type").getFirst().getExtraData());
         personal.setExtraData("{\"measureInMinutes\":false}");
         for (int readonly : List.of(0, 1)) {
             preset.setIsReadonly(readonly);
-            assertEquals(personal.getExtraData(), service.listUserVisibleDictData(1L, "exercise_type").getFirst().getExtraData());
-            assertEquals(change.getExtraData(), service.listUserVisibleDictData(2L, "exercise_type").getFirst().getExtraData());
+            assertEquals(
+                    personal.getExtraData(),
+                    service.listUserVisibleDictData(1L, "exercise_type")
+                            .getFirst()
+                            .getExtraData());
+            assertEquals(
+                    change.getExtraData(),
+                    service.listUserVisibleDictData(2L, "exercise_type")
+                            .getFirst()
+                            .getExtraData());
         }
     }
 
@@ -170,7 +197,9 @@ class UserDictDataOverrideLockTest {
         var visible = service.listUserVisibleDictData(1L, "exercise_type").getFirst();
         assertEquals("yoga", visible.getIcon());
         assertEquals("{\"keep\":7,\"measureInMinutes\":true}", visible.getExtraData());
-        assertEquals("{\"keep\":7}", service.listUserVisibleDictData(2L, "exercise_type").getFirst().getExtraData());
+        assertEquals(
+                "{\"keep\":7}",
+                service.listUserVisibleDictData(2L, "exercise_type").getFirst().getExtraData());
 
         override.setId(8L);
         doReturn(override).when(service).getOne(anyWrapper());
@@ -223,8 +252,7 @@ class UserDictDataOverrideLockTest {
         when(mapper.lockCategory(7L)).thenAnswer(call -> service.getById(7L));
         when(locks.tryRun(anyString(), any(Runnable.class))).thenReturn(false);
 
-        var error = assertThrows(ResponseStatusException.class,
-                () -> service.updateDictData(patch(), 1L));
+        var error = assertThrows(ResponseStatusException.class, () -> service.updateDictData(patch(), 1L));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
         verify(mapper, never()).insertOverride(any());

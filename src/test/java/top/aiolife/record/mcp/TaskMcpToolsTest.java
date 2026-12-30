@@ -28,8 +28,21 @@ import top.aiolife.record.pojo.vo.TaskStepVO;
 import top.aiolife.record.pojo.vo.TaskVO;
 import top.aiolife.record.service.ITaskService;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.argThat;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 class TaskMcpToolsTest {
     private static final ValidatorFactory FACTORY = Validation.buildDefaultValidatorFactory();
@@ -75,7 +88,9 @@ class TaskMcpToolsTest {
         var project = new TaskProjectVO();
         project.setId(TASK + 1);
         when(service.projects(eq(1L), any())).thenReturn(PageResp.of(List.of(project), 101L));
-        assertEquals(project.getId(), tools.task_project_list(req).getItems().getFirst().getId());
+        assertEquals(
+                project.getId(),
+                tools.task_project_list(req).getItems().getFirst().getId());
         verify(service).projects(eq(1L), argThat(q -> q.getPage() == 2 && q.getPageSize() == 100));
 
         req.setPageSize(101);

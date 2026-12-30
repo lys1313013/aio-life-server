@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.resq.ApiResponse;
@@ -19,7 +20,6 @@ import top.aiolife.record.pojo.query.GithubCommitQuery;
 import top.aiolife.record.pojo.vo.GithubCommitVO;
 import top.aiolife.record.service.CodingPlatformService;
 import top.aiolife.record.service.IGithubService;
-import tools.jackson.databind.JsonNode;
 
 /**
  * GitHub 相关接口（前端代理 GitHub API，规避浏览器 CORS）
@@ -40,10 +40,10 @@ public class GitHubController {
 
     @Operation(summary = "查询 GitHub 最近提交")
     @GetMapping("/recent-commits")
-    public ApiResponse<List<GithubCommitVO>> queryRecentCommits(@CurrentUserId String userId,
-                                                                @QueryParams GithubCommitQuery query) {
-        return ApiResponse.success(githubService.searchRecentCommitsForUser(
-                IdCodec.decode(userId), query.getPage(), query.getPageSize()));
+    public ApiResponse<List<GithubCommitVO>> queryRecentCommits(
+            @CurrentUserId String userId, @QueryParams GithubCommitQuery query) {
+        return ApiResponse.success(
+                githubService.searchRecentCommitsForUser(IdCodec.decode(userId), query.getPage(), query.getPageSize()));
     }
 
     @Operation(summary = "查询 GitHub 贡献日历")
@@ -54,8 +54,8 @@ public class GitHubController {
 
     @Operation(summary = "查询 GitHub 仓库列表")
     @GetMapping("/repos")
-    public ApiResponse<JsonNode> githubRepos(@CurrentUserId String userId,
-                                             @RequestParam(value = "page", defaultValue = "1") int page) {
+    public ApiResponse<JsonNode> githubRepos(
+            @CurrentUserId String userId, @RequestParam(value = "page", defaultValue = "1") int page) {
         return ApiResponse.success(codingPlatformService.githubRepos(IdCodec.decode(userId), page));
     }
 
@@ -65,7 +65,6 @@ public class GitHubController {
             @CurrentUserId String userId,
             @Parameter(description = "数据项：info、contributors") @PathVariable String section,
             @Parameter(description = "仓库名，不含账号前缀") @RequestParam("name") String name) {
-        return ApiResponse.success(codingPlatformService.githubRepository(
-                IdCodec.decode(userId), name, section));
+        return ApiResponse.success(codingPlatformService.githubRepository(IdCodec.decode(userId), name, section));
     }
 }

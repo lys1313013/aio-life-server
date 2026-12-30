@@ -18,16 +18,20 @@ class RemoveFeishuNotificationsMigrationIT {
     void 仅清理飞书渠道且存在依赖时整体回滚() throws Exception {
         String password = UUID.randomUUID().toString();
         try (var db = new GenericContainer<>("postgres:18-alpine")
-                .withEnv("POSTGRES_PASSWORD", password).withExposedPorts(5432)
+                .withEnv("POSTGRES_PASSWORD", password)
+                .withExposedPorts(5432)
                 .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\n", 2))) {
             db.start();
             String url = "jdbc:postgresql://" + db.getHost() + ":" + db.getMappedPort(5432) + "/postgres";
-            var config = Flyway.configure().locations("filesystem:" + MigrationProject.root().resolve("sql/migrations"))
-                    .validateMigrationNaming(true).placeholderReplacement(false).callbacks(new MigrationGuard())
+            var config = Flyway.configure()
+                    .locations("filesystem:" + MigrationProject.root().resolve("sql/migrations"))
+                    .validateMigrationNaming(true)
+                    .placeholderReplacement(false)
+                    .callbacks(new MigrationGuard())
                     .dataSource(url, "postgres", password);
             config.target("20261226.03").load().migrate();
             try (var connection = DriverManager.getConnection(url, "postgres", password);
-                 var sql = connection.createStatement()) {
+                    var sql = connection.createStatement()) {
                 sql.execute("""
                         INSERT INTO notification_channel_config(id,user_id,channel,is_enabled,app_id,app_secret_ciphertext)
                           VALUES (1,7,'FEISHU',1,'fixture','fixture');
@@ -42,8 +46,9 @@ class RemoveFeishuNotificationsMigrationIT {
                         CREATE VIEW config_dependency AS SELECT id FROM notification_channel_config
                         """);
                 var upgrade = config.target("20261228.01").load();
-                String relations = "SELECT id FROM query_schema_relation WHERE source_table='notification_channel_config' "
-                        + "OR target_table='notification_channel_config'";
+                String relations =
+                        "SELECT id FROM query_schema_relation WHERE source_table='notification_channel_config' "
+                                + "OR target_table='notification_channel_config'";
                 String jobs = "SELECT is_enabled,is_deleted FROM sys_scheduled_job ORDER BY id";
                 String preferences = "SELECT channel,is_enabled FROM notification_preference ORDER BY id";
                 String deliveries = "SELECT channel,status,payload_ciphertext FROM notification_delivery ORDER BY id";
@@ -51,17 +56,19 @@ class RemoveFeishuNotificationsMigrationIT {
                 assertEquals(3, rows(connection, relations).size());
                 assertEquals(4, rows(connection, preferences).size());
                 assertEquals(2, rows(connection, deliveries).size());
-                assertEquals(List.of("1","0"), rows(connection, jobs).getFirst());
+                assertEquals(List.of("1", "0"), rows(connection, jobs).getFirst());
                 sql.execute("DROP VIEW config_dependency");
                 assertEquals(1, upgrade.migrate().migrationsExecuted);
                 assertEquals(0, upgrade.migrate().migrationsExecuted);
-                assertEquals(List.of(List.of("1")), rows(connection,
-                        "SELECT (to_regclass('notification_channel_config') IS NULL)::int"));
+                assertEquals(
+                        List.of(List.of("1")),
+                        rows(connection, "SELECT (to_regclass('notification_channel_config') IS NULL)::int"));
                 assertEquals(List.of(), rows(connection, relations));
-                assertEquals(List.of(List.of("0","1"), List.of("1","0")), rows(connection, jobs));
-                assertEquals(List.of(List.of("WECHAT_MINI","1"), List.of("STATION","0"), List.of("EMAIL","0")),
+                assertEquals(List.of(List.of("0", "1"), List.of("1", "0")), rows(connection, jobs));
+                assertEquals(
+                        List.of(List.of("WECHAT_MINI", "1"), List.of("STATION", "0"), List.of("EMAIL", "0")),
                         rows(connection, preferences));
-                assertEquals(List.of(List.of("WECHAT_MINI","PENDING","y")), rows(connection, deliveries));
+                assertEquals(List.of(List.of("WECHAT_MINI", "PENDING", "y")), rows(connection, deliveries));
             }
         }
     }

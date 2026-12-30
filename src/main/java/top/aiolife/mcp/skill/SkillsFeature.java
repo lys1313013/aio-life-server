@@ -53,11 +53,17 @@ public final class SkillsFeature implements McpFeature {
     }
 
     private record FileEntry(String uri, String digest, long size) {}
+
     private record Entry(String uri, Map<String, Object> frontmatter, List<FileEntry> resources) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record SkillResult(List<Entry> skills, Entry skill, String resultType, Long ttlMs,
-                       McpSchema.CacheScope cacheScope, @JsonProperty("_meta") Map<String, Object> meta)
+    record SkillResult(
+            List<Entry> skills,
+            Entry skill,
+            String resultType,
+            Long ttlMs,
+            McpSchema.CacheScope cacheScope,
+            @JsonProperty("_meta") Map<String, Object> meta)
             implements McpSchema.CacheableResult {
         SkillResult(List<Entry> skills, Entry skill) {
             this(skills, skill, McpSchema.ResultType.COMPLETE, TTL_MS, McpSchema.CacheScope.PRIVATE, null);

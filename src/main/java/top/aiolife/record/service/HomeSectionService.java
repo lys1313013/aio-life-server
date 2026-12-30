@@ -30,14 +30,20 @@ public class HomeSectionService {
 
     public HomeSectionVO.Items<HomeSectionVO.Memo> memos(long userId) {
         access.check(userId, "/record/memo");
-        return new HomeSectionVO.Items<>(mapper.recentMemos(userId).stream()
-                .map(HomeSectionConvertor.INSTANCE::memo).toList(), 300);
+        return new HomeSectionVO.Items<>(
+                mapper.recentMemos(userId).stream()
+                        .map(HomeSectionConvertor.INSTANCE::memo)
+                        .toList(),
+                300);
     }
 
     public HomeSectionVO.Items<HomeSectionVO.Video> videos(long userId) {
         access.check(userId, "/record/videoWatch");
-        return new HomeSectionVO.Items<>(mapper.continuingVideos(userId).stream()
-                .map(HomeSectionService::video).toList(), 300);
+        return new HomeSectionVO.Items<>(
+                mapper.continuingVideos(userId).stream()
+                        .map(HomeSectionService::video)
+                        .toList(),
+                300);
     }
 
     public HomeSectionVO.Wardrobe wardrobe(long userId) {
@@ -48,30 +54,38 @@ public class HomeSectionService {
     public HomeSectionVO.Devices devices(long userId) {
         access.check(userId, "/my-hub/device");
         var rows = mapper.pinnedDevices(userId);
-        if (rows.isEmpty()) return new HomeSectionVO.Devices(List.of(), 600);
+        if (rows.isEmpty()) {
+            return new HomeSectionVO.Devices(List.of(), 600);
+        }
         var types = dicts.listUserVisibleDictData(userId, DictTypeEnum.DEVICE_TYPE.getValue()).stream()
                 .collect(Collectors.toMap(type -> type.getId().toString(), Function.identity()));
         LocalDate today = LocalDate.now(BUSINESS_ZONE);
-        var items = rows.stream().map(row -> {
-            var result = device(row, today);
-            var type = types.get(row.getType());
-            if (type != null) {
-                result.setTypeIcon(type.getIcon());
-                result.setTypeColor(type.getColor());
-            }
-            return result;
-        }).toList();
+        var items = rows.stream()
+                .map(row -> {
+                    var result = device(row, today);
+                    var type = types.get(row.getType());
+                    if (type != null) {
+                        result.setTypeIcon(type.getIcon());
+                        result.setTypeColor(type.getColor());
+                    }
+                    return result;
+                })
+                .toList();
         return new HomeSectionVO.Devices(items, 600);
     }
 
     static HomeSectionVO.Device device(DeviceEntity row, LocalDate today) {
         var result = HomeSectionConvertor.INSTANCE.device(row);
         LocalDate end = row.getEndDate() == null ? today : row.getEndDate();
-        if (row.getPurchaseDate() == null) return result;
+        if (row.getPurchaseDate() == null) {
+            return result;
+        }
         int days = Math.toIntExact(Math.max(1, ChronoUnit.DAYS.between(row.getPurchaseDate(), end)));
         result.setUsageDays(days);
-        result.setDailyCost(row.getPurchasePrice() == null ? null
-                : row.getPurchasePrice().divide(BigDecimal.valueOf(days), 2, RoundingMode.HALF_UP));
+        result.setDailyCost(
+                row.getPurchasePrice() == null
+                        ? null
+                        : row.getPurchasePrice().divide(BigDecimal.valueOf(days), 2, RoundingMode.HALF_UP));
         return result;
     }
 
@@ -95,20 +109,29 @@ public class HomeSectionService {
         String url = row.getUrl();
         if (url == null || url.isBlank()) {
             url = row.getBvid() != null && row.getBvid().matches("BV[a-zA-Z0-9]+")
-                    ? "https://www.bilibili.com/video/" + row.getBvid() : null;
+                    ? "https://www.bilibili.com/video/" + row.getBvid()
+                    : null;
         }
-        if (url == null) return null;
+        if (url == null) {
+            return null;
+        }
         try {
             URI uri = URI.create(url);
             String host = uri.getHost();
-            if (!"https".equalsIgnoreCase(uri.getScheme()) && !"http".equalsIgnoreCase(uri.getScheme())) return null;
-            if (host == null || !(host.equalsIgnoreCase("bilibili.com")
-                    || host.toLowerCase(java.util.Locale.ROOT).endsWith(".bilibili.com"))) return null;
+            if (!"https".equalsIgnoreCase(uri.getScheme()) && !"http".equalsIgnoreCase(uri.getScheme())) {
+                return null;
+            }
+            if (host == null
+                    || !(host.equalsIgnoreCase("bilibili.com")
+                            || host.toLowerCase(java.util.Locale.ROOT).endsWith(".bilibili.com"))) {
+                return null;
+            }
             var builder = UriComponentsBuilder.fromUri(uri).scheme("https");
             var query = builder.build(true).getQueryParams();
             String originalEpisode = query.getFirst("p");
             String offset = query.getFirst("t");
-            boolean sameEpisode = originalEpisode == null ? episode == 1 : originalEpisode.equals(String.valueOf(episode));
+            boolean sameEpisode =
+                    originalEpisode == null ? episode == 1 : originalEpisode.equals(String.valueOf(episode));
             if (!sameEpisode || offset == null || !offset.matches("[0-9]{1,9}(\\.[0-9]+)?")) {
                 builder.replaceQueryParam("t");
             }

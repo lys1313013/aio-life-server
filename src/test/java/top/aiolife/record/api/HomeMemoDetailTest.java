@@ -4,17 +4,15 @@ import cn.dev33.satoken.stp.StpUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.record.mapper.IMemoMapper;
-import top.aiolife.record.service.IMemoService;
 
-import static org.mockito.Mockito.mock;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mockStatic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -28,10 +26,15 @@ class HomeMemoDetailTest {
     void setUp() throws Exception {
         database = new HomeDetailTestSupport();
         var memoService = new top.aiolife.record.service.impl.MemoServiceImpl();
-        org.springframework.test.util.ReflectionTestUtils.setField(memoService, "baseMapper", database.session.getMapper(IMemoMapper.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                memoService, "baseMapper", database.session.getMapper(IMemoMapper.class));
         mvc = database.mvc(new MemoController(memoService));
-        database.jdbc.update("INSERT INTO memo(id,user_id,title,content,hidden_content,is_deleted) VALUES (?,7,'隐藏笔记',?,1,0)", OWN_ID, FULL_CONTENT);
-        database.jdbc.update("INSERT INTO memo(id,user_id,title,content,hidden_content,is_deleted) VALUES (20,8,'他人笔记','他人正文',0,0),(30,7,'已删除笔记','已删除正文',0,1)");
+        database.jdbc.update(
+                "INSERT INTO memo(id,user_id,title,content,hidden_content,is_deleted) VALUES (?,7,'隐藏笔记',?,1,0)",
+                OWN_ID,
+                FULL_CONTENT);
+        database.jdbc.update(
+                "INSERT INTO memo(id,user_id,title,content,hidden_content,is_deleted) VALUES (20,8,'他人笔记','他人正文',0,0),(30,7,'已删除笔记','已删除正文',0,1)");
     }
 
     @AfterEach
@@ -63,8 +66,9 @@ class HomeMemoDetailTest {
         try (var identity = mockStatic(StpUtil.class)) {
             identity.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             identity.when(StpUtil::getLoginIdAsString).thenReturn("7");
-            for (boolean favorite : new boolean[]{true, false}) {
-                mvc.perform(put("/memo/{id}", OWN_ID).contentType(MediaType.APPLICATION_JSON)
+            for (boolean favorite : new boolean[] {true, false}) {
+                mvc.perform(put("/memo/{id}", OWN_ID)
+                                .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"favorite\":" + favorite + "}"))
                         .andExpect(jsonPath("$.code").value(0))
                         .andExpect(jsonPath("$.data").value(true));
@@ -74,8 +78,9 @@ class HomeMemoDetailTest {
                         .andExpect(jsonPath("$.data.hiddenContent").value(true))
                         .andExpect(jsonPath("$.data.updateTime").value("2026-11-01 12:00:00"));
             }
-            for (long id : new long[]{20, 30, 99}) {
-                mvc.perform(put("/memo/{id}", id).contentType(MediaType.APPLICATION_JSON)
+            for (long id : new long[] {20, 30, 99}) {
+                mvc.perform(put("/memo/{id}", id)
+                                .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"favorite\":true}"))
                         .andExpect(jsonPath("$.code").value(ResponseCodeConst.COMMON_FAIL));
             }
@@ -100,7 +105,7 @@ class HomeMemoDetailTest {
         try (var identity = mockStatic(StpUtil.class)) {
             identity.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             identity.when(StpUtil::getLoginIdAsString).thenReturn("7");
-            for (long id : new long[]{30, 99}) {
+            for (long id : new long[] {30, 99}) {
                 mvc.perform(get("/memo/{id}", id))
                         .andExpect(jsonPath("$.code").value(ResponseCodeConst.COMMON_FAIL))
                         .andExpect(jsonPath("$.message").value("笔记不存在或无权访问"))

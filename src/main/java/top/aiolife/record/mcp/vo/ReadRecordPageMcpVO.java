@@ -1,9 +1,8 @@
 package top.aiolife.record.mcp.vo;
 
+import java.util.List;
 import lombok.Builder;
 import lombok.Data;
-
-import java.util.List;
 
 /**
  * MCP 阅读记录分页视图对象

@@ -1,7 +1,6 @@
 package top.aiolife.record.util;
 
 import cn.hutool.core.util.StrUtil;
-
 import java.net.URI;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -16,8 +15,7 @@ public final class DoubanSubjectUrl {
     private static final Pattern SUBJECT_ID = Pattern.compile("\\d{1,255}");
     private static final Pattern SHARE_PATH = Pattern.compile("^/doubanapp/dispatch/(movie|book)/(\\d+)/?$");
 
-    private DoubanSubjectUrl() {
-    }
+    private DoubanSubjectUrl() {}
 
     public static Subject parse(String url) {
         if (StrUtil.isBlank(url)) {
@@ -107,6 +105,5 @@ public final class DoubanSubjectUrl {
         }
     }
 
-    public record Subject(MediaType mediaType, String subjectId, String canonicalUrl) {
-    }
+    public record Subject(MediaType mediaType, String subjectId, String canonicalUrl) {}
 }

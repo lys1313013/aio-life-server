@@ -21,8 +21,17 @@ public class SysDictTypeQuery {
     private boolean descending;
 
     public void setSortField(String sortField) {
-        if (sortField != null && !Set.of("dictLabel", "dictValue", "dictType", "dictName", "sortOrder",
-                "isEnabled", "remark", "updateTime").contains(sortField)) {
+        if (sortField != null
+                && !Set.of(
+                                "dictLabel",
+                                "dictValue",
+                                "dictType",
+                                "dictName",
+                                "sortOrder",
+                                "isEnabled",
+                                "remark",
+                                "updateTime")
+                        .contains(sortField)) {
             throw new IllegalArgumentException("不支持的字典排序字段");
         }
         this.sortField = sortField;

@@ -1,6 +1,15 @@
 package top.aiolife.relationship.service.impl;
 
 import com.alibaba.fastjson2.JSON;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Record;
@@ -22,16 +31,6 @@ import top.aiolife.relationship.pojo.req.PersonReq;
 import top.aiolife.relationship.repository.PersonRepository;
 import top.aiolife.relationship.service.IPersonService;
 import top.aiolife.system.pojo.entity.UniversityEntity;
-
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
 
 /**
  * 人物 Service 实现
@@ -74,8 +73,8 @@ public class PersonServiceImpl implements IPersonService {
 
     @Override
     public void deletePerson(Long userId, String personId) {
-        PersonRelationship existing = personRepository.findById(personId)
-                .orElseThrow(() -> new RuntimeException("人物不存在"));
+        PersonRelationship existing =
+                personRepository.findById(personId).orElseThrow(() -> new RuntimeException("人物不存在"));
         if (!existing.getUserId().equals(userId)) {
             throw new RuntimeException("无权操作该人物");
         }
@@ -168,9 +167,15 @@ public class PersonServiceImpl implements IPersonService {
             studies.add(Map.of("id", IdCodec.encode(university.getId()), "stage", stage.name()));
         });
         var stages = new ArrayList<String>();
-        if (request.hasField("undergraduateSchool") || request.hasField("undergraduateSchoolId")) stages.add(UniversityStage.UNDERGRADUATE.name());
-        if (request.hasField("mastersSchool") || request.hasField("mastersSchoolId")) stages.add(UniversityStage.MASTERS.name());
-        if (request.hasField("doctoralSchool") || request.hasField("doctoralSchoolId")) stages.add(UniversityStage.DOCTORAL.name());
+        if (request.hasField("undergraduateSchool") || request.hasField("undergraduateSchoolId")) {
+            stages.add(UniversityStage.UNDERGRADUATE.name());
+        }
+        if (request.hasField("mastersSchool") || request.hasField("mastersSchoolId")) {
+            stages.add(UniversityStage.MASTERS.name());
+        }
+        if (request.hasField("doctoralSchool") || request.hasField("doctoralSchoolId")) {
+            stages.add(UniversityStage.DOCTORAL.name());
+        }
 
         person.setUpdatedAt(LocalDateTime.now());
         PersonRelationship saved;
@@ -183,23 +188,56 @@ public class PersonServiceImpl implements IPersonService {
             // 只更新请求中的属性。Cypher 的 += 会移除显式传入 null 的属性。
             var changes = new HashMap<String, Object>();
             changes.put("updatedAt", person.getUpdatedAt());
-            if (person.getName() != null) changes.put("name", person.getName());
-            if (request.hasField("avatar")) changes.put("avatar", person.getAvatar());
-            if (request.hasField("category")) changes.put("category", person.getCategory());
-            if (request.hasField("description")) changes.put("description", person.getDescription());
-            if (request.hasField("tags")) changes.put("tags", person.getTags());
-            if (request.hasField("birthday")) changes.put("birthday", person.getBirthday());
-            if (request.hasField("phone")) changes.put("phone", person.getPhone());
-            if (request.hasField("email")) changes.put("email", person.getEmail());
-            if (request.hasField("primarySchool")) changes.put("primarySchool", person.getPrimarySchool());
-            if (request.hasField("juniorHighSchool")) changes.put("juniorHighSchool", person.getJuniorHighSchool());
-            if (request.hasField("highSchool")) changes.put("highSchool", person.getHighSchool());
-            if (request.hasField("socialLinks")) changes.put("socialLinks", person.getSocialLinks());
-            if (request.hasField("notes")) changes.put("notes", person.getNotes());
-            if (stages.contains(UniversityStage.UNDERGRADUATE.name())) changes.put("undergraduateSchool", person.getUndergraduateSchool());
-            if (stages.contains(UniversityStage.MASTERS.name())) changes.put("mastersSchool", person.getMastersSchool());
-            if (stages.contains(UniversityStage.DOCTORAL.name())) changes.put("doctoralSchool", person.getDoctoralSchool());
-            saved = personRepository.updateOwnedPerson(personId, userId, changes)
+            if (person.getName() != null) {
+                changes.put("name", person.getName());
+            }
+            if (request.hasField("avatar")) {
+                changes.put("avatar", person.getAvatar());
+            }
+            if (request.hasField("category")) {
+                changes.put("category", person.getCategory());
+            }
+            if (request.hasField("description")) {
+                changes.put("description", person.getDescription());
+            }
+            if (request.hasField("tags")) {
+                changes.put("tags", person.getTags());
+            }
+            if (request.hasField("birthday")) {
+                changes.put("birthday", person.getBirthday());
+            }
+            if (request.hasField("phone")) {
+                changes.put("phone", person.getPhone());
+            }
+            if (request.hasField("email")) {
+                changes.put("email", person.getEmail());
+            }
+            if (request.hasField("primarySchool")) {
+                changes.put("primarySchool", person.getPrimarySchool());
+            }
+            if (request.hasField("juniorHighSchool")) {
+                changes.put("juniorHighSchool", person.getJuniorHighSchool());
+            }
+            if (request.hasField("highSchool")) {
+                changes.put("highSchool", person.getHighSchool());
+            }
+            if (request.hasField("socialLinks")) {
+                changes.put("socialLinks", person.getSocialLinks());
+            }
+            if (request.hasField("notes")) {
+                changes.put("notes", person.getNotes());
+            }
+            if (stages.contains(UniversityStage.UNDERGRADUATE.name())) {
+                changes.put("undergraduateSchool", person.getUndergraduateSchool());
+            }
+            if (stages.contains(UniversityStage.MASTERS.name())) {
+                changes.put("mastersSchool", person.getMastersSchool());
+            }
+            if (stages.contains(UniversityStage.DOCTORAL.name())) {
+                changes.put("doctoralSchool", person.getDoctoralSchool());
+            }
+            saved = personRepository
+                    .updateOwnedPerson(personId, userId, changes)
                     .orElseThrow(() -> new IllegalArgumentException("无权操作该人物或人物不存在"));
         }
         if (!stages.isEmpty()) {
@@ -213,7 +251,9 @@ public class PersonServiceImpl implements IPersonService {
 
     private String toString(Value value) {
         // Value.toString() 会给字符串带 Cypher 风格的双引号，需先 asObject() 解包
-        if (value == null || value.isNull()) return null;
+        if (value == null || value.isNull()) {
+            return null;
+        }
         Object obj = value.asObject();
         return obj == null ? null : obj.toString();
     }
@@ -224,34 +264,53 @@ public class PersonServiceImpl implements IPersonService {
 
         try (Session session = driver.session()) {
             Result personResult = session.run(
-                "MATCH (p:Person {userId: $userId}) RETURN p.id as id, p.name as name, p.avatar as avatar, p.category as category",
-                Map.of("userId", userId)
-            );
+                    "MATCH (p:Person {userId: $userId}) RETURN p.id as id, p.name as name, p.avatar as avatar, p.category as category",
+                    Map.of("userId", userId));
 
             while (personResult.hasNext()) {
                 Record record = personResult.next();
                 Map<String, Object> node = new HashMap<>();
                 node.put("id", record.get("id").asString());
-                node.put("name", record.get("name").isNull() ? "" : record.get("name").asString());
-                node.put("avatar", record.get("avatar").isNull() ? null : record.get("avatar").asString());
-                node.put("category", record.get("category").isNull() ? null : record.get("category").asString());
+                node.put(
+                        "name",
+                        record.get("name").isNull() ? "" : record.get("name").asString());
+                node.put(
+                        "avatar",
+                        record.get("avatar").isNull()
+                                ? null
+                                : record.get("avatar").asString());
+                node.put(
+                        "category",
+                        record.get("category").isNull()
+                                ? null
+                                : record.get("category").asString());
                 nodes.add(node);
             }
 
             Result relResult = session.run(
-                "MATCH (p1:Person {userId: $userId})-[r:RELATES_TO]->(p2:Person {userId: $userId}) RETURN p1.id as source, p2.id as target, r.relationType as relationType, r.direction as direction, r.description as description",
-                Map.of("userId", userId)
-            );
+                    "MATCH (p1:Person {userId: $userId})-[r:RELATES_TO]->(p2:Person {userId: $userId}) RETURN p1.id as source, p2.id as target, r.relationType as relationType, r.direction as direction, r.description as description",
+                    Map.of("userId", userId));
 
             while (relResult.hasNext()) {
                 Record record = relResult.next();
                 Map<String, Object> edge = new HashMap<>();
                 edge.put("source", record.get("source").asString());
                 edge.put("target", record.get("target").asString());
-                edge.put("relationType", record.get("relationType").isNull() ? "" : record.get("relationType").asString());
-                edge.put("direction", RelationshipDirection.resolve(
-                        record.get("relationType").asString(null), record.get("direction").asString(null)));
-                edge.put("description", record.get("description").isNull() ? "" : record.get("description").asString());
+                edge.put(
+                        "relationType",
+                        record.get("relationType").isNull()
+                                ? ""
+                                : record.get("relationType").asString());
+                edge.put(
+                        "direction",
+                        RelationshipDirection.resolve(
+                                record.get("relationType").asString(null),
+                                record.get("direction").asString(null)));
+                edge.put(
+                        "description",
+                        record.get("description").isNull()
+                                ? ""
+                                : record.get("description").asString());
                 edges.add(edge);
             }
         }
@@ -264,14 +323,11 @@ public class PersonServiceImpl implements IPersonService {
 
     public PersonWithRelationships getPersonWithRelationships(Long userId, String personId) {
         try (Session session = driver.session()) {
-            Result personResult = session.run(
-                """
+            Result personResult = session.run("""
                 MATCH (p:Person {id: $id, userId: $userId})
                 OPTIONAL MATCH (p)-[study:STUDIED_AT]->(u:University)
                 RETURN p, collect(study { .stage, universityId: u.id }) AS studies
-                """,
-                Map.of("id", personId, "userId", userId)
-            );
+                """, Map.of("id", personId, "userId", userId));
 
             if (!personResult.hasNext()) {
                 return null;
@@ -304,9 +360,8 @@ public class PersonServiceImpl implements IPersonService {
             result.setUpdatedAt(toString(personNode.get("updatedAt")));
 
             Result relResult = session.run(
-                "MATCH (p:Person {id: $id, userId: $userId})-[r:RELATES_TO]-(other:Person {userId: $userId}) RETURN r, other",
-                Map.of("id", personId, "userId", userId)
-            );
+                    "MATCH (p:Person {id: $id, userId: $userId})-[r:RELATES_TO]-(other:Person {userId: $userId}) RETURN r, other",
+                    Map.of("id", personId, "userId", userId));
 
             List<PersonWithRelationships.RelationshipDetail> relationships = new ArrayList<>();
             while (relResult.hasNext()) {

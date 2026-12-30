@@ -3,9 +3,8 @@ package top.aiolife.record.pojo.req;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
-import lombok.Data;
-
 import java.util.List;
+import lombok.Data;
 
 /**
  * 通用处理

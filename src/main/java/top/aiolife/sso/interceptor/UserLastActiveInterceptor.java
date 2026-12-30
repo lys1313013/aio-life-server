@@ -6,8 +6,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.jspecify.annotations.NonNull;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 import top.aiolife.sso.service.UserLastActiveStore;
@@ -36,8 +36,7 @@ public class UserLastActiveInterceptor implements HandlerInterceptor {
             @NonNull HttpServletRequest request,
             @NonNull HttpServletResponse response,
             @NonNull Object handler,
-            Exception ex
-    ) {
+            Exception ex) {
         try {
             // API Key 不计入。MCP 内部分派使用切换身份，真实登录请求仅在外层记录一次。
             if (Boolean.TRUE.equals(request.getAttribute(INTERNAL_DISPATCH))
@@ -51,8 +50,8 @@ public class UserLastActiveInterceptor implements HandlerInterceptor {
                 return;
             }
 
-            active.record(StpUtil.getLoginIdAsString(), System.currentTimeMillis(),
-                    Math.max(0, thresholdSeconds) * 1000);
+            active.record(
+                    StpUtil.getLoginIdAsString(), System.currentTimeMillis(), Math.max(0, thresholdSeconds) * 1000);
         } catch (Exception e) {
             // 记录活跃时间失败不应影响主流程
             log.debug("记录用户最后活跃时间失败", e);

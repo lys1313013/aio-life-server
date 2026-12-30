@@ -1,7 +1,16 @@
 package top.aiolife.record.notification;
 
-import tools.jackson.databind.json.JsonMapper;
-import org.junit.jupiter.api.*;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
@@ -9,18 +18,21 @@ import org.redisson.client.codec.StringCodec;
 import org.redisson.config.Config;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.core.lock.DistributedLockExecutor;
 import top.aiolife.core.redis.RedisUtil;
 import top.aiolife.sso.pojo.entity.UserEntity;
 
-import java.time.Duration;
-import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.IntConsumer;
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.matches;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** 显式连接临时 Redis，使用两个独立客户端模拟两个应用实例。 */
 @EnabledIfEnvironmentVariable(named = "AIO_LOCK_TEST_REDIS_PORT", matches = ".+")
@@ -38,24 +50,35 @@ class RedissonNotificationIntegrationTest {
         connectionFactory = new LettuceConnectionFactory("127.0.0.1", port);
         connectionFactory.afterPropertiesSet();
         connectionFactory.start();
-        redis = new RedisUtil(new StringRedisTemplate(connectionFactory), JsonMapper.builderWithJackson2Defaults().build());
+        redis = new RedisUtil(
+                new StringRedisTemplate(connectionFactory),
+                JsonMapper.builderWithJackson2Defaults().build());
     }
 
     private static RedissonClient client(int port) {
         Config config = new Config();
         config.setCodec(StringCodec.INSTANCE);
         config.setLockWatchdogTimeout(1500);
-        config.useSingleServer().setAddress("redis://127.0.0.1:" + port)
-                .setConnectionMinimumIdleSize(1).setConnectionPoolSize(4)
-                .setSubscriptionConnectionMinimumIdleSize(1).setSubscriptionConnectionPoolSize(2);
+        config.useSingleServer()
+                .setAddress("redis://127.0.0.1:" + port)
+                .setConnectionMinimumIdleSize(1)
+                .setConnectionPoolSize(4)
+                .setSubscriptionConnectionMinimumIdleSize(1)
+                .setSubscriptionConnectionPoolSize(2);
         return Redisson.create(config);
     }
 
     @AfterAll
     static void cleanup() {
-        if (first != null) first.shutdown();
-        if (second != null) second.shutdown();
-        if (connectionFactory != null) connectionFactory.destroy();
+        if (first != null) {
+            first.shutdown();
+        }
+        if (second != null) {
+            second.shutdown();
+        }
+        if (connectionFactory != null) {
+            connectionFactory.destroy();
+        }
     }
 
     @Test
@@ -144,7 +167,9 @@ class RedissonNotificationIntegrationTest {
             }));
             assertTrue(successor.isHeldByCurrentThread());
         } finally {
-            if (successor.isHeldByCurrentThread()) successor.unlock();
+            if (successor.isHeldByCurrentThread()) {
+                successor.unlock();
+            }
         }
     }
 
@@ -168,11 +193,17 @@ class RedissonNotificationIntegrationTest {
             var futures = new ArrayList<Future<?>>();
             for (int i = 0; i < count; i++) {
                 int index = i;
-                futures.add(pool.submit(() -> { ready.countDown(); await(start); action.accept(index); }));
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    await(start);
+                    action.accept(index);
+                }));
             }
             assertTrue(ready.await(5, TimeUnit.SECONDS));
             start.countDown();
-            for (var future : futures) future.get(15, TimeUnit.SECONDS);
+            for (var future : futures) {
+                future.get(15, TimeUnit.SECONDS);
+            }
         }
     }
 }

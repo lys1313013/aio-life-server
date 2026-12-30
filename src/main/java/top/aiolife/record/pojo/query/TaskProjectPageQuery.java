@@ -9,13 +9,19 @@ import top.aiolife.core.query.PaginationRequest;
 
 @Data
 public class TaskProjectPageQuery implements PaginationRequest {
-    @NotNull @Min(1)
+    @NotNull
+    @Min(1)
     @Schema(description = "页码，从 1 开始", defaultValue = "1")
     private Integer page = 1;
-    @NotNull @Min(1) @Max(200)
+
+    @NotNull
+    @Min(1)
+    @Max(200)
     @Schema(description = "每页条数，最多 200", defaultValue = "100")
     private Integer pageSize = 100;
 
     @Override
-    public int maximumPageSize() { return 200; }
+    public int maximumPageSize() {
+        return 200;
+    }
 }

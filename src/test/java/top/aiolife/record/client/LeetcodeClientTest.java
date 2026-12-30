@@ -20,7 +20,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class LeetcodeClientTest {
     private final RestClient.Builder builder = ThirdPartyRestClientConfig.builder();
-    private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    private final MockRestServiceServer server =
+            MockRestServiceServer.bindTo(builder).build();
     private final LeetcodeClient client = new LeetcodeClient(builder.build());
 
     @Test
@@ -32,7 +33,14 @@ class LeetcodeClientTest {
                 .andRespond(withSuccess("""
                         {"data":{"todayRecord":[{"question":{"titleSlug":"two-sum"}}]}}
                         """, MediaType.APPLICATION_JSON));
-        assertEquals("two-sum", client.getTodayRecord().getData().getTodayRecord().getFirst().getQuestion().getTitleSlug());
+        assertEquals(
+                "two-sum",
+                client.getTodayRecord()
+                        .getData()
+                        .getTodayRecord()
+                        .getFirst()
+                        .getQuestion()
+                        .getTitleSlug());
         server.verify();
     }
 
@@ -45,7 +53,9 @@ class LeetcodeClientTest {
                 .andRespond(withSuccess("""
                         {"data":{"question":{"questionId":"1","translatedTitle":"两数之和","difficulty":"Easy"}}}
                         """, MediaType.APPLICATION_JSON));
-        assertEquals("两数之和", client.getQuestionData("two-sum").getData().getQuestion().getTranslatedTitle());
+        assertEquals(
+                "两数之和",
+                client.getQuestionData("two-sum").getData().getQuestion().getTranslatedTitle());
         server.verify();
     }
 
@@ -58,7 +68,9 @@ class LeetcodeClientTest {
                 .andRespond(withSuccess("""
                         {"data":{"userCalendar":{"streak":7}}}
                         """, MediaType.APPLICATION_JSON));
-        assertEquals(7, client.getUserCalendar("test-user").getData().getUserCalendar().getStreak());
+        assertEquals(
+                7,
+                client.getUserCalendar("test-user").getData().getUserCalendar().getStreak());
         server.verify();
     }
 

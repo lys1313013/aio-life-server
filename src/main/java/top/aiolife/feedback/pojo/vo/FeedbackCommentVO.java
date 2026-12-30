@@ -1,10 +1,9 @@
 package top.aiolife.feedback.pojo.vo;
 
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import top.aiolife.record.pojo.vo.AttachmentVO;
-
-import java.util.List;
 
 /**
  * 反馈评论 VO

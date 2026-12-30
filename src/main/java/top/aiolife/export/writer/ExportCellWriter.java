@@ -1,17 +1,17 @@
 package top.aiolife.export.writer;
 
-import org.apache.poi.ss.usermodel.Cell;
-
-import top.aiolife.export.dataset.ExportColumn;
-
 import java.math.BigDecimal;
+import org.apache.poi.ss.usermodel.Cell;
+import top.aiolife.export.dataset.ExportColumn;
 
 /** 内容永不当作公式。高精度数值退回文本，避免 Excel 的15位精度限制。 */
 public final class ExportCellWriter {
     private ExportCellWriter() {}
 
     public static void write(Cell cell, ExportColumn column, Object value) {
-        if (value == null) return;
+        if (value == null) {
+            return;
+        }
         String text = String.valueOf(value);
         if (!column.type().equals("TEXT") && value instanceof Number) {
             BigDecimal number = new BigDecimal(text);
@@ -30,13 +30,11 @@ public final class ExportCellWriter {
 
     public static boolean xmlSafe(String text) {
         return text.codePoints()
-                .allMatch(
-                        c ->
-                                c == 9
-                                        || c == 10
-                                        || c == 13
-                                        || c >= 32 && c <= 0xD7FF
-                                        || c >= 0xE000 && c <= 0xFFFD
-                                        || c >= 0x10000 && c <= 0x10FFFF);
+                .allMatch(c -> c == 9
+                        || c == 10
+                        || c == 13
+                        || c >= 32 && c <= 0xD7FF
+                        || c >= 0xE000 && c <= 0xFFFD
+                        || c >= 0x10000 && c <= 0x10FFFF);
     }
 }

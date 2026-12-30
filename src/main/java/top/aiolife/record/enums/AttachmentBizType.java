@@ -1,15 +1,13 @@
 package top.aiolife.record.enums;
 
-import lombok.Getter;
-
 import java.util.Arrays;
+import lombok.Getter;
 
 /**
  * 文件业务类型。
  */
 @Getter
 public enum AttachmentBizType {
-
     BANK_CARD_TEMPLATE_COVER("bank_card_template_face", "system/bank-card-covers", AttachmentVisibility.PRIVATE),
     BANK_CARD_COVER("bank_card_face", "bank-card", AttachmentVisibility.PRIVATE),
     AVATAR("avatar", "avatar", AttachmentVisibility.PUBLIC),

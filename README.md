@@ -118,6 +118,10 @@ curl --fail --silent --show-error http://localhost:45678/api/docs/catalog
 以下命令在本仓库执行：
 
 ```bash
+./lint.sh                                     # 只检查 Java 格式和编码规则
+./lint.sh --fix                               # 格式化源码后检查，剩余违规需手动处理
+mvn compile spotbugs:check                    # 先更新主应用字节码，再执行 SpotBugs
+mvn -f tools/flyway/pom.xml compile spotbugs:check  # 只扫描迁移工具，不执行迁移
 mvn test                                      # 默认排除 external 组
 mvn test -Dtest=TimeTrackerCategoryControllerIntegrationTest
 ./test.sh TimeTrackerCategoryControllerIntegrationTest
@@ -125,6 +129,24 @@ mvn test -Pexternal-tests                      # 包含外部服务测试，按�
 mvn clean package -DskipTests                  # 只打包，不代表测试通过
 java -jar target/aio-life-server-1.0.0.jar
 ```
+
+### Java 代码规范
+
+使用 JDK 21，在后端仓库根目录执行 `./lint.sh`。检查覆盖应用与 `tools/flyway` 的生产、测试 Java 源码，排除 `target` 下的生成文件。主项目 `mvn verify` 也会执行两项检查。日常 `mvn test` 和 `mvn package` 不额外执行 lint。
+
+- [Spotless 配置](pom.xml)使用 Palantir Java Format，删除无用导入，按普通、静态导入分组排序，清理行尾空白并补文件末尾换行。可用 `mvn spotless:apply` 单独格式化，修改后检查 Git 差异。
+- [Checkstyle 规则](config/checkstyle/checkstyle.xml)检查普通和静态通配符导入、冗余导入、大括号、空语句、单行多条语句、字符串字面量引用比较和 switch 穿透。还检查未使用的局部变量、空 catch、手写 `equals` 与 `hashCode` 的配对及错误重载。确需忽略预期异常时缩小捕获范围，在块内说明原因。
+- [架构测试](src/test/java/top/aiolife/core/CoreDependencyArchitectureTest.java)用 ArchUnit 验证编译后的模块依赖、Controller 身份访问和 MyBatis 原生片段调用。[锁查询测试](src/test/java/top/aiolife/database/LockQueryMappingTest.java)验证 Mapper 注解与 XML 的实际缓存设置及同一事务内再次加锁的查询结果，需隔离 PostgreSQL。两者随测试分片执行。
+
+`./lint.sh` 分别执行两个检查，即使其中一项失败也报告另一项结果，任一失败都返回非零。CI 失败时下载 `java-lint-<SHA>` 产物，查看 `site/spotless.html` 的逐文件差异和 `checkstyle-result.xml` 的违规位置。报告保留 7 天。修正后再次执行 `./lint.sh`。
+
+### SpotBugs 字节码检查
+
+[主应用](pom.xml)和[迁移工具](tools/flyway/pom.xml)在各自的 `verify` 阶段扫描生产字节码，使用 `Max` 分析强度和 `High` 告警阈值，排除测试类。已有当前版本的 `target/classes` 时可直接运行 `mvn spotbugs:check`。修改源码后先编译，避免扫描过期产物。源码检查入口 `./lint.sh` 不触发编译。
+
+CI 的 `spotbugs` 作业只从同一次打包的 `test-classes` 归档中解出 `target/classes`，直接运行插件。Flyway 作业复用自身编译结果。[报告校验脚本](scripts/verify-spotbugs-report.py)逐一比对类名，空扫描、漏扫、缺失依赖和分析错误都会阻断发布。主应用的 `spotbugsXml.xml` 上传至 `spotbugs-<SHA>`，保留 7 天。工具报告随 `flyway-migrations-<SHA>` 上传。
+
+### 自动化验证
 
 Surefire 默认使用 `test` 配置，部分集成测试仍需要已初始化的 PostgreSQL / Redis；应指向隔离测试环境，不能因为启用 `test` profile 就认为数据访问已隔离。配置见 [application-test.yml](src/test/resources/application-test.yml)，CI 环境见 [docker-publish.yml](.github/workflows/docker-publish.yml)。数据库验证与增量测试另见[数据库初始化与验证](docs/数据库初始化与验证.md)，初始化检查通过不能替代已有库升级验证。
 
@@ -136,7 +158,7 @@ CI 通过 Maven 统一打包。主代码与测试代码的编译输出分开缓�
 
 非 PR 构建在编译期间预热探针的固定镜像层。JAR 就绪后，单平台 OCI 镜像构建与分层验证并行运行。构建任务把[应用层与其余层分开归档](scripts/split-oci-layers.py)。`runtime-image` 含完整清单、配置和应用层，`runtime-layers` 含其余压缩层。两者合并才是可离线使用的完整 OCI 目录，均保留一天。
 
-只有全部分片、迁移验证与镜像探针通过后，发布任务才下载 `runtime-image`、校验镜像架构和提交 SHA。Skopeo 在推送时使用仅限本步骤的临时认证文件向 ACR 鉴权，按摘要复用已有层。仓库缺层时从本次运行下载 `runtime-layers` 补齐，不重建镜像。先按 Docker schema 2 格式推送完整 SHA，再并行推送其他标签并核对摘要。PR 不构建或推送镜像。
+独立的 `lint` 作业与编译并行执行 `./lint.sh`，不改写源码。只有 lint、SpotBugs、全部测试分片、迁移验证与镜像探针通过后，发布任务才下载 `runtime-image`、校验镜像架构和提交 SHA。Skopeo 在推送时使用仅限本步骤的临时认证文件向 ACR 鉴权，按摘要复用已有层。仓库缺层时从本次运行下载 `runtime-layers` 补齐，不重建镜像。先按 Docker schema 2 格式推送完整 SHA，再并行推送其他标签并核对摘要。PR 不构建或推送镜像。
 
 纯文档修改检查差异和链接，无需运行业务测试或构建。业务改动按影响范围验证；数据库、外部服务、真实设备及部署结果分别报告。
 

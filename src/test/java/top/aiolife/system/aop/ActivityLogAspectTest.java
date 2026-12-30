@@ -24,9 +24,22 @@ import top.aiolife.system.pojo.entity.ActivityLogEntity;
 import top.aiolife.system.service.ActivityLogParameters;
 import top.aiolife.system.service.ActivityLogRecorder;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class ActivityLogAspectTest {
     private final ActivityLogRecorder recorder = mock(ActivityLogRecorder.class);
@@ -34,7 +47,9 @@ class ActivityLogAspectTest {
     private final ActivityLogAspect aspect = new ActivityLogAspect(recorder, parameters);
 
     @AfterEach
-    void cleanup() { RequestContextHolder.resetRequestAttributes(); }
+    void cleanup() {
+        RequestContextHolder.resetRequestAttributes();
+    }
 
     private ProceedingJoinPoint request(String path, String name) {
         var request = new MockHttpServletRequest("POST", "/api" + path);
@@ -59,9 +74,13 @@ class ActivityLogAspectTest {
     @Test
     void login_成功使用返回身份() throws Throwable {
         var point = request("/auth/login", "login");
-        var input = new LoginReq(); input.setUsername("alice"); input.setPassword("not-for-logs");
-        when(point.getArgs()).thenReturn(new Object[]{input});
-        var user = new UserLoginVO(); user.setId(13L); user.setAccessToken("secret-token");
+        var input = new LoginReq();
+        input.setUsername("alice");
+        input.setPassword("not-for-logs");
+        when(point.getArgs()).thenReturn(new Object[] {input});
+        var user = new UserLoginVO();
+        user.setId(13L);
+        user.setAccessToken("secret-token");
         var result = ApiResponse.success(user);
         when(point.proceed()).thenReturn(result);
         assertSame(result, aspect.around(point));
@@ -76,8 +95,10 @@ class ActivityLogAspectTest {
     @Test
     void login_失败保留尝试账号且原异常不变() throws Throwable {
         var point = request("/auth/login", "login");
-        var input = new LoginReq(); input.setUsername("missing"); input.setPassword("secret");
-        when(point.getArgs()).thenReturn(new Object[]{input});
+        var input = new LoginReq();
+        input.setUsername("missing");
+        input.setPassword("secret");
+        when(point.getArgs()).thenReturn(new Object[] {input});
         var error = new IllegalArgumentException("bad credentials");
         when(point.proceed()).thenThrow(error);
         assertSame(error, assertThrows(IllegalArgumentException.class, () -> aspect.around(point)));
@@ -114,7 +135,9 @@ class ActivityLogAspectTest {
     @Test
     void recording_写入失败不覆盖业务结果() throws Throwable {
         var point = request("/auth/login", "login");
-        var user = new UserLoginVO(); user.setId(13L); user.setAccessToken("secret-token");
+        var user = new UserLoginVO();
+        user.setId(13L);
+        user.setAccessToken("secret-token");
         var result = ApiResponse.success(user);
         when(point.proceed()).thenReturn(result);
         doThrow(new IllegalStateException("db unavailable")).when(recorder).record(any(), any(), any());
@@ -125,15 +148,17 @@ class ActivityLogAspectTest {
 
     @ParameterizedTest
     @CsvSource({
-            "/auth/wechat/mini/login,微信登录",
-            "/auth/wechat/mini/register,微信登录",
-            "/auth/wechat/mini/bind,微信登录",
-            "/auth/wechat/web/exchange,微信扫码登录",
-            "/auth/qr-login/consume,App 扫码登录"
+        "/auth/wechat/mini/login,微信登录",
+        "/auth/wechat/mini/register,微信登录",
+        "/auth/wechat/mini/bind,微信登录",
+        "/auth/wechat/web/exchange,微信扫码登录",
+        "/auth/qr-login/consume,App 扫码登录"
     })
     void login_新登录方式使用返回身份且不采集凭证(String path, String method) throws Throwable {
         var point = request(path, "login");
-        var user = new UserLoginVO(); user.setId(13L); user.setAccessToken("secret-token");
+        var user = new UserLoginVO();
+        user.setId(13L);
+        user.setAccessToken("secret-token");
         UserLoginVO result = path.contains("/mini/") ? WechatLoginVO.loggedIn(user, false, "alice") : user;
         when(point.proceed()).thenReturn(ApiResponse.success(result));
         try (var auth = mockStatic(RequestLoginContext.class)) {
@@ -153,8 +178,14 @@ class ActivityLogAspectTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/auth/wechat/mini/login", "/auth/wechat/mini/register", "/auth/wechat/mini/bind",
-            "/auth/wechat/web/exchange", "/auth/qr-login/consume"})
+    @ValueSource(
+            strings = {
+                "/auth/wechat/mini/login",
+                "/auth/wechat/mini/register",
+                "/auth/wechat/mini/bind",
+                "/auth/wechat/web/exchange",
+                "/auth/qr-login/consume"
+            })
     void login_新登录方式异常仍记录失败且不伪造用户(String path) throws Throwable {
         var point = request(path, "login");
         var failure = new IllegalArgumentException("secret must not enter audit log");
@@ -189,7 +220,9 @@ class ActivityLogAspectTest {
     @Test
     void qr_重取同一登录结果不重复记成功() throws Throwable {
         var point = request("/auth/qr-login/consume", "consume");
-        var user = new UserLoginVO(); user.setId(13L); user.setAccessToken("secret-token");
+        var user = new UserLoginVO();
+        user.setId(13L);
+        user.setAccessToken("secret-token");
         when(point.proceed()).thenAnswer(inv -> {
             LoginAuditContext.markResultReplayed();
             return ApiResponse.success(user);
@@ -201,8 +234,13 @@ class ActivityLogAspectTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/auth/wechat/web/create", "/auth/wechat/web/status", "/auth/qr-login",
-            "/auth/qr-login/id/status"})
+    @ValueSource(
+            strings = {
+                "/auth/wechat/web/create",
+                "/auth/wechat/web/status",
+                "/auth/qr-login",
+                "/auth/qr-login/id/status"
+            })
     void qr_匿名创建与轮询不是访问日志(String path) throws Throwable {
         var point = request(path, "status");
         try (var auth = mockStatic(RequestLoginContext.class)) {
@@ -213,8 +251,15 @@ class ActivityLogAspectTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/auth/wechat/web/scan", "/auth/wechat/web/confirm", "/auth/wechat/web/cancel",
-            "/auth/qr-login/scan", "/auth/qr-login/decision", "/auth/qr-login/cancel"})
+    @ValueSource(
+            strings = {
+                "/auth/wechat/web/scan",
+                "/auth/wechat/web/confirm",
+                "/auth/wechat/web/cancel",
+                "/auth/qr-login/scan",
+                "/auth/qr-login/decision",
+                "/auth/qr-login/cancel"
+            })
     void qr_扫码确认取消仍属于操作日志(String path) throws Throwable {
         var point = request(path, "confirm");
         try (var auth = mockStatic(RequestLoginContext.class)) {
@@ -236,6 +281,7 @@ class ActivityLogAspectTest {
             verify(point).proceed();
         }
     }
+
     @Test
     void operation_采集方法时间和实例地址且耗时不包含落库() throws Throwable {
         var point = request("/tasks/13", "update");
@@ -273,5 +319,4 @@ class ActivityLogAspectTest {
             assertNotNull(recorded().getDurationMs());
         }
     }
-
 }

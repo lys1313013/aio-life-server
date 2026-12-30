@@ -1,13 +1,11 @@
 package top.aiolife.sso.pojo.req;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import top.aiolife.core.id.AttachmentKey;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import java.time.LocalDateTime;
 import lombok.Data;
+import top.aiolife.core.id.AttachmentKey;
 
 /** UserCreateReq：仅包含接口允许写入的字段。 */
 @Data

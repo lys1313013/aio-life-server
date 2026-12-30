@@ -1,13 +1,13 @@
 package top.aiolife.record.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
-import top.aiolife.record.pojo.req.BVideoUpdateReq;
-import top.aiolife.record.pojo.req.BVideoProgressReq;
 import java.util.List;
 import java.util.Map;
 import top.aiolife.core.resq.PageResp;
 import top.aiolife.record.pojo.entity.BVideoEntity;
 import top.aiolife.record.pojo.query.BVideoQuery;
+import top.aiolife.record.pojo.req.BVideoProgressReq;
+import top.aiolife.record.pojo.req.BVideoUpdateReq;
 import top.aiolife.record.pojo.vo.BVideoCoverVO;
 import top.aiolife.record.pojo.vo.BVideoStatisticsVO;
 

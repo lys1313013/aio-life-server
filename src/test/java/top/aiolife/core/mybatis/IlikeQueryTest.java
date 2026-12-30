@@ -16,7 +16,8 @@ class IlikeQueryTest {
     @BeforeAll
     static void initTableInfo() {
         if (TableInfoHelper.getTableInfo(SampleEntity.class) == null) {
-            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), SampleEntity.class);
+            TableInfoHelper.initTableInfo(
+                    new MapperBuilderAssistant(new MybatisConfiguration(), ""), SampleEntity.class);
         }
     }
 

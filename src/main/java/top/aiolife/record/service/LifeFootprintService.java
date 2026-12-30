@@ -5,21 +5,21 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.List;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import top.aiolife.record.convertor.LifeFootprintConvertor;
-import top.aiolife.system.service.SystemRegionService;
 import top.aiolife.record.mapper.LifeFootprintMapper;
 import top.aiolife.record.pojo.entity.LifeFootprintEntity;
-import top.aiolife.record.pojo.req.LifeFootprintSaveReq;
 import top.aiolife.record.pojo.req.LifeFootprintBatchSaveReq;
+import top.aiolife.record.pojo.req.LifeFootprintSaveReq;
 import top.aiolife.record.pojo.vo.LifeFootprintVO;
+import top.aiolife.system.service.SystemRegionService;
 
 @Service
 @RequiredArgsConstructor
@@ -29,10 +29,13 @@ public class LifeFootprintService {
 
     /** 个人长期地点全量读取，地图不依赖列表页码。 */
     public List<LifeFootprintVO> list(long userId) {
-        return mapper.selectList(new LambdaQueryWrapper<LifeFootprintEntity>()
-                .eq(LifeFootprintEntity::getUserId, userId)
-                .orderByAsc(LifeFootprintEntity::getStartDate, LifeFootprintEntity::getId)).stream()
-                .map(LifeFootprintConvertor.INSTANCE::toVO).toList();
+        return mapper
+                .selectList(new LambdaQueryWrapper<LifeFootprintEntity>()
+                        .eq(LifeFootprintEntity::getUserId, userId)
+                        .orderByAsc(LifeFootprintEntity::getStartDate, LifeFootprintEntity::getId))
+                .stream()
+                .map(LifeFootprintConvertor.INSTANCE::toVO)
+                .toList();
     }
 
     public LifeFootprintVO get(long userId, long id) {
@@ -44,17 +47,23 @@ public class LifeFootprintService {
     public List<LifeFootprintVO> saveBatch(long userId, LifeFootprintBatchSaveReq request) {
         var items = request.getItems();
         var deletedIds = request.getDeletedIds();
-        if (items == null || deletedIds == null || items.size() > 200 || deletedIds.size() > 200
+        if (items == null
+                || deletedIds == null
+                || items.size() > 200
+                || deletedIds.size() > 200
                 || (items.isEmpty() && deletedIds.isEmpty())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请提交有效的明细变更，每类最多200条");
         }
         var ids = new HashSet<Long>();
         var prepared = new ArrayList<LifeFootprintEntity>();
         for (var item : items) {
-            if (item == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "明细不能为空");
+            if (item == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "明细不能为空");
+            }
             var entity = prepare(item);
-            if (!prepared.isEmpty() && (!entity.getStartDate().equals(prepared.getFirst().getStartDate())
-                    || !entity.getEndDate().equals(prepared.getFirst().getEndDate()))) {
+            if (!prepared.isEmpty()
+                    && (!entity.getStartDate().equals(prepared.getFirst().getStartDate())
+                            || !entity.getEndDate().equals(prepared.getFirst().getEndDate()))) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "同批明细必须使用相同的起止日期");
             }
             if (item.getId() != null) {
@@ -74,7 +83,9 @@ public class LifeFootprintService {
             require(userId, id);
         }
         // 所有日期、地区和归属先通过校验；写入失败由外层事务一起回滚。
-        for (var id : deletedIds) delete(userId, id);
+        for (var id : deletedIds) {
+            delete(userId, id);
+        }
         var saved = new ArrayList<LifeFootprintVO>();
         for (int i = 0; i < prepared.size(); i++) {
             var entity = prepared.get(i);
@@ -124,9 +135,14 @@ public class LifeFootprintService {
                 .set(request.hasField("remark"), LifeFootprintEntity::getRemark, entity.getRemark())
                 .set(LifeFootprintEntity::getUpdateTime, entity.getUpdateTime())
                 .set(LifeFootprintEntity::getUpdateUser, userId);
-        if (mapper.update(null, update) != 1) throw notFound();
-        if (!request.hasField("address") || !request.hasField("city") || !request.hasField("regionCode")
-                || !request.hasField("providerUid") || !request.hasField("remark")) {
+        if (mapper.update(null, update) != 1) {
+            throw notFound();
+        }
+        if (!request.hasField("address")
+                || !request.hasField("city")
+                || !request.hasField("regionCode")
+                || !request.hasField("providerUid")
+                || !request.hasField("remark")) {
             return get(userId, entity.getId());
         }
         return LifeFootprintConvertor.INSTANCE.toVO(entity);
@@ -135,13 +151,17 @@ public class LifeFootprintService {
     @Transactional(rollbackFor = Exception.class)
     public void delete(long userId, long id) {
         // 用户归属和逻辑删除条件保留在同一条 SQL 中。
-        if (mapper.delete(new LambdaQueryWrapper<LifeFootprintEntity>().eq(LifeFootprintEntity::getId, id)
-                .eq(LifeFootprintEntity::getUserId, userId)) != 1) throw notFound();
+        if (mapper.delete(new LambdaQueryWrapper<LifeFootprintEntity>()
+                        .eq(LifeFootprintEntity::getId, id)
+                        .eq(LifeFootprintEntity::getUserId, userId))
+                != 1) {
+            throw notFound();
+        }
     }
 
     private LifeFootprintEntity prepare(LifeFootprintSaveReq request) {
-        LifeFootprintDates.validate(request.getStartDate(), request.getEndDate(),
-                LocalDate.now(ZoneId.of("Asia/Shanghai")));
+        LifeFootprintDates.validate(
+                request.getStartDate(), request.getEndDate(), LocalDate.now(ZoneId.of("Asia/Shanghai")));
         regions.validateSelection(request.getRegionCode());
         var entity = LifeFootprintConvertor.INSTANCE.toEntity(request);
         entity.setPlaceName(request.getPlaceName().trim());
@@ -156,12 +176,18 @@ public class LifeFootprintService {
 
     private LifeFootprintEntity require(long userId, long id) {
         var entity = mapper.selectOne(new LambdaQueryWrapper<LifeFootprintEntity>()
-                .eq(LifeFootprintEntity::getId, id).eq(LifeFootprintEntity::getUserId, userId));
-        if (entity == null) throw notFound();
+                .eq(LifeFootprintEntity::getId, id)
+                .eq(LifeFootprintEntity::getUserId, userId));
+        if (entity == null) {
+            throw notFound();
+        }
         return entity;
     }
 
-    private String trim(String value) { return value == null || value.isBlank() ? null : value.trim(); }
+    private String trim(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     private ResponseStatusException notFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "记录不存在或已删除");
     }

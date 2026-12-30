@@ -27,5 +27,4 @@ public class HonorCategoryEntity extends BaseEntity {
     private String color;
 
     private Integer sortOrder;
-
 }

@@ -34,29 +34,47 @@ public final class ApiOperationRegistry {
     private final ObjectProvider<RequestMappingHandlerMapping> mappings;
     private volatile Map<String, Route> routes;
 
-    ApiOperationRegistry(DocumentationService documents,
+    ApiOperationRegistry(
+            DocumentationService documents,
             @Qualifier("requestMappingHandlerMapping") ObjectProvider<RequestMappingHandlerMapping> mappings) {
         this.documents = documents;
         this.mappings = mappings;
     }
 
-    record Route(HandlerMethod handler, String pattern, boolean admin, boolean upload, boolean binary,
-                 String restriction) {
-        boolean visible(boolean isAdmin) { return restriction == null && (!admin || isAdmin); }
+    record Route(
+            HandlerMethod handler, String pattern, boolean admin, boolean upload, boolean binary, String restriction) {
+        boolean visible(boolean isAdmin) {
+            return restriction == null && (!admin || isAdmin);
+        }
+
         String tool(String method) {
-            if (restriction != null) return null;
+            if (restriction != null) {
+                return null;
+            }
             return method.equals("GET") ? "api_query" : "api_write";
         }
     }
 
-    public record Summary(String operationId, String name, List<String> modules, String method, String path,
-                   String tool, String restriction, boolean admin, boolean upload, boolean binary) {}
+    public record Summary(
+            String operationId,
+            String name,
+            List<String> modules,
+            String method,
+            String path,
+            String tool,
+            String restriction,
+            boolean admin,
+            boolean upload,
+            boolean binary) {}
+
     record Operation(Route route, OperationDetail detail) {}
 
     private Route route(String method, String path) {
         if (routes == null) {
             synchronized (this) {
-                if (routes == null) routes = buildRoutes();
+                if (routes == null) {
+                    routes = buildRoutes();
+                }
             }
         }
         return routes.getOrDefault(method + " " + path, UNMAPPED);
@@ -67,7 +85,9 @@ public final class ApiOperationRegistry {
     private Map<String, Route> buildRoutes() {
         Map<String, Route> result = new HashMap<>();
         mappings.getObject().getHandlerMethods().forEach((mapping, handler) -> {
-            if (!handler.getBeanType().getPackageName().startsWith("top.aiolife.")) return;
+            if (!handler.getBeanType().getPackageName().startsWith("top.aiolife.")) {
+                return;
+            }
             for (String pattern : mapping.getPatternValues()) {
                 String path = PathUtils.parsePath(pattern.replace("{*", "{"), new LinkedHashMap<>());
                 for (var method : mapping.getMethodsCondition().getMethods()) {
@@ -79,14 +99,28 @@ public final class ApiOperationRegistry {
         return Map.copyOf(result);
     }
 
-    private static final Set<String> SPECIAL = Set.of("/auth", "/api-key", "/query", "/docs",
-            "/password", "/userbinds", "/me/data-exports", "/system-config", "/system/storage", "/life-footprints/map/tencent-proxy");
-    private static final Set<String> CREDENTIAL_ACTIONS = Set.of("/bank-cards/{id}/number",
-            "/user-center", "/weread/connection");
-    private static final Set<String> DOWNLOADS = Set.of("/file/preview/{id}", "/file/download/{id}",
+    private static final Set<String> SPECIAL = Set.of(
+            "/auth",
+            "/api-key",
+            "/query",
+            "/docs",
+            "/password",
+            "/userbinds",
+            "/me/data-exports",
+            "/system-config",
+            "/system/storage",
+            "/life-footprints/map/tencent-proxy");
+    private static final Set<String> CREDENTIAL_ACTIONS =
+            Set.of("/bank-cards/{id}/number", "/user-center", "/weread/connection");
+    private static final Set<String> DOWNLOADS = Set.of(
+            "/file/preview/{id}",
+            "/file/download/{id}",
             "/assets/home-scenes/{version}/{theme}/{period}.webp",
-            "/membership/provider-icons/{key}", "/f/{id}.{extension}", "/creative-works/{id}/cover",
-            "/creative-works/{id}/ranking-cover", "/system/logs/{type}/export");
+            "/membership/provider-icons/{key}",
+            "/f/{id}.{extension}",
+            "/creative-works/{id}/cover",
+            "/creative-works/{id}/ranking-cover",
+            "/system/logs/{type}/export");
 
     private Route classify(HandlerMethod handler, String pattern, String path, String method) {
         boolean admin = AnnotatedElementUtils.hasAnnotation(handler.getBeanType(), SaCheckRole.class)
@@ -101,8 +135,9 @@ public final class ApiOperationRegistry {
                 || path.equals("/life-footprints/map/config")
                 || (!method.equals("GET") && CREDENTIAL_ACTIONS.contains(path))) {
             restriction = "认证、凭据或专用管理流程，请在应用内操作";
-        } else if (parameters.stream().anyMatch(p -> p.hasParameterAnnotation(RequestHeader.class)
-                || p.hasParameterAnnotation(CurrentToken.class))) {
+        } else if (parameters.stream()
+                .anyMatch(p -> p.hasParameterAnnotation(RequestHeader.class)
+                        || p.hasParameterAnnotation(CurrentToken.class))) {
             restriction = "需要独立的会话或授权头，请使用原业务入口";
         } else if (!Set.of("GET", "POST", "PUT", "DELETE").contains(method)
                 || (!binary && handler.getMethod().getReturnType() != ApiResponse.class)) {
@@ -115,11 +150,24 @@ public final class ApiOperationRegistry {
         boolean admin = StpUtil.hasRole("admin");
         if (input.keyword().isBlank() && input.module().isBlank()) {
             var operations = documents.operations(request);
-            var modules = documents.catalog(request).modules().stream().map(module -> {
-                int count = Math.toIntExact(operations.stream().filter(item -> item.modules().contains(module.id())
-                        && route(item.method(), item.path()).visible(admin)).count());
-                return Map.of("id", module.id(), "name", module.name(), "description", module.description(), "count", count);
-            }).filter(module -> !module.get("count").equals(0)).toList();
+            var modules = documents.catalog(request).modules().stream()
+                    .map(module -> {
+                        int count = Math.toIntExact(operations.stream()
+                                .filter(item -> item.modules().contains(module.id())
+                                        && route(item.method(), item.path()).visible(admin))
+                                .count());
+                        return Map.of(
+                                "id",
+                                module.id(),
+                                "name",
+                                module.name(),
+                                "description",
+                                module.description(),
+                                "count",
+                                count);
+                    })
+                    .filter(module -> !module.get("count").equals(0))
+                    .toList();
             return Map.of("modules", modules);
         }
         String keyword = switch (input.keyword().strip()) {
@@ -127,22 +175,45 @@ public final class ApiOperationRegistry {
             case "待办" -> "任务";
             default -> input.keyword();
         };
-        var page = documents.search(request, keyword, input.module(), String.valueOf(input.page()),
-                String.valueOf(input.pageSize()), item -> route(item.method(), item.path()).visible(admin));
-        return Map.of("items", page.items().stream().map(this::summary).toList(), "total", Math.toIntExact(page.total()),
-                "page", page.page(), "pageSize", page.pageSize());
+        var page = documents.search(
+                request,
+                keyword,
+                input.module(),
+                String.valueOf(input.page()),
+                String.valueOf(input.pageSize()),
+                item -> route(item.method(), item.path()).visible(admin));
+        return Map.of(
+                "items",
+                page.items().stream().map(this::summary).toList(),
+                "total",
+                Math.toIntExact(page.total()),
+                "page",
+                page.page(),
+                "pageSize",
+                page.pageSize());
     }
 
     /** 用于契约检查，包含管理员操作及专用流程，不注册为 HTTP 或 MCP 入口。 */
     public List<Summary> inventory(HttpServletRequest request) {
-        return documents.operations(request).stream().map(this::summary)
-                .sorted(java.util.Comparator.comparing(Summary::operationId)).toList();
+        return documents.operations(request).stream()
+                .map(this::summary)
+                .sorted(java.util.Comparator.comparing(Summary::operationId))
+                .toList();
     }
 
     private Summary summary(OperationSummary item) {
         Route route = route(item.method(), item.path());
-        return new Summary(item.operationId(), item.name(), item.modules(), item.method(), item.path(),
-                route.tool(item.method()), route.restriction(), route.admin(), route.upload(), route.binary());
+        return new Summary(
+                item.operationId(),
+                item.name(),
+                item.modules(),
+                item.method(),
+                item.path(),
+                route.tool(item.method()),
+                route.restriction(),
+                route.admin(),
+                route.upload(),
+                route.binary());
     }
 
     Operation resolve(HttpServletRequest request, String id) {

@@ -1,8 +1,7 @@
 package top.aiolife.record.enums;
 
-import org.junit.jupiter.api.Test;
-
 import java.util.Arrays;
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -19,10 +18,8 @@ class AttachmentBizTypeTest {
 
     @Test
     void fromBizType_拒绝未知业务类型() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> AttachmentBizType.fromBizType("unknown")
-        );
+        IllegalArgumentException exception =
+                assertThrows(IllegalArgumentException.class, () -> AttachmentBizType.fromBizType("unknown"));
 
         assertEquals("不支持的文件业务类型: unknown", exception.getMessage());
     }

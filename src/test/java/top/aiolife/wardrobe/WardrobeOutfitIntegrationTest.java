@@ -13,8 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import top.aiolife.record.api.RecordApplicationTest;
-import top.aiolife.sso.util.PasswordUtil;
 import top.aiolife.sso.mapper.AccountErasureMapper;
+import top.aiolife.sso.util.PasswordUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -34,21 +34,38 @@ class WardrobeOutfitIntegrationTest {
     private static final String LAYOUT = """
             {"x":50,"y":50,"w":24,"h":24,"r":-15,"z":2,"manual":true,"frame":{"x":0.1,"y":0,"zoom":1.5}}
             """;
-    @Autowired MockMvc mvc;
-    @Autowired ObjectMapper json;
-    @Autowired JdbcTemplate jdbc;
-    @Autowired AccountErasureMapper erasure;
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    ObjectMapper json;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    AccountErasureMapper erasure;
+
     private final long user = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
     private String auth;
 
     private void setup() throws Exception {
         String username = "outfit" + user;
         String password = UUID.randomUUID().toString();
-        jdbc.update("INSERT INTO sys_user(id, username, nickname, password, role) VALUES (?,?,?,?,?)",
-                user, username, username, PasswordUtil.hashPassword(password), "user");
-        auth = "Bearer " + ok(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(Map.of("username", username, "password", password))))
-                .path("accessToken").asString();
+        jdbc.update(
+                "INSERT INTO sys_user(id, username, nickname, password, role) VALUES (?,?,?,?,?)",
+                user,
+                username,
+                username,
+                PasswordUtil.hashPassword(password),
+                "user");
+        auth = "Bearer "
+                + ok(post("/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsBytes(Map.of("username", username, "password", password))))
+                        .path("accessToken")
+                        .asString();
         jdbc.update("""
                 INSERT INTO wardrobe_item(id,user_id,name,category_id)
                 VALUES(901234567890123456,?,'金戒指',261219040000001206),
@@ -64,20 +81,26 @@ class WardrobeOutfitIntegrationTest {
     }
 
     private JsonNode call(MockHttpServletRequestBuilder request) throws Exception {
-        if (auth != null) request.header("Authorization", auth);
+        if (auth != null) {
+            request.header("Authorization", auth);
+        }
         return json.readTree(mvc.perform(request).andReturn().getResponse().getContentAsByteArray());
     }
 
     private JsonNode ok(MockHttpServletRequestBuilder request) throws Exception {
         var response = call(request);
-        assertEquals(0, response.path("code").asInt(-1), () -> response.path("message").asString(""));
+        assertEquals(
+                0,
+                response.path("code").asInt(-1),
+                () -> response.path("message").asString(""));
         return response.path("data");
     }
 
     private JsonNode create(String... scene) throws Exception {
         return ok(post(PATH).contentType(MediaType.APPLICATION_JSON).content("""
                 {"scene":%s,"season":["春","秋"],"rating":4,"remark":"双戒","items":[%s,%s]}
-                """.formatted(json.writeValueAsString(scene), part(FIRST), part(SECOND))));
+                """.formatted(
+                        json.writeValueAsString(scene), part(FIRST), part(SECOND))));
     }
 
     @Test
@@ -94,13 +117,19 @@ class WardrobeOutfitIntegrationTest {
         assertEquals(70, first.path("wearLayout").path("x").asDouble());
         assertTrue(first.path("wearLayout").path("manual").asBoolean());
         create("休闲");
-        var page = ok(get(PATH).param("itemId", SECOND).param("season","冬","秋").param("keyword","银戒")
-                .param("scene","年会").param("sort","RATING_DESC").param("pageSize","1"));
+        var page = ok(get(PATH)
+                .param("itemId", SECOND)
+                .param("season", "冬", "秋")
+                .param("keyword", "银戒")
+                .param("scene", "年会")
+                .param("sort", "RATING_DESC")
+                .param("pageSize", "1"));
         assertEquals(1, page.path("total").asInt());
         assertEquals(2, page.path("scenes").size());
         assertEquals(1, page.path("items").size());
         String path = PATH + "/" + saved.path("id").asString();
-        var changed = ok(put(path).contentType(MediaType.APPLICATION_JSON)
+        var changed = ok(put(path)
+                .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":1,\"scene\":null,\"rating\":0,\"season\":[],\"displayMode\":\"FLAT\"}"));
         assertEquals(2, changed.path("items").size());
         assertEquals("双戒", changed.path("remark").asString());
@@ -108,14 +137,19 @@ class WardrobeOutfitIntegrationTest {
         assertEquals(0, changed.path("rating").asInt());
         assertTrue(changed.path("scene").isNull() && changed.path("season").isNull());
         assertEquals(1, ok(get(PATH)).path("scenes").size());
-        var one = ok(put(path).contentType(MediaType.APPLICATION_JSON)
+        var one = ok(put(path)
+                .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":2,\"items\":[" + part(SECOND) + "]}"));
         assertEquals(1, one.path("items").size());
         assertEquals(1, ok(get(PATH).param("itemId", FIRST)).path("total").asInt());
         assertEquals(3, ok(get(path)).path("version").asInt());
-        ok(delete(path).param("version","3"));
+        ok(delete(path).param("version", "3"));
         assertEquals(1, ok(get(PATH)).path("total").asInt());
-        assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM wardrobe_item WHERE id IN (901234567890123456,901234567890123457,901234567890123458) AND is_deleted=0", Integer.class));
+        assertEquals(
+                3,
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM wardrobe_item WHERE id IN (901234567890123456,901234567890123457,901234567890123458) AND is_deleted=0",
+                        Integer.class));
     }
 
     @Test
@@ -130,16 +164,21 @@ class WardrobeOutfitIntegrationTest {
         assertEquals(2, page.path("total").asInt());
         assertEquals(4, page.path("scenes").size());
         assertEquals(2, page.path("items").path(0).path("scene").size());
-        var second = ok(get(PATH).param("scene", "通勤", "约会").param("pageSize", "1").param("page", "2"));
+        var second =
+                ok(get(PATH).param("scene", "通勤", "约会").param("pageSize", "1").param("page", "2"));
         assertTrue(second.path("scenes").isNull());
-        assertNotEquals(page.path("items").get(0).get("id"), second.path("items").get(0).get("id"));
+        assertNotEquals(
+                page.path("items").get(0).get("id"), second.path("items").get(0).get("id"));
         assertEquals(1, ok(get(PATH).param("scene", "通勤")).path("total").asInt());
         assertEquals(2, ok(get(PATH).param("keyword", "勤")).path("total").asInt());
         assertEquals(0, ok(get(PATH).param("keyword", "\", \"")).path("total").asInt());
         String path = PATH + "/" + saved.get("id").asString();
-        assertEquals(labels, ok(put(path).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":1,\"rating\":0}")).path("scene"));
-        var changed = ok(put(path).contentType(MediaType.APPLICATION_JSON)
+        assertEquals(
+                labels,
+                ok(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"version\":1,\"rating\":0}"))
+                        .path("scene"));
+        var changed = ok(put(path)
+                .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":2,\"scene\":[\" 旅行\",\"夜跑\",\"旅行\"]}"));
         assertEquals(json.readTree("[\"旅行\",\"夜跑\"]"), changed.path("scene"));
         ok(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"version\":3,\"scene\":[]}"));
@@ -153,13 +192,16 @@ class WardrobeOutfitIntegrationTest {
         String path = PATH + "/" + saved.path("id").asString();
         int version = 1;
         for (String clear : List.of("null", "\"\"", "\"   \"")) {
-            var named = ok(put(path).contentType(MediaType.APPLICATION_JSON)
+            var named = ok(put(path)
+                    .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"version\":" + version++ + ",\"name\":\" 雨天 \"}"));
             assertEquals("雨天", named.path("name").asString());
-            var rated = ok(put(path).contentType(MediaType.APPLICATION_JSON)
+            var rated = ok(put(path)
+                    .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"version\":" + version++ + ",\"rating\":2}"));
             assertEquals("雨天", rated.path("name").asString());
-            var cleared = ok(put(path).contentType(MediaType.APPLICATION_JSON)
+            var cleared = ok(put(path)
+                    .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"version\":" + version++ + ",\"name\":" + clear + "}"));
             assertTrue(cleared.path("name").isNull());
             assertTrue(ok(get(PATH)).path("items").path(0).path("name").isNull());
@@ -170,9 +212,14 @@ class WardrobeOutfitIntegrationTest {
     @Test
     void 拒绝越权重复及非法布局_不能删除被引用衣物() throws Exception {
         setup();
-        for (String value : List.of("", part(OTHER), part(FIRST) + "," + part(FIRST),
-                part(FIRST).replace("\"w\":24", "\"w\":100"), part(FIRST).replace("1.5","5.6"))) {
-            var response = call(post(PATH).contentType(MediaType.APPLICATION_JSON).content("{\"items\":[" + value + "]}"));
+        for (String value : List.of(
+                "",
+                part(OTHER),
+                part(FIRST) + "," + part(FIRST),
+                part(FIRST).replace("\"w\":24", "\"w\":100"),
+                part(FIRST).replace("1.5", "5.6"))) {
+            var response =
+                    call(post(PATH).contentType(MediaType.APPLICATION_JSON).content("{\"items\":[" + value + "]}"));
             assertNotEquals(0, response.path("code").asInt());
         }
         assertEquals(0, ok(get(PATH)).path("total").asInt());
@@ -188,43 +235,77 @@ class WardrobeOutfitIntegrationTest {
                 """, user, fileId, user, user, "wardrobe_item_cover", Long.parseLong(FIRST), user);
         var saved = create("通勤");
         String path = PATH + "/" + saved.path("id").asString();
-        assertEquals("这件衣物仍在搭配中，请先替换或移除", call(delete("/wardrobe/items/" + FIRST)).path("message").asString());
-        assertNotEquals(0, call(delete(path).param("version","9")).path("code").asInt());
-        assertEquals("搭配已更新或不存在，请重新打开", call(put(path).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":9,\"name\":\"旧值\"}")).path("message").asString());
+        assertEquals(
+                "这件衣物仍在搭配中，请先替换或移除",
+                call(delete("/wardrobe/items/" + FIRST)).path("message").asString());
+        assertNotEquals(0, call(delete(path).param("version", "9")).path("code").asInt());
+        assertEquals(
+                "搭配已更新或不存在，请重新打开",
+                call(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"version\":9,\"name\":\"旧值\"}"))
+                        .path("message")
+                        .asString());
         assertEquals(1, ok(get(path)).path("version").asInt());
-        assertEquals(fileId, ok(get(path)).path("items").get(0).path("item").path("fileId").asString());
-        ok(put("/wardrobe/items/" + FIRST).contentType(MediaType.APPLICATION_JSON).content("{\"fileId\":null}"));
+        assertEquals(
+                fileId,
+                ok(get(path)).path("items").get(0).path("item").path("fileId").asString());
+        ok(put("/wardrobe/items/" + FIRST)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fileId\":null}"));
         var updated = ok(get(path));
         assertEquals(2, updated.path("version").asInt());
         assertTrue(updated.path("items").path(0).path("item").path("fileId").isNull());
-        assertTrue(updated.path("items").path(0).path("wearLayout").path("frame").isNull());
-        assertEquals(70, updated.path("items").path(0).path("wearLayout").path("x").asInt());
-        assertTrue(updated.path("items").path(0).path("flatLayout").path("frame").isNull());
-        assertTrue(updated.path("items").path(1).path("flatLayout").path("frame").isObject());
-        ok(delete(path).param("version","2"));
+        assertTrue(
+                updated.path("items").path(0).path("wearLayout").path("frame").isNull());
+        assertEquals(
+                70, updated.path("items").path(0).path("wearLayout").path("x").asInt());
+        assertTrue(
+                updated.path("items").path(0).path("flatLayout").path("frame").isNull());
+        assertTrue(
+                updated.path("items").path(1).path("flatLayout").path("frame").isObject());
+        ok(delete(path).param("version", "2"));
         ok(delete("/wardrobe/items/" + FIRST));
     }
 
     @Test
     void 仅本人可读写且保留词和空选品均不写入() throws Exception {
         setup();
-        jdbc.update("INSERT INTO wardrobe_outfit(id,user_id,name,scene) VALUES(?,?,?,?)",
-                Long.parseLong(OTHER), user - 1, "他人搭配", "[\"私人场景\"]");
+        jdbc.update(
+                "INSERT INTO wardrobe_outfit(id,user_id,name,scene) VALUES(?,?,?,?)",
+                Long.parseLong(OTHER),
+                user - 1,
+                "他人搭配",
+                "[\"私人场景\"]");
         String hidden = PATH + "/" + OTHER;
         assertNotEquals(0, call(get(hidden)).path("code").asInt());
-        assertNotEquals(0, call(put(hidden).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":1,\"name\":\"改名\"}")).path("code").asInt());
-        assertNotEquals(0, call(delete(hidden).param("version", "1")).path("code").asInt());
+        assertNotEquals(
+                0,
+                call(put(hidden).contentType(MediaType.APPLICATION_JSON).content("{\"version\":1,\"name\":\"改名\"}"))
+                        .path("code")
+                        .asInt());
+        assertNotEquals(
+                0, call(delete(hidden).param("version", "1")).path("code").asInt());
         assertEquals(0, ok(get(PATH)).path("scenes").size());
         var original = create(" 露营 ");
         assertEquals("露营", original.path("scene").path(0).asString());
         String path = PATH + "/" + original.path("id").asString();
-        for (String field : List.of("\"scene\":\"通勤\"", "\"scene\":[\"其他\"]", "\"scene\":[\"全部\"]",
-                "\"scene\":[\"通勤\",\"  \"]", "\"scene\":[null]", "\"scene\":[\"" + "衣".repeat(51) + "\"]", "\"items\":[]",
-                "\"items\":null", "\"name\":\"" + "衣".repeat(101) + "\"", "\"displayMode\":\"WRONG\"", "\"rating\":6")) {
-            assertNotEquals(0, call(put(path).contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"version\":1," + field + "}")).path("code").asInt(), field);
+        for (String field : List.of(
+                "\"scene\":\"通勤\"",
+                "\"scene\":[\"其他\"]",
+                "\"scene\":[\"全部\"]",
+                "\"scene\":[\"通勤\",\"  \"]",
+                "\"scene\":[null]",
+                "\"scene\":[\"" + "衣".repeat(51) + "\"]",
+                "\"items\":[]",
+                "\"items\":null",
+                "\"name\":\"" + "衣".repeat(101) + "\"",
+                "\"displayMode\":\"WRONG\"",
+                "\"rating\":6")) {
+            assertNotEquals(
+                    0,
+                    call(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"version\":1," + field + "}"))
+                            .path("code")
+                            .asInt(),
+                    field);
         }
         var after = ok(get(path));
         assertEquals(1, after.path("version").asInt());
@@ -237,12 +318,19 @@ class WardrobeOutfitIntegrationTest {
         var first = create("通勤");
         ok(delete(PATH + "/" + first.get("id").asString()).param("version", "1"));
         create("旅行");
-        jdbc.update("INSERT INTO wardrobe_outfit(id,user_id,name) VALUES(?,?,?)",
-                Long.parseLong(OTHER), user - 1, "他人的搭配");
-        assertEquals(4, jdbc.queryForObject("SELECT count(*) FROM wardrobe_outfit_item WHERE user_id=?", Integer.class, user));
+        jdbc.update(
+                "INSERT INTO wardrobe_outfit(id,user_id,name) VALUES(?,?,?)", Long.parseLong(OTHER), user - 1, "他人的搭配");
+        assertEquals(
+                4,
+                jdbc.queryForObject("SELECT count(*) FROM wardrobe_outfit_item WHERE user_id=?", Integer.class, user));
         erasure.purgePersonalRecords(user, "outfit-test@example.invalid");
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM wardrobe_outfit_item WHERE user_id=?", Integer.class, user));
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM wardrobe_outfit WHERE user_id=?", Integer.class, user));
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM wardrobe_outfit WHERE user_id=?", Integer.class, user - 1));
+        assertEquals(
+                0,
+                jdbc.queryForObject("SELECT count(*) FROM wardrobe_outfit_item WHERE user_id=?", Integer.class, user));
+        assertEquals(
+                0, jdbc.queryForObject("SELECT count(*) FROM wardrobe_outfit WHERE user_id=?", Integer.class, user));
+        assertEquals(
+                1,
+                jdbc.queryForObject("SELECT count(*) FROM wardrobe_outfit WHERE user_id=?", Integer.class, user - 1));
     }
 }

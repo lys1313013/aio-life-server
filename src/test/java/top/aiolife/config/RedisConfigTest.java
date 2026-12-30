@@ -1,13 +1,5 @@
 package top.aiolife.config;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -20,6 +12,14 @@ import top.aiolife.record.service.TimeTrackerCategoryCache;
 import top.aiolife.sso.service.UserAvatarFileService;
 import top.aiolife.sso.service.UserProfileCache;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+
 /** 直接检查 Redis 读写的 JSON 格式，不连接外部服务。 */
 class RedisConfigTest {
     private final JsonMapper json = JsonConfig.apiMapper();
@@ -29,7 +29,8 @@ class RedisConfigTest {
         var manager = new RedisConfig().cacheManager(mock(RedisConnectionFactory.class), json);
         manager.afterPropertiesSet();
         var config = manager.getCacheConfigurations().get(TimeTrackerCategoryCache.CACHE_NAME);
-        assertEquals(TimeTrackerCategoryCache.CACHE_NAME + ":", config.getKeyPrefixFor(TimeTrackerCategoryCache.CACHE_NAME));
+        assertEquals(
+                TimeTrackerCategoryCache.CACHE_NAME + ":", config.getKeyPrefixFor(TimeTrackerCategoryCache.CACHE_NAME));
         assertEquals(Duration.ofMinutes(5), config.getTtlFunction().getTimeToLive("key", null));
         var pair = config.getValueSerializationPair();
         var stored = UTF_8.encode("""
@@ -59,8 +60,16 @@ class RedisConfigTest {
         var config = manager.getCacheConfigurations().get(UserProfileCache.CACHE_NAME);
         assertEquals(Duration.ofHours(1), config.getTtlFunction().getTimeToLive("key", null));
         var pair = config.getValueSerializationPair();
-        var profile = new UserProfileCache.Profile(9223372036854775806L, "昵称", "account", true,
-                false, "+86 ****1234", null, null, List.of("user", "admin"),
+        var profile = new UserProfileCache.Profile(
+                9223372036854775806L,
+                "昵称",
+                "account",
+                true,
+                false,
+                "+86 ****1234",
+                null,
+                null,
+                List.of("user", "admin"),
                 new UserAvatarFileService.AvatarSource("file", "a".repeat(64), "image/png"));
         assertEquals(profile, pair.getReader().read(pair.getWriter().write(profile)));
         String stored = UTF_8.decode(pair.getWriter().write(profile)).toString();
@@ -77,10 +86,12 @@ class RedisConfigTest {
         var stored = UTF_8.encode("""
                 {"@class":"top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity","id":9223372036854775806}
                 """);
-        var row = assertInstanceOf(TimeTrackerCategoryEntity.class, pair.getReader().read(stored));
+        var row = assertInstanceOf(
+                TimeTrackerCategoryEntity.class, pair.getReader().read(stored));
         assertEquals(9223372036854775806L, row.getId());
         var encoded = json.readTree(UTF_8.decode(pair.getWriter().write(row)).toString());
-        assertEquals(TimeTrackerCategoryEntity.class.getName(), encoded.get("@class").stringValue());
+        assertEquals(
+                TimeTrackerCategoryEntity.class.getName(), encoded.get("@class").stringValue());
         assertTrue(encoded.get("id").isIntegralNumber());
     }
 }

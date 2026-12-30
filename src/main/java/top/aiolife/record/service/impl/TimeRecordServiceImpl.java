@@ -1,40 +1,11 @@
 package top.aiolife.record.service.impl;
 
-import jakarta.annotation.Resource;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.CacheManager;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.server.ResponseStatusException;
-import top.aiolife.core.id.IdCodec;
-import top.aiolife.record.convertor.RecordApiConvertor;
-import top.aiolife.record.convertor.TimeRecordConvertor;
-import top.aiolife.record.enums.DictTypeEnum;
-import top.aiolife.record.mapper.ITimeRecordMapper;
-import top.aiolife.record.pojo.entity.*;
-import top.aiolife.record.pojo.enums.ProgressStatusEnum;
-import top.aiolife.record.pojo.enums.RelateTypeEnum;
-import top.aiolife.record.pojo.query.TimeWeekQuery;
-import top.aiolife.record.pojo.req.ExerciseRecordReq;
-import top.aiolife.record.pojo.req.TimeRecordReq;
-import top.aiolife.record.pojo.vo.RecommendNextVO;
-import top.aiolife.record.pojo.vo.TimeRecordDateRangeVO;
-import top.aiolife.record.pojo.vo.TimeRecordExerciseVO;
-import top.aiolife.record.pojo.vo.TimeRecordListVO;
-import top.aiolife.record.pojo.vo.TimeRecordVO;
-import top.aiolife.record.service.*;
-import top.aiolife.sso.service.SecondaryLockGuard;
-import top.aiolife.system.service.IWorkCalendarService;
-
+import jakarta.annotation.Resource;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -47,6 +18,46 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.CacheManager;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
+import top.aiolife.core.id.IdCodec;
+import top.aiolife.core.mybatis.QueryLimit;
+import top.aiolife.record.convertor.RecordApiConvertor;
+import top.aiolife.record.convertor.TimeRecordConvertor;
+import top.aiolife.record.enums.DictTypeEnum;
+import top.aiolife.record.mapper.ITimeRecordMapper;
+import top.aiolife.record.pojo.entity.ExerciseRecordEntity;
+import top.aiolife.record.pojo.entity.MovieEntity;
+import top.aiolife.record.pojo.entity.ReadRecordEntity;
+import top.aiolife.record.pojo.entity.TimeRecordEntity;
+import top.aiolife.record.pojo.entity.TimeTrackerCategoryEntity;
+import top.aiolife.record.pojo.entity.UserDictDataEntity;
+import top.aiolife.record.pojo.enums.ProgressStatusEnum;
+import top.aiolife.record.pojo.enums.RelateTypeEnum;
+import top.aiolife.record.pojo.query.TimeWeekQuery;
+import top.aiolife.record.pojo.req.ExerciseRecordReq;
+import top.aiolife.record.pojo.req.TimeRecordReq;
+import top.aiolife.record.pojo.vo.RecommendNextVO;
+import top.aiolife.record.pojo.vo.TimeRecordDateRangeVO;
+import top.aiolife.record.pojo.vo.TimeRecordExerciseVO;
+import top.aiolife.record.pojo.vo.TimeRecordListVO;
+import top.aiolife.record.pojo.vo.TimeRecordVO;
+import top.aiolife.record.service.IExerciseRecordService;
+import top.aiolife.record.service.IMovieService;
+import top.aiolife.record.service.IReadRecordService;
+import top.aiolife.record.service.ITimeRecordService;
+import top.aiolife.record.service.ITimeTrackerCategoryService;
+import top.aiolife.record.service.TimeRecordDayCache;
+import top.aiolife.record.service.UserDictDataService;
+import top.aiolife.sso.service.SecondaryLockGuard;
+import top.aiolife.system.service.IWorkCalendarService;
 
 /**
  * 时间记录Service实现类
@@ -57,10 +68,12 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRecordEntity> implements ITimeRecordService {
+public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRecordEntity>
+        implements ITimeRecordService {
 
     @Resource(name = "cacheManager")
     private CacheManager timeRecordCacheManager;
+
     private final ITimeRecordMapper timeRecordMapper;
     private final IExerciseRecordService exerciseRecordService;
     private final IReadRecordService readRecordService;
@@ -79,7 +92,8 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     @Override
     public List<TimeRecordEntity> listByDateRange(long userId, TimeWeekQuery condition) {
         LambdaQueryWrapper<TimeRecordEntity> lambdaQueryWrapper = new LambdaQueryWrapper<>();
-        lambdaQueryWrapper.select(TimeRecordEntity::getId,
+        lambdaQueryWrapper.select(
+                TimeRecordEntity::getId,
                 TimeRecordEntity::getCategoryId,
                 TimeRecordEntity::getDate,
                 TimeRecordEntity::getStartMinute,
@@ -96,7 +110,8 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     @Override
     public List<TimeRecordDateRangeVO> queryByDateRangeForAI(long userId, LocalDate startDate, LocalDate endDate) {
         LambdaQueryWrapper<TimeRecordEntity> lambdaQueryWrapper = new LambdaQueryWrapper<>();
-        lambdaQueryWrapper.select(TimeRecordEntity::getId,
+        lambdaQueryWrapper.select(
+                TimeRecordEntity::getId,
                 TimeRecordEntity::getCategoryId,
                 TimeRecordEntity::getDate,
                 TimeRecordEntity::getStartMinute,
@@ -116,14 +131,14 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
 
         Map<Long, String> categoryNameMap = Collections.emptyMap();
         if (!categoryIds.isEmpty()) {
-            categoryNameMap = timeTrackerCategoryService.list(new LambdaQueryWrapper<TimeTrackerCategoryEntity>()
+            categoryNameMap = timeTrackerCategoryService
+                    .list(new LambdaQueryWrapper<TimeTrackerCategoryEntity>()
                             .in(TimeTrackerCategoryEntity::getId, categoryIds)
                             .and(w -> w.eq(TimeTrackerCategoryEntity::getUserId, userId)
-                                    .or().isNull(TimeTrackerCategoryEntity::getUserId))).stream()
-                    .collect(Collectors.toMap(
-                            TimeTrackerCategoryEntity::getId,
-                            TimeTrackerCategoryEntity::getName
-                    ));
+                                    .or()
+                                    .isNull(TimeTrackerCategoryEntity::getUserId)))
+                    .stream()
+                    .collect(Collectors.toMap(TimeTrackerCategoryEntity::getId, TimeTrackerCategoryEntity::getName));
         }
 
         for (int i = 0; i < voList.size(); i++) {
@@ -139,8 +154,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         fillExerciseDetails(userId, list, voList);
 
         // 按日期和时间从晚到早排序
-        voList.sort(Comparator
-                .comparing(TimeRecordDateRangeVO::getDate, Comparator.reverseOrder())
+        voList.sort(Comparator.comparing(TimeRecordDateRangeVO::getDate, Comparator.reverseOrder())
                 .thenComparing(TimeRecordDateRangeVO::getStartMinute, Comparator.reverseOrder()));
 
         return voList;
@@ -149,8 +163,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     /**
      * 批量填充运动明细，仅向 AI 接口暴露运动名称和次数。
      */
-    private void fillExerciseDetails(long userId, List<TimeRecordEntity> records,
-                                     List<TimeRecordDateRangeVO> voList) {
+    private void fillExerciseDetails(long userId, List<TimeRecordEntity> records, List<TimeRecordDateRangeVO> voList) {
         Set<Long> timeRecordIds = records.stream()
                 .map(TimeRecordEntity::getId)
                 .filter(Objects::nonNull)
@@ -159,8 +172,10 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
             return;
         }
 
-        List<ExerciseRecordEntity> exerciseRecords = exerciseRecordService.lambdaQuery()
-                .select(ExerciseRecordEntity::getTimeRecordId,
+        List<ExerciseRecordEntity> exerciseRecords = exerciseRecordService
+                .lambdaQuery()
+                .select(
+                        ExerciseRecordEntity::getTimeRecordId,
                         ExerciseRecordEntity::getExerciseTypeId,
                         ExerciseRecordEntity::getExerciseCount)
                 .eq(ExerciseRecordEntity::getUserId, userId)
@@ -170,25 +185,28 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
             return;
         }
 
-        Map<Long, String> exerciseNameMap = userDictDataService
-                .listUserVisibleDictData(userId, DictTypeEnum.EXERCISE_TYPE.getValue(), true)
-                .stream()
-                .filter(dict -> dict.getId() != null && dict.getDictLabel() != null)
-                .collect(Collectors.toMap(
-                        UserDictDataEntity::getId,
-                        UserDictDataEntity::getDictLabel,
-                        (existing, replacement) -> replacement));
+        Map<Long, String> exerciseNameMap =
+                userDictDataService
+                        .listUserVisibleDictData(userId, DictTypeEnum.EXERCISE_TYPE.getValue(), true)
+                        .stream()
+                        .filter(dict -> dict.getId() != null && dict.getDictLabel() != null)
+                        .collect(Collectors.toMap(
+                                UserDictDataEntity::getId,
+                                UserDictDataEntity::getDictLabel,
+                                (existing, replacement) -> replacement));
 
         Map<Long, List<TimeRecordExerciseVO>> exercisesByTimeRecordId = exerciseRecords.stream()
                 .collect(Collectors.groupingBy(
                         ExerciseRecordEntity::getTimeRecordId,
-                        Collectors.mapping(exercise -> new TimeRecordExerciseVO(
-                                exerciseNameMap.getOrDefault(
-                                        exercise.getExerciseTypeId(), "未知运动"),
-                                exercise.getExerciseCount()), Collectors.toList())));
+                        Collectors.mapping(
+                                exercise -> new TimeRecordExerciseVO(
+                                        exerciseNameMap.getOrDefault(exercise.getExerciseTypeId(), "未知运动"),
+                                        exercise.getExerciseCount()),
+                                Collectors.toList())));
 
         for (int i = 0; i < records.size(); i++) {
-            List<TimeRecordExerciseVO> exercises = exercisesByTimeRecordId.get(records.get(i).getId());
+            List<TimeRecordExerciseVO> exercises =
+                    exercisesByTimeRecordId.get(records.get(i).getId());
             if (exercises != null && !exercises.isEmpty()) {
                 voList.get(i).setExercises(exercises);
             }
@@ -208,7 +226,8 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         TimeRecordVO vo = new TimeRecordVO();
         BeanUtil.copyProperties(entity, vo);
 
-        List<ExerciseRecordEntity> exercises = exerciseRecordService.lambdaQuery()
+        List<ExerciseRecordEntity> exercises = exerciseRecordService
+                .lambdaQuery()
                 .eq(ExerciseRecordEntity::getTimeRecordId, id)
                 .eq(ExerciseRecordEntity::getUserId, userId)
                 .orderByAsc(ExerciseRecordEntity::getId)
@@ -224,22 +243,33 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         var snapshot = new StringBuilder().append(timeRecordId);
         for (var row : exercises) {
             String description = row.getDescription();
-            snapshot.append('|').append(row.getId()).append(':').append(row.getExerciseTypeId())
-                    .append(':').append(row.getExerciseDate()).append(':').append(row.getExerciseCount())
-                    .append(':').append(description == null ? -1 : description.length()).append(':');
-            if (description != null) snapshot.append(description);
+            snapshot.append('|')
+                    .append(row.getId())
+                    .append(':')
+                    .append(row.getExerciseTypeId())
+                    .append(':')
+                    .append(row.getExerciseDate())
+                    .append(':')
+                    .append(row.getExerciseCount())
+                    .append(':')
+                    .append(description == null ? -1 : description.length())
+                    .append(':');
+            if (description != null) {
+                snapshot.append(description);
+            }
         }
         return DigestUtil.sha256Hex(snapshot.toString());
     }
 
     @Override
     public Integer findLatestEndMinute(long userId, LocalDate date) {
-        TimeRecordEntity lastRecord = this.lambdaQuery()
-                .select(TimeRecordEntity::getEndMinute)
-                .eq(TimeRecordEntity::getUserId, userId)
-                .eq(TimeRecordEntity::getDate, date)
-                .orderByDesc(TimeRecordEntity::getEndMinute)
-                .last("limit 1")
+        TimeRecordEntity lastRecord = QueryLimit.rows(
+                        this.lambdaQuery()
+                                .select(TimeRecordEntity::getEndMinute)
+                                .eq(TimeRecordEntity::getUserId, userId)
+                                .eq(TimeRecordEntity::getDate, date)
+                                .orderByDesc(TimeRecordEntity::getEndMinute),
+                        1)
                 .one();
         return lastRecord == null ? null : lastRecord.getEndMinute();
     }
@@ -247,35 +277,46 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     /** 日期修改需要清理新旧两天；直接访问缓存，避免同类调用使注解失效。 */
     private void invalidateDayCache(long userId, LocalDate... dates) {
         Runnable invalidate = () -> {
-            for (LocalDate date : Arrays.stream(dates).filter(Objects::nonNull).distinct().toList()) {
+            for (LocalDate date :
+                    Arrays.stream(dates).filter(Objects::nonNull).distinct().toList()) {
                 try {
                     var cache = timeRecordCacheManager.getCache(TimeRecordDayCache.CACHE_NAME);
-                    if (cache != null) cache.evict(userId + ":" + date);
+                    if (cache != null) {
+                        cache.evict(userId + ":" + date);
+                    }
                 } catch (RuntimeException exception) {
                     log.warn("Time record cache eviction failed: userId={}, date={}", userId, date, exception);
                 }
             }
         };
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(
-                    new TransactionSynchronization() {
-                        @Override
-                        public void afterCommit() { invalidate.run(); }
-                    });
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    invalidate.run();
+                }
+            });
         } else {
             invalidate.run();
         }
     }
 
     private void validateCategory(Long categoryId, long userId, boolean existingCategory) {
-        if (categoryId == null) return;
+        if (categoryId == null) {
+            return;
+        }
         boolean allowed = timeTrackerCategoryService.count(new LambdaQueryWrapper<TimeTrackerCategoryEntity>()
-                .eq(TimeTrackerCategoryEntity::getId, categoryId)
-                .and(w -> w.eq(TimeTrackerCategoryEntity::getUserId, userId)
-                        .or().isNull(TimeTrackerCategoryEntity::getUserId))) > 0;
-        if (!allowed) throw new IllegalArgumentException("分类不存在或无权使用");
-        if (!existingCategory && timeTrackerCategoryService.listUserVisibleCategories(userId).stream()
-                .noneMatch(c -> Objects.equals(c.getId(), categoryId))) {
+                        .eq(TimeTrackerCategoryEntity::getId, categoryId)
+                        .and(w -> w.eq(TimeTrackerCategoryEntity::getUserId, userId)
+                                .or()
+                                .isNull(TimeTrackerCategoryEntity::getUserId)))
+                > 0;
+        if (!allowed) {
+            throw new IllegalArgumentException("分类不存在或无权使用");
+        }
+        if (!existingCategory
+                && timeTrackerCategoryService.listUserVisibleCategories(userId).stream()
+                        .noneMatch(c -> Objects.equals(c.getId(), categoryId))) {
             throw new IllegalArgumentException("分类或上级分类已停用，请重新选择");
         }
     }
@@ -310,12 +351,17 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         // 新增时始终由服务端生成 ID。
         entity.setId(null);
         validateRelate(entity, userId);
-        if (entity.getDate() == null) entity.setDate(LocalDate.now());
+        if (entity.getDate() == null) {
+            entity.setDate(LocalDate.now());
+        }
         List<ExerciseRecordReq> exerciseRecordReqs = validatedExercises(timeRecordReq.getExercises());
 
         if (!exerciseRecordReqs.isEmpty()) {
-            userDictDataService.requireExerciseTypes(userId,
-                    exerciseRecordReqs.stream().map(ExerciseRecordReq::getExerciseTypeId).toList());
+            userDictDataService.requireExerciseTypes(
+                    userId,
+                    exerciseRecordReqs.stream()
+                            .map(ExerciseRecordReq::getExerciseTypeId)
+                            .toList());
         }
         validateCategory(entity.getCategoryId(), userId, false);
         entity.setUserId(userId);
@@ -372,7 +418,9 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         boolean replaceExercises = restUpdate && timeRecordReq.hasField("exercises");
         TimeRecordEntity entity = TimeRecordConvertor.INSTANCE.Req2Entity(timeRecordReq);
         entity.setId(IdCodec.decode(timeRecordReq.getId()));
-        if (timeRecordReq.getCategoryId() != null) entity.setCategoryId(IdCodec.decode(timeRecordReq.getCategoryId()));
+        if (timeRecordReq.getCategoryId() != null) {
+            entity.setCategoryId(IdCodec.decode(timeRecordReq.getCategoryId()));
+        }
         validateRelate(entity, userId);
         var exercises = replaceExercises ? validatedExercises(timeRecordReq.getExercises()) : null;
 
@@ -391,15 +439,20 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "运动明细已变更，请重新打开时迹并核对后再保存");
             }
         }
-        validateCategory(entity.getCategoryId(), userId, Objects.equals(entity.getCategoryId(), existing.getCategoryId()));
+        validateCategory(
+                entity.getCategoryId(), userId, Objects.equals(entity.getCategoryId(), existing.getCategoryId()));
         // 防止请求方篡改记录归属
         entity.setUserId(null);
         entity.setUpdateUser(userId);
         entity.setUpdateTime(LocalDateTime.now());
 
         // 起止时间和时长作为一个整体保存；未提交的端点取锁定后的当前值。
-        if (entity.getStartMinute() == null) entity.setStartMinute(existing.getStartMinute());
-        if (entity.getEndMinute() == null) entity.setEndMinute(existing.getEndMinute());
+        if (entity.getStartMinute() == null) {
+            entity.setStartMinute(existing.getStartMinute());
+        }
+        if (entity.getEndMinute() == null) {
+            entity.setEndMinute(existing.getEndMinute());
+        }
         calculateDuration(entity);
 
         var wrapper = new LambdaUpdateWrapper<TimeRecordEntity>()
@@ -407,21 +460,28 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                 .eq(TimeRecordEntity::getUserId, userId);
         // REST 显式 null 清空可空字段；MCP 仍沿用仅写非空字段的工具契约。
         if (restUpdate) {
-            wrapper.set(timeRecordReq.hasField("categoryId") && entity.getCategoryId() == null,
-                    TimeRecordEntity::getCategoryId, null);
+            wrapper.set(
+                    timeRecordReq.hasField("categoryId") && entity.getCategoryId() == null,
+                    TimeRecordEntity::getCategoryId,
+                    null);
             wrapper.set(timeRecordReq.hasField("title") && entity.getTitle() == null, TimeRecordEntity::getTitle, null);
-            wrapper.set(timeRecordReq.hasField("description") && entity.getDescription() == null,
-                    TimeRecordEntity::getDescription, null);
+            wrapper.set(
+                    timeRecordReq.hasField("description") && entity.getDescription() == null,
+                    TimeRecordEntity::getDescription,
+                    null);
             if (timeRecordReq.hasField("relateId") && entity.getRelateId() == null) {
                 wrapper.set(TimeRecordEntity::getRelateType, null).set(TimeRecordEntity::getRelateId, null);
             }
         }
-        if (!this.update(entity, wrapper)) throw new IllegalStateException("更新时间记录失败");
+        if (!this.update(entity, wrapper)) {
+            throw new IllegalStateException("更新时间记录失败");
+        }
         updateRelateStatusIfNecessary(entity, userId);
 
         LocalDate newDate = entity.getDate();
         if (replaceExercises) {
-            syncExercises(userId, entity.getId(), newDate == null ? existing.getDate() : newDate, exercises, lockedExercises);
+            syncExercises(
+                    userId, entity.getId(), newDate == null ? existing.getDate() : newDate, exercises, lockedExercises);
         } else if (newDate != null && !newDate.equals(existing.getDate())) {
             moveExercisesToDate(userId, entity.getId(), newDate);
         }
@@ -442,7 +502,9 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                 .set(ExerciseRecordEntity::getExerciseDate, date)
                 .set(ExerciseRecordEntity::getUpdateUser, userId)
                 .set(ExerciseRecordEntity::getUpdateTime, LocalDateTime.now()));
-        if (!updated) throw new IllegalStateException("更新运动记录日期失败");
+        if (!updated) {
+            throw new IllegalStateException("更新运动记录日期失败");
+        }
     }
 
     /** 关联类型和关联业务 ID 必须成对提交，单独出现任何一个都会写成无法解释的半关联。 */
@@ -452,19 +514,25 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         if ((type == null) != (id == null)) {
             throw new IllegalArgumentException("关联业务类型和关联业务ID必须同时提交");
         }
-        if (type == null) return;
+        if (type == null) {
+            return;
+        }
         // 有效性不依赖是否需要从未开始切换为进行中。逻辑删除由 Mapper 过滤。
         boolean exists;
         if (type.equals(RelateTypeEnum.READ.getValue())) {
             exists = readRecordService.exists(new LambdaQueryWrapper<ReadRecordEntity>()
-                    .eq(ReadRecordEntity::getId, id).eq(ReadRecordEntity::getUserId, userId));
+                    .eq(ReadRecordEntity::getId, id)
+                    .eq(ReadRecordEntity::getUserId, userId));
         } else if (type.equals(RelateTypeEnum.MOVIE.getValue())) {
             exists = movieService.exists(new LambdaQueryWrapper<MovieEntity>()
-                    .eq(MovieEntity::getId, id).eq(MovieEntity::getUserId, userId));
+                    .eq(MovieEntity::getId, id)
+                    .eq(MovieEntity::getUserId, userId));
         } else {
             throw new IllegalArgumentException("关联业务类型无效");
         }
-        if (!exists) throw new IllegalArgumentException("关联记录不存在或无权限");
+        if (!exists) {
+            throw new IllegalArgumentException("关联记录不存在或无权限");
+        }
     }
 
     /** 分钟采用闭区间；时长只由有效起止时间计算，不能由请求独立写入。 */
@@ -485,7 +553,9 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
 
     /** 全量替换时跳过无效项会误删对应旧明细，必须在写入前拒绝整次请求。 */
     private List<ExerciseRecordReq> validatedExercises(List<ExerciseRecordReq> requests) {
-        if (requests == null) return List.of();
+        if (requests == null) {
+            return List.of();
+        }
         for (var request : requests) {
             if (request == null || request.getExerciseTypeId() == null || request.getExerciseTypeId() <= 0) {
                 throw new IllegalArgumentException("请选择有效的运动类型");
@@ -495,10 +565,14 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     }
 
     /** 按完整明细列表同步：已有 ID 原位更新，无 ID 新增，未提交的旧明细逻辑删除。 */
-    private void syncExercises(long userId, Long timeRecordId, LocalDate date, List<ExerciseRecordReq> exercises,
-                               List<ExerciseRecordEntity> lockedExercises) {
-        Map<Long, ExerciseRecordEntity> remaining = lockedExercises
-                .stream().collect(Collectors.toMap(ExerciseRecordEntity::getId, exercise -> exercise));
+    private void syncExercises(
+            long userId,
+            Long timeRecordId,
+            LocalDate date,
+            List<ExerciseRecordReq> exercises,
+            List<ExerciseRecordEntity> lockedExercises) {
+        Map<Long, ExerciseRecordEntity> remaining =
+                lockedExercises.stream().collect(Collectors.toMap(ExerciseRecordEntity::getId, exercise -> exercise));
         Set<Long> submittedIds = new HashSet<>();
         List<Long> changedTypes = new ArrayList<>();
         for (ExerciseRecordReq request : exercises) {
@@ -518,7 +592,9 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                 changedTypes.add(request.getExerciseTypeId());
             }
         }
-        if (!changedTypes.isEmpty()) userDictDataService.requireExerciseTypes(userId, changedTypes);
+        if (!changedTypes.isEmpty()) {
+            userDictDataService.requireExerciseTypes(userId, changedTypes);
+        }
 
         List<ExerciseRecordEntity> additions = new ArrayList<>();
         for (ExerciseRecordReq request : exercises) {
@@ -555,12 +631,15 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                     .set(ExerciseRecordEntity::getDescription, request.getDescription())
                     .set(ExerciseRecordEntity::getUpdateUser, userId)
                     .set(ExerciseRecordEntity::getUpdateTime, LocalDateTime.now()));
-            if (!updated) throw new IllegalStateException("更新运动记录失败");
+            if (!updated) {
+                throw new IllegalStateException("更新运动记录失败");
+            }
         }
-        if (!remaining.isEmpty() && !exerciseRecordService.remove(new LambdaQueryWrapper<ExerciseRecordEntity>()
-                .eq(ExerciseRecordEntity::getTimeRecordId, timeRecordId)
-                .eq(ExerciseRecordEntity::getUserId, userId)
-                .in(ExerciseRecordEntity::getId, remaining.keySet()))) {
+        if (!remaining.isEmpty()
+                && !exerciseRecordService.remove(new LambdaQueryWrapper<ExerciseRecordEntity>()
+                        .eq(ExerciseRecordEntity::getTimeRecordId, timeRecordId)
+                        .eq(ExerciseRecordEntity::getUserId, userId)
+                        .in(ExerciseRecordEntity::getId, remaining.keySet()))) {
             throw new IllegalStateException("删除运动记录失败");
         }
         if (!additions.isEmpty() && !exerciseRecordService.saveBatch(additions)) {
@@ -580,7 +659,9 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     @Transactional(rollbackFor = Exception.class)
     public void removeById(Long id, long userId) {
         TimeRecordEntity existing = timeRecordMapper.lockOwned(id, userId);
-        if (existing == null) return;
+        if (existing == null) {
+            return;
+        }
         LambdaQueryWrapper<TimeRecordEntity> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(TimeRecordEntity::getId, id);
         queryWrapper.eq(TimeRecordEntity::getUserId, userId);
@@ -598,7 +679,9 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
     public void removeByDate(LocalDate date, long userId) {
         // 和编辑共用主记录 → 运动明细的加锁顺序，仅处理本次锁定的记录。
         List<Long> ids = timeRecordMapper.lockDayIds(userId, date);
-        if (ids.isEmpty()) return;
+        if (ids.isEmpty()) {
+            return;
+        }
         exerciseRecordService.remove(new LambdaQueryWrapper<ExerciseRecordEntity>()
                 .in(ExerciseRecordEntity::getTimeRecordId, ids)
                 .eq(ExerciseRecordEntity::getUserId, userId));
@@ -606,14 +689,18 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
                 .eq(TimeRecordEntity::getUserId, userId)
                 .eq(TimeRecordEntity::getDate, date)
                 .in(TimeRecordEntity::getId, ids));
-        if (removed != ids.size()) throw new IllegalStateException("删除时迹失败");
+        if (removed != ids.size()) {
+            throw new IllegalStateException("删除时迹失败");
+        }
         invalidateDayCache(userId, date);
     }
 
     @Override
     public Long recommendType(long userId, String date, int time) {
         // time 表示当天的第几分钟：0 为 00:00，1439 为 23:59。
-        if (time < 0 || time > 1439) throw new IllegalArgumentException("时间必须在 0 到 1439 之间");
+        if (time < 0 || time > 1439) {
+            throw new IllegalArgumentException("时间必须在 0 到 1439 之间");
+        }
         LocalDate localDate = LocalDate.parse(date);
         // 日历服务已处理缺失和不连续的日期，命中参考日缓存时不再额外查工作日。
         LocalDate targetDate = workCalendarService.findPreviousComparableDate(localDate);
@@ -635,8 +722,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
      * @param now 当前时间，用于排除尚未结束的参考记录
      * @return 唯一有效参考记录的分类 ID；无法确定时返回 null
      */
-    Long recommendFromReferenceDay(long userId, LocalDate date, int minute,
-                                  LocalDate reference, LocalDateTime now) {
+    Long recommendFromReferenceDay(long userId, LocalDate date, int minute, LocalDate reference, LocalDateTime now) {
         if (reference == null || !reference.isBefore(date) || reference.isAfter(now.toLocalDate())) {
             return noReferenceRecommendation(userId, date, minute, "NO_PAST_REFERENCE_DAY");
         }
@@ -645,31 +731,56 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
             return noReferenceRecommendation(userId, date, minute, "REFERENCE_TIME_NOT_PAST");
         }
         var categories = timeTrackerCategoryService.listUserVisibleCategories(userId);
-        var visibleIds = categories.stream().filter(c -> c.getId() != null && c.getName() != null)
-                .map(TimeTrackerCategoryEntity::getId).collect(Collectors.toSet());
-        if (visibleIds.isEmpty()) return noReferenceRecommendation(userId, date, minute, "NO_VISIBLE_CATEGORIES");
+        var visibleIds = categories.stream()
+                .filter(c -> c.getId() != null && c.getName() != null)
+                .map(TimeTrackerCategoryEntity::getId)
+                .collect(Collectors.toSet());
+        if (visibleIds.isEmpty()) {
+            return noReferenceRecommendation(userId, date, minute, "NO_VISIBLE_CATEGORIES");
+        }
 
         var candidates = queryDay(userId, reference).stream()
-                .filter(row -> row.getStartMinute() >= 0 && row.getStartMinute() <= minute
-                        && row.getEndMinute() >= minute && row.getEndMinute() < endBefore)
+                .filter(row -> row.getStartMinute() >= 0
+                        && row.getStartMinute() <= minute
+                        && row.getEndMinute() >= minute
+                        && row.getEndMinute() < endBefore)
                 .filter(row -> visibleIds.contains(row.getCategoryId()))
-                .limit(2).toList();
+                .limit(2)
+                .toList();
         if (candidates.size() != 1) {
-            return noReferenceRecommendation(userId, date, minute,
+            return noReferenceRecommendation(
+                    userId,
+                    date,
+                    minute,
                     candidates.isEmpty() ? "NO_VALID_REFERENCE_RECORD" : "OVERLAPPING_REFERENCE_RECORDS");
         }
-        return logRecommendation(userId, date.toString(), minute, "REFERENCE_DAY", candidates.getFirst().getCategoryId());
+        return logRecommendation(
+                userId,
+                date.toString(),
+                minute,
+                "REFERENCE_DAY",
+                candidates.getFirst().getCategoryId());
     }
 
     private Long noReferenceRecommendation(long userId, LocalDate date, int minute, String reason) {
-        log.info("Time category recommendation completed: userId={}, date={}, minute={}, "
-                + "source=NONE, reason={}, categoryId=null", userId, date, minute, reason);
+        log.info(
+                "Time category recommendation completed: userId={}, date={}, minute={}, "
+                        + "source=NONE, reason={}, categoryId=null",
+                userId,
+                date,
+                minute,
+                reason);
         return null;
     }
 
     private Long logRecommendation(long userId, String date, int minute, String source, Long categoryId) {
-        log.info("Time category recommendation completed: userId={}, date={}, minute={}, source={}, categoryId={}",
-                userId, date, minute, source, categoryId);
+        log.info(
+                "Time category recommendation completed: userId={}, date={}, minute={}, source={}, categoryId={}",
+                userId,
+                date,
+                minute,
+                source,
+                categoryId);
         return categoryId;
     }
 
@@ -688,10 +799,7 @@ public class TimeRecordServiceImpl extends ServiceImpl<ITimeRecordMapper, TimeRe
         }
 
         TimeRecordEntity recommend = calculateRecommendNext(records, targetDate);
-        return RecommendNextVO.builder()
-                .recommend(recommend)
-                .records(records)
-                .build();
+        return RecommendNextVO.builder().recommend(recommend).records(records).build();
     }
 
     @Override

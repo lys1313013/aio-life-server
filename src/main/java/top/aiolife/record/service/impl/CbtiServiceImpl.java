@@ -20,6 +20,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import top.aiolife.config.CbtiConfig;
 import top.aiolife.core.constant.ResponseCodeConst;
 import top.aiolife.core.exception.ApiException;
@@ -37,10 +41,6 @@ import top.aiolife.record.pojo.req.CbtiPersonalitySaveReq;
 import top.aiolife.record.pojo.vo.CbtiPersonalityAdminVO;
 import top.aiolife.record.service.ICbtiService;
 import top.aiolife.record.service.VideoCoverStorage;
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * CBTI 服务实现类
@@ -95,7 +95,9 @@ public class CbtiServiceImpl implements ICbtiService {
     public List<Map<String, Object>> listPersonalityViews() {
         List<CbtiPersonalityEntity> list = listActivePersonalities();
         Map<Long, String> imageUrls = loadImageUrls(list);
-        return list.stream().map(p -> toPersonalityView(p, imageUrls.get(p.getId()))).toList();
+        return list.stream()
+                .map(p -> toPersonalityView(p, imageUrls.get(p.getId())))
+                .toList();
     }
 
     @Override
@@ -108,14 +110,14 @@ public class CbtiServiceImpl implements ICbtiService {
     }
 
     @Override
-    public Map<String, Object> testAndSave(long userId, Map<Integer, Integer> answers, Map<String, Object> hiddenAnswers) {
+    public Map<String, Object> testAndSave(
+            long userId, Map<Integer, Integer> answers, Map<String, Object> hiddenAnswers) {
         try {
             Map<String, Object> result = new HashMap<>();
 
             List<Map<String, Object>> dimensions = calculateDimensions(answers);
-            List<Integer> userVector = dimensions.stream()
-                    .map(d -> (Integer) d.get("levelNum"))
-                    .toList();
+            List<Integer> userVector =
+                    dimensions.stream().map(d -> (Integer) d.get("levelNum")).toList();
 
             boolean isSpecial = isCoffeeAddict(hiddenAnswers);
             if (isSpecial) {
@@ -224,7 +226,8 @@ public class CbtiServiceImpl implements ICbtiService {
         for (CbtiResultEntity r : list) {
             personalityMap.computeIfAbsent(r.getPersonalityCode(), this::getPersonalityByCode);
         }
-        Map<Long, String> imageUrls = loadImageUrls(personalityMap.values().stream().filter(Objects::nonNull).toList());
+        Map<Long, String> imageUrls = loadImageUrls(
+                personalityMap.values().stream().filter(Objects::nonNull).toList());
 
         List<Map<String, Object>> result = new ArrayList<>();
         for (CbtiResultEntity r : list) {
@@ -252,7 +255,9 @@ public class CbtiServiceImpl implements ICbtiService {
     @Override
     public Map<String, Object> getHistoryDetailView(long id, long userId) {
         CbtiResultEntity entity = cbtiResultMapper.selectById(id);
-        if (entity == null || !Objects.equals(entity.getUserId(), userId) || !Objects.equals(entity.getIsDeleted(), 0)) {
+        if (entity == null
+                || !Objects.equals(entity.getUserId(), userId)
+                || !Objects.equals(entity.getIsDeleted(), 0)) {
             throw new ApiException(ResponseCodeConst.COMMON_FAIL, "记录不存在");
         }
         Map<String, Object> result = new HashMap<>();
@@ -271,7 +276,9 @@ public class CbtiServiceImpl implements ICbtiService {
     @Override
     public void deleteHistoryForUser(long id, long userId) {
         CbtiResultEntity entity = cbtiResultMapper.selectById(id);
-        if (entity == null || !Objects.equals(entity.getUserId(), userId) || !Objects.equals(entity.getIsDeleted(), 0)) {
+        if (entity == null
+                || !Objects.equals(entity.getUserId(), userId)
+                || !Objects.equals(entity.getIsDeleted(), 0)) {
             throw new ApiException(ResponseCodeConst.COMMON_FAIL, "记录不存在");
         }
         entity.fillUpdateCommonField(userId);
@@ -322,7 +329,10 @@ public class CbtiServiceImpl implements ICbtiService {
                 .set(req.hasField("spirit"), CbtiPersonalityEntity::getSpirit, req.getSpirit())
                 .set(req.hasField("strengths"), CbtiPersonalityEntity::getStrengths, jsonField(req.getStrengths()))
                 .set(req.hasField("weaknesses"), CbtiPersonalityEntity::getWeaknesses, jsonField(req.getWeaknesses()))
-                .set(req.getIsSpecial() != null, CbtiPersonalityEntity::getIsSpecial, Boolean.TRUE.equals(req.getIsSpecial()) ? 1 : 0)
+                .set(
+                        req.getIsSpecial() != null,
+                        CbtiPersonalityEntity::getIsSpecial,
+                        Boolean.TRUE.equals(req.getIsSpecial()) ? 1 : 0)
                 .set(CbtiPersonalityEntity::getUpdateTime, LocalDateTime.now())
                 .set(CbtiPersonalityEntity::getUpdateUser, userId);
         if (cbtiPersonalityMapper.update(null, update) != 1) {
@@ -336,22 +346,26 @@ public class CbtiServiceImpl implements ICbtiService {
     @Transactional(rollbackFor = Exception.class)
     public void deletePersonality(long userId, long id) {
         var now = LocalDateTime.now();
-        int deleted = cbtiPersonalityMapper.update(null, new LambdaUpdateWrapper<CbtiPersonalityEntity>()
-                .eq(CbtiPersonalityEntity::getId, id)
-                .set(CbtiPersonalityEntity::getIsDeleted, 1)
-                .set(CbtiPersonalityEntity::getUpdateUser, userId)
-                .set(CbtiPersonalityEntity::getUpdateTime, now));
+        int deleted = cbtiPersonalityMapper.update(
+                null,
+                new LambdaUpdateWrapper<CbtiPersonalityEntity>()
+                        .eq(CbtiPersonalityEntity::getId, id)
+                        .set(CbtiPersonalityEntity::getIsDeleted, 1)
+                        .set(CbtiPersonalityEntity::getUpdateUser, userId)
+                        .set(CbtiPersonalityEntity::getUpdateTime, now));
         if (deleted != 1) {
             throw new ApiException(ResponseCodeConst.PARAM_FAIL, "人格不存在或已删除");
         }
-        attachmentMapper.update(null, new LambdaUpdateWrapper<AttachmentEntity>()
-                .eq(AttachmentEntity::getBizType, IMAGE_BIZ_TYPE)
-                .eq(AttachmentEntity::getBizId, id)
-                .eq(AttachmentEntity::getIsDeleted, 0)
-                .set(AttachmentEntity::getIsDeleted, 1)
-                .set(AttachmentEntity::getIsPublic, 0)
-                .set(AttachmentEntity::getUpdateUser, userId)
-                .set(AttachmentEntity::getUpdateTime, now));
+        attachmentMapper.update(
+                null,
+                new LambdaUpdateWrapper<AttachmentEntity>()
+                        .eq(AttachmentEntity::getBizType, IMAGE_BIZ_TYPE)
+                        .eq(AttachmentEntity::getBizId, id)
+                        .eq(AttachmentEntity::getIsDeleted, 0)
+                        .set(AttachmentEntity::getIsDeleted, 1)
+                        .set(AttachmentEntity::getIsPublic, 0)
+                        .set(AttachmentEntity::getUpdateUser, userId)
+                        .set(AttachmentEntity::getUpdateTime, now));
     }
 
     @Override
@@ -363,8 +377,9 @@ public class CbtiServiceImpl implements ICbtiService {
         if (file == null || file.isEmpty()) {
             throw new ApiException(ResponseCodeConst.PARAM_FAIL, "文件不能为空");
         }
-        if (file.getSize() > FileContentPolicy.MAX_IMAGE_BYTES)
+        if (file.getSize() > FileContentPolicy.MAX_IMAGE_BYTES) {
             throw new ApiException(ResponseCodeConst.PARAM_FAIL, "图片不能超过10MB");
+        }
 
         CbtiPersonalityEntity exist = getPersonalityByCode(normalizeCode(code));
         if (exist == null) {
@@ -397,7 +412,8 @@ public class CbtiServiceImpl implements ICbtiService {
         List<Long> ids = list.stream().map(CbtiPersonalityEntity::getId).toList();
         // 已有人工上传的图片不覆盖，初始化只补齐没有图片的人格。
         var bound = attachmentMapper.selectWithObjectByBiz(IMAGE_BIZ_TYPE, ids).stream()
-                .map(AttachmentEntity::getBizId).collect(java.util.stream.Collectors.toSet());
+                .map(AttachmentEntity::getBizId)
+                .collect(java.util.stream.Collectors.toSet());
 
         for (CbtiPersonalityEntity entity : list) {
             if (bound.contains(entity.getId())) {
@@ -448,14 +464,16 @@ public class CbtiServiceImpl implements ICbtiService {
         if (current.size() == 1 && Objects.equals(current.getFirst().getStorageObjectId(), object.getId())) {
             return imageUrl;
         }
-        attachmentMapper.update(null, new LambdaUpdateWrapper<AttachmentEntity>()
-                .eq(AttachmentEntity::getBizType, IMAGE_BIZ_TYPE)
-                .eq(AttachmentEntity::getBizId, personalityId)
-                .eq(AttachmentEntity::getIsDeleted, 0)
-                .set(AttachmentEntity::getIsDeleted, 1)
-                .set(AttachmentEntity::getIsPublic, 0)
-                .set(AttachmentEntity::getUpdateUser, operator)
-                .set(AttachmentEntity::getUpdateTime, LocalDateTime.now()));
+        attachmentMapper.update(
+                null,
+                new LambdaUpdateWrapper<AttachmentEntity>()
+                        .eq(AttachmentEntity::getBizType, IMAGE_BIZ_TYPE)
+                        .eq(AttachmentEntity::getBizId, personalityId)
+                        .eq(AttachmentEntity::getIsDeleted, 0)
+                        .set(AttachmentEntity::getIsDeleted, 1)
+                        .set(AttachmentEntity::getIsPublic, 0)
+                        .set(AttachmentEntity::getUpdateUser, operator)
+                        .set(AttachmentEntity::getUpdateTime, LocalDateTime.now()));
         AttachmentEntity attachment = new AttachmentEntity();
         attachment.fillCreateCommonField(operator);
         // 人格图片是系统公共资源，不归属具体用户，注销账号也不会删除共享图片。
@@ -518,7 +536,9 @@ public class CbtiServiceImpl implements ICbtiService {
     }
 
     private String jsonField(List<?> values) {
-        if (values == null) return null;
+        if (values == null) {
+            return null;
+        }
         try {
             return objectMapper.writeValueAsString(values);
         } catch (JacksonException e) {
@@ -582,7 +602,10 @@ public class CbtiServiceImpl implements ICbtiService {
 
     /** 批量读取人格图片的公开内容地址，避免列表逐个查询附件。 */
     private Map<Long, String> loadImageUrls(Collection<CbtiPersonalityEntity> personalities) {
-        List<Long> ids = personalities.stream().map(CbtiPersonalityEntity::getId).filter(Objects::nonNull).toList();
+        List<Long> ids = personalities.stream()
+                .map(CbtiPersonalityEntity::getId)
+                .filter(Objects::nonNull)
+                .toList();
         if (ids.isEmpty()) {
             return Map.of();
         }
@@ -610,12 +633,9 @@ public class CbtiServiceImpl implements ICbtiService {
         vo.setUpdateTime(entity.getUpdateTime());
         vo.setCreateTime(entity.getCreateTime());
 
-        vo.setVector(readJsonSafely(entity.getVector(), new TypeReference<List<Integer>>() {
-        }));
-        vo.setStrengths(readJsonSafely(entity.getStrengths(), new TypeReference<List<String>>() {
-        }));
-        vo.setWeaknesses(readJsonSafely(entity.getWeaknesses(), new TypeReference<List<String>>() {
-        }));
+        vo.setVector(readJsonSafely(entity.getVector(), new TypeReference<List<Integer>>() {}));
+        vo.setStrengths(readJsonSafely(entity.getStrengths(), new TypeReference<List<String>>() {}));
+        vo.setWeaknesses(readJsonSafely(entity.getWeaknesses(), new TypeReference<List<String>>() {}));
 
         if (StringUtils.hasText(imageUrl)) {
             vo.setImageUrl(imageUrl);
@@ -675,12 +695,14 @@ public class CbtiServiceImpl implements ICbtiService {
         return Objects.equals("coffee", drink) && Objects.equals("addict", drinkAttitude);
     }
 
-    private void saveHistory(long userId,
-                             String personalityCode,
-                             int similarity,
-                             List<Map<String, Object>> dimensions,
-                             Map<Integer, Integer> answers,
-                             Map<String, Object> hiddenAnswers) throws Exception {
+    private void saveHistory(
+            long userId,
+            String personalityCode,
+            int similarity,
+            List<Map<String, Object>> dimensions,
+            Map<Integer, Integer> answers,
+            Map<String, Object> hiddenAnswers)
+            throws Exception {
         CbtiResultEntity entity = new CbtiResultEntity();
         entity.setUserId(userId);
         entity.setPersonalityCode(personalityCode);
@@ -697,16 +719,10 @@ public class CbtiServiceImpl implements ICbtiService {
         JsonNode dRoot = loadDimensions();
 
         List<Map<String, Object>> dimensionDefs = objectMapper.convertValue(
-                dRoot.get("dimensionDefs"),
-                new TypeReference<List<Map<String, Object>>>() {
-                }
-        );
+                dRoot.get("dimensionDefs"), new TypeReference<List<Map<String, Object>>>() {});
 
-        List<Map<String, Object>> questions = objectMapper.convertValue(
-                qRoot.get("questions"),
-                new TypeReference<List<Map<String, Object>>>() {
-                }
-        );
+        List<Map<String, Object>> questions =
+                objectMapper.convertValue(qRoot.get("questions"), new TypeReference<List<Map<String, Object>>>() {});
 
         Map<String, List<Map<String, Object>>> byDim = new HashMap<>();
         for (Map<String, Object> q : questions) {
@@ -775,8 +791,7 @@ public class CbtiServiceImpl implements ICbtiService {
             return new int[0];
         }
         try {
-            List<Integer> list = objectMapper.readValue(vectorJson, new TypeReference<List<Integer>>() {
-            });
+            List<Integer> list = objectMapper.readValue(vectorJson, new TypeReference<List<Integer>>() {});
             int[] arr = new int[list.size()];
             for (int i = 0; i < list.size(); i++) {
                 arr[i] = list.get(i);

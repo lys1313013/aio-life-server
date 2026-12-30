@@ -7,7 +7,6 @@ import lombok.Getter;
  */
 @Getter
 public enum AttachmentVisibility {
-
     PRIVATE(0),
     PUBLIC(1);
 

@@ -1,11 +1,10 @@
 package top.aiolife.export.mapper;
 
-import static top.aiolife.export.mapper.SqlDatasetDefinition.identifier;
-
-import top.aiolife.record.enums.DictTypeEnum;
-
 import java.util.Map;
 import java.util.StringJoiner;
+import top.aiolife.record.enums.DictTypeEnum;
+
+import static top.aiolife.export.mapper.SqlDatasetDefinition.identifier;
 
 /** 所有动态标识符来自已校验的发布白名单，所有运行时值使用绑定参数。 */
 public final class ExportDatasetSql {
@@ -16,24 +15,24 @@ public final class ExportDatasetSql {
         var projection = new StringJoiner(", ");
         for (var column : definition.columns()) {
             // 日期和时刻分别按本地值导出，避免 JDBC 日期经 JSON 序列化后跨日。
-            projection.add(switch (definition.table() + "." + column.key()) {
-                case "expense.expense_date" -> "TO_CHAR(d.expense_date, 'YYYY-MM-DD') AS expense_date";
-                case "expense.expense_time" -> "CAST(d.expense_time AS TEXT) AS expense_time";
-                default -> "d." + identifier(column.key());
-            });
+            projection.add(
+                    switch (definition.table() + "." + column.key()) {
+                        case "expense.expense_date" -> "TO_CHAR(d.expense_date, 'YYYY-MM-DD') AS expense_date";
+                        case "expense.expense_time" -> "CAST(d.expense_time AS TEXT) AS expense_time";
+                        default -> "d." + identifier(column.key());
+                    });
         }
-        for (var column : definition.relatedColumns())
+        for (var column : definition.relatedColumns()) {
             projection.add(relatedValue(definition.table(), column.key()) + " AS " + identifier(column.key()));
-        StringBuilder sql =
-                new StringBuilder("SELECT ")
-                        .append(projection)
-                        .append(" FROM ")
-                        .append(identifier(definition.table()))
-                        .append(" d WHERE d.is_deleted = 0");
-        if (definition.ownerColumn() != null)
-            sql.append(" AND d.")
-                    .append(identifier(definition.ownerColumn()))
-                    .append(" = #{ownerId}");
+        }
+        StringBuilder sql = new StringBuilder("SELECT ")
+                .append(projection)
+                .append(" FROM ")
+                .append(identifier(definition.table()))
+                .append(" d WHERE d.is_deleted = 0");
+        if (definition.ownerColumn() != null) {
+            sql.append(" AND d.").append(identifier(definition.ownerColumn())).append(" = #{ownerId}");
+        }
         for (var parent : definition.parents()) {
             sql.append(" AND EXISTS (SELECT 1 FROM ")
                     .append(identifier(parent.table()))
@@ -45,7 +44,9 @@ public final class ExportDatasetSql {
                     .append(identifier(parent.ownerColumn()))
                     .append(" = #{ownerId} AND p.is_deleted = 0)");
         }
-        if (parameters.get("cursor") != null) sql.append(" AND d.id > #{cursor}");
+        if (parameters.get("cursor") != null) {
+            sql.append(" AND d.id > #{cursor}");
+        }
         return sql.append(" ORDER BY d.id ASC LIMIT #{limit}").toString();
     }
 
@@ -56,7 +57,7 @@ public final class ExportDatasetSql {
             case "expense.expense_type_name" -> dictionaryLabel("expense_type_id", DictTypeEnum.EXP_TYPE);
             case "expense.pay_type_name" -> dictionaryLabel("pay_type_id", DictTypeEnum.PAY_TYPE);
             case "exercise_record.exercise_type_name" ->
-                    dictionaryLabel("exercise_type_id", DictTypeEnum.EXERCISE_TYPE);
+                dictionaryLabel("exercise_type_id", DictTypeEnum.EXERCISE_TYPE);
             case "household_item.category_name" -> dictionaryLabel("type_id", DictTypeEnum.HOUSEHOLD_TYPE);
             case "device.device_type_name" -> dictionaryLabel("type", DictTypeEnum.DEVICE_TYPE);
             case "time_record.category_name" -> categoryName("time_tracker_category");
@@ -69,8 +70,7 @@ public final class ExportDatasetSql {
                      WHERE i.outfit_id=d.id AND i.user_id=#{ownerId} AND i.is_deleted=0
                        AND w.user_id=#{ownerId} AND w.is_deleted=0)
                     """;
-            case "honor_record.category_name" ->
-                    "COALESCE(" + categoryName("honor_category") + ", d.custom_category)";
+            case "honor_record.category_name" -> "COALESCE(" + categoryName("honor_category") + ", d.custom_category)";
             case "expense.tag_names" -> """
                     (SELECT string_agg(t.name, '、' ORDER BY r.pos)
                      FROM jsonb_array_elements_text(d.tag_ids) WITH ORDINALITY AS r(tag_id, pos)

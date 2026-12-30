@@ -1,22 +1,21 @@
 package top.aiolife.record.pojo.req;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.time.LocalDateTime;
-import java.math.BigDecimal;
-import java.util.List;
-import lombok.Data;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
-import top.aiolife.statistics.pojo.req.StatisticMeasureReq;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import lombok.Data;
 import top.aiolife.record.pojo.enums.GoalTypeEnum;
 import top.aiolife.record.pojo.enums.ProgressStatusEnum;
+import top.aiolife.statistics.pojo.req.StatisticMeasureReq;
 
 /** GoalCreateReq：仅包含接口允许写入的字段。 */
 @Data
@@ -54,7 +53,6 @@ public class GoalCreateReq {
     @Min(0)
     @Max(1)
     private Integer isPinned;
-
 
     /**
      * 目标类型：1=日目标，2=周目标，3=月度目标，4=季度目标，5=半年目标，6=年度目标，7=三年目标，8=五年目标，9=十年目标，10=人生目标

@@ -22,7 +22,11 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
 import top.aiolife.record.pojo.entity.ExerciseRecordEntity;
 import top.aiolife.record.pojo.entity.MovieEntity;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 使用真实实体与 MyBatis 主键映射验证身份契约，不依赖数据库。 */
 class EntityEqualityTest {
@@ -53,7 +57,8 @@ class EntityEqualityTest {
         var table = TableInfoHelper.initTableInfo(
                 new MapperBuilderAssistant(new MybatisConfiguration(), type.getName()), type);
         assertNotNull(table.getKeyProperty(), "实体必须有主键映射");
-        assertFalse(table.getFieldList().stream().anyMatch(field -> field.getProperty().equals("identityKey")));
+        assertFalse(table.getFieldList().stream()
+                .anyMatch(field -> field.getProperty().equals("identityKey")));
         var first = type.getDeclaredConstructor().newInstance();
         var second = type.getDeclaredConstructor().newInstance();
         var third = type.getDeclaredConstructor().newInstance();
@@ -135,12 +140,17 @@ class EntityEqualityTest {
     }
 
     private static Object key(Class<?> type, int value) {
-        if (type == Long.class) return (long) value;
-        if (type == String.class) return "record-" + value;
-        if (type == LocalDate.class) return LocalDate.of(2026, 11, value);
+        if (type == Long.class) {
+            return (long) value;
+        }
+        if (type == String.class) {
+            return "record-" + value;
+        }
+        if (type == LocalDate.class) {
+            return LocalDate.of(2026, 11, value);
+        }
         throw new AssertionError("未覆盖的主键类型：" + type.getName());
     }
 
-    private static class ExerciseSubtype extends ExerciseRecordEntity {
-    }
+    private static class ExerciseSubtype extends ExerciseRecordEntity {}
 }

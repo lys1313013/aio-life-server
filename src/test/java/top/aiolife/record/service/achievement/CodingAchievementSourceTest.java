@@ -1,12 +1,12 @@
 package top.aiolife.record.service.achievement;
 
-import tools.jackson.databind.json.JsonMapper;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 import top.aiolife.record.client.GithubAchievementClient;
 import top.aiolife.record.mapper.AchievementDayMapper;
 import top.aiolife.record.pojo.entity.AchievementDayEntity;
@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -26,7 +25,8 @@ import static org.mockito.Mockito.when;
 
 class CodingAchievementSourceTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 1, 6);
-    private static final JsonMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
+    private static final JsonMapper JSON =
+            JsonMapper.builderWithJackson2Defaults().build();
     private final IUserThirdPartyAccountService bindings = mock(IUserThirdPartyAccountService.class);
     private final AchievementDayMapper days = mock(AchievementDayMapper.class);
     private final CodingPlatformService leet = mock(CodingPlatformService.class);
@@ -35,7 +35,10 @@ class CodingAchievementSourceTest {
     private final LeetcodeAchievementSource leetcode = new LeetcodeAchievementSource(bindings, leet, days);
 
     private UserThirdPartyAccountEntity bind(String platform) {
-        var account = UserThirdPartyAccountEntity.builder().platform(platform).platformUsername("author").build();
+        var account = UserThirdPartyAccountEntity.builder()
+                .platform(platform)
+                .platformUsername("author")
+                .build();
         when(bindings.getBindByUserIdAndPlatform(7L, platform)).thenReturn(account);
         return account;
     }
@@ -57,13 +60,15 @@ class CodingAchievementSourceTest {
                   {"difficulty":"HARD","count":10},{"difficulty":"ALL","count":100}]}}
                 """));
         long midnight = TODAY.atStartOfDay(ZoneId.of("Asia/Shanghai")).toEpochSecond();
-        when(leet.leetcodeForBinding(account, "recent")).thenReturn(JSON.readTree("""
+        when(leet.leetcodeForBinding(account, "recent"))
+                .thenReturn(JSON.readTree("""
                 {"recentACSubmissions":[{"submissionId":"1","submitTime":%d},{"submissionId":"2","submitTime":"%d"},
                  {"submissionId":"3","submitTime":%d},{"submissionId":"4","submitTime":"wrong"},
                  {"submissionId":"5","submitTime":%d}]}
                 """.formatted(midnight, midnight + 1, midnight - 1, midnight + 86400)));
         when(days.listDays(7L, "leetcode", key))
-                .thenReturn(IntStream.rangeClosed(1, 6).mapToObj(TODAY::minusDays).toList());
+                .thenReturn(
+                        IntStream.rangeClosed(1, 6).mapToObj(TODAY::minusDays).toList());
         var result = leetcode.evaluate(7L, TODAY);
         assertEquals(14, result.size());
         assertEquals(new AchievementProgress(100, null), result.get("94"));
@@ -93,12 +98,14 @@ class CodingAchievementSourceTest {
     void 同日提交跨仓去重_按作者排除他人_提交与自然年贡献独立_开源必须有本人提交和许可证() throws Exception {
         var account = bind("github");
         String key = AchievementAccount.key(account);
-        var sample = IntStream.rangeClosed(1, 6).mapToObj(i -> {
-            var row = new AchievementDayEntity();
-            row.setActivityDate(TODAY.minusDays(i));
-            row.setActivityCount(i == 1 ? 3 : 1);
-            return row;
-        }).toList();
+        var sample = IntStream.rangeClosed(1, 6)
+                .mapToObj(i -> {
+                    var row = new AchievementDayEntity();
+                    row.setActivityDate(TODAY.minusDays(i));
+                    row.setActivityCount(i == 1 ? 3 : 1);
+                    return row;
+                })
+                .toList();
         when(days.listCounts(7L, "github_commit", key)).thenReturn(sample);
         when(git.commits(account, TODAY.minusDays(1), 1)).thenReturn(JSON.readTree("""
                 {"total_count":5,"items":[
@@ -160,7 +167,8 @@ class CodingAchievementSourceTest {
         when(git.commits(account, null, 1)).thenReturn(page);
         when(git.commits(account, null, 2)).thenReturn(JSON.readTree("""
                 {"total_count":102,"items":[%s,%s]}
-                """.formatted(items.get(99), items.get(99).toString().replace("s99", "s100"))));
+                """.formatted(
+                        items.get(99), items.get(99).toString().replace("s99", "s100"))));
         var result = github.evaluate(7L, TODAY);
         assertEquals(101, result.get("77").current());
         assertEquals(1, result.get("84").current());

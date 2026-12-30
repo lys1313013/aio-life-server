@@ -25,10 +25,14 @@ import top.aiolife.wardrobe.pojo.dto.WardrobeStatsAggregate;
 import top.aiolife.wardrobe.pojo.query.WardrobeItemQuery;
 import top.aiolife.wardrobe.service.impl.WardrobeItemServiceImpl;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 /** 使用当前 Mapper 聚合结果执行业务响应转换，再用生产 ObjectMapper 验证 JSON 数值契约。 */
 class CountResponseContractTest {
@@ -36,9 +40,9 @@ class CountResponseContractTest {
 
     @Test
     void 卡面使用数量为整数且ID保持字符串() {
-        for (int count : new int[]{0, 1, Integer.MAX_VALUE}) {
-            var cover = new BankCardCoverTemplateVO("9007199254740993", "卡面", "9007199254740995",
-                    "银行", "debit", null, 1, 0, "a".repeat(32), count);
+        for (int count : new int[] {0, 1, Integer.MAX_VALUE}) {
+            var cover = new BankCardCoverTemplateVO(
+                    "9007199254740993", "卡面", "9007199254740995", "银行", "debit", null, 1, 0, "a".repeat(32), count);
             JsonNode json = mapper.valueToTree(cover.withPublicUrl("https://example.test/cover"));
             assertNumber(json.path("usageCount"), count);
             assertEquals("9007199254740993", json.path("id").stringValue());
@@ -67,7 +71,8 @@ class CountResponseContractTest {
             for (String name : List.of("activeCount", "expiringCount", "expiredCount", "expiringThisMonthCount")) {
                 assertNumber(json.path(name), 1);
             }
-            assertEquals(0, new BigDecimal("20").compareTo(json.path("monthlyAmount").decimalValue()));
+            assertEquals(
+                    0, new BigDecimal("20").compareTo(json.path("monthlyAmount").decimalValue()));
             json = mapper.valueToTree(controller.stats("11").getData());
             for (String name : List.of("activeCount", "expiringCount", "expiredCount", "expiringThisMonthCount")) {
                 assertNumber(json.path(name), 0);
@@ -82,11 +87,13 @@ class CountResponseContractTest {
         var items = mock(WardrobeItemMapper.class);
         var service = new WardrobeItemServiceImpl(categories, org.mockito.Mockito.mock(RecordImageService.class));
         ReflectionTestUtils.setField(service, "baseMapper", items);
-        when(items.aggregateStats(11L, new WardrobeItemQuery())).thenReturn(
-                new WardrobeStatsAggregate(2, new BigDecimal("40"), 2, 0, 2, 0),
-                new WardrobeStatsAggregate(0, BigDecimal.ZERO, 0, 0, 0, 0));
+        when(items.aggregateStats(11L, new WardrobeItemQuery()))
+                .thenReturn(
+                        new WardrobeStatsAggregate(2, new BigDecimal("40"), 2, 0, 2, 0),
+                        new WardrobeStatsAggregate(0, BigDecimal.ZERO, 0, 0, 0, 0));
         when(items.aggregateCategoryCounts(11L))
-                .thenReturn(List.of(new WardrobeCategoryCount(null, 2))).thenReturn(List.of());
+                .thenReturn(List.of(new WardrobeCategoryCount(null, 2)))
+                .thenReturn(List.of());
         JsonNode json = mapper.valueToTree(service.getStats(11L));
         assertNumber(json.path("totalCount"), 2);
         assertNumber(json.path("categoryCount").path("未分类"), 2);
@@ -94,7 +101,8 @@ class CountResponseContractTest {
         assertNumber(json.path("seasonCount").path("夏"), 0);
         assertNumber(json.path("seasonCount").path("秋"), 2);
         assertEquals(0, new BigDecimal("40").compareTo(json.path("totalValue").decimalValue()));
-        assertEquals(0, new BigDecimal("20").compareTo(json.path("avgPurchasePrice").decimalValue()));
+        assertEquals(
+                0, new BigDecimal("20").compareTo(json.path("avgPurchasePrice").decimalValue()));
         json = mapper.valueToTree(service.getStats(11L));
         assertNumber(json.path("totalCount"), 0);
         assertTrue(json.path("categoryCount").isEmpty());
@@ -109,7 +117,7 @@ class CountResponseContractTest {
         var controller = new MessageController(service, mock(WeeklyAnalysisService.class));
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(11L);
-            for (long count : new long[]{0L, 2L, Integer.MAX_VALUE}) {
+            for (long count : new long[] {0L, 2L, Integer.MAX_VALUE}) {
                 when(service.getUnreadCount(11L)).thenReturn(count);
                 JsonNode json = mapper.valueToTree(controller.unreadCount("11").getData());
                 assertNumber(json.path("count"), (int) count);

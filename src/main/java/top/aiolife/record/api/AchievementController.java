@@ -42,8 +42,10 @@ public class AchievementController {
 
     @PutMapping("/{id}/wear")
     @Operation(summary = "设置徽章佩戴状态", description = "id 为保留前导零的徽章编号。佩戴会替换当前选择，摘下只对指定徽章生效。")
-    public ApiResponse<AchievementWearVO> wear(@CurrentUserId String userId, @PathVariable("id") String code,
-                                               @Valid @RequestBody AchievementWearReq request) {
+    public ApiResponse<AchievementWearVO> wear(
+            @CurrentUserId String userId,
+            @PathVariable("id") String code,
+            @Valid @RequestBody AchievementWearReq request) {
         return ApiResponse.success(service.wear(IdCodec.decode(userId), code, request.getWorn()));
     }
 

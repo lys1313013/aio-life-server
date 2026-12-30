@@ -49,9 +49,10 @@ public class ExpenseTagController {
 
     @Operation(summary = "修改支出标签")
     @PutMapping("/{id}")
-    public ApiResponse<UserTagVO> update(@CurrentUserId String userId, @PathVariable String id,
-                                         @Valid @RequestBody UserTagUpdateReq request) {
-        return ApiResponse.success(tags.update(IdCodec.decode(userId), ExpenseTagUsage.BUSINESS, IdCodec.decode(id), request));
+    public ApiResponse<UserTagVO> update(
+            @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody UserTagUpdateReq request) {
+        return ApiResponse.success(
+                tags.update(IdCodec.decode(userId), ExpenseTagUsage.BUSINESS, IdCodec.decode(id), request));
     }
 
     @Operation(summary = "删除未关联的支出标签")
@@ -63,21 +64,22 @@ public class ExpenseTagController {
 
     @Operation(summary = "调整支出标签顺序", description = "提交全部支出标签 ID，包含停用项。")
     @PutMapping("/order")
-    public ApiResponse<List<UserTagVO>> order(@CurrentUserId String userId, @Valid @RequestBody UserTagOrderReq request) {
+    public ApiResponse<List<UserTagVO>> order(
+            @CurrentUserId String userId, @Valid @RequestBody UserTagOrderReq request) {
         return ApiResponse.success(tags.reorder(IdCodec.decode(userId), ExpenseTagUsage.BUSINESS, request.getTagIds()));
     }
 
     @Operation(summary = "批量追加或移除支出标签", description = "ADD 追加，REMOVE 移除，单次最多 200 笔。")
     @PutMapping("/batch")
-    public ApiResponse<List<ExpenseTagChangeVO>> batch(@CurrentUserId String userId,
-                                                       @Valid @RequestBody ExpenseTagBatchReq request) {
+    public ApiResponse<List<ExpenseTagChangeVO>> batch(
+            @CurrentUserId String userId, @Valid @RequestBody ExpenseTagBatchReq request) {
         return ApiResponse.success(expenses.batch(IdCodec.decode(userId), request));
     }
 
     @Operation(summary = "按标签统计支出", description = "可选年份，省略统计全部历史。一笔支出可计入多个标签。")
     @GetMapping("/summary")
-    public ApiResponse<List<ExpenseTagSummaryVO>> summary(@CurrentUserId String userId,
-                                                          @RequestParam(required = false) Integer year) {
+    public ApiResponse<List<ExpenseTagSummaryVO>> summary(
+            @CurrentUserId String userId, @RequestParam(required = false) Integer year) {
         return ApiResponse.success(expenses.summary(IdCodec.decode(userId), year));
     }
 }

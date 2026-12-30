@@ -3,6 +3,7 @@ package top.aiolife.system.service;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -15,8 +16,6 @@ import top.aiolife.system.api.MenuController;
 import top.aiolife.system.mapper.ISysMenuMapper;
 import top.aiolife.system.pojo.req.MenuSaveReq;
 import top.aiolife.system.service.impl.MenuServiceImpl;
-
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
@@ -35,8 +34,8 @@ class MenuSearchKeywordsIntegrationTest {
         factory.setDataSource(PostgresFixture.create());
         factory.setConfiguration(config);
         var mapper = new SqlSessionTemplate(factory.getObject()).getMapper(ISysMenuMapper.class);
-        var service = new MenuServiceImpl(mapper, mock(UserThirdPartyAccountMapper.class),
-                JsonConfig.apiMapper(), new MenuAccessReader(mapper));
+        var service = new MenuServiceImpl(
+                mapper, mock(UserThirdPartyAccountMapper.class), JsonConfig.apiMapper(), new MenuAccessReader(mapper));
         var req = new MenuSaveReq();
         req.setPath("/sample-search");
         req.setName("Search");
@@ -49,14 +48,16 @@ class MenuSearchKeywordsIntegrationTest {
         var users = mock(IUserService.class);
         when(users.listRoles(7L)).thenReturn(List.of("fixture"));
         var mvc = MockMvcBuilders.standaloneSetup(new MenuController(service, users, mock(MenuVisualService.class)))
-                .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver()).build();
+                .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
+                .build();
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsString).thenReturn("7");
             login.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
             var first = service.searchKeywords(7L, List.of("fixture"), MenuClient.MOBILE, null);
             String selected = "$.data.items[?(@.menuId == '" + id + "')]";
             mvc.perform(get("/menu/search-keywords").param("client", "mobile"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(0))
                     .andExpect(jsonPath(selected + ".searchKeywords[0]").value("记账"));
             mvc.perform(get("/menu/search-keywords").param("client", "web"))
                     .andExpect(jsonPath(selected).isEmpty());

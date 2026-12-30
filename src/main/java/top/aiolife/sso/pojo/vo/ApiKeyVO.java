@@ -1,9 +1,8 @@
 package top.aiolife.sso.pojo.vo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.Data;
-
 import java.time.LocalDateTime;
+import lombok.Data;
 
 /**
  * API Key 视图对象

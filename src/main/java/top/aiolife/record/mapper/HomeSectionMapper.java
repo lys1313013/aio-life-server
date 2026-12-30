@@ -48,5 +48,4 @@ public interface HomeSectionMapper {
         ORDER BY w.rating DESC, w.purchase_date DESC NULLS LAST, w.id DESC
         """)
     List<HomeSectionVO.Garment> pinnedGarments(@Param("userId") long userId);
-
 }

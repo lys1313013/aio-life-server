@@ -1,11 +1,11 @@
 package top.aiolife.record.convertor;
 
-import top.aiolife.record.pojo.entity.SysDictDataEntity;
-import top.aiolife.record.pojo.vo.SysDictDataVO;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
-import org.mapstruct.factory.Mappers;
 import org.mapstruct.Mapping;
+import org.mapstruct.factory.Mappers;
+import top.aiolife.record.pojo.entity.SysDictDataEntity;
+import top.aiolife.record.pojo.vo.SysDictDataVO;
 
 /**
  * 数据字典数据转换

@@ -107,5 +107,4 @@ public class WardrobeItemEntity extends BaseEntity {
 
     /** 来源商品行内件序号，从1开始。 */
     private Integer sourceUnitIndex;
-
 }

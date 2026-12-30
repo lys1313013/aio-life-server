@@ -1,9 +1,9 @@
 package top.aiolife.core;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.List;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
-import java.util.List;
 import top.aiolife.core.pojo.entity.IdentityEntity;
 import top.aiolife.core.query.CommonQuery;
 
@@ -18,13 +18,17 @@ public final class ApiRequestFixtures {
                     .withValueInclusion(JsonInclude.Include.NON_NULL)
                     .withContentInclusion(JsonInclude.Include.NON_NULL))
             .build();
+
     private ApiRequestFixtures() {}
+
     public static <T> T request(Object source, Class<T> type) {
         return (source instanceof IdentityEntity ? ENTITY_MAPPER : MAPPER).convertValue(source, type);
     }
+
     public static <T> List<T> requests(List<?> source, Class<T> type) {
         return source.stream().map(value -> request(value, type)).toList();
     }
+
     public static <T> CommonQuery<T> query(CommonQuery<?> source, Class<T> type) {
         return source.map(value -> request(value, type));
     }
