@@ -19,6 +19,25 @@ import static org.mockito.Mockito.when;
 
 class SecondaryLockMenuResolverTest {
     @Test
+    void 公共分类增删改查和排序继承系统管理锁且不锁个人字典数据() {
+        var locks = mock(UserSecondaryLockMenuMapper.class);
+        var menus = mock(ISysMenuMapper.class);
+        var lock = new UserSecondaryLockMenuEntity();
+        lock.setMenuId(1900L);
+        when(locks.selectForAccessControl(anyLong())).thenReturn(List.of(lock));
+        var system = new SysMenuEntity();
+        system.setId(1900L);
+        system.setPath("/system");
+        when(menus.selectAllForAccessControl()).thenReturn(List.of(system));
+        var resolver = new SecondaryLockMenuResolver(locks, new MenuAccessReader(menus));
+        for (String suffix : List.of("", "/query", "/42", "/reSort")) {
+            assertEquals(Set.of("/system"), resolver.findMatchedPaths(1L, "/userDictData/admin" + suffix));
+        }
+        assertEquals(Set.of("/system"), resolver.findMatchedPaths(1L, "/userDictType/dictTypeEnum"));
+        assertEquals(Set.of(), resolver.findMatchedPaths(1L, "/userDictData/query"));
+    }
+
+    @Test
     void 新配置无需提交后Redis失效即可被其它实例读取() {
         var locks = mock(UserSecondaryLockMenuMapper.class);
         var menus = mock(ISysMenuMapper.class);

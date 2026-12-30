@@ -53,7 +53,7 @@ public final class SecondaryLockPolicy {
             Map.entry("/message", List.of("/message")),
             Map.entry("/system/user", List.of("/user-center")),
             Map.entry("/system/menu", List.of("/menu/admin")),
-            Map.entry("/system/user-dict", List.of("/userDictData/admin", "/userDictType")),
+            Map.entry("/system", List.of("/userDictData/admin", "/userDictType")),
             Map.entry("/system/feedback", List.of("/feedback/admin")),
             Map.entry("/system/config", List.of("/system-config")),
             Map.entry("/system/wechat-bill-rules", List.of("/system/wechat-bill-rules")),
