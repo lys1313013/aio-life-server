@@ -5,7 +5,11 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,6 +37,7 @@ import top.aiolife.feedback.pojo.vo.FeedbackVO;
 import top.aiolife.feedback.service.FeedbackRecipients;
 import top.aiolife.feedback.service.IFeedbackService;
 import top.aiolife.record.notification.SystemNotificationSender;
+import top.aiolife.record.pojo.vo.AttachmentVO;
 import top.aiolife.record.service.IAttachmentService;
 import top.aiolife.sso.mapper.UserMapper;
 import top.aiolife.sso.pojo.entity.UserEntity;
@@ -83,27 +88,22 @@ public class FeedbackServiceImpl implements IFeedbackService {
         // 通知管理员
         notifyAdmins(userId, entity.getTitle());
 
-        return toVO(entity, userId);
+        return toListViews(List.of(entity)).getFirst();
     }
 
     @Override
     public PageResp<FeedbackVO> listMy(long userId, CommonQuery<FeedbackAdminQuery> query) {
-        int page = query.getPage() != null ? query.getPage() : 1;
-        int size = query.getPageSize() != null ? query.getPageSize() : 20;
-        FeedbackAdminQuery condition = query.getCondition();
+        return listPage(query, userId);
+    }
 
-        LambdaQueryWrapper<FeedbackEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(FeedbackEntity::getUserId, userId);
-        wrapper.eq(FeedbackEntity::getIsDeleted, 0);
-        applyCommonFilters(wrapper, condition);
-        QueryOrder.descNullsLast(wrapper, FeedbackEntity::getCreateTime);
-
-        Page<FeedbackEntity> pageObj = new Page<>(page, size);
-        var iPage = feedbackMapper.selectPage(pageObj, wrapper);
-
-        List<FeedbackVO> voList =
-                iPage.getRecords().stream().map(e -> toVO(e, userId)).toList();
-        return PageResp.of(voList, (int) iPage.getTotal());
+    private PageResp<FeedbackVO> listPage(CommonQuery<FeedbackAdminQuery> query, Long owner) {
+        var wrapper = new LambdaQueryWrapper<FeedbackEntity>()
+                .eq(owner != null, FeedbackEntity::getUserId, owner)
+                .eq(FeedbackEntity::getIsDeleted, 0);
+        applyCommonFilters(wrapper, query.getCondition());
+        QueryOrder.descNullsLast(wrapper, FeedbackEntity::getCreateTime, FeedbackEntity::getId);
+        var page = feedbackMapper.selectPage(new Page<>(query.getPage(), query.getPageSize()), wrapper);
+        return PageResp.of(toListViews(page.getRecords()), page.getTotal());
     }
 
     @Override
@@ -135,7 +135,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
         // 通知管理员
         notifyAdmins(userId, feedback.getTitle());
 
-        return toCommentVO(comment, userId);
+        return toCommentViews(List.of(comment)).getFirst();
     }
 
     @Override
@@ -157,21 +157,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
 
     @Override
     public PageResp<FeedbackVO> listAdmin(CommonQuery<FeedbackAdminQuery> query) {
-        int page = query.getPage() != null ? query.getPage() : 1;
-        int size = query.getPageSize() != null ? query.getPageSize() : 20;
-        FeedbackAdminQuery condition = query.getCondition();
-
-        LambdaQueryWrapper<FeedbackEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(FeedbackEntity::getIsDeleted, 0);
-        applyCommonFilters(wrapper, condition);
-        QueryOrder.descNullsLast(wrapper, FeedbackEntity::getCreateTime);
-
-        Page<FeedbackEntity> pageObj = new Page<>(page, size);
-        var iPage = feedbackMapper.selectPage(pageObj, wrapper);
-
-        List<FeedbackVO> voList =
-                iPage.getRecords().stream().map(e -> toVO(e, e.getUserId())).toList();
-        return PageResp.of(voList, (int) iPage.getTotal());
+        return listPage(query, null);
     }
 
     @Override
@@ -203,7 +189,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
         // 通知反馈人
         notifyUser(feedback.getUserId(), feedback.getTitle());
 
-        return toCommentVO(comment, adminId);
+        return toCommentViews(List.of(comment)).getFirst();
     }
 
     @Override
@@ -224,7 +210,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
         // 通知反馈人
         notifyUser(feedback.getUserId(), feedback.getTitle());
 
-        return toVO(feedback, feedback.getUserId());
+        return toListViews(List.of(feedback)).getFirst();
     }
 
     @Override
@@ -277,7 +263,7 @@ public class FeedbackServiceImpl implements IFeedbackService {
                 return;
             }
             String title = "新反馈通知：" + feedbackTitle;
-            String content = getUserName(fromUserId) + " 提交了新的反馈，请及时查看。";
+            String content = userNames(List.of(fromUserId)).getOrDefault(fromUserId, "未知用户") + " 提交了新的反馈，请及时查看。";
             for (UserEntity admin : admins) {
                 long adminId = admin.getId();
                 if (adminId == fromUserId) {
@@ -354,80 +340,93 @@ public class FeedbackServiceImpl implements IFeedbackService {
         }
     }
 
-    private FeedbackVO toVO(FeedbackEntity entity, long userId) {
-        FeedbackVO vo = new FeedbackVO();
+    private List<FeedbackVO> toListViews(List<FeedbackEntity> rows) {
+        if (rows.isEmpty()) return List.of();
+        var owners = rows.stream().collect(Collectors.toMap(FeedbackEntity::getId, FeedbackEntity::getUserId));
+        var names = userNames(owners.values());
+        var files = fileService.getFilesByOwners(BIZ_TYPE_FEEDBACK, owners);
+        var counts = new HashMap<Long, Integer>();
+        for (var count : commentMapper.countByFeedbackIds(owners.keySet())) {
+            counts.put(count.feedbackId(), Math.toIntExact(count.amount()));
+        }
+        return rows.stream()
+                .map(entity -> {
+                    var vo = new FeedbackVO();
+                    fillFeedback(vo, entity, names, files, counts.getOrDefault(entity.getId(), 0));
+                    return vo;
+                })
+                .toList();
+    }
+
+    private void fillFeedback(
+            FeedbackVO vo,
+            FeedbackEntity entity,
+            Map<Long, String> names,
+            Map<Long, List<AttachmentVO>> files,
+            int commentCount) {
         vo.setId(String.valueOf(entity.getId()));
         vo.setUserId(entity.getUserId());
-        vo.setUserName(getUserName(entity.getUserId()));
+        vo.setUserName(names.getOrDefault(entity.getUserId(), "未知用户"));
         vo.setTitle(entity.getTitle());
         vo.setSummary(truncate(entity.getContent(), SUMMARY_LENGTH));
         vo.setFeedbackType(entity.getFeedbackType());
         vo.setStatus(entity.getStatus());
         vo.setPriority(entity.getPriority());
-        vo.setFiles(fileService.getByBiz(BIZ_TYPE_FEEDBACK, entity.getId()));
-        vo.setCommentCount(countComments(entity.getId()));
+        vo.setFiles(files.getOrDefault(entity.getId(), List.of()));
+        vo.setCommentCount(commentCount);
         vo.setCreateTime(
                 entity.getCreateTime() == null ? null : entity.getCreateTime().format(FORMATTER));
         vo.setUpdateTime(
                 entity.getUpdateTime() == null ? null : entity.getUpdateTime().format(FORMATTER));
-        return vo;
     }
 
     private FeedbackDetailVO toDetailVO(FeedbackEntity entity) {
-        FeedbackDetailVO vo = new FeedbackDetailVO();
-        vo.setId(String.valueOf(entity.getId()));
-        vo.setUserId(entity.getUserId());
-        vo.setUserName(getUserName(entity.getUserId()));
-        vo.setTitle(entity.getTitle());
+        var cw = new LambdaQueryWrapper<FeedbackCommentEntity>()
+                .eq(FeedbackCommentEntity::getFeedbackId, entity.getId())
+                .eq(FeedbackCommentEntity::getIsDeleted, 0);
+        QueryOrder.ascNullsFirst(cw, FeedbackCommentEntity::getCreateTime, FeedbackCommentEntity::getId);
+        var comments = commentMapper.selectList(cw);
+        var vo = new FeedbackDetailVO();
+        var files = fileService.getByBizIds(entity.getUserId(), BIZ_TYPE_FEEDBACK, List.of(entity.getId()));
+        fillFeedback(vo, entity, userNames(List.of(entity.getUserId())), files, comments.size());
         vo.setContent(entity.getContent());
-        vo.setSummary(truncate(entity.getContent(), SUMMARY_LENGTH));
-        vo.setFeedbackType(entity.getFeedbackType());
-        vo.setStatus(entity.getStatus());
-        vo.setPriority(entity.getPriority());
-        vo.setFiles(fileService.getByBiz(BIZ_TYPE_FEEDBACK, entity.getId()));
-        vo.setCommentCount(countComments(entity.getId()));
-        vo.setCreateTime(
-                entity.getCreateTime() == null ? null : entity.getCreateTime().format(FORMATTER));
-        vo.setUpdateTime(
-                entity.getUpdateTime() == null ? null : entity.getUpdateTime().format(FORMATTER));
-
-        // 加载评论
-        LambdaQueryWrapper<FeedbackCommentEntity> cw = new LambdaQueryWrapper<>();
-        cw.eq(FeedbackCommentEntity::getFeedbackId, entity.getId());
-        cw.eq(FeedbackCommentEntity::getIsDeleted, 0);
-        QueryOrder.ascNullsFirst(cw, FeedbackCommentEntity::getCreateTime);
-        List<FeedbackCommentEntity> comments = commentMapper.selectList(cw);
-        vo.setComments(comments.stream().map(c -> toCommentVO(c, c.getUserId())).toList());
-
+        vo.setComments(toCommentViews(comments));
         return vo;
     }
 
-    private FeedbackCommentVO toCommentVO(FeedbackCommentEntity comment, long userId) {
-        FeedbackCommentVO vo = new FeedbackCommentVO();
-        vo.setId(String.valueOf(comment.getId()));
-        vo.setUserId(comment.getUserId());
-        vo.setUserName(getUserName(comment.getUserId()));
-        vo.setRoleType(comment.getRoleType());
-        vo.setContent(comment.getContent());
-        vo.setFiles(fileService.getByBiz(BIZ_TYPE_COMMENT, comment.getId()));
-        vo.setCreateTime(
-                comment.getCreateTime() == null ? null : comment.getCreateTime().format(FORMATTER));
-        return vo;
+    private List<FeedbackCommentVO> toCommentViews(List<FeedbackCommentEntity> comments) {
+        if (comments.isEmpty()) return List.of();
+        var owners = comments.stream()
+                .collect(Collectors.toMap(FeedbackCommentEntity::getId, FeedbackCommentEntity::getUserId));
+        var names = userNames(owners.values());
+        var files = fileService.getFilesByOwners(BIZ_TYPE_COMMENT, owners);
+        return comments.stream()
+                .map(comment -> {
+                    var vo = new FeedbackCommentVO();
+                    vo.setId(String.valueOf(comment.getId()));
+                    vo.setUserId(comment.getUserId());
+                    vo.setUserName(names.getOrDefault(comment.getUserId(), "未知用户"));
+                    vo.setRoleType(comment.getRoleType());
+                    vo.setContent(comment.getContent());
+                    vo.setFiles(files.getOrDefault(comment.getId(), List.of()));
+                    vo.setCreateTime(
+                            comment.getCreateTime() == null
+                                    ? null
+                                    : comment.getCreateTime().format(FORMATTER));
+                    return vo;
+                })
+                .toList();
     }
 
-    private int countComments(long feedbackId) {
-        LambdaQueryWrapper<FeedbackCommentEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(FeedbackCommentEntity::getFeedbackId, feedbackId);
-        wrapper.eq(FeedbackCommentEntity::getIsDeleted, 0);
-        return Math.toIntExact(commentMapper.selectCount(wrapper));
-    }
-
-    private String getUserName(long userId) {
-        UserEntity user = userMapper.selectById(userId);
-        if (user == null) {
-            return "未知用户";
+    private Map<Long, String> userNames(Collection<Long> ids) {
+        var names = new HashMap<Long, String>();
+        var query = new LambdaQueryWrapper<UserEntity>()
+                .select(UserEntity::getId, UserEntity::getNickname, UserEntity::getUsername)
+                .in(UserEntity::getId, ids.stream().distinct().toList());
+        for (var user : userMapper.selectList(query)) {
+            names.put(user.getId(), StringUtils.hasText(user.getNickname()) ? user.getNickname() : user.getUsername());
         }
-        return StringUtils.hasText(user.getNickname()) ? user.getNickname() : user.getUsername();
+        return names;
     }
 
     private String truncate(String text, int maxLen) {

@@ -189,8 +189,17 @@ public class AttachmentServiceImpl extends ServiceImpl<IAttachmentMapper, Attach
         if (bizIds.isEmpty()) {
             return Map.of();
         }
+        return groupFiles(baseMapper.selectOwnedFilesByBizIds(userId, bizType, bizIds));
+    }
+
+    @Override
+    public Map<Long, List<AttachmentVO>> getFilesByOwners(String bizType, Map<Long, Long> owners) {
+        return owners.isEmpty() ? Map.of() : groupFiles(baseMapper.selectFilesByOwners(bizType, owners));
+    }
+
+    private Map<Long, List<AttachmentVO>> groupFiles(List<AttachmentEntity> attachments) {
         Map<Long, List<AttachmentVO>> filesByBizId = new HashMap<>();
-        for (var attachment : baseMapper.selectOwnedFilesByBizIds(userId, bizType, bizIds)) {
+        for (var attachment : attachments) {
             if (attachment.getFileSize() == null) {
                 throw new IllegalStateException("附件对象不存在");
             }

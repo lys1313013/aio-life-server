@@ -3,6 +3,7 @@ package top.aiolife.record.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
@@ -38,6 +39,21 @@ public interface IAttachmentMapper extends BaseMapper<AttachmentEntity> {
         """)
     List<AttachmentEntity> selectOwnedFilesByBizIds(
             @Param("userId") long userId, @Param("type") String type, @Param("ids") Collection<Long> ids);
+
+    /** 反馈及评论可跨作者展示，业务 ID 和所属作者必须逐对匹配。 */
+    @Select("""
+        <script>
+        SELECT a.biz_id, a.file_key, a.file_name, o.file_size, o.content_type AS file_type
+        FROM attachment a
+        LEFT JOIN storage_object o ON o.id = a.storage_object_id AND o.is_deleted = 0
+        WHERE a.biz_type = #{type} AND a.is_deleted = 0 AND (a.biz_id, a.user_id) IN
+        <foreach collection="owners" index="id" item="owner" open="(" separator="," close=")">
+          (#{id}, #{owner})
+        </foreach>
+        ORDER BY a.biz_id, a.sort_order, a.id
+        </script>
+        """)
+    List<AttachmentEntity> selectFilesByOwners(@Param("type") String type, @Param("owners") Map<Long, Long> owners);
 
     @Select(WITH_OBJECT + " WHERE a.id=#{id} AND a.is_deleted=0")
     AttachmentEntity selectWithObject(@Param("id") Long id);

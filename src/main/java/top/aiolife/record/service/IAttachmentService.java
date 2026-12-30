@@ -44,6 +44,9 @@ public interface IAttachmentService extends IService<AttachmentEntity> {
     /** 按当前页的业务 ID 分组读取用户附件，各组按展示顺序排列。 */
     Map<Long, List<AttachmentVO>> getByBizIds(long userId, String bizType, List<Long> bizIds);
 
+    /** 仅对已经鉴权的记录，按业务 ID 和对应作者批量读取附件。 */
+    Map<Long, List<AttachmentVO>> getFilesByOwners(String bizType, Map<Long, Long> owners);
+
     /**
      * 从白名单豆瓣 CDN 的 HTTPS URL 下载阅读/观影封面，不跟随重定向。
      * 自定义封面使用 upload，保存业务记录时将返回的 fileId 绑定至 file.biz_type/biz_id。
