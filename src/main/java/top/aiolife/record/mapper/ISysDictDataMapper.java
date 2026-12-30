@@ -2,10 +2,12 @@ package top.aiolife.record.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import java.util.List;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import top.aiolife.record.pojo.entity.SysDictDataEntity;
 import top.aiolife.record.pojo.query.SysDictTypeQuery;
+import top.aiolife.record.pojo.vo.SysDictTypeCountVO;
 
 /**
  * 类功能描述
@@ -14,15 +16,29 @@ import top.aiolife.record.pojo.query.SysDictTypeQuery;
  * @date 2025/04/05 23:16
  */
 public interface ISysDictDataMapper extends BaseMapper<SysDictDataEntity> {
-    @Select("""
-            <script>
-            SELECT d.*, t.dict_type, t.dict_name
+    String MATCHING_LABEL = """
             FROM sys_dict_data d
             LEFT JOIN sys_dict_type t ON t.id = d.dict_type_id AND t.is_deleted = 0
             WHERE d.is_deleted = 0
             <if test="q != null and q.dictLabel != null and q.dictLabel != ''">
-                AND d.dict_label ILIKE CONCAT('%', #{q.dictLabel}, '%')
+                AND d.dict_label ILIKE CONCAT('%', CAST(#{q.dictLabel} AS text), '%')
             </if>
+            """;
+
+    @Select("""
+            <script>
+            SELECT t.dict_type, CAST(COUNT(*) AS INTEGER) AS count
+            """ + MATCHING_LABEL + """
+            AND NULLIF(t.dict_type, '') IS NOT NULL
+            GROUP BY t.dict_type
+            </script>
+            """)
+    List<SysDictTypeCountVO> countByType(@Param("q") SysDictTypeQuery condition);
+
+    @Select("""
+            <script>
+            SELECT d.*, t.dict_type, t.dict_name
+            """ + MATCHING_LABEL + """
             <if test="q != null and q.dictType != null and q.dictType != ''">
                 AND t.dict_type = #{q.dictType}
             </if>

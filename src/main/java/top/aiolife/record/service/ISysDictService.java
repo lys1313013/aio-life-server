@@ -8,6 +8,7 @@ import top.aiolife.record.pojo.query.SysDictTypeFilterQuery;
 import top.aiolife.record.pojo.query.SysDictTypeQuery;
 import top.aiolife.record.pojo.req.SysDictDataUpdateReq;
 import top.aiolife.record.pojo.req.SysDictTypeUpdateReq;
+import top.aiolife.record.pojo.vo.SysDictTypeCountVO;
 
 /**
  * 系统字典服务接口。
@@ -23,6 +24,8 @@ public interface ISysDictService {
      * 字典类型及明细，类型不存在时返回 null。
      */
     DictTypeDetail getDictTypeDetail(String dictType);
+
+    List<SysDictTypeCountVO> countSysDictDataByType(SysDictTypeQuery condition);
 
     PageResp<SysDictDataEntity> pageSysDictData(SysDictTypeQuery condition, int page, int pageSize);
 

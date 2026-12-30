@@ -24,7 +24,7 @@ import top.aiolife.record.pojo.entity.SysDictDataEntity;
 import top.aiolife.record.pojo.query.SysDictTypeQuery;
 import top.aiolife.record.pojo.req.SysDictDataCreateReq;
 import top.aiolife.record.pojo.req.SysDictDataUpdateReq;
-import top.aiolife.record.pojo.vo.SysDictDataRecordVO;
+import top.aiolife.record.pojo.vo.SysDictDataPageVO;
 import top.aiolife.record.service.ISysDictService;
 
 /**
@@ -44,13 +44,15 @@ public class SysDictDataAdminController {
 
     @Operation(summary = "管理员分页查询系统字典数据")
     @GetMapping("/query")
-    public ApiResponse<PageResp<SysDictDataRecordVO>> query(@QueryParams CommonQuery<SysDictTypeQuery> query) {
+    public ApiResponse<SysDictDataPageVO> query(@QueryParams CommonQuery<SysDictTypeQuery> query) {
         PageResp<SysDictDataEntity> page =
                 sysDictService.pageSysDictData(query.getCondition(), query.getPage(), query.getPageSize());
         if (page == null) {
             return ApiResponse.success();
         }
-        return ApiResponse.success(RecordApiConvertor.INSTANCE.toSysDictDataRecordVOPage(page));
+        var counts = query.getPage() == 1 ? sysDictService.countSysDictDataByType(query.getCondition()) : null;
+        return ApiResponse.success(new SysDictDataPageVO(
+                RecordApiConvertor.INSTANCE.toSysDictDataRecordVOList(page.getItems()), page.getTotal(), counts));
     }
 
     @Operation(summary = "管理员新增系统字典数据")

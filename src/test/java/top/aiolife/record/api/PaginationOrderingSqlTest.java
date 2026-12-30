@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.apache.ibatis.io.Resources;
 import org.apache.ibatis.mapping.Environment;
@@ -47,6 +48,7 @@ import top.aiolife.record.service.UserDictDataCache;
 import top.aiolife.record.service.VideoCoverService;
 import top.aiolife.record.service.impl.BVideoServiceImpl;
 import top.aiolife.record.service.impl.DeviceServiceImpl;
+import top.aiolife.record.service.impl.SysDictServiceImpl;
 import top.aiolife.record.service.impl.TaskServiceImpl;
 import top.aiolife.record.service.impl.UserDictDataServiceImpl;
 import top.aiolife.support.PostgresFixture;
@@ -123,6 +125,8 @@ class PaginationOrderingSqlTest {
 
     @AfterEach
     void 清空夹具() {
+        // JDBC 重建夹具不会使跨用例共用的 MyBatis 一级缓存失效。
+        session.clearCache();
         jdbc.execute("TRUNCATE task, task_step, task_project, memo, sys_dict_type, sys_dict_data, device, b_video");
     }
 
@@ -364,11 +368,46 @@ class PaginationOrderingSqlTest {
     }
 
     @Test
+    void 字典数量按展示值跨类型汇总且仅首屏返回() throws Exception {
+        jdbc.update("UPDATE sys_dict_data SET dict_type_id = 2, is_enabled = 0 WHERE id = 2");
+        jdbc.update("UPDATE sys_dict_data SET is_deleted = 1 WHERE id = 3");
+        jdbc.update("UPDATE sys_dict_data SET dict_label = '其他' WHERE id = 4");
+        var service = new SysDictServiceImpl(
+                session.getMapper(ISysDictDataMapper.class),
+                session.getMapper(ISysDictTypeMapper.class),
+                mock(BankCardDictionaryGuard.class));
+        var dictionaries = mvc(new SysDictDataAdminController(service));
+        var response = dictionaries
+                .perform(get("/sysDictData/query")
+                        .param("dictLabel", "典")
+                        .param("dictType", "type-1")
+                        .param("pageSize", "1"))
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.typeCounts.length()").value(2))
+                .andReturn()
+                .getResponse();
+        var counts = new HashMap<String, Integer>();
+        for (JsonNode row :
+                json.readTree(response.getContentAsByteArray()).path("data").path("typeCounts")) {
+            assertTrue(row.path("count").isIntegralNumber());
+            counts.put(row.path("dictType").asString(), row.path("count").asInt());
+        }
+        assertEquals(Map.of("type-1", 2, "type-2", 1), counts);
+        dictionaries
+                .perform(get("/sysDictData/query").param("page", "2").param("pageSize", "1"))
+                .andExpect(jsonPath("$.data.typeCounts").doesNotExist());
+        dictionaries
+                .perform(get("/sysDictData/query").param("dictLabel", "无匹配"))
+                .andExpect(jsonPath("$.data.typeCounts.length()").value(0));
+    }
+
+    @Test
     void testDictionary_同排序值的字典与类型具有唯一排序() throws Exception {
         var guard = mock(BankCardDictionaryGuard.class);
         var data = session.getMapper(ISysDictDataMapper.class);
         var types = session.getMapper(ISysDictTypeMapper.class);
-        var dictService = new top.aiolife.record.service.impl.SysDictServiceImpl(data, types, guard);
+        var dictService = new SysDictServiceImpl(data, types, guard);
         assertPages(
                 new SysDictDataAdminController(dictService),
                 "/sysDictData/query",

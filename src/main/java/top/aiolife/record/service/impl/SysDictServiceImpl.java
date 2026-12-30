@@ -23,6 +23,7 @@ import top.aiolife.record.pojo.query.SysDictTypeFilterQuery;
 import top.aiolife.record.pojo.query.SysDictTypeQuery;
 import top.aiolife.record.pojo.req.SysDictDataUpdateReq;
 import top.aiolife.record.pojo.req.SysDictTypeUpdateReq;
+import top.aiolife.record.pojo.vo.SysDictTypeCountVO;
 import top.aiolife.record.service.ISysDictService;
 
 /**
@@ -67,6 +68,11 @@ public class SysDictServiceImpl implements ISysDictService {
         typeQueryWrapper.eq(SysDictDataEntity::getDictTypeId, sysDictTypeEntity.getId());
         QueryOrder.ascNullsFirst(typeQueryWrapper, SysDictDataEntity::getSortOrder);
         return new DictTypeDetail(sysDictTypeEntity, sysDictDataMapper.selectList(typeQueryWrapper));
+    }
+
+    @Override
+    public List<SysDictTypeCountVO> countSysDictDataByType(SysDictTypeQuery condition) {
+        return sysDictDataMapper.countByType(condition);
     }
 
     @Override
