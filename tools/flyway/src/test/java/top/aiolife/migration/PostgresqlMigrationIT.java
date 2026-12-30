@@ -2,11 +2,13 @@ package top.aiolife.migration;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.containers.GenericContainer;
@@ -293,6 +295,62 @@ class PostgresqlMigrationIT {
                         INSERT INTO user_menu_hidden(id,user_id,menu_id)
                         VALUES (1,91,1304),(2,91,1903),(3,92,1913),(4,91,1904)
                         """);
+                int beforePositiveIds = Flyway.configure()
+                        .configuration(configuration)
+                        .target("20261229.05")
+                        .load()
+                        .migrate()
+                        .migrationsExecuted;
+                assertEquals(
+                        List.of(List.of("unchanged", "0"), List.of("renamed", "2"), List.of("other", "1")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT u.username, COUNT(l.id) FROM sys_user u
+                                LEFT JOIN username_change_log l ON l.user_id=u.id AND l.create_user=u.id
+                                  AND l.change_year=CASE WHEN u.id=93 THEN 2025 ELSE 2026 END
+                                  AND l.old_username IS NULL AND l.new_username IS NULL AND l.change_time IS NULL
+                                WHERE u.id IN (91,92,93) GROUP BY u.id ORDER BY u.id
+                                """));
+                verifyIdUpgrade(
+                        connection,
+                        Flyway.configure()
+                                .configuration(configuration)
+                                .target("20261230.01")
+                                .load());
+                var removeMenu = Flyway.configure()
+                        .configuration(configuration)
+                        .target("20261230.02")
+                        .load();
+                String otherMenus = "SELECT * FROM sys_menu WHERE id <> 1903 ORDER BY id";
+                var beforeRemoval = SchemaSnapshot.rows(connection, otherMenus);
+                statement.execute("INSERT INTO user_secondary_lock_menu(id,user_id,menu_id) VALUES (99003,91,1903)");
+                assertThrows(FlywayException.class, removeMenu::migrate);
+                assertEquals(originalCategories, SchemaSnapshot.rows(connection, categoryRoutes));
+                statement.execute("DELETE FROM user_secondary_lock_menu WHERE id=99003");
+                assertEquals(1, removeMenu.migrate().migrationsExecuted);
+                assertEquals(0, removeMenu.migrate().migrationsExecuted);
+                statement.execute("""
+                        INSERT INTO user_third_party_account(id,user_id,platform,access_token_ciphertext)
+                        VALUES (99004,91,'weread','fixture-token')
+                        """);
+                var bindingStatus = Flyway.configure()
+                        .configuration(configuration)
+                        .target("20261230.03")
+                        .load();
+                assertEquals(1, bindingStatus.migrate().migrationsExecuted);
+                assertEquals(0, bindingStatus.migrate().migrationsExecuted);
+                assertEquals(
+                        List.of(List.of("1", "fixture-token")),
+                        SchemaSnapshot.rows(connection, """
+                                SELECT is_enabled, access_token_ciphertext FROM user_third_party_account WHERE id=99004
+                                """));
+                assertThrows(
+                        SQLException.class,
+                        () -> statement.execute("UPDATE user_third_party_account SET is_enabled=2 WHERE id=99004"));
+                statement.execute("DELETE FROM user_third_party_account WHERE id=99004");
+                assertEquals(beforeRemoval, SchemaSnapshot.rows(connection, otherMenus));
+                assertTrue(SchemaSnapshot.rows(
+                                connection, "SELECT id FROM sys_menu WHERE id=1903 OR path='/system/user-dict'")
+                        .isEmpty());
                 assertEquals(
                         pending.length,
                         beforeCount
@@ -314,10 +372,11 @@ class PostgresqlMigrationIT {
                                 + beforeWear
                                 + beforeRecordIcons
                                 + beforeAdminCategories
+                                + beforePositiveIds
+                                + 3
                                 + flyway.migrate().migrationsExecuted);
-                assertEquals(originalCategories, SchemaSnapshot.rows(connection, categoryRoutes));
                 assertEquals(
-                        List.of(List.of("1304"), List.of("1903"), List.of("1913")),
+                        List.of(List.of("1304"), List.of("1913")),
                         SchemaSnapshot.rows(connection, """
                                 SELECT id FROM sys_menu WHERE parent_id=1900 AND is_deleted=0
                                   AND roles='admin' AND visible_clients=3 AND meta->'hideInMenu'='true'::jsonb
@@ -638,15 +697,11 @@ class PostgresqlMigrationIT {
                         SchemaSnapshot.rows(connection, "SELECT to_regclass('user_tag')::text")
                                 .getFirst()
                                 .getFirst());
-                assertEquals(
-                        List.of(List.of("unchanged", "0"), List.of("renamed", "2"), List.of("other", "1")),
-                        SchemaSnapshot.rows(connection, """
-                                SELECT u.username, COUNT(l.id) FROM sys_user u
-                                LEFT JOIN username_change_log l ON l.user_id=u.id AND l.create_user=u.id
-                                  AND l.change_year=CASE WHEN u.id=93 THEN 2025 ELSE 2026 END
-                                  AND l.old_username IS NULL AND l.new_username IS NULL AND l.change_time IS NULL
-                                WHERE u.id IN (91,92,93) GROUP BY u.id ORDER BY u.id
-                                """));
+                assertEquals(List.of(List.of("92", "2"), List.of("93", "1")), SchemaSnapshot.rows(connection, """
+                        SELECT user_id, COUNT(*) FROM username_change_log
+                        WHERE user_id IN (92,93) AND create_user=user_id AND id>0
+                        GROUP BY user_id ORDER BY user_id
+                        """));
                 assertEquals(
                         "4", SchemaSnapshot.rows(connection, """
                         SELECT COUNT(*) FROM sys_user
@@ -662,7 +717,7 @@ class PostgresqlMigrationIT {
                     var missingDetails = assertThrows(SQLException.class, () -> statement.execute("""
                             INSERT INTO username_change_log(id,user_id,create_user,change_year) VALUES (1,91,91,2026)
                             """));
-                    assertEquals("23514", missingDetails.getSQLState());
+                    assertEquals("23502", missingDetails.getSQLState());
                 }
                 assertTrue(snapshot.sections().get("columns").stream()
                         .allMatch(c -> c.get(9) != null && !c.get(9).isBlank()));
@@ -833,6 +888,68 @@ class PostgresqlMigrationIT {
                                 .getFirst()
                                 .getFirst());
                 assertThrows(Exception.class, () -> SchemaContract.read(contract, root));
+            }
+        }
+    }
+
+    private static void verifyIdUpgrade(Connection connection, Flyway upgrade) throws SQLException {
+        try (var sql = connection.createStatement()) {
+            var legacy = SchemaSnapshot.rows(connection, "SELECT * FROM username_change_log ORDER BY id");
+            var missing = assertThrows(FlywayException.class, upgrade::migrate);
+            assertTrue(missing.getMessage().contains("username_change_log"), missing::getMessage);
+            assertEquals(legacy, SchemaSnapshot.rows(connection, "SELECT * FROM username_change_log ORDER BY id"));
+
+            // 仅测试夹具提供已知明细。迁移本身不能猜测旧账号，也不能删除既有年度次数。
+            assertEquals(3, sql.executeUpdate("""
+                    UPDATE username_change_log SET id=-id, old_username='before_' || user_id,
+                      new_username='after_' || user_id, change_time=make_date(change_year,1,1)
+                    WHERE id<0 AND user_id IN (92,93)
+                    """));
+            var details = SchemaSnapshot.rows(connection, "SELECT * FROM username_change_log ORDER BY id");
+            sql.execute(
+                    "INSERT INTO device(id,user_id,name,is_deleted,create_user,update_user) VALUES (8123,0,'已删除设备',1,0,0)");
+            var invalid = assertThrows(FlywayException.class, upgrade::migrate);
+            assertTrue(invalid.getMessage().contains("ck_device_user_id_positive"), invalid::getMessage);
+            assertEquals("0", SchemaSnapshot.rows(connection, """
+                    SELECT count(*) FROM pg_constraint
+                    WHERE conrelid='achievement_day'::regclass AND conname='ck_achievement_day_id_positive'
+                    """).getFirst().getFirst());
+            assertEquals(1, sql.executeUpdate("UPDATE device SET user_id=91 WHERE id=8123 AND user_id=0"));
+
+            assertEquals(1, upgrade.migrate().migrationsExecuted);
+            assertEquals(0, upgrade.migrate().migrationsExecuted);
+            assertEquals(details, SchemaSnapshot.rows(connection, "SELECT * FROM username_change_log ORDER BY id"));
+            assertEquals(
+                    List.of(List.of("91", "0", "0", "1")),
+                    SchemaSnapshot.rows(
+                            connection, "SELECT user_id,create_user,update_user,is_deleted FROM device WHERE id=8123"));
+            for (String invalidValue :
+                    List.of("id=0", "id=-1", "user_id=0", "user_id=-1", "create_user=-1", "update_user=-1")) {
+                assertEquals(
+                        "23514",
+                        assertThrows(
+                                        SQLException.class,
+                                        () -> sql.execute("UPDATE device SET " + invalidValue + " WHERE id=8123"))
+                                .getSQLState(),
+                        invalidValue);
+            }
+            for (String invalidValue : List.of("id=-1", "new_username=old_username", "change_year=2024")) {
+                assertEquals(
+                        "23514",
+                        assertThrows(
+                                        SQLException.class,
+                                        () -> sql.execute(
+                                                "UPDATE username_change_log SET " + invalidValue + " WHERE user_id=93"))
+                                .getSQLState());
+            }
+            for (String column : List.of("old_username", "new_username", "change_time")) {
+                assertEquals(
+                        "23502",
+                        assertThrows(
+                                        SQLException.class,
+                                        () -> sql.execute(
+                                                "UPDATE username_change_log SET " + column + "=NULL WHERE user_id=93"))
+                                .getSQLState());
             }
         }
     }
