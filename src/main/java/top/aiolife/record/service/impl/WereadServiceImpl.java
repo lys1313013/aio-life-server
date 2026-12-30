@@ -150,9 +150,14 @@ public class WereadServiceImpl implements IWereadService {
     }
 
     private UserThirdPartyAccountEntity find(long userId) {
-        return decryptToken(mapper.selectOne(new LambdaQueryWrapper<UserThirdPartyAccountEntity>()
+        return decryptToken(findBinding(userId, false));
+    }
+
+    private UserThirdPartyAccountEntity findBinding(long userId, boolean includeDisabled) {
+        return mapper.selectOne(new LambdaQueryWrapper<UserThirdPartyAccountEntity>()
+                .eq(!includeDisabled, UserThirdPartyAccountEntity::getEnabled, true)
                 .eq(UserThirdPartyAccountEntity::getUserId, userId)
-                .eq(UserThirdPartyAccountEntity::getPlatform, "weread")));
+                .eq(UserThirdPartyAccountEntity::getPlatform, "weread"));
     }
 
     private UserThirdPartyAccountEntity requireConnection(long userId) {
@@ -171,7 +176,10 @@ public class WereadServiceImpl implements IWereadService {
 
     private WereadConnectionVO view(UserThirdPartyAccountEntity connection) {
         return new WereadConnectionVO(
-                connection != null && StringUtils.hasText(connection.getAccessToken()), lastSyncTime(connection));
+                connection != null
+                        && !Boolean.FALSE.equals(connection.getEnabled())
+                        && StringUtils.hasText(connection.getAccessToken()),
+                lastSyncTime(connection));
     }
 
     private JSONObject metadata(UserThirdPartyAccountEntity connection) {
@@ -207,7 +215,8 @@ public class WereadServiceImpl implements IWereadService {
     public WereadConnectionVO connect(long userId, String apiKey) {
         client.verifyKey(apiKey);
         mapper.lockWereadUser(userId);
-        var connection = find(userId);
+        // 编辑停用项仍更新原记录，不能重复创建或自动启用。
+        var connection = findBinding(userId, true);
         if (connection == null) {
             connection = new UserThirdPartyAccountEntity();
             connection.fillCreateCommonField(userId);

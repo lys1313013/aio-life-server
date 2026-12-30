@@ -15,6 +15,9 @@ public class UserThirdPartyAccountVO {
      */
     private String platform;
 
+    /** 停用时保留账号和凭证，仅在绑定管理中展示。 */
+    private Boolean enabled;
+
     /**
      * 第三方平台的用户名/账号
      */

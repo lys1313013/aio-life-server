@@ -61,6 +61,7 @@ import top.aiolife.record.api.ExpController;
 import top.aiolife.record.api.IncomeController;
 import top.aiolife.record.api.MemoController;
 import top.aiolife.record.api.MilestoneController;
+import top.aiolife.record.client.ThirdPartyAccountVerificationClient;
 import top.aiolife.record.enums.AttachmentBizType;
 import top.aiolife.record.enums.DeviceSort;
 import top.aiolife.record.enums.LedgerSort;
@@ -84,6 +85,7 @@ import top.aiolife.record.mapper.ITimeTrackerCategoryMapper;
 import top.aiolife.record.mapper.ImageImportTaskMapper;
 import top.aiolife.record.mapper.RecordImageMapper;
 import top.aiolife.record.mapper.UserThirdPartyAccountMapper;
+import top.aiolife.record.notification.NotificationCryptoService;
 import top.aiolife.record.pojo.entity.BVideoEntity;
 import top.aiolife.record.pojo.entity.DeviceEntity;
 import top.aiolife.record.pojo.entity.GoalEntity;
@@ -118,6 +120,7 @@ import top.aiolife.record.service.impl.TaskServiceImpl;
 import top.aiolife.record.service.impl.ThoughtServiceImpl;
 import top.aiolife.record.service.impl.TimeRecordServiceImpl;
 import top.aiolife.record.service.impl.TimeTrackerCategoryServiceImpl;
+import top.aiolife.record.service.impl.UserThirdPartyAccountServiceImpl;
 import top.aiolife.record.service.impl.WereadServiceImpl;
 import top.aiolife.record.weread.WereadClient;
 import top.aiolife.record.weread.WereadReadCache;
@@ -1134,6 +1137,51 @@ class PostgresqlRegressionIntegrationTest {
                         .encrypt("user-bind", "wrk-fixture", "user_bind:" + owner),
                 meta,
                 OLD_TIME);
+    }
+
+    @Test
+    void 停用绑定保留凭证并隔离用户及平台且重新启用后恢复可用() {
+        connection(1, 42, "weread", "{\"connectionVersion\":\"v1\"}");
+        jdbc.update("""
+                INSERT INTO user_third_party_account(id,user_id,platform,platform_username)
+                VALUES (2,42,'github','fixture')
+                """);
+        var accounts = mapper(UserThirdPartyAccountMapper.class);
+        var reader = weread(mock(WereadClient.class));
+        var redis = mock(RedisUtil.class);
+        var service = new UserThirdPartyAccountServiceImpl(
+                reader,
+                redis,
+                mock(ThirdPartyAccountVerificationClient.class),
+                new NotificationCryptoService("synthetic-test-master-key"));
+        ReflectionTestUtils.setField(service, "baseMapper", accounts);
+        var original = accounts.selectById(1L);
+        assertThrows(IllegalArgumentException.class, () -> service.setEnabledForUser(43, 1, false));
+        assertTrue(reader.connection(42).connected());
+        assertTrue(service.setEnabledForUser(42, 1, false));
+        assertFalse(reader.connection(42).connected());
+        assertNull(service.getBindByUserIdAndPlatform(42L, "weread"));
+        assertEquals(List.of("github"), accounts.selectBoundPlatformsForNavigation(42));
+        assertEquals(1, service.listForUser(42).size());
+        var managed = service.listForUser(42, true);
+        assertEquals(2, managed.size());
+        assertFalse(managed.stream()
+                .filter(binding -> binding.getId().equals(1L))
+                .findFirst()
+                .orElseThrow()
+                .getEnabled());
+        var disabled = accounts.selectById(1L);
+        assertFalse(disabled.getEnabled());
+        assertEquals(original.getAccessTokenCiphertext(), disabled.getAccessTokenCiphertext());
+        assertEquals(original.getMetaFields(), disabled.getMetaFields());
+        original.setAccessToken("fixture-key");
+        assertThrows(IllegalArgumentException.class, () -> service.createForUser(42, original));
+        assertTrue(service.setEnabledForUser(42, 1, true));
+        assertTrue(reader.connection(42).connected());
+        assertEquals("wrk-fixture", service.getBindByUserIdAndPlatform(42L, "weread").getAccessToken());
+        assertTrue(service.setEnabledForUser(42, 2, false));
+        verify(redis).delete("github:visible:42");
+        assertEquals(List.of("weread"), accounts.selectBoundPlatformsForNavigation(42));
     }
 
     @Test

@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
 import top.aiolife.core.resq.ApiResponse;
@@ -19,6 +20,7 @@ import top.aiolife.core.web.CurrentUserId;
 import top.aiolife.record.convertor.RecordApiConvertor;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountCreateReq;
+import top.aiolife.record.pojo.req.UserThirdPartyAccountEnabledReq;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountUpdateReq;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountVerifyReq;
 import top.aiolife.record.pojo.vo.UserThirdPartyAccountVO;
@@ -39,10 +41,12 @@ public class UserThirdPartyAccountController {
     /**
      * 获取当前用户的绑定列表
      */
-    @Operation(summary = "查询第三方账号绑定")
+    @Operation(summary = "查询第三方账号绑定", description = "默认仅返回启用项，账号绑定管理传 includeDisabled=true")
     @GetMapping("/list")
-    public ApiResponse<List<UserThirdPartyAccountVO>> list(@CurrentUserId String userId) {
-        List<UserThirdPartyAccountEntity> list = userThirdPartyAccountService.listForUser(IdCodec.decode(userId));
+    public ApiResponse<List<UserThirdPartyAccountVO>> list(
+            @CurrentUserId String userId, @RequestParam(defaultValue = "false") boolean includeDisabled) {
+        List<UserThirdPartyAccountEntity> list =
+                userThirdPartyAccountService.listForUser(IdCodec.decode(userId), includeDisabled);
         return ApiResponse.success(RecordApiConvertor.INSTANCE.toUserThirdPartyAccountVOList(list));
     }
 
@@ -79,6 +83,16 @@ public class UserThirdPartyAccountController {
                 RecordApiConvertor.INSTANCE.fromUserThirdPartyAccountUpdateReq(userThirdPartyAccountEntityReq);
         return ApiResponse.success(userThirdPartyAccountService.updateForUser(
                 IdCodec.decode(userId), userThirdPartyAccountEntity, userThirdPartyAccountEntityReq));
+    }
+
+    @Operation(summary = "启用或停用第三方账号绑定", description = "保留账号、凭证和同步记录")
+    @PutMapping("/{id}/enabled")
+    public ApiResponse<Boolean> setEnabled(
+            @CurrentUserId String userId,
+            @PathVariable String id,
+            @Valid @RequestBody UserThirdPartyAccountEnabledReq request) {
+        return ApiResponse.success(userThirdPartyAccountService.setEnabledForUser(
+                IdCodec.decode(userId), IdCodec.decode(id), request.getEnabled()));
     }
 
     /**

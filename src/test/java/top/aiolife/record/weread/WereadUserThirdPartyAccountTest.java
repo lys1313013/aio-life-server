@@ -19,6 +19,7 @@ import top.aiolife.record.notification.NotificationCryptoService;
 import top.aiolife.record.pojo.entity.UserThirdPartyAccountEntity;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountUpdateReq;
 import top.aiolife.record.pojo.req.UserThirdPartyAccountVerifyReq;
+import top.aiolife.record.service.IUserThirdPartyAccountService;
 import top.aiolife.record.service.IWereadService;
 import top.aiolife.record.service.impl.UserThirdPartyAccountServiceImpl;
 
@@ -35,6 +36,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -61,6 +63,7 @@ class WereadUserThirdPartyAccountTest {
         var item = new UserThirdPartyAccountEntity();
         item.setId(11L);
         item.setUserId(42L);
+        item.setEnabled(true);
         item.setPlatform("weread");
         item.setAccessToken("wrk-test");
         return item;
@@ -89,9 +92,33 @@ class WereadUserThirdPartyAccountTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(0))
                     .andExpect(jsonPath("$.data[0].platformUsername").value("fixture-user"))
+                    .andExpect(jsonPath("$.data[1].enabled").value(true))
                     .andExpect(jsonPath("$.data[1].platform").value("weread"))
                     .andExpect(jsonPath("$.data[*].accessToken").doesNotExist())
                     .andExpect(jsonPath("$.data[*].accessTokenCiphertext").doesNotExist());
+        }
+    }
+
+    @Test
+    void 停用通过本人绑定ID提交且必须显式指定状态() throws Exception {
+        var accounts = mock(IUserThirdPartyAccountService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new UserThirdPartyAccountController(accounts))
+                .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver())
+                .build();
+        when(accounts.setEnabledForUser(42L, Long.MAX_VALUE, false)).thenReturn(true);
+        try (var login = mockStatic(StpUtil.class)) {
+            login.when(StpUtil::getLoginIdAsString).thenReturn("42");
+            String path = "/userbinds/" + Long.MAX_VALUE + "/enabled";
+            mvc.perform(put(path).contentType("application/json").content("{\"enabled\":false}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data").value(true));
+            mvc.perform(put(path).contentType("application/json").content("{}"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(get("/userbinds/list").param("includeDisabled", "true"))
+                    .andExpect(status().isOk());
+            verify(accounts).listForUser(42L, true);
+            verify(accounts).setEnabledForUser(42L, Long.MAX_VALUE, false);
+            verifyNoMoreInteractions(accounts);
         }
     }
 

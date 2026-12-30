@@ -235,6 +235,11 @@
         "type": "TEXT"
       },
       {
+        "key": "is_enabled",
+        "label": "是否启用绑定",
+        "type": "TEXT"
+      },
+      {
         "key": "create_time",
         "label": "绑定时间",
         "type": "TEXT"

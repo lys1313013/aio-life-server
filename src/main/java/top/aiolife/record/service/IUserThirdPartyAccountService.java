@@ -21,7 +21,13 @@ public interface IUserThirdPartyAccountService extends IService<UserThirdPartyAc
     UserThirdPartyAccountEntity getBindByUserIdAndPlatform(Long userId, String platform);
 
     /** 查询当前用户的第三方账号绑定信息，仅查询列表展示字段。 */
-    List<UserThirdPartyAccountEntity> listForUser(long userId);
+    default List<UserThirdPartyAccountEntity> listForUser(long userId) {
+        return listForUser(userId, false);
+    }
+
+    List<UserThirdPartyAccountEntity> listForUser(long userId, boolean includeDisabled);
+
+    boolean setEnabledForUser(long userId, long id, boolean enabled);
 
     /** 验证当前表单配置，不写入绑定。 */
     UserThirdPartyAccountVerifyVO verifyForUser(long userId, UserThirdPartyAccountVerifyReq request);

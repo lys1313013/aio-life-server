@@ -42,15 +42,20 @@ public class UserThirdPartyAccountServiceImpl
     public UserThirdPartyAccountEntity getBindByUserIdAndPlatform(Long userId, String platform) {
         return decryptToken(this.getOne(new LambdaQueryWrapper<UserThirdPartyAccountEntity>()
                 .eq(UserThirdPartyAccountEntity::getUserId, userId)
+                .eq(UserThirdPartyAccountEntity::getEnabled, true)
                 .eq(UserThirdPartyAccountEntity::getPlatform, platform)));
     }
 
     @Override
-    public List<UserThirdPartyAccountEntity> listForUser(long userId) {
+    public List<UserThirdPartyAccountEntity> listForUser(long userId, boolean includeDisabled) {
         return this.list(new LambdaQueryWrapper<UserThirdPartyAccountEntity>()
                 .select(
-                        UserThirdPartyAccountEntity::getId, UserThirdPartyAccountEntity::getPlatform,
-                        UserThirdPartyAccountEntity::getPlatformUsername, UserThirdPartyAccountEntity::getMetaFields)
+                        UserThirdPartyAccountEntity::getId,
+                        UserThirdPartyAccountEntity::getPlatform,
+                        UserThirdPartyAccountEntity::getEnabled,
+                        UserThirdPartyAccountEntity::getPlatformUsername,
+                        UserThirdPartyAccountEntity::getMetaFields)
+                .eq(!includeDisabled, UserThirdPartyAccountEntity::getEnabled, true)
                 .eq(UserThirdPartyAccountEntity::getUserId, userId));
     }
 
@@ -91,11 +96,14 @@ public class UserThirdPartyAccountServiceImpl
         }
         if (SHANBAY.equalsIgnoreCase(entity.getPlatform())) {
             entity.setPlatform(SHANBAY);
+        } else if ("weread".equalsIgnoreCase(entity.getPlatform())) {
+            entity.setPlatform("weread");
         }
 
-        // 检查是否存在同平台绑定
-        UserThirdPartyAccountEntity exist = getBindByUserIdAndPlatform(userId, entity.getPlatform());
-        if (exist != null) {
+        // 停用仍占用平台，不允许创建第二条绑定或覆盖微信读书凭证。
+        if (baseMapper.exists(new LambdaQueryWrapper<UserThirdPartyAccountEntity>()
+                .eq(UserThirdPartyAccountEntity::getUserId, userId)
+                .eq(UserThirdPartyAccountEntity::getPlatform, entity.getPlatform()))) {
             throw new IllegalArgumentException("该平台账号已绑定，请勿重复添加");
         }
 
@@ -202,6 +210,26 @@ public class UserThirdPartyAccountServiceImpl
         }
         evictGithubVisibleCache(userId, exist.getPlatform());
         return success;
+    }
+
+    @Override
+    public boolean setEnabledForUser(long userId, long id, boolean enabled) {
+        var binding = getById(id);
+        if (binding == null || !binding.getUserId().equals(userId)) {
+            throw new IllegalArgumentException("记录不存在或无权操作");
+        }
+        var change = new UserThirdPartyAccountEntity();
+        change.setEnabled(enabled);
+        change.fillUpdateCommonField(userId);
+        boolean updated = lambdaUpdate()
+                .eq(UserThirdPartyAccountEntity::getId, id)
+                .eq(UserThirdPartyAccountEntity::getUserId, userId)
+                .update(change);
+        if (!updated) {
+            throw new IllegalArgumentException("记录不存在或无权操作");
+        }
+        evictGithubVisibleCache(userId, binding.getPlatform());
+        return true;
     }
 
     @Override
