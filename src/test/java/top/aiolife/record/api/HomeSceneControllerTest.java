@@ -2,6 +2,8 @@ package top.aiolife.record.api;
 
 import cn.dev33.satoken.spring.SaTokenContextRegister;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -42,7 +44,8 @@ class HomeSceneControllerTest {
             ApiKeyInterceptor.class, SecondaryLockInterceptor.class, UserLastActiveInterceptor.class, ExceptionHandle.class})
     static class App {}
 
-    private static final String BASE = "/api/assets/home-scenes/v1/";
+    private static final String ROOT = "/api/assets/home-scenes/";
+    private static final String BASE = ROOT + "v3/";
     private static final String IMAGE = BASE + "summer/evening.webp";
 
     @Autowired MockMvc mvc;
@@ -54,8 +57,9 @@ class HomeSceneControllerTest {
     @MockitoBean UserLastActiveStore active;
     @MockitoBean RedisUtil redis;
 
-    @Test
-    void image_四季与节日全部时段可匿名读取并与内置图片一致() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"v1", "v2", "v3"})
+    void image_四季与节日全部时段可匿名读取并与内置图片一致(String version) throws Exception {
         var themes = List.of("spring", "summer", "autumn", "winter", "new-year", "spring-eve",
                 "spring-festival", "lantern", "valentine", "womens-day", "qingming", "labour", "children",
                 "dragon-boat", "qixi", "teachers", "mid-autumn", "national", "double-nine", "halloween",
@@ -63,9 +67,9 @@ class HomeSceneControllerTest {
         var periods = List.of("midnight", "dawn", "morning", "noon", "afternoon", "sunset", "evening", "night");
         for (String theme : themes) {
             for (String period : periods) {
-                String path = theme + "/" + period + ".webp";
-                byte[] file = new ClassPathResource("home-scenes/v1/" + path).getContentAsByteArray();
-                mvc.perform(get(BASE + path).contextPath("/api"))
+                String path = version + "/" + theme + "/" + period + ".webp";
+                byte[] file = new ClassPathResource("home-scenes/" + path).getContentAsByteArray();
+                mvc.perform(get(ROOT + path).contextPath("/api"))
                         .andExpect(status().isOk())
                         .andExpect(content().contentType("image/webp"))
                         .andExpect(content().bytes(file))
@@ -98,6 +102,8 @@ class HomeSceneControllerTest {
                 .andExpect(status().isNotModified()).andExpect(content().bytes(new byte[0]))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("immutable")));
         mvc.perform(get(BASE + "winter/evening.webp").contextPath("/api").header(HttpHeaders.IF_NONE_MATCH, tag))
+                .andExpect(status().isOk());
+        mvc.perform(get(ROOT + "v1/summer/evening.webp").contextPath("/api").header(HttpHeaders.IF_NONE_MATCH, tag))
                 .andExpect(status().isOk());
         verifyNoInteractions(keys, logs, active, accounts);
     }
