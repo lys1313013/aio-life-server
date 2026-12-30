@@ -1178,7 +1178,8 @@ class PostgresqlRegressionIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> service.createForUser(42, original));
         assertTrue(service.setEnabledForUser(42, 1, true));
         assertTrue(reader.connection(42).connected());
-        assertEquals("wrk-fixture", service.getBindByUserIdAndPlatform(42L, "weread").getAccessToken());
+        assertEquals(
+                "wrk-fixture", service.getBindByUserIdAndPlatform(42L, "weread").getAccessToken());
         assertTrue(service.setEnabledForUser(42, 2, false));
         verify(redis).delete("github:visible:42");
         assertEquals(List.of("weread"), accounts.selectBoundPlatformsForNavigation(42));

@@ -338,9 +338,7 @@ class PostgresqlMigrationIT {
                         .load();
                 assertEquals(1, bindingStatus.migrate().migrationsExecuted);
                 assertEquals(0, bindingStatus.migrate().migrationsExecuted);
-                assertEquals(
-                        List.of(List.of("1", "fixture-token")),
-                        SchemaSnapshot.rows(connection, """
+                assertEquals(List.of(List.of("1", "fixture-token")), SchemaSnapshot.rows(connection, """
                                 SELECT is_enabled, access_token_ciphertext FROM user_third_party_account WHERE id=99004
                                 """));
                 assertThrows(
@@ -375,9 +373,7 @@ class PostgresqlMigrationIT {
                                 + beforePositiveIds
                                 + 3
                                 + flyway.migrate().migrationsExecuted);
-                assertEquals(
-                        List.of(List.of("1304"), List.of("1913")),
-                        SchemaSnapshot.rows(connection, """
+                assertEquals(List.of(List.of("1304"), List.of("1913")), SchemaSnapshot.rows(connection, """
                                 SELECT id FROM sys_menu WHERE parent_id=1900 AND is_deleted=0
                                   AND roles='admin' AND visible_clients=3 AND meta->'hideInMenu'='true'::jsonb
                                 ORDER BY id

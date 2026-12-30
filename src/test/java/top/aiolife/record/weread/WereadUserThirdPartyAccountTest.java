@@ -112,10 +112,8 @@ class WereadUserThirdPartyAccountTest {
             mvc.perform(put(path).contentType("application/json").content("{\"enabled\":false}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data").value(true));
-            mvc.perform(put(path).contentType("application/json").content("{}"))
-                    .andExpect(status().isBadRequest());
-            mvc.perform(get("/userbinds/list").param("includeDisabled", "true"))
-                    .andExpect(status().isOk());
+            mvc.perform(put(path).contentType("application/json").content("{}")).andExpect(status().isBadRequest());
+            mvc.perform(get("/userbinds/list").param("includeDisabled", "true")).andExpect(status().isOk());
             verify(accounts).listForUser(42L, true);
             verify(accounts).setEnabledForUser(42L, Long.MAX_VALUE, false);
             verifyNoMoreInteractions(accounts);

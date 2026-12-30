@@ -341,7 +341,9 @@ public class FeedbackServiceImpl implements IFeedbackService {
     }
 
     private List<FeedbackVO> toListViews(List<FeedbackEntity> rows) {
-        if (rows.isEmpty()) return List.of();
+        if (rows.isEmpty()) {
+            return List.of();
+        }
         var owners = rows.stream().collect(Collectors.toMap(FeedbackEntity::getId, FeedbackEntity::getUserId));
         var names = userNames(owners.values());
         var files = fileService.getFilesByOwners(BIZ_TYPE_FEEDBACK, owners);
@@ -395,7 +397,9 @@ public class FeedbackServiceImpl implements IFeedbackService {
     }
 
     private List<FeedbackCommentVO> toCommentViews(List<FeedbackCommentEntity> comments) {
-        if (comments.isEmpty()) return List.of();
+        if (comments.isEmpty()) {
+            return List.of();
+        }
         var owners = comments.stream()
                 .collect(Collectors.toMap(FeedbackCommentEntity::getId, FeedbackCommentEntity::getUserId));
         var names = userNames(owners.values());
