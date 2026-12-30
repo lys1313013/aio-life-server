@@ -764,7 +764,7 @@ class CaptureIntegrationTest {
         movie.fillCreateCommonField(USER);
         movieMapper.insert(movie);
         var cover = new AttachmentEntity();
-        cover.setId("92200101");
+        cover.setId(92200101L);
         cover.setFileKey("11111111-1111-4111-8111-111111111111");
         cover.setFileName("personal.png");
         cover.setBizType("movie_cover");
@@ -854,7 +854,7 @@ class CaptureIntegrationTest {
         when(fileService.uploadFromUrl(anyString(), eq(AttachmentBizType.MOVIE)))
                 .thenAnswer(inv -> {
                     var file = new AttachmentEntity();
-                    file.setId("92200102");
+                    file.setId(92200102L);
                     file.setFileName("capture-sync.png");
                     file.setFileType("image/png");
                     file.setBizType("movie_cover");

@@ -134,25 +134,25 @@ public class VideoCoverService {
             return;
         }
         if (source.getStorageObjectId() != null) {
-            String attachment = attach(task.getBizId(), video.getUserId(), source.getId(), source.getStorageObjectId());
-            finish(task, "READY", attachment, null);
+            Long attachmentId = attach(task.getBizId(), video.getUserId(), source.getId(), source.getStorageObjectId());
+            finish(task, "READY", attachmentId, null);
         } else if ("FAILED".equals(source.getState()) && source.getAttempts() >= 5) {
             finish(task, "FAILED", null, source.getErrorCode());
         }
     }
 
-    private void finish(ImageImportTaskEntity task, String state, String result, String error) {
+    private void finish(ImageImportTaskEntity task, String state, Long attachmentId, String error) {
         tasks.update(
                 null,
                 new LambdaUpdateWrapper<ImageImportTaskEntity>()
                         .eq(ImageImportTaskEntity::getId, task.getId())
                         .set(ImageImportTaskEntity::getState, state)
-                        .set(ImageImportTaskEntity::getResultAttachmentId, result)
+                        .set(ImageImportTaskEntity::getResultAttachmentId, attachmentId)
                         .set(ImageImportTaskEntity::getErrorCode, error)
                         .set(ImageImportTaskEntity::getUpdateTime, LocalDateTime.now()));
     }
 
-    private String attach(long videoId, long owner, long sourceId, long objectId) {
+    private Long attach(long videoId, long owner, long sourceId, long objectId) {
         storage.hold(objectId);
         detach(videoId, owner);
         var file = new AttachmentEntity();

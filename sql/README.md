@@ -35,6 +35,7 @@
 
 - [闪念备注](migrations/V20261129_02__thought_remark.sql)把未删除的关联事件按创建时间、ID 升序合并到备注并删除旧关联表。[移除豆瓣标题补全队列](migrations/V20261202_01__remove_douban_title_fetch.sql)会删除队列字段。先确认旧实例已停止依赖相应结构。
 - [20261217.01](migrations/V20261217_01__add_user_extra_data.sql) 之后执行 [20261218.01](migrations/V20261218_01__username_change_log.sql)。停用旧版账号写入后，迁移将已有年度自助改名次数逐条写入 `username_change_log`，未知的前后账号和具体时间留空，再从 `sys_user.extra_data` 中删除 `usernameChange`，保留其他扩展属性。改名计数无效时整笔回滚，须先核实数据。
+- [20261230.01 业务 ID 范围约束](migrations/V20261230_01__positive_business_ids.sql) 在 20261229.05 后执行。请在维护窗口停写，迁移逐表检查存量记录（含逻辑删除）并持锁至事务结束，单次等锁上限为 5 秒。主键和关联 ID 必须为正数，创建人和更新人允许为 0，可空关联仍可留空。若旧版迁入的改名次数仍缺明细或使用负数 ID，迁移会拒绝升级。需从可信记录核实前后账号、时间及正数主键，保留本人年度次数，不自动删除或伪造明细。处理报错数据后重新执行 Flyway。
 - [支出支付方式必填](migrations/V20261223_02__require_expense_payment.sql)要求包括逻辑删除行在内的全部支出均有正数支付方式 ID。缺失或非正数会使迁移失败，脚本不自动补值。
 - [密码库密钥封装](migrations/V20261223_07__password_vault_key.sql)只创建封装表和更新注释，不会转换已有记录。部署前核实已有记录的账号具备对应封装。当前[密钥服务](../src/main/java/top/aiolife/record/service/VaultKeyService.java)会阻止有记录但缺少封装的账号重新初始化。业务规则见[密码库](../../docs/密码库.md)。
 - [衣橱搭配](migrations/V20261223_06__wardrobe_outfits.sql)后续支持[名称留空](migrations/V20261225_01__optional_wardrobe_outfit_name.sql)和[多场景](migrations/V20261225_02__wardrobe_outfit_scenes.sql)。场景由单值转为数组，会锁表并重写已有数据，需核对发布窗口和各版本读写能力。

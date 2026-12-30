@@ -112,7 +112,7 @@ class CbtiPersonalityImageTest {
         var object = object();
         when(storage.store(any(), eq(1L), any())).thenReturn(object);
         var previous = new AttachmentEntity();
-        previous.setId("1");
+        previous.setId(1L);
         previous.setStorageObjectId(88L);
         previous.setBizId(7L);
         when(attachments.selectWithObjectByBiz(eq("cbti_personality_image"), anyList()))

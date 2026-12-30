@@ -1,5 +1,7 @@
 package top.aiolife.sso.wechat;
 
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import java.time.LocalDateTime;
 import java.time.Year;
 import java.time.ZoneId;
 import java.util.List;
@@ -132,17 +134,12 @@ class WechatAuthHttpIntegrationTest {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void 管理员保存失败时回滚改名及明细且当年迁入次数仍有效() {
+    void 管理员保存失败时回滚改名及明细且当年已有次数仍有效() {
         long id = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
         String original = "original_" + id;
         jdbc.update("INSERT INTO sys_user(id,username,nickname) VALUES (?,?,?)", id, original, "fixture");
         try {
-            jdbc.update(
-                    "INSERT INTO username_change_log(id,user_id,create_user,change_year) VALUES (?,?,?,?)",
-                    -id,
-                    id,
-                    id,
-                    Year.now(ZoneId.of("Asia/Shanghai")).getValue());
+            recordChange(id, "previous_" + id, original, LocalDateTime.now(ZoneId.of("Asia/Shanghai")));
             UserEntity edit = new UserEntity();
             edit.setId(id);
             edit.setUsername("admin_" + id);
@@ -167,6 +164,13 @@ class WechatAuthHttpIntegrationTest {
         }
     }
 
+    private void recordChange(long id, String from, String to, LocalDateTime time) {
+        jdbc.update("""
+                INSERT INTO username_change_log(id,user_id,create_user,change_year,old_username,new_username,change_time)
+                VALUES (?,?,?,?,?,?,?)
+                """, IdWorker.getId(), id, id, time.getYear(), from, to, time);
+    }
+
     @Test
     void 微信账号可在设密前修改且跨年只重置账号次数() throws Exception {
         var identity = new WechatMiniClient.Identity("rename_" + UUID.randomUUID(), null);
@@ -187,12 +191,10 @@ class WechatAuthHttpIntegrationTest {
         long id = login.path("id").asLong();
         int year = Year.now(ZoneId.of("Asia/Shanghai")).getValue();
         jdbc.update("UPDATE sys_user SET extra_data=jsonb_build_object('other', 'preserved') WHERE id=?", id);
-        jdbc.update("""
-                INSERT INTO username_change_log(id,user_id,create_user,change_year)
-                VALUES (?,?,?,?),(?,?,?,?)
-                """, -id, id, id, year - 1, -id - 1, id, id, year - 1);
         String path = "/auth/username";
         String old = login.path("accountUsername").asString();
+        recordChange(id, "original_" + id, "previous_" + id, LocalDateTime.of(year - 1, 1, 1, 0, 0));
+        recordChange(id, "previous_" + id, old, LocalDateTime.of(year - 1, 12, 31, 23, 59));
         String first = "first_" + id, second = "second_" + id;
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
         mvc.perform(put(path)

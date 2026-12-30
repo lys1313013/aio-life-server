@@ -34,7 +34,7 @@ class UserAvatarFileServiceTest {
 
     private AttachmentEntity image() {
         var f = new AttachmentEntity();
-        f.setId("1234567890123456789");
+        f.setId(1234567890123456789L);
         f.setFileKey(ID);
         f.setUserId(42L);
         f.setCreateUser(42L);
@@ -50,7 +50,7 @@ class UserAvatarFileServiceTest {
     @Test
     void 当前头像按业务关联读取并以当前配置生成预览地址() {
         when(files.selectOne(any())).thenReturn(image());
-        when(files.selectWithObject("1234567890123456789")).thenReturn(image());
+        when(files.selectWithObject(1234567890123456789L)).thenReturn(image());
         ReflectionTestUtils.setField(minio, "serveBaseUrl", "https://example.test/api/");
         assertEquals(
                 new UserAvatarFileService.Avatar(ID, "https://example.test/api/f/" + "a".repeat(64) + ".png"),

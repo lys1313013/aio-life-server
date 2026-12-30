@@ -8,7 +8,7 @@ import lombok.Getter;
 import lombok.Setter;
 import top.aiolife.core.pojo.entity.IdentityEntity;
 
-/** 一次成功的登录账号修改。仅迁入的年度次数缺少前后账号和具体时间。 */
+/** 一次成功的登录账号修改。前后账号和北京时间必填。 */
 @Getter
 @Setter
 @TableName("username_change_log")

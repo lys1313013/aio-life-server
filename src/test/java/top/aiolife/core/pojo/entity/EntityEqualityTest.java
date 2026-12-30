@@ -1,5 +1,6 @@
 package top.aiolife.core.pojo.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -43,6 +44,16 @@ class EntityEqualityTest {
         }
         assertTrue(types.size() >= 65, "必须扫描全部 PostgreSQL 实体");
         return types.stream().sorted(Comparator.comparing(Class::getName));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tableEntities")
+    void 雪花主键必须使用Long接收完整的64位值(Class<?> type) {
+        var table = TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), type.getName()), type);
+        if (table.getIdType() == IdType.ASSIGN_ID) {
+            assertEquals(Long.class, table.getKeyType(), type.getName() + "." + table.getKeyProperty());
+        }
     }
 
     @ParameterizedTest(name = "{0}")

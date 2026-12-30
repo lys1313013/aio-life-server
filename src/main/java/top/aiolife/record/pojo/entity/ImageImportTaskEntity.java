@@ -17,5 +17,5 @@ public class ImageImportTaskEntity extends BaseEntity {
     private String state;
     private LocalDateTime nextAttemptAt;
     private String errorCode;
-    private String resultAttachmentId;
+    private Long resultAttachmentId;
 }

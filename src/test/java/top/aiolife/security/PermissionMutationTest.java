@@ -255,7 +255,7 @@ class PermissionMutationTest {
             when(mapper.update(any(EventRecordEntity.class), anyWrapper())).thenReturn(1);
             // 附件同步会先查询当前用户拥有的文件，再执行绑定。
             var ownedFile = new AttachmentEntity();
-            ownedFile.setId("31");
+            ownedFile.setId(31L);
             ownedFile.setFileKey(FILE_KEY);
             ownedFile.setUserId(11L);
             when(files.list(anyWrapper())).thenReturn(List.of(ownedFile));

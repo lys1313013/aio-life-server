@@ -58,7 +58,7 @@ class BankCardTemplateUploadTest {
                         org.mockito.Mockito.mock(top.aiolife.record.service.ExternalResourceService.class)) {
                     @Override
                     public boolean save(AttachmentEntity entity) {
-                        entity.setId("a".repeat(32));
+                        entity.setId(9007199254740993L);
                         saved.set(entity);
                         return true;
                     }

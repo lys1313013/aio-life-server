@@ -178,7 +178,7 @@ class VideoCoverServiceTest extends AttachmentDatabaseFixture {
         service.enqueue(1, 11, "https://i0.hdslb.com/bfs/archive/old.jpg", false);
         var old = tasks.latest("b_video_cover", 1);
         service.enqueue(1, 11, url, false);
-        String selected = cover(1).getId();
+        Long selected = cover(1).getId();
         resources.fetch(old.getExternalResourceId());
         service.settle(old.getId());
         assertEquals(selected, cover(1).getId());

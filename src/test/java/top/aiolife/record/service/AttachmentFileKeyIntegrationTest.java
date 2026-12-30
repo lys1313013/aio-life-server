@@ -36,8 +36,8 @@ class AttachmentFileKeyIntegrationTest extends AttachmentDatabaseFixture {
             file.fillCreateCommonField(42L);
             assertEquals(key, file.getFileKey());
             attachments.insert(file);
-            assertNotEquals(file.getId(), key);
-            assertTrue(file.getId().matches("[1-9][0-9]{0,18}"));
+            assertTrue(file.getId() > Integer.MAX_VALUE);
+            assertEquals(file.getId(), attachments.selectWithObjectByKey(key).getId());
             assertEquals(4, UUID.fromString(key).version());
             assertEquals(key, attachments.selectWithObject(file.getId()).getFileKey());
         }

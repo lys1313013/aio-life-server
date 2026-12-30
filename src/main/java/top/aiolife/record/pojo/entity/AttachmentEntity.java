@@ -19,7 +19,7 @@ import top.aiolife.core.pojo.entity.AuditEntity;
 @TableName("attachment")
 public class AttachmentEntity extends AuditEntity {
     @TableId(type = IdType.ASSIGN_ID)
-    private String id;
+    private Long id;
 
     private String fileKey;
     private Long userId;

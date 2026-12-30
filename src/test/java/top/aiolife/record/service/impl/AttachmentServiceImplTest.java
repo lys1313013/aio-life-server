@@ -76,9 +76,11 @@ class AttachmentServiceImplTest extends AttachmentDatabaseFixture {
             var a = files.getByKey(first.getId());
             var b = files.getByKey(second.getId());
             assertEquals(4, UUID.fromString(first.getId()).version());
-            assertNotEquals(first.getId(), a.getId());
+            assertNotEquals(first.getId(), a.getId().toString());
             assertEquals(first.getId(), a.getFileKey());
-            assertThrows(IllegalArgumentException.class, () -> files.getByKey(a.getId()));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> files.getByKey(a.getId().toString()));
             assertEquals(a.getStorageObjectId(), b.getStorageObjectId());
             assertEquals(11L, a.getUserId());
             assertEquals(22L, b.getUserId());

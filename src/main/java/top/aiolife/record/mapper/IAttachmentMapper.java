@@ -40,7 +40,7 @@ public interface IAttachmentMapper extends BaseMapper<AttachmentEntity> {
             @Param("userId") long userId, @Param("type") String type, @Param("ids") Collection<Long> ids);
 
     @Select(WITH_OBJECT + " WHERE a.id=#{id} AND a.is_deleted=0")
-    AttachmentEntity selectWithObject(@Param("id") String id);
+    AttachmentEntity selectWithObject(@Param("id") Long id);
 
     @Select(WITH_OBJECT + " WHERE a.file_key=#{key} AND a.is_deleted=0")
     AttachmentEntity selectWithObjectByKey(@Param("key") String key);

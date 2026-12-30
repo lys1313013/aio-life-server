@@ -56,7 +56,7 @@ class FilePreviewSecurityTest {
         mvc = MockMvcBuilders.standaloneSetup(
                         new SysFileController(new FileAccessService(objects, files, minio, guard)))
                 .build();
-        file.setId("1234567890123456789");
+        file.setId(1234567890123456789L);
         file.setFileKey(ID);
         file.setFileName(OBJECT);
         file.setFileType("text/html");

@@ -86,6 +86,61 @@ class PhysicalTableEntitySelectIntegrationTest {
     }
 
     @Test
+    void 主键关联和审计ID映射为Long且具备已验证的取值约束() {
+        var failures = new ArrayList<String>();
+        var bindings = discoverMapperBindings(failures);
+        var columns = jdbcTemplate.queryForList("""
+                SELECT t.relname AS table_name, a.attname AS column_name,
+                       EXISTS (
+                         SELECT 1 FROM pg_constraint k
+                         WHERE k.conrelid = t.oid AND k.contype = 'c' AND k.convalidated AND k.conenforced
+                           AND a.attnum = ANY(k.conkey)
+                           AND pg_get_expr(k.conbin, k.conrelid, true) IN (
+                             CASE WHEN a.attname IN ('create_user','update_user')
+                                  THEN a.attname || ' >= 0' ELSE a.attname || ' > 0' END,
+                             CASE WHEN a.attname NOT IN ('create_user','update_user')
+                                  THEN a.attname || ' IS NULL OR ' || a.attname || ' > 0' END,
+                             CASE WHEN a.attname = 'parent_id'
+                                  THEN 'parent_id IS NULL OR parent_id > 0 AND parent_id <> id AND template_id IS NULL' END
+                           )
+                       ) AS checked
+                FROM pg_class t
+                JOIN pg_namespace n ON n.oid = t.relnamespace
+                JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
+                WHERE n.nspname = current_schema() AND t.relkind IN ('r', 'p')
+                  AND a.atttypid = 'bigint'::regtype
+                  AND (a.attname IN ('id', 'create_user', 'update_user') OR right(a.attname, 3) = '_id')
+                ORDER BY t.relname, a.attnum
+                """);
+        assertFalse(columns.isEmpty(), "未发现业务 ID 列");
+        for (var row : columns) {
+            String table = (String) row.get("table_name");
+            String column = (String) row.get("column_name");
+            var mappers = bindings.get(table);
+            if (mappers == null) {
+                failures.add(table + " 缺少实体 Mapper");
+                continue;
+            }
+            for (var binding : mappers) {
+                var info = TableInfoHelper.getTableInfo(binding.entityType());
+                boolean mapped = column.equals(info.getKeyColumn())
+                        ? info.getKeyType() == Long.class
+                        : info.getFieldList().stream()
+                                .anyMatch(field ->
+                                        column.equals(field.getColumn()) && field.getPropertyType() == Long.class);
+                if (!mapped) {
+                    failures.add(table + "." + column + " 必须映射为 Long，实体 "
+                            + binding.entityType().getName());
+                }
+            }
+            if (!Boolean.TRUE.equals(row.get("checked"))) {
+                failures.add(table + "." + column + " 缺少已生效且验证通过的 ID 范围约束");
+            }
+        }
+        assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
+    }
+
+    @Test
     void 所有物理表均可按实体全部字段查询一条() {
         Set<String> physicalTables = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         jdbcTemplate.queryForList(PHYSICAL_TABLE_SQL, String.class).stream()
