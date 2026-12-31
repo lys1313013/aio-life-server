@@ -34,6 +34,9 @@ class SecondaryLockMenuResolverTest {
             assertEquals(Set.of("/system"), resolver.findMatchedPaths(1L, "/userDictData/admin" + suffix));
         }
         assertEquals(Set.of("/system"), resolver.findMatchedPaths(1L, "/userDictType/dictTypeEnum"));
+        assertEquals(Set.of("/system"), resolver.findMatchedPaths(1L, "/system/membership-providers"));
+        assertEquals(Set.of("/system"), resolver.findMatchedPaths(1L, "/system/membership-providers/42"));
+        assertEquals(Set.of(), resolver.findMatchedPaths(1L, "/membership/providers"));
         assertEquals(Set.of(), resolver.findMatchedPaths(1L, "/userDictData/query"));
     }
 

@@ -102,7 +102,7 @@ class SecondaryLockBoundaryTest {
     }
 
     @Test
-    void membershipPlatforms_共享目录不触发个人锁且平台管理保留独立锁() {
+    void membershipPlatforms_共享目录不触发个人锁且平台管理继承系统管理锁() {
         assertEquals(Set.of("/membership"), SecondaryLockPolicy.requestMenus("/membership/list"));
         assertEquals(Set.of("/membership"), SecondaryLockPolicy.requestMenus("/membership/123"));
         assertTrue(SecondaryLockPolicy.requestMenus("/membership/providers").isEmpty());
@@ -111,9 +111,7 @@ class SecondaryLockBoundaryTest {
         assertEquals(
                 Set.of("/system/wardrobe-categories"),
                 SecondaryLockPolicy.requestMenus("/system/wardrobe-categories/123"));
-        assertEquals(
-                Set.of("/system/membership-providers"),
-                SecondaryLockPolicy.requestMenus("/system/membership-providers/123"));
+        assertEquals(Set.of("/system"), SecondaryLockPolicy.requestMenus("/system/membership-providers/123"));
     }
 
     @Test

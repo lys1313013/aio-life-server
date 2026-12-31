@@ -44,13 +44,22 @@ public final class CurrentSchema {
                     String migration = Files.readString(path);
                     transaction.executeWithoutResult(status -> {
                         // 测试基线只含 DDL，补齐菜单移除脚本校验的两条种子，迁移后恢复空目录。
-                        boolean removeMenu = version.equals("20261230_02");
+                        boolean removeMenu = version.equals("20261230_02") || version.equals("20261231_02");
                         if (removeMenu) {
                             jdbc.execute("""
                                     INSERT INTO sys_menu(id, parent_id, name, path, component, roles) VALUES
-                                      (1900, NULL, 'System', '/system', 'BasicLayout', 'admin'),
-                                      (1903, 1900, 'UserDictAdmin', '/system/user-dict', 'system/user-dict/index', 'admin')
+                                      (1900, NULL, 'System', '/system', 'BasicLayout', 'admin')
                                     """);
+                            String insert = "INSERT INTO sys_menu(id,parent_id,name,path,component,roles) VALUES ";
+                            if (version.equals("20261230_02")) {
+                                jdbc.execute(
+                                        insert
+                                                + "(1903,1900,'UserDictAdmin','/system/user-dict','system/user-dict/index','admin')");
+                            } else {
+                                jdbc.execute(
+                                        insert
+                                                + "(1911,1900,'MembershipProviderAdmin','/system/membership-providers','system/membership-providers/index','admin')");
+                            }
                         }
                         jdbc.execute(migration);
                         if (removeMenu) {

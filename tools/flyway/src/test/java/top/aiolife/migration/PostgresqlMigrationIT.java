@@ -349,6 +349,35 @@ class PostgresqlMigrationIT {
                 assertTrue(SchemaSnapshot.rows(
                                 connection, "SELECT id FROM sys_menu WHERE id=1903 OR path='/system/user-dict'")
                         .isEmpty());
+                int beforeProviderRemoval = Flyway.configure()
+                        .configuration(configuration)
+                        .target("20261231.01")
+                        .load()
+                        .migrate()
+                        .migrationsExecuted;
+                var removeProviderMenu = Flyway.configure()
+                        .configuration(configuration)
+                        .target("20261231.02")
+                        .load();
+                String unrelatedMenus = "SELECT * FROM sys_menu WHERE id <> 1911 ORDER BY id";
+                var preservedMenus = SchemaSnapshot.rows(connection, unrelatedMenus);
+                statement.execute("INSERT INTO user_quick_nav(id,user_id,menu_id) VALUES (99005,91,1911)");
+                statement.execute("INSERT INTO user_menu_hidden(id,user_id,menu_id) VALUES (99006,92,1911)");
+                statement.execute("INSERT INTO user_secondary_lock_menu(id,user_id,menu_id) VALUES (99007,91,1911)");
+                assertThrows(FlywayException.class, removeProviderMenu::migrate);
+                assertEquals(List.of(List.of("1911")), SchemaSnapshot.rows(connection, """
+                                SELECT m.id FROM sys_menu m JOIN user_quick_nav q ON q.menu_id=m.id
+                                JOIN user_menu_hidden h ON h.menu_id=m.id WHERE m.id=1911
+                                """));
+                statement.execute("DELETE FROM user_secondary_lock_menu WHERE id=99007");
+                assertEquals(1, removeProviderMenu.migrate().migrationsExecuted);
+                assertEquals(0, removeProviderMenu.migrate().migrationsExecuted);
+                assertEquals(preservedMenus, SchemaSnapshot.rows(connection, unrelatedMenus));
+                assertTrue(SchemaSnapshot.rows(connection, """
+                                SELECT id FROM sys_menu WHERE id=1911 OR path='/system/membership-providers'
+                                UNION ALL SELECT id FROM user_quick_nav WHERE menu_id=1911
+                                UNION ALL SELECT id FROM user_menu_hidden WHERE menu_id=1911
+                                """).isEmpty());
                 assertEquals(
                         pending.length,
                         beforeCount
@@ -371,7 +400,8 @@ class PostgresqlMigrationIT {
                                 + beforeRecordIcons
                                 + beforeAdminCategories
                                 + beforePositiveIds
-                                + 3
+                                + beforeProviderRemoval
+                                + 4
                                 + flyway.migrate().migrationsExecuted);
                 assertEquals(List.of(List.of("1304"), List.of("1913")), SchemaSnapshot.rows(connection, """
                                 SELECT id FROM sys_menu WHERE parent_id=1900 AND is_deleted=0
