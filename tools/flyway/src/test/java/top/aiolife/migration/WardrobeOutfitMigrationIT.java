@@ -104,6 +104,23 @@ class WardrobeOutfitMigrationIT {
                                         SQLException.class,
                                         () -> sql.execute("INSERT INTO wardrobe_item(id,user_id) VALUES (103,8)"))
                                 .getSQLState());
+
+                config.target("20261230.03").load().migrate();
+                String outfits = "SELECT to_jsonb(o) - 'sort_order' FROM wardrobe_outfit o ORDER BY id";
+                var original = rows(connection, outfits);
+                var order = config.target("20261231.01").load();
+                assertEquals(1, order.migrate().migrationsExecuted);
+                assertEquals(0, order.migrate().migrationsExecuted);
+                assertEquals(original, rows(connection, outfits));
+                assertEquals(pieces, rows(connection, "SELECT * FROM wardrobe_outfit_item ORDER BY id"));
+                sql.execute("INSERT INTO wardrobe_outfit(id,user_id) VALUES (14,8)");
+                assertEquals(
+                        List.of(List.of("4")),
+                        rows(connection, "SELECT count(*) FROM wardrobe_outfit WHERE sort_order=0"));
+                assertEquals(
+                        "23514",
+                        assertThrows(SQLException.class, () -> sql.execute("UPDATE wardrobe_outfit SET sort_order=-1"))
+                                .getSQLState());
             }
         }
     }

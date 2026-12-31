@@ -3,16 +3,33 @@ package top.aiolife.wardrobe.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Result;
 import org.apache.ibatis.annotations.Results;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+import top.aiolife.core.mybatis.ItemOrderSql;
 import top.aiolife.core.mybatis.StringListJsonTypeHandler;
+import top.aiolife.core.order.ItemOrder;
 import top.aiolife.wardrobe.pojo.entity.WardrobeOutfitEntity;
 import top.aiolife.wardrobe.pojo.query.WardrobeOutfitQuery;
 
 @Mapper
 public interface WardrobeOutfitMapper extends BaseMapper<WardrobeOutfitEntity> {
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select("""
+            SELECT id, 0 AS is_pinned, sort_order FROM (
+              SELECT id, sort_order, update_time FROM wardrobe_outfit
+            """ + ItemOrderSql.LOCK + """
+            ORDER BY sort_order, update_time DESC, id DESC
+            """)
+    List<ItemOrder.Row> lockOrder(@Param("userId") long userId);
+
+    /** 保留内容版本和更新时间，避免改变最近使用的场景及同分搭配的先后次序。 */
+    @Update("<script>UPDATE wardrobe_outfit" + ItemOrderSql.UPDATE_POSITION_ONLY)
+    int updateOrder(@Param("userId") long userId, @Param("changes") List<ItemOrder.Change> changes);
+
     String SCOPE = """
             FROM wardrobe_outfit o
             WHERE o.user_id = #{userId} AND o.is_deleted = 0
@@ -71,6 +88,7 @@ public interface WardrobeOutfitMapper extends BaseMapper<WardrobeOutfitEntity> {
             <choose>
               <when test="query.sort == 'RATING_DESC'">NULLIF(o.rating,0) DESC NULLS LAST,</when>
               <when test="query.sort == 'RATING_ASC'">NULLIF(o.rating,0) ASC NULLS LAST,</when>
+              <otherwise>o.sort_order,</otherwise>
             </choose>
             o.update_time DESC, o.id DESC LIMIT #{query.pageSize} OFFSET #{offset}
             </script>

@@ -26,4 +26,6 @@ public class WardrobeOutfitEntity extends BaseEntity {
     private Integer rating;
     private String remark;
     private Integer version;
+    /** 搭配列表顺序。0 表示尚未编号，独立于搭配明细的选品顺序。 */
+    private Integer sortOrder;
 }

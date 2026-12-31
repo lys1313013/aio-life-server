@@ -12,5 +12,6 @@ public record WardrobeOutfitVO(
         int rating,
         String remark,
         int version,
+        boolean hasCustomOrder,
         LocalDateTime updateTime,
         List<OutfitItemVO> items) {}

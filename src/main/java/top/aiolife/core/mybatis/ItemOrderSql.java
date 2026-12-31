@@ -9,8 +9,7 @@ public final class ItemOrderSql {
             ) locked
             """;
 
-    private static final String ORDER_FIELDS = """
-             sort_order = changed.rank, update_user = #{userId}, update_time = CURRENT_TIMESTAMP
+    private static final String CHANGES = """
             FROM (VALUES
               <foreach collection="changes" item="change" separator=",">
                 (#{change.id}, #{change.sortOrder}, #{change.isPinned})
@@ -20,6 +19,10 @@ public final class ItemOrderSql {
             </script>
             """;
 
+    private static final String ORDER_FIELDS =
+            "sort_order = changed.rank, update_user = #{userId}, update_time = CURRENT_TIMESTAMP " + CHANGES;
     public static final String UPDATE = " AS item SET " + ORDER_FIELDS;
     public static final String UPDATE_WITH_PIN = " AS item SET is_pinned = changed.pinned, " + ORDER_FIELDS;
+    /** 用于内容更新时间参与业务排序的列表，调整位置不代表编辑内容。 */
+    public static final String UPDATE_POSITION_ONLY = " AS item SET sort_order = changed.rank " + CHANGES;
 }

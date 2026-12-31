@@ -17,6 +17,7 @@ import top.aiolife.sso.mapper.AccountErasureMapper;
 import top.aiolife.sso.util.PasswordUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -101,6 +102,93 @@ class WardrobeOutfitIntegrationTest {
                 {"scene":%s,"season":["春","秋"],"rating":4,"remark":"双戒","items":[%s,%s]}
                 """.formatted(
                         json.writeValueAsString(scene), part(FIRST), part(SECOND))));
+    }
+
+    private MockHttpServletRequestBuilder move(String id, String target, boolean after) {
+        return put(PATH + "/order").contentType(MediaType.APPLICATION_JSON).content("""
+                {"id":"%s","targetId":"%s","after":%s}
+                """.formatted(id, target, after));
+    }
+
+    private static List<String> ids(JsonNode page) {
+        return page.path("items")
+                .valueStream()
+                .map(row -> row.path("id").asString())
+                .toList();
+    }
+
+    @Test
+    void 调整搭配顺序跨筛选和分页生效_保留内容版本和最近场景_喜爱度排序独立() throws Exception {
+        setup();
+        String first = create("通勤", "晨跑").path("id").asString();
+        String hidden = create("旅行").path("id").asString();
+        String last = create("通勤").path("id").asString();
+        jdbc.update("UPDATE wardrobe_outfit SET update_time='2026-01-03' WHERE id=?", Long.parseLong(first));
+        jdbc.update("UPDATE wardrobe_outfit SET update_time='2026-01-02',rating=0 WHERE id=?", Long.parseLong(hidden));
+        jdbc.update("UPDATE wardrobe_outfit SET update_time='2026-01-01' WHERE id=?", Long.parseLong(last));
+        var before = ok(get(PATH));
+        assertEquals(List.of(first, hidden, last), ids(before));
+        var detail = before.path("items").get(2);
+        assertFalse(detail.get("hasCustomOrder").asBoolean());
+        var expected = json.valueToTree(List.of(last, first, hidden));
+        assertEquals(expected, ok(move(last, first, false)));
+        assertEquals(expected, ok(move(last, first, false)));
+        var after = ok(get(PATH));
+        assertEquals(List.of(last, first, hidden), ids(after));
+        assertEquals(before.path("scenes"), after.path("scenes"));
+        var moved = ok(get(PATH + "/" + last));
+        assertTrue(moved.get("hasCustomOrder").asBoolean());
+        assertEquals(detail.path("items"), moved.path("items"));
+        assertEquals(detail.path("updateTime"), moved.path("updateTime"));
+        assertEquals(1, moved.path("version").asInt());
+        assertEquals(List.of(last, first), ids(ok(get(PATH).param("scene", "通勤"))));
+        assertEquals(List.of(first), ids(ok(get(PATH).param("pageSize", "1").param("page", "2"))));
+        for (String sort : List.of("RATING_ASC", "RATING_DESC")) {
+            assertEquals(List.of(first, last, hidden), ids(ok(get(PATH).param("sort", sort))));
+        }
+        var edited = ok(put(PATH + "/" + first)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":1,\"name\":\"新名称\"}"));
+        assertTrue(edited.get("hasCustomOrder").asBoolean());
+        assertEquals(List.of(last, first, hidden), ids(ok(get(PATH))));
+        String added = create("散步").path("id").asString();
+        assertEquals(List.of(added, last, first, hidden), ids(ok(get(PATH))));
+        assertEquals(json.valueToTree(List.of(last, first, added, hidden)), ok(move(added, first, true)));
+    }
+
+    @Test
+    void 搭配排序拒绝他人已删自身及非法分组_不改动顺序() throws Exception {
+        setup();
+        String id = create("聚会").path("id").asString();
+        String target = create("运动").path("id").asString();
+        String removed = create("通勤").path("id").asString();
+        ok(delete(PATH + "/" + removed).param("version", "1"));
+        jdbc.update("INSERT INTO wardrobe_outfit(id,user_id) VALUES(?,?)", Long.parseLong(OTHER), user - 1);
+        for (var invalid : List.of(
+                move(id, id, false),
+                move(OTHER, target, false),
+                move(id, OTHER, true),
+                move(removed, target, true),
+                move(id, removed, false))) {
+            assertNotEquals(0, call(invalid).path("code").asInt());
+        }
+        for (String invalid : List.of(
+                "{\"id\":\"%s\",\"after\":false}",
+                "{\"id\":\"%s\",\"targetId\":\"%s\"}",
+                "{\"id\":\"%s\",\"targetId\":\"%s\",\"after\":false,\"isPinned\":0}")) {
+            var response = call(put(PATH + "/order")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(invalid.formatted(id, target)));
+            assertNotEquals(0, response.path("code").asInt());
+        }
+        assertEquals(
+                0,
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM wardrobe_outfit WHERE (user_id=? OR id=?) AND sort_order<>0",
+                        Integer.class,
+                        user,
+                        Long.parseLong(OTHER)));
+        assertEquals(json.valueToTree(List.of(id, target)), ok(move(id, target, false)));
     }
 
     @Test

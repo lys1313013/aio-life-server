@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
+import top.aiolife.core.order.ItemOrder;
+import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.wardrobe.mapper.WardrobeItemMapper;
 import top.aiolife.wardrobe.mapper.WardrobeOutfitItemMapper;
 import top.aiolife.wardrobe.mapper.WardrobeOutfitMapper;
@@ -27,7 +29,7 @@ import top.aiolife.wardrobe.pojo.vo.WardrobeItemVO;
 import top.aiolife.wardrobe.pojo.vo.WardrobeOutfitPageVO;
 import top.aiolife.wardrobe.pojo.vo.WardrobeOutfitVO;
 
-/** 两个画布共用一份有序衣物集合，每次写入以主表版本保护整套搭配。 */
+/** 两个画布共用一份有序衣物集合。主表版本保护搭配内容，列表顺序独立维护。 */
 @Service
 @RequiredArgsConstructor
 public class WardrobeOutfitService {
@@ -36,6 +38,14 @@ public class WardrobeOutfitService {
     private final WardrobeItemMapper clothing;
     private final IWardrobeItemService items;
     private final ObjectMapper json;
+
+    @Transactional(rollbackFor = Exception.class)
+    public List<String> move(long user, ItemMoveReq request) {
+        if (request.targetId() == null || request.isPinned() != null) {
+            throw new IllegalArgumentException("搭配须指定目标记录，不支持固定分组");
+        }
+        return ItemOrder.move(outfits.lockOrder(user), request, changes -> outfits.updateOrder(user, changes));
+    }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public WardrobeOutfitPageVO list(long user, WardrobeOutfitQuery query) {
@@ -90,6 +100,7 @@ public class WardrobeOutfitService {
                         row.getRating(),
                         row.getRemark(),
                         row.getVersion(),
+                        row.getSortOrder() > 0,
                         row.getUpdateTime(),
                         grouped.getOrDefault(row.getId(), List.of()).stream()
                                 .map(d -> part(d, inventory))

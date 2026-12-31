@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import top.aiolife.core.id.IdCodec;
+import top.aiolife.core.pojo.req.ItemMoveReq;
 import top.aiolife.core.query.QueryParams;
 import top.aiolife.core.resq.ApiResponse;
 import top.aiolife.core.web.CurrentUserId;
@@ -34,7 +36,8 @@ public class WardrobeOutfitController {
 
     @Operation(
             summary = "分页查询搭配",
-            description = "itemId 反查包含指定衣物的搭配。重复 scene 参数匹配任一场景。第一页返回关键词、衣物和季节范围内使用的场景，不受场景选项限制。")
+            description =
+                    "默认按个人顺序，未编号的搭配按最近更新排在前面。itemId 反查包含指定衣物的搭配。重复 scene 参数匹配任一场景。第一页返回关键词、衣物和季节范围内使用的场景，不受场景选项限制。")
     @GetMapping
     public ApiResponse<WardrobeOutfitPageVO> list(
             @CurrentUserId String userId, @Valid @QueryParams WardrobeOutfitQuery query) {
@@ -52,6 +55,12 @@ public class WardrobeOutfitController {
     public ApiResponse<WardrobeOutfitVO> create(
             @CurrentUserId String userId, @Valid @RequestBody OutfitCreateReq request) {
         return ApiResponse.success(outfits.create(IdCodec.decode(userId), request));
+    }
+
+    @Operation(summary = "调整搭配顺序", description = "须指定 targetId，不传 isPinned。仅调整列表位置，返回本人全部有效搭配的有序 ID。")
+    @PutMapping("/order")
+    public ApiResponse<List<String>> move(@CurrentUserId String userId, @Valid @RequestBody ItemMoveReq request) {
+        return ApiResponse.success(outfits.move(IdCodec.decode(userId), request));
     }
 
     @Operation(
