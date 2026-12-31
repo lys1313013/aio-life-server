@@ -17,6 +17,7 @@ public class ReadRecordQuery implements PaginationRequest {
 
     @Schema(description = "状态集合，重复键传递；省略或空集合表示全部状态。首页使用 in_progress、not_started、completed。")
     private List<ProgressStatusEnum> statuses;
+
     @Schema(description = "首页排序，优先于 inProgressFirst。在读按最近阅读时迹、想读按添加时间、读过按读完日期倒序。")
     private Boolean homeOrder;
 

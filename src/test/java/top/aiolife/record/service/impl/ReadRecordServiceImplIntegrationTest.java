@@ -77,9 +77,11 @@ class ReadRecordServiceImplIntegrationTest extends BaseIntegrationTest {
         query.setPage(1);
         query.setHomeOrder(false);
         query.setInProgressFirst(true);
-        assertEquals("801", readRecordService.pageList(query).getRecords().getFirst().getId());
+        assertEquals(
+                "801", readRecordService.pageList(query).getRecords().getFirst().getId());
         query.setInProgressFirst(false);
-        assertEquals("805", readRecordService.pageList(query).getRecords().getFirst().getId());
+        assertEquals(
+                "805", readRecordService.pageList(query).getRecords().getFirst().getId());
     }
 
     @Test
