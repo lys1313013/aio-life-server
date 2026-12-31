@@ -23,6 +23,22 @@ public interface ReadRecordMapper extends BaseMapper<ReadRecordEntity> {
         }
     }
 
+    /** 首页按实际阅读时间排序，书籍资料修改不影响顺序。 */
+    static void applyHomeOrder(LambdaQueryWrapper<ReadRecordEntity> wrapper) {
+        wrapper.last("""
+                ORDER BY CASE status WHEN 'in_progress' THEN 1 WHEN 'not_started' THEN 2
+                                     WHEN 'completed' THEN 3 ELSE 4 END,
+                         CASE WHEN status = 'in_progress' THEN COALESCE(
+                             (SELECT MAX(t.date + t.end_minute * INTERVAL '1 minute')
+                                FROM time_record t
+                               WHERE t.user_id = read_record.user_id AND t.is_deleted = 0
+                                 AND t.relate_type = 1 AND t.relate_id = read_record.id),
+                             start_date, create_time)
+                              WHEN status = 'completed' THEN finish_date END DESC NULLS LAST,
+                         create_time DESC NULLS LAST, id DESC
+                """);
+    }
+
     /** 固定排序表达式只在 Mapper 中维护；ID 兜底保证跨页顺序稳定。 */
     static void applyPageOrder(LambdaQueryWrapper<ReadRecordEntity> wrapper, boolean inProgressFirst) {
         String statusOrder = inProgressFirst

@@ -16,7 +16,7 @@ public class MovieQuery implements PaginationRequest {
     private String director;
     private Integer type;
 
-    @Schema(description = "状态集合，重复键传递；省略或空集合表示全部状态。移动端首页使用 in_progress、not_started 和 completed。")
+    @Schema(description = "状态集合，重复键传递；省略或空集合表示全部状态。首页使用 in_progress、not_started 和 completed。")
     private List<ProgressStatusEnum> statuses;
     /** 首页按在看、想看、看过排列，组内分别按最近观影时迹、添加时间、看完日期倒序。 */
     private Boolean inProgressFirst;

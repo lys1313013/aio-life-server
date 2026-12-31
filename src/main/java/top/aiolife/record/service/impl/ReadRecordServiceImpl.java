@@ -69,7 +69,11 @@ public class ReadRecordServiceImpl extends ServiceImpl<ReadRecordMapper, ReadRec
                     condition, query.getTitle(), ReadRecordEntity::getTitle, ReadRecordEntity::getAuthor));
         }
         ReadRecordMapper.filterRanking(wrapper, query.getRankingListId());
-        ReadRecordMapper.applyPageOrder(wrapper, Boolean.TRUE.equals(query.getInProgressFirst()));
+        if (Boolean.TRUE.equals(query.getHomeOrder())) {
+            ReadRecordMapper.applyHomeOrder(wrapper);
+        } else {
+            ReadRecordMapper.applyPageOrder(wrapper, Boolean.TRUE.equals(query.getInProgressFirst()));
+        }
 
         query.validatePagination();
         Page<ReadRecordEntity> page = new Page<>(query.getPage(), query.getPageSize());
