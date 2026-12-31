@@ -8,7 +8,9 @@ import lombok.Data;
 public class MembershipStatsAggregate {
     private long activeCount;
     private long expiringCount;
+    private long renewingCount;
     private long expiredCount;
     private long expiringThisMonthCount;
+    private long renewingThisMonthCount;
     private BigDecimal monthlyAmount;
 }

@@ -29,6 +29,7 @@ import top.aiolife.membership.pojo.vo.MembershipVO;
 @RequiredArgsConstructor
 public class MembershipRecordWriteService {
     private static final String STATUS_ACTIVE = "active";
+    private static final String STATUS_RENEWING = "renewing";
     private static final String STATUS_EXPIRING = "expiring";
     private static final String STATUS_EXPIRED = "expired";
     private static final long DEFAULT_REMIND_DAYS = 7;
@@ -103,8 +104,10 @@ public class MembershipRecordWriteService {
         MembershipStatsVO vo = new MembershipStatsVO();
         vo.setActiveCount(Math.toIntExact(totals.getActiveCount()));
         vo.setExpiringCount(Math.toIntExact(totals.getExpiringCount()));
+        vo.setRenewingCount(Math.toIntExact(totals.getRenewingCount()));
         vo.setExpiredCount(Math.toIntExact(totals.getExpiredCount()));
         vo.setExpiringThisMonthCount(Math.toIntExact(totals.getExpiringThisMonthCount()));
+        vo.setRenewingThisMonthCount(Math.toIntExact(totals.getRenewingThisMonthCount()));
         vo.setMonthlyAmount(totals.getMonthlyAmount());
         return vo;
     }
@@ -180,7 +183,7 @@ public class MembershipRecordWriteService {
             return STATUS_EXPIRED;
         }
         if (!entity.getExpiryDate().isAfter(today.plusDays(DEFAULT_REMIND_DAYS))) {
-            return STATUS_EXPIRING;
+            return Integer.valueOf(1).equals(entity.getAutoRenew()) ? STATUS_RENEWING : STATUS_EXPIRING;
         }
         return STATUS_ACTIVE;
     }

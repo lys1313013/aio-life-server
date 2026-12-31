@@ -16,9 +16,13 @@ public class MembershipStatsVO {
 
     private Integer expiringCount;
 
+    private Integer renewingCount;
+
     private Integer expiredCount;
 
     private Integer expiringThisMonthCount;
+
+    private Integer renewingThisMonthCount;
 
     /**
      * 当前未过期会员的月均成本合计

@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.membership.mapper.IMembershipMapper;
 import top.aiolife.membership.pojo.dto.MembershipStatsAggregate;
+import top.aiolife.membership.pojo.entity.MembershipRecordEntity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -40,7 +41,8 @@ class MembershipStatsQueryTest {
                 CREATE TABLE membership_record (
                     user_id BIGINT NOT NULL,
                     start_date DATE,
-                    expiry_date DATE NOT NULL,
+                    expiry_date DATE,
+                    auto_renew INT NOT NULL DEFAULT 0,
                     monthly_amount DECIMAL(10,2),
                     is_deleted INT NOT NULL DEFAULT 0
                 )
@@ -81,6 +83,42 @@ class MembershipStatsQueryTest {
         assertEquals(1, result.getExpiredCount());
         assertEquals(2, result.getExpiringThisMonthCount());
         assertEquals(new BigDecimal("102.11"), result.getMonthlyAmount());
+    }
+
+    @Test
+    void 自动续费按七天和当月独立分组且过期不续期() {
+        jdbc.update("""
+                INSERT INTO membership_record(user_id,expiry_date,auto_renew,monthly_amount) VALUES
+                  (7,'2026-10-27',1,90),
+                  (7,'2026-10-28',1,10),
+                  (7,'2026-10-31',0,20),
+                  (7,'2026-11-04',1,30),
+                  (7,'2026-11-05',1,40),
+                  (7,NULL,0,0)
+                """);
+
+        var result = service.stats(7, TODAY);
+        assertEquals(2, result.getActiveCount());
+        assertEquals(1, result.getExpiringCount());
+        assertEquals(2, result.getRenewingCount());
+        assertEquals(1, result.getExpiredCount());
+        assertEquals(1, result.getExpiringThisMonthCount());
+        assertEquals(1, result.getRenewingThisMonthCount());
+        assertEquals(new BigDecimal("100.00"), result.getMonthlyAmount());
+
+        var row = new MembershipRecordEntity();
+        row.setAutoRenew(1);
+        row.setExpiryDate(TODAY.minusDays(1));
+        assertEquals("expired", service.status(row, TODAY));
+        row.setExpiryDate(TODAY);
+        assertEquals("renewing", service.status(row, TODAY));
+        row.setExpiryDate(TODAY.plusDays(7));
+        assertEquals("renewing", service.status(row, TODAY));
+        row.setAutoRenew(0);
+        assertEquals("expiring", service.status(row, TODAY));
+        row.setAutoRenew(1);
+        row.setExpiryDate(TODAY.plusDays(8));
+        assertEquals("active", service.status(row, TODAY));
     }
 
     @Test

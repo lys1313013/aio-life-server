@@ -54,7 +54,7 @@ public class MembershipVO {
     private String remark;
 
     /**
-     * active-生效中 expiring-即将到期 expired-已过期
+     * active-生效中 expiring-即将到期 renewing-即将续费 expired-已过期
      */
     private String status;
 

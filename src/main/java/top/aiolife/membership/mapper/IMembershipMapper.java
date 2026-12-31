@@ -44,9 +44,11 @@ public interface IMembershipMapper extends BaseMapper<MembershipRecordEntity> {
     /** 到期状态包含尚未开始的记录；月均成本仅合计已经开始且未过期的记录。 */
     @Select("""
             SELECT COUNT(CASE WHEN expiry_date IS NULL OR expiry_date > #{remindDate} THEN 1 END) AS activeCount,
-                   COUNT(CASE WHEN expiry_date BETWEEN #{today} AND #{remindDate} THEN 1 END) AS expiringCount,
+                   COUNT(CASE WHEN auto_renew = 0 AND expiry_date BETWEEN #{today} AND #{remindDate} THEN 1 END) AS expiringCount,
+                   COUNT(CASE WHEN auto_renew = 1 AND expiry_date BETWEEN #{today} AND #{remindDate} THEN 1 END) AS renewingCount,
                    COUNT(CASE WHEN expiry_date < #{today} THEN 1 END) AS expiredCount,
-                   COUNT(CASE WHEN expiry_date BETWEEN #{today} AND #{monthEnd} THEN 1 END) AS expiringThisMonthCount,
+                   COUNT(CASE WHEN auto_renew = 0 AND expiry_date BETWEEN #{today} AND #{monthEnd} THEN 1 END) AS expiringThisMonthCount,
+                   COUNT(CASE WHEN auto_renew = 1 AND expiry_date BETWEEN #{today} AND #{monthEnd} THEN 1 END) AS renewingThisMonthCount,
                    COALESCE(SUM(CASE WHEN expiry_date >= #{today}
                                      AND (start_date IS NULL OR start_date <= #{today})
                                      THEN monthly_amount ELSE 0 END), 0) AS monthlyAmount

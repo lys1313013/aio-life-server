@@ -322,7 +322,14 @@ class OpenApiIntegrationTest {
         JsonNode schemas = document("/v3/api-docs").path("components").path("schemas");
         Map<String, List<String>> fields = Map.of(
                 "BankCardCoverTemplateVO", List.of("usageCount"),
-                "MembershipStatsVO", List.of("activeCount", "expiringCount", "expiredCount", "expiringThisMonthCount"),
+                "MembershipStatsVO",
+                        List.of(
+                                "activeCount",
+                                "expiringCount",
+                                "renewingCount",
+                                "expiredCount",
+                                "expiringThisMonthCount",
+                                "renewingThisMonthCount"),
                 "WardrobeStatsVO", List.of("totalCount"));
         fields.forEach((name, counts) -> counts.forEach(count -> {
             JsonNode schema = schemas.path(name).path("properties").path(count);

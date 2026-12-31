@@ -58,6 +58,8 @@ class CountResponseContractTest {
         var totals = new MembershipStatsAggregate();
         totals.setActiveCount(1);
         totals.setExpiringCount(1);
+        totals.setRenewingCount(1);
+        totals.setRenewingThisMonthCount(1);
         totals.setExpiredCount(1);
         totals.setExpiringThisMonthCount(1);
         totals.setMonthlyAmount(new BigDecimal("20"));
@@ -68,13 +70,25 @@ class CountResponseContractTest {
         try (var login = mockStatic(StpUtil.class)) {
             login.when(StpUtil::getLoginIdAsLong).thenReturn(11L);
             JsonNode json = mapper.valueToTree(controller.stats("11").getData());
-            for (String name : List.of("activeCount", "expiringCount", "expiredCount", "expiringThisMonthCount")) {
+            for (String name : List.of(
+                    "activeCount",
+                    "expiringCount",
+                    "renewingCount",
+                    "expiredCount",
+                    "expiringThisMonthCount",
+                    "renewingThisMonthCount")) {
                 assertNumber(json.path(name), 1);
             }
             assertEquals(
                     0, new BigDecimal("20").compareTo(json.path("monthlyAmount").decimalValue()));
             json = mapper.valueToTree(controller.stats("11").getData());
-            for (String name : List.of("activeCount", "expiringCount", "expiredCount", "expiringThisMonthCount")) {
+            for (String name : List.of(
+                    "activeCount",
+                    "expiringCount",
+                    "renewingCount",
+                    "expiredCount",
+                    "expiringThisMonthCount",
+                    "renewingThisMonthCount")) {
                 assertNumber(json.path(name), 0);
             }
             assertEquals(0, json.path("monthlyAmount").decimalValue().signum());
