@@ -51,7 +51,7 @@ class MessageConversationHttpIntegrationTest {
     }
 
     @Test
-    void 消息会话要求登录_分类目录上锁后仍可检索会话并按已展示的最大消息标记已读() throws Exception {
+    void 消息会话要求登录_记录目录上锁后仍可检索会话并按已展示的最大消息标记已读() throws Exception {
         String list = "/message/conversations";
         mvc.perform(get(list)).andExpect(status().isUnauthorized());
         mvc.perform(get(list + "/system/messages")).andExpect(status().isUnauthorized());
@@ -117,11 +117,10 @@ class MessageConversationHttpIntegrationTest {
                 data(get("/message/unread-count").header("Authorization", auth))
                         .path("count")
                         .asInt());
-        jdbc.update("INSERT INTO user_secondary_lock_menu(id,user_id,menu_id) VALUES(?,?,2201)", user, user);
-        var locked = response(get("/timeTrackerCategory/list").header("Authorization", auth));
+        jdbc.update("INSERT INTO user_secondary_lock_menu(id,user_id,menu_id) VALUES(?,?,1500)", user, user);
+        var locked = response(get("/daily-status-records/options").header("Authorization", auth));
         assertEquals(2001, locked.path("code").asInt());
-        var lockData = locked.path("data");
-        assertEquals("/profile/category-management", lockData.path("menuPath").asString());
+        assertEquals("/record", locked.path("data").path("menuPath").asString());
         var unread = data(get(list).header("Authorization", auth).param("unreadOnly", "true"));
         assertEquals(1, unread.path("items").size());
         var unreadPeer = unread.path("items").path(0);
