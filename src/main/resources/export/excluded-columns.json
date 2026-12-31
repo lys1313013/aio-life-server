@@ -166,6 +166,7 @@
     "update_user": "内部审计、安全字段或存储实现字段，不进入标准导出"
   },
   "wardrobe_outfit": {
+    "sort_order": "个人列表顺序由系统维护，内部排序值不进入标准导出",
     "version": "跨端并发校验字段",
     "create_user": "内部审计字段",
     "update_user": "内部审计字段",
