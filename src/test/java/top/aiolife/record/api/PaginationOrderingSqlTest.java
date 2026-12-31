@@ -209,6 +209,11 @@ class PaginationOrderingSqlTest {
                     .andExpect(jsonPath("$.data.items[0].id").value("21"));
             devices.perform(get("/device/query").param("keyword", "备机").param("type", "82"))
                     .andExpect(jsonPath("$.data.items[0].id").value("22"));
+            devices.perform(get("/device/query").param("status", "4").param("pageSize", "1"))
+                    .andExpect(jsonPath("$.data.total").value(1))
+                    .andExpect(jsonPath("$.data.items[0].id").value("22"));
+            devices.perform(get("/device/query").param("status", "4").param("type", "81"))
+                    .andExpect(jsonPath("$.data.total").value(0));
             JsonNode result = json.readTree(
                             devices.perform(get("/device/statistics").param("keyword", "%"))
                                     .andExpect(status().isOk())

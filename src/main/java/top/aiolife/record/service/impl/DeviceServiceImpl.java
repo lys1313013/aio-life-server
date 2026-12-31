@@ -49,6 +49,7 @@ public class DeviceServiceImpl extends ServiceImpl<IDeviceMapper, DeviceEntity> 
         wrapper.eq(DeviceEntity::getUserId, userId).orderByDesc(DeviceEntity::getIsPinned);
         if (condition != null) {
             wrapper.eq(SysUtil.isNotEmpty(condition.getType()), DeviceEntity::getType, condition.getType());
+            wrapper.eq(SysUtil.isNotEmpty(condition.getStatus()), DeviceEntity::getStatus, condition.getStatus());
             IlikeQuery.anyOf(
                     wrapper, SysUtil.isNotEmpty(condition.getName()), condition.getName(), DeviceEntity::getName);
             applyFilters(wrapper, condition);

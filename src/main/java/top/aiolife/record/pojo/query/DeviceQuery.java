@@ -16,6 +16,9 @@ public class DeviceQuery extends DeviceFilterQuery {
      */
     private String type;
 
+    /** 按设备状态码精确筛选列表，分类统计保留所有状态。 */
+    private String status;
+
     /** 按设备名称搜索。 */
     private String name;
 
