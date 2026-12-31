@@ -28,8 +28,8 @@ class AnnualReportAccess {
     private final SecondaryLockMenuResolver locks;
 
     enum Source {
-        TIME("/time/time-tracker", "/time/dashboard", "/time/my-categories"),
-        EXERCISE("/record/exercise", "/my-hub/exercise/category-config"),
+        TIME("/time/time-tracker", "/time/dashboard", "/profile/category-management"),
+        EXERCISE("/record/exercise", "/profile/category-management"),
         BOOK("/record/read"),
         MOVIE("/record/movie"),
         THOUGHT("/record/think"),

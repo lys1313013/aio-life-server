@@ -1,7 +1,7 @@
 package top.aiolife.record.service.achievement;
 
-import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -22,11 +22,11 @@ public class AchievementAccess {
     private static final String MENU = "/profile/achievement";
     // 与一周生活分析相同，时迹和运动汇总也受统计、分类菜单的锁保护。
     private static final Map<String, List<String>> RELATED_LOCKS = Map.of(
-            "/time/time-tracker", List.of("/time/dashboard", "/time/my-categories"),
-            "/record/exercise", List.of("/my-hub/exercise/category-config"));
+            "/time/time-tracker", List.of("/time/dashboard", "/profile/category-management"),
+            "/record/exercise", List.of("/profile/category-management"));
     private static final Map<String, List<String>> SOURCE_PATHS = AchievementCatalog.all().stream()
             .collect(Collectors.toUnmodifiableMap(AchievementDefinition::code, badge -> {
-                var paths = new ArrayList<>(badge.menuPaths());
+                var paths = new LinkedHashSet<>(badge.menuPaths());
                 badge.menuPaths().forEach(path -> paths.addAll(RELATED_LOCKS.getOrDefault(path, List.of())));
                 return List.copyOf(paths);
             }));

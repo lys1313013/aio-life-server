@@ -258,7 +258,7 @@
     "ownerColumn": "user_id",
     "menus": [
       "/time/time-tracker",
-      "/time/my-categories"
+      "/profile/category-management"
     ],
     "parents": [],
     "columns": [

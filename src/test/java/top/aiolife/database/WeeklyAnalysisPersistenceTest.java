@@ -2,6 +2,7 @@ package top.aiolife.database;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -9,8 +10,11 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,6 +33,8 @@ import top.aiolife.sso.mapper.MessageMapper;
 import top.aiolife.sso.pojo.entity.MessageEntity;
 import top.aiolife.sso.service.SecondaryLockGuard;
 import top.aiolife.sso.service.SecondaryLockMenuResolver;
+import top.aiolife.support.IsolatedRedis;
+import top.aiolife.support.PostgresFixture;
 import top.aiolife.system.pojo.vo.MenuVisualVO;
 import top.aiolife.system.pojo.vo.MenuVisualsVO;
 import top.aiolife.system.service.MenuVisualService;
@@ -50,7 +56,13 @@ import static org.mockito.Mockito.when;
         classes = PhysicalTableEntitySelectIntegrationTest.DatabaseMapperTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Transactional
+@Import(IsolatedRedis.class)
 class WeeklyAnalysisPersistenceTest {
+    @DynamicPropertySource
+    static void isolatedDatabase(DynamicPropertyRegistry properties) throws IOException {
+        PostgresFixture.register(properties);
+    }
+
     @Autowired
     JdbcTemplate db;
 
@@ -84,7 +96,7 @@ class WeeklyAnalysisPersistenceTest {
         }
 
         var visuals = mock(MenuVisualService.class);
-        var menus = List.of("/message", "/time/time-tracker", "/record/exercise", "/record/weread").stream()
+        var menus = List.of("/time/time-tracker", "/record/exercise", "/record/weread").stream()
                 .map(path -> new MenuVisualVO("1", path, null, null, null))
                 .toList();
         when(visuals.get(anyLong(), any())).thenReturn(new MenuVisualsVO(menus, Map.of(), null));

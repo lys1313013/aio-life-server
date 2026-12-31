@@ -56,6 +56,7 @@ class AnnualReportIntegrationTest {
         db = new JdbcTemplate(source);
         // PostgresFixture 只加载基线 DDL 和后续增量，此处补入基线菜单。
         db.execute(Files.readString(Path.of("sql/migrations/V20261110_02_006__menus.sql")));
+        db.execute("DELETE FROM sys_menu WHERE id IN (1303,1304,1508,1913,2000,2301,2304)");
         // 这两个增量早于测试补入的父菜单，补齐相同的菜单节点。
         db.execute("""
                 INSERT INTO sys_menu (id,parent_id,name,path,component,meta,visible_clients) VALUES
@@ -208,7 +209,7 @@ class AnnualReportIntegrationTest {
                 INSERT INTO memo(id,user_id,create_time) VALUES(1,1,'2024-01-02');
                 INSERT INTO time_record(id,user_id,date,start_minute,end_minute,duration_minutes)
                   VALUES(1,1,'2024-01-03',1,2,2);
-                INSERT INTO user_secondary_lock_menu(id,user_id,menu_id) VALUES(1,1,1500),(2,1,1504),(3,1,1303);
+                INSERT INTO user_secondary_lock_menu(id,user_id,menu_id) VALUES(1,1,1500),(2,1,1504),(3,1,2201);
                 """);
         var empty = service.report(1L, 2024, now);
         assertEquals(0, empty.activeDays());
@@ -216,8 +217,8 @@ class AnnualReportIntegrationTest {
         assertNull(empty.streakStart());
         assertNull(empty.moment());
         assertNull(empty.time());
-        assertEquals("/time/my-categories", empty.lockedMenuPath());
-        when(users.getSecondaryUnlocks(1L)).thenReturn(Map.of("/record", 5000, "/time/my-categories", 3000));
+        assertEquals("/profile/category-management", empty.lockedMenuPath());
+        when(users.getSecondaryUnlocks(1L)).thenReturn(Map.of("/record", 5000, "/profile/category-management", 3000));
         var partial = service.report(1L, null, now);
         assertEquals(1, partial.activeDays());
         assertEquals(List.of("time"), partial.first().sources());
@@ -225,7 +226,7 @@ class AnnualReportIntegrationTest {
         assertEquals("/record/memo", partial.lockedMenuPath());
         assertEquals(3000, partial.expiresInMillis());
         when(users.getSecondaryUnlocks(1L))
-                .thenReturn(Map.of("/record", 5000, "/record/memo", 400, "/time/my-categories", 3000));
+                .thenReturn(Map.of("/record", 5000, "/record/memo", 400, "/profile/category-management", 3000));
         var all = service.report(1L, null, now);
         assertEquals(2, all.activeDays());
         assertEquals(400, all.expiresInMillis());

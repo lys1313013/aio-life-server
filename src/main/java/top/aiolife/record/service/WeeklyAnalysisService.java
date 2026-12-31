@@ -34,16 +34,14 @@ public class WeeklyAnalysisService {
 
     Sources sources(long userId) {
         var menus = access.accessibleMenus(userId);
-        if (!menus.contains("/message")) {
-            return new Sources(false, false, false);
-        }
         return new Sources(
                 menus.contains("/time/time-tracker")
                         && locks.findLockedMenus(
-                                        userId, Set.of("/time/time-tracker", "/time/dashboard", "/time/my-categories"))
+                                        userId,
+                                        Set.of("/time/time-tracker", "/time/dashboard", "/profile/category-management"))
                                 .isEmpty(),
                 menus.contains("/record/exercise")
-                        && locks.findLockedMenus(userId, Set.of("/record/exercise", "/my-hub/exercise/category-config"))
+                        && locks.findLockedMenus(userId, Set.of("/record/exercise", "/profile/category-management"))
                                 .isEmpty(),
                 menus.contains("/record/weread") && locks.findMatchedPath(userId, "/record/weread") == null);
     }

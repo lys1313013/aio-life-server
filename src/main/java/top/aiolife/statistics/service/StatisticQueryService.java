@@ -63,7 +63,7 @@ public class StatisticQueryService {
         Map<Long, String> names = new LinkedHashMap<>();
         Map<Long, Long> parents = new LinkedHashMap<>();
         if (column.dictionary().equals("time_category")) {
-            access.check(user, "/time/my-categories");
+            access.check(user, "/profile/category-management");
             for (var row : categories.listUserCategories(user)) {
                 names.put(row.getId(), row.getName());
                 parents.put(row.getId(), row.getParentId());

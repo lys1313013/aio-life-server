@@ -222,8 +222,12 @@ class AchievementServiceTest extends AttachmentDatabaseFixture {
                 .thenReturn(Map.of("/time/dashboard", "/time/dashboard"));
         var cross = item(controller.overview("51").getData(), "58");
         assertEquals("/time/dashboard", cross.lockedMenuPath());
-        assertTrue(cross.menuPaths()
-                .containsAll(List.of("/time/dashboard", "/time/my-categories", "/my-hub/exercise/category-config")));
+        assertEquals(
+                1,
+                cross.menuPaths().stream()
+                        .filter("/profile/category-management"::equals)
+                        .count());
+        assertTrue(cross.menuPaths().containsAll(List.of("/time/dashboard", "/profile/category-management")));
         when(locks.blockedMenus(eq(51L), anySet(), anyBoolean())).thenReturn(Map.of("/record/read", "/record/read"));
         var view = controller.overview("51").getData();
         assertFalse(item(view, "01").unlocked());
