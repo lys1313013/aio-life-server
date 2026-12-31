@@ -52,7 +52,7 @@ class HomeSceneControllerTest {
     static class App {}
 
     private static final String ROOT = "/api/assets/home-scenes/";
-    private static final String BASE = ROOT + "v3/";
+    private static final String BASE = ROOT + "v4/";
     private static final String IMAGE = BASE + "summer/evening.webp";
 
     @Autowired
@@ -80,7 +80,7 @@ class HomeSceneControllerTest {
     RedisUtil redis;
 
     @ParameterizedTest
-    @ValueSource(strings = {"v1", "v2", "v3"})
+    @ValueSource(strings = {"v1", "v2", "v3", "v4"})
     void image_四季与节日全部时段可匿名读取并与内置图片一致(String version) throws Exception {
         var themes = List.of(
                 "spring",
@@ -150,6 +150,8 @@ class HomeSceneControllerTest {
                 .andExpect(content().bytes(new byte[0]))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("immutable")));
         mvc.perform(get(BASE + "winter/evening.webp").contextPath("/api").header(HttpHeaders.IF_NONE_MATCH, tag))
+                .andExpect(status().isOk());
+        mvc.perform(get(ROOT + "v3/summer/evening.webp").contextPath("/api").header(HttpHeaders.IF_NONE_MATCH, tag))
                 .andExpect(status().isOk());
         mvc.perform(get(ROOT + "v1/summer/evening.webp").contextPath("/api").header(HttpHeaders.IF_NONE_MATCH, tag))
                 .andExpect(status().isOk());

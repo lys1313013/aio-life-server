@@ -258,7 +258,7 @@ Compose 示例中的默认账号和密码仅供本地使用。镜像发布流程
 
 ### 首页插画
 
-[HomeSceneController](src/main/java/top/aiolife/record/api/HomeSceneController.java) 按 `GET /api/assets/home-scenes/{version}/{theme}/{period}.webp` 匿名读取 [JAR 内置的 WebP](src/main/resources/home-scenes/)。每版包含四季和 20 个节日各 8 个时段，共 192 张。`v3` 提供 1040 × 440 的左侧主体插画，含窄屏取景所需的顶部天空。`v1`、`v2` 保留原图和缓存地址。无需数据库、MinIO 或 Redis。仅允许匹配路径的插画，账号、昵称和日期不进入 URL 或图片。
+[HomeSceneController](src/main/java/top/aiolife/record/api/HomeSceneController.java) 按 `GET /api/assets/home-scenes/{version}/{theme}/{period}.webp` 匿名读取 [JAR 内置的 WebP](src/main/resources/home-scenes/)。每版包含四季和 20 个节日各 8 个时段，共 192 张。`v3` 为浅色版，`v4` 为独立绘制的深色版，均为 1040 × 440 的左侧主体插画，含窄屏取景所需的顶部天空。移动端根据应用外观选择版本。`v1`、`v2` 保留原图和缓存地址。无需数据库、MinIO 或 Redis。仅允许匹配路径的插画，账号、昵称和日期不进入 URL 或图片。
 
 外部统一用 `/assets/home-scenes/`，由网关补上 Java 的 `/api` 前缀。成功响应可公开缓存一年，支持 HEAD 和 If-None-Match。资源不存在时返回 404 和 `no-store`。同一个版本的图片不可覆盖，更新时发布新目录并保留旧目录。部署与验证见[主仓说明](../README.md#首页插画与-esa-缓存)。
 
