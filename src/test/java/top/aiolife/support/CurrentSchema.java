@@ -33,6 +33,8 @@ public final class CurrentSchema {
         // 与 Flyway 一样按脚本开启事务，确保锁表、回填和结构变更在同一事务中完成。
         var transaction = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
         String baseline = baselineDdl();
+        String menuSeed = Files.readString(MIGRATIONS.resolve("V20261110_02_006__menus.sql"));
+        String wardrobeMenu = Files.readString(MIGRATIONS.resolve("V20261219_02__wardrobe_category_admin_menu.sql"));
         transaction.executeWithoutResult(status -> jdbc.execute(baseline));
         try (var paths = Files.list(MIGRATIONS)) {
             for (var path : paths.filter(file -> file.getFileName().toString().matches("V\\d.*\\.sql"))
@@ -43,27 +45,20 @@ public final class CurrentSchema {
                 if (version.compareTo(CONSOLIDATED_THROUGH) > 0) {
                     String migration = Files.readString(path);
                     transaction.executeWithoutResult(status -> {
-                        // 测试基线只含 DDL，补齐菜单移除脚本校验的两条种子，迁移后恢复空目录。
-                        boolean removeMenu = version.equals("20261230_02") || version.equals("20261231_02");
-                        if (removeMenu) {
-                            jdbc.execute("""
-                                    INSERT INTO sys_menu(id, parent_id, name, path, component, roles) VALUES
-                                      (1900, NULL, 'System', '/system', 'BasicLayout', 'admin')
-                                    """);
-                            String insert = "INSERT INTO sys_menu(id,parent_id,name,path,component,roles) VALUES ";
-                            if (version.equals("20261230_02")) {
-                                jdbc.execute(
-                                        insert
-                                                + "(1903,1900,'UserDictAdmin','/system/user-dict','system/user-dict/index','admin')");
-                            } else {
-                                jdbc.execute(
-                                        insert
-                                                + "(1911,1900,'MembershipProviderAdmin','/system/membership-providers','system/membership-providers/index','admin')");
+                        // 空 DDL 夹具在升级菜单时临时装入种子，迁移后恢复空目录。
+                        boolean menuUpgrade = switch (version) {
+                            case "20261230_02", "20261231_02", "20261231_03", "20261231_05" -> true;
+                            default -> false;
+                        };
+                        if (menuUpgrade) {
+                            jdbc.execute(menuSeed);
+                            if (version.equals("20261231_05")) {
+                                jdbc.execute(wardrobeMenu);
                             }
                         }
                         jdbc.execute(migration);
-                        if (removeMenu) {
-                            jdbc.update("DELETE FROM sys_menu WHERE id = 1900");
+                        if (menuUpgrade) {
+                            jdbc.update("DELETE FROM sys_menu");
                         }
                     });
                 }

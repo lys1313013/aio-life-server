@@ -49,6 +49,14 @@ public class MenuServiceImpl implements IMenuService {
     private static final String REQUIRED_BINDING = "requiredBindingPlatform";
     private static final Set<String> BINDING_PLATFORMS =
             Set.of("github", "leetcode", "csdn", "shanbay", "duolingo", "douban", "weread");
+    private static final Set<String> FIXED_ENTRY_PATHS = Set.of(
+            "/mcp/tools",
+            "/mcp/api-keys",
+            "/message",
+            "/time/my-categories",
+            "/my-hub/exercise/category-config",
+            "/time/category-admin",
+            "/system/wardrobe-categories");
     private static final Set<String> RECOVERY_MENU_PATHS = Set.of("/profile", "/system", "/system/menu");
 
     private final ISysMenuMapper sysMenuMapper;
@@ -397,6 +405,9 @@ public class MenuServiceImpl implements IMenuService {
         validateVisibleClients(req.getVisibleClients());
         if ((!isUpdate || req.getPath() != null) && !StringUtils.hasText(req.getPath())) {
             throw new IllegalArgumentException("path 不能为空");
+        }
+        if (req.getPath() != null && FIXED_ENTRY_PATHS.contains(req.getPath().trim())) {
+            throw new IllegalArgumentException("系统固定入口不能注册为菜单");
         }
         if (!isUpdate && existsPath(req.getPath(), null)) {
             throw new IllegalArgumentException("path 已存在");

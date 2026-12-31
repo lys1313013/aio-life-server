@@ -275,7 +275,8 @@ class PostgresqlMigrationIT {
                         .migrationsExecuted;
                 String recordAttributes = """
                         SELECT id, path, parent_id, roles, visible_clients, icon_color,
-                               CASE WHEN path IN ('/record/anniversary','/my-hub/honor','/record/read','/record/movie')
+                               CASE WHEN path IN ('/record/anniversary','/my-hub/honor','/record/read','/record/movie',
+                                                  '/record/password')
                                     THEN meta - 'icon' ELSE meta END
                         FROM sys_menu WHERE parent_id=1500 AND id <> 1514 ORDER BY id
                         """;
@@ -378,6 +379,29 @@ class PostgresqlMigrationIT {
                                 UNION ALL SELECT id FROM user_quick_nav WHERE menu_id=1911
                                 UNION ALL SELECT id FROM user_menu_hidden WHERE menu_id=1911
                                 """).isEmpty());
+                verifyDictionaryMenus(
+                        connection,
+                        Flyway.configure()
+                                .configuration(configuration)
+                                .target("20261231.03")
+                                .load());
+                assertEquals(List.of(List.of("1304"), List.of("1913")), SchemaSnapshot.rows(connection, """
+                                SELECT id FROM sys_menu WHERE parent_id=1900 AND is_deleted=0
+                                  AND roles='admin' AND visible_clients=3 AND meta->'hideInMenu'='true'::jsonb
+                                ORDER BY id
+                                """));
+                int beforeFixed = Flyway.configure()
+                        .configuration(configuration)
+                        .target("20261231.04")
+                        .load()
+                        .migrate()
+                        .migrationsExecuted;
+                verifyFixedEntries(
+                        connection,
+                        Flyway.configure()
+                                .configuration(configuration)
+                                .target("20261231.05")
+                                .load());
                 assertEquals(
                         pending.length,
                         beforeCount
@@ -401,13 +425,9 @@ class PostgresqlMigrationIT {
                                 + beforeAdminCategories
                                 + beforePositiveIds
                                 + beforeProviderRemoval
-                                + 4
+                                + beforeFixed
+                                + 6
                                 + flyway.migrate().migrationsExecuted);
-                assertEquals(List.of(List.of("1304"), List.of("1913")), SchemaSnapshot.rows(connection, """
-                                SELECT id FROM sys_menu WHERE parent_id=1900 AND is_deleted=0
-                                  AND roles='admin' AND visible_clients=3 AND meta->'hideInMenu'='true'::jsonb
-                                ORDER BY id
-                                """));
                 assertEquals(
                         List.of(List.of("1904")),
                         SchemaSnapshot.rows(
@@ -425,10 +445,12 @@ class PostgresqlMigrationIT {
                                 List.of("/my-hub/honor", "ph:trophy-bold"),
                                 List.of("/record/anniversary", "lucide:calendar-heart"),
                                 List.of("/record/movie", "svg:watch-display-play"),
+                                List.of("/record/password", "tabler:lock-password"),
                                 List.of("/record/read", "mdi:book-open-page-variant-outline")),
                         SchemaSnapshot.rows(connection, """
                                 SELECT path, meta->>'icon' FROM sys_menu
-                                WHERE path IN ('/record/anniversary','/my-hub/honor','/record/read','/record/movie')
+                                WHERE path IN ('/record/anniversary','/my-hub/honor','/record/read','/record/movie',
+                                               '/record/password')
                                   AND is_deleted=0 ORDER BY path COLLATE "C"
                                 """));
                 assertEquals(
@@ -645,13 +667,9 @@ class PostgresqlMigrationIT {
                         SELECT meta->>'icon', visible_clients FROM sys_menu
                         WHERE path='/my-hub/device' AND is_deleted=0 AND icon_color IS NULL
                         """));
-                assertEquals(
-                        List.of(List.of("/system", "admin", "3", "system/wardrobe-categories/index")),
-                        SchemaSnapshot.rows(connection, """
-                                SELECT p.path,m.roles,m.visible_clients,m.component
-                                FROM sys_menu m JOIN sys_menu p ON p.id=m.parent_id
-                                WHERE m.path='/system/wardrobe-categories' AND m.is_deleted=0
-                                """));
+                assertTrue(SchemaSnapshot.rows(connection, """
+                        SELECT id FROM sys_menu WHERE id IN (1303,1304,1508,1913,2000,2301,2304,9007199254740993)
+                        """).isEmpty());
                 assertEquals(
                         "相机",
                         SchemaSnapshot.rows(
@@ -915,6 +933,80 @@ class PostgresqlMigrationIT {
                                 .getFirst());
                 assertThrows(Exception.class, () -> SchemaContract.read(contract, root));
             }
+        }
+    }
+
+    private static void verifyFixedEntries(Connection connection, Flyway upgrade) throws SQLException {
+        try (var sql = connection.createStatement()) {
+            // 重建的 API Key 菜单使用长 ID，所有关联都必须跟随实际菜单。
+            sql.execute("UPDATE sys_menu SET id=9007199254740993 WHERE id=2304");
+            String retained =
+                    "SELECT * FROM sys_menu WHERE id NOT IN (1303,1304,1508,1913,2000,2301,9007199254740993,2300) ORDER BY id";
+            var others = SchemaSnapshot.rows(connection, retained);
+            for (String table : List.of("user_quick_nav", "user_menu_hidden", "user_secondary_lock_menu")) {
+                sql.execute("INSERT INTO " + table + "(id,user_id,menu_id) SELECT 100000+id,94,id FROM sys_menu "
+                        + "WHERE id IN (1303,1304,1508,1913,2000,2301,9007199254740993,2201,1900)");
+            }
+            sql.execute("UPDATE sys_menu SET component='custom/index' WHERE id=9007199254740993");
+            assertThrows(FlywayException.class, upgrade::migrate);
+            sql.execute("UPDATE sys_menu SET component='mcp/api-keys/index' WHERE id=9007199254740993");
+            sql.execute("UPDATE sys_menu SET redirect='/message' WHERE id=1904");
+            assertThrows(FlywayException.class, upgrade::migrate);
+            assertEquals(List.of(List.of("9")), SchemaSnapshot.rows(connection, """
+                    SELECT count(*) FROM user_secondary_lock_menu WHERE user_id=94
+                    """));
+            sql.execute("UPDATE sys_menu SET redirect=NULL WHERE id=1904");
+            assertEquals(1, upgrade.migrate().migrationsExecuted);
+            assertEquals(0, upgrade.migrate().migrationsExecuted);
+            assertEquals(others, SchemaSnapshot.rows(connection, retained));
+            for (String table : List.of("user_quick_nav", "user_menu_hidden", "user_secondary_lock_menu")) {
+                assertEquals(
+                        List.of(List.of("1900"), List.of("2201")),
+                        SchemaSnapshot.rows(
+                                connection, "SELECT menu_id FROM " + table + " WHERE user_id=94 ORDER BY menu_id"));
+            }
+            assertEquals(List.of(List.of("数据查询")), SchemaSnapshot.rows(connection, """
+                    SELECT meta->>'title' FROM sys_menu WHERE id=2300
+                    """));
+        }
+    }
+
+    private static void verifyDictionaryMenus(Connection connection, Flyway upgrade) throws SQLException {
+        try (var sql = connection.createStatement()) {
+            String otherMenus = "SELECT * FROM sys_menu WHERE id NOT IN (1800,1801,1802) ORDER BY id";
+            String dictionaries = """
+                    SELECT id, name, path, component, roles, visible_clients, meta, icon_color, search_keywords
+                    FROM sys_menu WHERE id IN (1801,1802) AND is_deleted=0 ORDER BY id
+                    """;
+            var unchanged = SchemaSnapshot.rows(connection, otherMenus);
+            var original = SchemaSnapshot.rows(connection, dictionaries);
+            sql.execute("INSERT INTO user_quick_nav(id,user_id,menu_id) VALUES (99008,93,1800),(99009,93,1801)");
+            sql.execute("INSERT INTO user_menu_hidden(id,user_id,menu_id) VALUES (99010,93,1800),(99011,93,1802)");
+            sql.execute(
+                    "INSERT INTO user_secondary_lock_menu(id,user_id,menu_id) VALUES (99012,93,1800),(99013,93,1801)");
+            assertThrows(FlywayException.class, upgrade::migrate);
+            assertEquals(List.of(List.of("1800"), List.of("1800")), SchemaSnapshot.rows(connection, """
+                    SELECT parent_id FROM sys_menu WHERE id IN (1801,1802)
+                    """));
+            sql.execute("UPDATE user_secondary_lock_menu SET is_deleted=1 WHERE id=99012");
+            assertEquals(1, upgrade.migrate().migrationsExecuted);
+            assertEquals(0, upgrade.migrate().migrationsExecuted);
+            assertEquals(unchanged, SchemaSnapshot.rows(connection, otherMenus));
+            assertEquals(original, SchemaSnapshot.rows(connection, dictionaries));
+            assertEquals(List.of(List.of("1801", "5"), List.of("1802", "6")), SchemaSnapshot.rows(connection, """
+                    SELECT id, sort_order FROM sys_menu WHERE parent_id=1900 AND id IN (1801,1802) ORDER BY sort_order
+                    """));
+            assertTrue(SchemaSnapshot.rows(connection, """
+                    SELECT id FROM sys_menu WHERE id=1800 OR path='/config' OR parent_id=1800
+                    UNION ALL SELECT id FROM user_secondary_lock_menu WHERE menu_id=1800
+                    UNION ALL SELECT id FROM user_quick_nav WHERE menu_id=1800
+                    UNION ALL SELECT id FROM user_menu_hidden WHERE menu_id=1800
+                    """).isEmpty());
+            assertEquals(List.of(List.of("1801", "1802", "1801")), SchemaSnapshot.rows(connection, """
+                    SELECT q.menu_id, h.menu_id, l.menu_id FROM user_quick_nav q
+                    JOIN user_menu_hidden h USING (user_id) JOIN user_secondary_lock_menu l USING (user_id)
+                    WHERE q.user_id=93 AND l.is_deleted=0
+                    """));
         }
     }
 

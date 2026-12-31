@@ -87,6 +87,25 @@ class MenuClientStatusTest {
     }
 
     @Test
+    void 固定入口不能通过新增或修改重新注册为菜单() {
+        for (String path : List.of(
+                "/mcp/tools",
+                "/mcp/api-keys",
+                "/message",
+                "/time/my-categories",
+                "/my-hub/exercise/category-config",
+                "/time/category-admin",
+                "/system/wardrobe-categories")) {
+            var request = new MenuSaveReq();
+            request.setName("FixedEntry");
+            request.setPath(path);
+            assertThrows(IllegalArgumentException.class, () -> service.create(request, 7L));
+            assertThrows(IllegalArgumentException.class, () -> service.update(2L, request, 7L));
+        }
+        assertEquals("/group/child", mapper.selectById(2L).getPath());
+    }
+
+    @Test
     void 搜索词按授权下发且支持去重省略清空和版本校验() throws Exception {
         var json = JsonConfig.apiMapper();
         var request = json.readValue("""
