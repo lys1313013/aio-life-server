@@ -50,6 +50,8 @@
 
 ### 菜单、资源与公共预设
 
+[20270101.01 运动分类图标](migrations/V20270101_01__exercise_category_icons.sql) 在 20261231.05 后执行。先发布包含 `svg:exercise-*` 和 `mdi:billiards` 的 Web 和移动端，再更新 5 个公共分组和 37 个运动项目的图标。按分组、层级、名称和原图标匹配，跳过同组重名、已删除、自定义图标及个人配置。[升级测试](../tools/flyway/src/test/java/top/aiolife/migration/ExerciseCategoryIconMigrationIT.java)
+
 [20261231.05 七个功能改为固定入口](migrations/V20261231_05__remove_fixed_entry_menus.sql) 在 20261231.04 后执行。暂停菜单、锁、偏好写入，同步更新服务端、Web 和移动端。按路径、路由名和组件核实七条菜单，按实际 ID 物理删除对应菜单及其快捷项、隐藏偏好和所有独立锁，保留个人分类管理和系统管理的分组锁。原 AI 接入分组保留查询功能，默认标题改为数据查询。身份、子菜单或其他重定向冲突时回滚。执行前备份四张表，执行后核实七项及其引用均已清理。
 
 [20261231.04 密码菜单图标](migrations/V20261231_04__refresh_password_menu_icon.sql) 在 20261231.03 后执行。先发布已包含 `tabler:lock-password` 的 Web 和移动端。只替换有效密码菜单的初始钥匙和旧挂锁，保留原色与其他自定义图标。
