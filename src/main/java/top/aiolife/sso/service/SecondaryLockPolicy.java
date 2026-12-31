@@ -15,16 +15,14 @@ public final class SecondaryLockPolicy {
             Map.entry("/query/views", List.of("/statistics/admin")),
             Map.entry("/time/time-tracker", List.of("/timeRecord")),
             Map.entry("/time/dashboard", List.of("/timeRecord")),
-            Map.entry("/time/my-categories", List.of("/timeTrackerCategory")),
-            Map.entry("/time/category-admin", List.of("/timeTrackerCategory/admin")),
             Map.entry("/record/password", List.of("/password")),
             Map.entry("/record/body-profile", List.of("/body-profile")),
             Map.entry("/record/daily-status", List.of("/daily-status-records")),
             Map.entry("/record/life-footprints", List.of("/life-footprints")),
             Map.entry("/record/exercise", List.of("/exerciseRecord", "/dashboard/card/EXERCISE")),
             Map.entry(
-                    "/my-hub/exercise/category-config",
-                    List.of("/userDictData", "/userDictType", "/exerciseRecord/types")),
+                    "/profile/category-management",
+                    List.of("/timeTrackerCategory", "/userDictData", "/userDictType", "/exerciseRecord/types")),
             Map.entry("/record/videoWatch", List.of("/b-video")),
             Map.entry("/record/think", List.of("/thought")),
             Map.entry("/record/memo", List.of("/memo")),
@@ -50,20 +48,23 @@ public final class SecondaryLockPolicy {
             Map.entry("/coding/github", List.of("/github", "/dashboard/card/GITHUB")),
             Map.entry("/coding/leetcode", List.of("/leetcode", "/dashboard/card/LEETCODE")),
             Map.entry("/coding/csdn", List.of("/csdn")),
-            Map.entry("/message", List.of("/message")),
             Map.entry("/system/user", List.of("/user-center")),
             Map.entry("/system/menu", List.of("/menu/admin")),
-            Map.entry("/system", List.of("/userDictData/admin", "/userDictType", "/system/membership-providers")),
+            Map.entry(
+                    "/system",
+                    List.of(
+                            "/userDictData/admin",
+                            "/userDictType",
+                            "/system/membership-providers",
+                            "/timeTrackerCategory/admin",
+                            "/system/wardrobe-categories")),
             Map.entry("/system/feedback", List.of("/feedback/admin")),
             Map.entry("/system/config", List.of("/system-config")),
             Map.entry("/system/wechat-bill-rules", List.of("/system/wechat-bill-rules")),
-            Map.entry("/system/wardrobe-categories", List.of("/system/wardrobe-categories")),
             Map.entry("/system/operation-log", List.of("/system/logs/operation")),
             Map.entry("/system/access-log", List.of("/system/logs/access")),
             Map.entry("/config-management/sysDictType", List.of("/sysDictType")),
             Map.entry("/config-management/sysDictData", List.of("/sysDictData")),
-            Map.entry("/mcp/tools", List.of("/mcp")),
-            Map.entry("/mcp/api-keys", List.of("/api-key")),
             Map.entry("/", List.of("/dashboard", "/home/sections")),
             Map.entry("/workspace", List.of("/dashboard", "/home/sections")));
 
@@ -105,13 +106,13 @@ public final class SecondaryLockPolicy {
             }
         });
         if (under(path, "/timeTrackerCategory/admin")) {
-            result.remove("/time/my-categories");
+            result.remove("/profile/category-management");
         }
         if (under(path, "/feedback/admin")) {
             result.remove("/my-hub/feedback");
         }
         if (under(path, "/userDictData/admin")) {
-            result.remove("/my-hub/exercise/category-config");
+            result.remove("/profile/category-management");
         }
         // 平台和内置图标目录是共享元数据，不属于个人会员记录。
         if ("/membership/providers".equals(path) || "/membership/provider-icons".equals(path)) {
@@ -165,32 +166,23 @@ public final class SecondaryLockPolicy {
     }
 
     public static Set<String> toolMenus(String name) {
-        Set<String> menus = new HashSet<>(
-                switch (name) {
-                    case "aio_life_skill", "api_search", "api_describe", "api_query", "api_write" -> Set.<String>of();
-                    case "task_list", "task_project_list", "task_save", "task_update" -> Set.of("/task/todo");
-                    case "goal_query", "goal_progress_update" -> Set.of("/task/goal");
-                    case "time_record_save", "time_record_update", "time_record_queryByDateRange" ->
-                        Set.of("/time/time-tracker", "/time/dashboard");
-                    case "time_tracker_category_list" -> Set.of("/time/my-categories");
-                    case "thought_save" -> Set.of("/record/think");
-                    case "b_video_query", "b_video_statistics" -> Set.of("/record/videoWatch");
-                    case "movie_query" -> Set.of("/record/movie");
-                    case "read_record_query" -> Set.of("/record/read");
-                    case "anniversary_query" -> Set.of("/record/anniversary");
-                    case "dashboard_cards", "dashboard_pending_reminders" ->
-                        Set.of(
-                                "/",
-                                "/workspace",
-                                "/record/exercise",
-                                "/coding/leetcode",
-                                "/coding/github",
-                                "/record/weread");
-                    // 具体媒体业务在解析 URL 后检查，避免锁电影时阻断书籍录入。
-                    case "douban_wishlist_add" -> Set.<String>of();
-                    default -> throw new IllegalArgumentException("工具尚未配置二级锁业务映射");
-                });
-        menus.add("/mcp/tools");
-        return menus;
+        return switch (name) {
+            case "aio_life_skill", "api_search", "api_describe", "api_query", "api_write" -> Set.of();
+            case "task_list", "task_project_list", "task_save", "task_update" -> Set.of("/task/todo");
+            case "goal_query", "goal_progress_update" -> Set.of("/task/goal");
+            case "time_record_save", "time_record_update", "time_record_queryByDateRange" ->
+                Set.of("/time/time-tracker", "/time/dashboard");
+            case "time_tracker_category_list" -> Set.of("/profile/category-management");
+            case "thought_save" -> Set.of("/record/think");
+            case "b_video_query", "b_video_statistics" -> Set.of("/record/videoWatch");
+            case "movie_query" -> Set.of("/record/movie");
+            case "read_record_query" -> Set.of("/record/read");
+            case "anniversary_query" -> Set.of("/record/anniversary");
+            case "dashboard_cards", "dashboard_pending_reminders" ->
+                Set.of("/", "/workspace", "/record/exercise", "/coding/leetcode", "/coding/github", "/record/weread");
+            // 具体媒体业务在解析 URL 后检查，避免锁电影时阻断书籍录入。
+            case "douban_wishlist_add" -> Set.of();
+            default -> throw new IllegalArgumentException("工具尚未配置二级锁业务映射");
+        };
     }
 }

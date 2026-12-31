@@ -108,9 +108,7 @@ class SecondaryLockBoundaryTest {
         assertTrue(SecondaryLockPolicy.requestMenus("/membership/providers").isEmpty());
         assertTrue(
                 SecondaryLockPolicy.requestMenus("/membership/provider-icons").isEmpty());
-        assertEquals(
-                Set.of("/system/wardrobe-categories"),
-                SecondaryLockPolicy.requestMenus("/system/wardrobe-categories/123"));
+        assertEquals(Set.of("/system"), SecondaryLockPolicy.requestMenus("/system/wardrobe-categories/123"));
         assertEquals(Set.of("/system"), SecondaryLockPolicy.requestMenus("/system/membership-providers/123"));
     }
 
@@ -125,12 +123,22 @@ class SecondaryLockBoundaryTest {
         assertTrue(SecondaryLockPolicy.requestMenus("/password/list").contains("/record/password"));
         assertTrue(SecondaryLockPolicy.requestMenus("/dashboard/card/READ").contains("/record/weread"));
         assertFalse(SecondaryLockPolicy.requestMenus("/tasks-other").contains("/task/todo"));
-        assertFalse(
-                SecondaryLockPolicy.requestMenus("/timeTrackerCategory/admin/1").contains("/time/my-categories"));
-        assertEquals(Set.of("/task/todo", "/mcp/tools"), SecondaryLockPolicy.toolMenus("task_update"));
+        assertEquals(Set.of("/system"), SecondaryLockPolicy.requestMenus("/timeTrackerCategory/admin/1"));
+        assertEquals(Set.of("/profile/category-management"), SecondaryLockPolicy.requestMenus("/timeTrackerCategory"));
         assertEquals(
-                Set.of("/time/time-tracker", "/time/dashboard", "/mcp/tools"),
-                SecondaryLockPolicy.toolMenus("time_record_update"));
+                Set.of("/profile/category-management"), SecondaryLockPolicy.toolMenus("time_tracker_category_list"));
+        for (String path : List.of(
+                "/message",
+                "/message/unread-count",
+                "/api-key/list",
+                "/api-key/generate",
+                "/api-key/9223372036854775807",
+                "/mcp/tools/call")) {
+            assertTrue(SecondaryLockPolicy.requestMenus(path).isEmpty());
+        }
+        assertEquals(Set.of("/task/todo"), SecondaryLockPolicy.toolMenus("task_update"));
+        assertEquals(
+                Set.of("/time/time-tracker", "/time/dashboard"), SecondaryLockPolicy.toolMenus("time_record_update"));
         assertEquals(
                 SecondaryLockPolicy.toolMenus("dashboard_cards"),
                 SecondaryLockPolicy.toolMenus("dashboard_pending_reminders"));
@@ -152,7 +160,7 @@ class SecondaryLockBoundaryTest {
                 "anniversary_query",
                 "dashboard_cards",
                 "douban_wishlist_add")) {
-            assertTrue(SecondaryLockPolicy.toolMenus(tool).contains("/mcp/tools"));
+            assertFalse(SecondaryLockPolicy.toolMenus(tool).contains("/mcp/tools"));
         }
         assertThrows(IllegalArgumentException.class, () -> SecondaryLockPolicy.toolMenus("unmapped_tool"));
     }
@@ -160,9 +168,6 @@ class SecondaryLockBoundaryTest {
     @Test
     void homepageRoutes_preserveTheirBusinessSecondaryLocks() throws Exception {
         var routes = Map.of(
-                "/api-key/list", "/mcp/api-keys",
-                "/api-key/generate", "/mcp/api-keys",
-                "/api-key/9223372036854775807", "/mcp/api-keys",
                 "/goals/17/pin", "/task/goal",
                 "/goals/pinned-order", "/task/goal",
                 "/anniversaryRecords/17/pin", "/record/anniversary",

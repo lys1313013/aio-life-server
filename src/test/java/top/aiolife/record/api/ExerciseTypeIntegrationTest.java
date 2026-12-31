@@ -1,11 +1,15 @@
 package top.aiolife.record.api;
 
+import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import top.aiolife.config.JsonConfig;
 import top.aiolife.record.enums.DictTypeEnum;
 import top.aiolife.record.pojo.entity.ExerciseRecordEntity;
@@ -21,6 +25,8 @@ import top.aiolife.record.service.IExerciseRecordService;
 import top.aiolife.record.service.ITimeRecordService;
 import top.aiolife.record.service.UserDictDataService;
 import top.aiolife.sso.service.SecondaryLockPolicy;
+import top.aiolife.support.IsolatedRedis;
+import top.aiolife.support.PostgresFixture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -28,12 +34,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@Import(IsolatedRedis.class)
 class ExerciseTypeIntegrationTest extends BaseIntegrationTest {
     private static final long USER = 726001L;
     private static final long GROUP = 9007199254741100L;
     private static final long RUN = GROUP + 1;
     private static final long WALK = GROUP + 2;
     private static final LocalDate DATE = LocalDate.of(2026, 12, 24);
+
+    @DynamicPropertySource
+    static void isolatedDatabase(DynamicPropertyRegistry properties) throws IOException {
+        PostgresFixture.register(properties);
+    }
 
     @Autowired
     JdbcTemplate jdbc;
@@ -212,7 +224,7 @@ class ExerciseTypeIntegrationTest extends BaseIntegrationTest {
         assertEquals(Long.toString(RUN), json.get("id").stringValue());
         assertFalse(exercises.listTypes(USER).stream().anyMatch(t -> t.getId() == GROUP + 3 || t.getId() == GROUP + 4));
         assertTrue(SecondaryLockPolicy.requestMenus("/exerciseRecord/types")
-                .containsAll(List.of("/record/exercise", "/my-hub/exercise/category-config")));
+                .containsAll(List.of("/record/exercise", "/profile/category-management")));
     }
 
     @Test
