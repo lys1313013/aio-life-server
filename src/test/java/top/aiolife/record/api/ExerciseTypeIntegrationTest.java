@@ -1,13 +1,18 @@
 package top.aiolife.record.api;
 
+import cn.dev33.satoken.SaManager;
+import cn.dev33.satoken.dao.SaTokenDao;
+import cn.dev33.satoken.stp.StpInterface;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import top.aiolife.config.JsonConfig;
@@ -35,16 +40,28 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Import(IsolatedRedis.class)
+@DirtiesContext
 class ExerciseTypeIntegrationTest extends BaseIntegrationTest {
     private static final long USER = 726001L;
     private static final long GROUP = 9007199254741100L;
     private static final long RUN = GROUP + 1;
     private static final long WALK = GROUP + 2;
     private static final LocalDate DATE = LocalDate.of(2026, 12, 24);
+    private static SaTokenDao previousDao;
+    private static StpInterface previousRoles;
 
     @DynamicPropertySource
     static void isolatedDatabase(DynamicPropertyRegistry properties) throws IOException {
+        previousDao = SaManager.getSaTokenDao();
+        previousRoles = SaManager.getStpInterface();
         PostgresFixture.register(properties);
+    }
+
+    @AfterAll
+    static void restoreSaTokenComponents() {
+        // 复用原应用上下文的登录用例不能继续访问已停用的隔离 Redis 和角色查询组件。
+        SaManager.setSaTokenDao(previousDao);
+        SaManager.setStpInterface(previousRoles);
     }
 
     @Autowired
